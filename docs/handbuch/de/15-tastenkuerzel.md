@@ -21,6 +21,7 @@ Fast alles geht ohne Maus. Die meisten Tasten stehen auch in den Menüs und Hinw
 | `Alt+F5` | Ab der gewählten Aktion ausführen |
 | `F10` | Einzelschritt |
 | `F9` | Haltepunkt setzen oder entfernen |
+| `Strg+Umschalt+F12` | Laufenden Flow stoppen, aus jedem Programm heraus |
 
 ## Flow bearbeiten
 

@@ -1,0 +1,48 @@
+# Portable EXE und Umzug
+
+AblaufPilot ist eine einzige Datei. Es gibt nichts zu installieren, und Administratorrechte sind nicht nötig.
+
+## Starten
+
+Leg `AblaufPilot.exe` in einen Ordner deiner Wahl und starte sie. Der erste Start dauert einige Sekunden, weil sich die EXE entpackt. Danach geht es schnell.
+
+Nötig sind Windows 10 (Version 2004) oder neuer mit 64 Bit und die WebView2-Laufzeit von Microsoft. Bei Windows 11 ist sie dabei.
+
+> Die EXE ist nicht signiert. Windows SmartScreen kann deshalb beim ersten Start nachfragen, und Firmenregeln können sie blockieren.
+
+## Der Datenordner
+
+Neben der EXE entsteht der Ordner `AblaufPilot-Daten` mit Flows, Einstellungen, Zugangsdaten und Browserprofil. Darf AblaufPilot dort nicht schreiben, benutzt es dein Benutzerprofil und sagt dir das.
+
+Gibt es auf dem PC schon Flows aus einer anderen Installation, bietet die leere Übersicht an, sie zu übernehmen. Die Originale bleiben, wo sie sind.
+
+## Umziehen
+
+1. Beende AblaufPilot über das Symbol im Infobereich mit **Beenden**.
+2. Kopier die EXE und den Ordner `AblaufPilot-Daten` an den neuen Ort.
+3. Gib auf einem anderen PC die Zugangsdaten neu ein.
+4. Erneuere die Einrichtung in deinen [Agenten](10-agenten.md), denn der Pfad hat sich geändert.
+
+„Mit Windows starten“ passt sich beim nächsten Start selbst an den neuen Ort an.
+
+## Neue Version
+
+Beende AblaufPilot und ersetz die EXE. Der Datenordner bleibt, wie er ist.
+
+## Entfernen
+
+1. Schalt „Mit Windows starten“ aus.
+2. Beende AblaufPilot im Infobereich.
+3. Lösch die EXE und `AblaufPilot-Daten`. Damit sind auch alle Flows weg.
+4. Auf Wunsch löschst du noch den entpackten Teil unter `%TEMP%\.net\AblaufPilot`, rund 310 MB.
+
+## Was trotzdem Administratorrechte braucht
+
+AblaufPilot läuft ohne. Einige Dinge erlaubt Windows aber nur Administratoren:
+
+- Windows-Dienste [starten](aktionen.md#dienst-starten), [anhalten](aktionen.md#dienst-anhalten), [pausieren](aktionen.md#dienst-pausieren) und [fortsetzen](aktionen.md#dienst-fortsetzen)
+- [Maus und Tastatur sperren](aktionen.md#maus-und-tastatur-sperren)
+- [Umgebungsvariable setzen](aktionen.md#umgebungsvariable-setzen) und [Umgebungsvariable löschen](aktionen.md#umgebungsvariable-löschen) für „System“
+- [Programm starten](aktionen.md#programm-starten) mit „Als Administrator“, dann fragt Windows nach
+
+Programme, die selbst als Administrator laufen, kann AblaufPilot nicht bedienen, solange es normal gestartet ist.

@@ -1,0 +1,51 @@
+# Excel, CSV und PDF
+
+Excel muss dafür nicht installiert sein. AblaufPilot liest und schreibt die Dateien selbst.
+
+## Eine Excel-Datei bearbeiten
+
+1. [Excel-Datei öffnen](aktionen.md#excel-datei-öffnen) legt die Mappe in `%Excel%` ab.
+2. Lesen, schreiben, sortieren: Alle weiteren Aktionen benutzen `%Excel%`.
+3. [Excel speichern](aktionen.md#excel-speichern).
+4. [Excel schließen](aktionen.md#excel-schließen).
+
+> Ohne Speichern gehen Änderungen verloren. Ist die Datei gerade in Excel geöffnet, kann AblaufPilot sie lesen, aber nicht überschreiben.
+
+Unterstützt werden `.xlsx` und `.xlsm`. Alte `.xls`-Dateien speicherst du vorher in Excel als `.xlsx`.
+
+## Tabellen lesen
+
+[Aus Excel lesen](aktionen.md#aus-excel-lesen) liest eine Zelle (`B2`), einen Bereich (`A1:C10`) oder ohne Angabe das ganze benutzte Blatt. Schalt **Erste Zeile enthält Spaltennamen** ein, dann sprichst du Spalten mit Namen an:
+
+```
+%ExcelData[0]['Betrag']%
+```
+
+Zeile für Zeile geht es mit [Für jeden Eintrag](aktionen.md#für-jeden-eintrag): Dort heißt der Wert `%CurrentItem['Betrag']%`.
+
+Einzelne Werte findest du ohne Schleife mit [Wert nachschlagen (SVERWEIS)](aktionen.md#wert-nachschlagen-sverweis), passende Zeilen mit [Tabelle filtern](aktionen.md#tabelle-filtern).
+
+## Schreiben
+
+- [In Excel schreiben](aktionen.md#in-excel-schreiben) schreibt einen Wert, eine Tabelle oder eine Formel wie `=SUM(B2:B20)`. Formeln brauchen die englischen Namen und Kommas.
+- [Zeilen in Excel anhängen](aktionen.md#zeilen-in-excel-anhängen) setzt eine Zeile unter die letzte benutzte. Mehrere Werte gibst du als Liste an: `%['Apfel', 3, today()]%`.
+- [Zellen formatieren](aktionen.md#zellen-formatieren) und [Spalten oder Zeilen anpassen](aktionen.md#spalten-oder-zeilen-anpassen) kümmern sich ums Aussehen.
+
+## Makros
+
+[Excel-Makro ausführen (braucht Excel)](aktionen.md#excel-makro-ausführen-braucht-excel) ist die einzige Aktion, die ein installiertes Excel braucht.
+
+## CSV
+
+[CSV-Datei lesen](aktionen.md#csv-datei-lesen) erkennt Trennzeichen und Zeichensatz selbst und liefert dieselbe Art Tabelle wie Excel. [CSV-Datei schreiben](aktionen.md#csv-datei-schreiben) schreibt so, dass Excel Umlaute richtig zeigt.
+
+## PDF
+
+- [Text aus PDF lesen](aktionen.md#text-aus-pdf-lesen) liefert den Text, auf Wunsch nur bestimmter Seiten.
+- [Tabellen aus PDF lesen](aktionen.md#tabellen-aus-pdf-lesen) sucht Tabellen und liefert eine Liste davon. Die erste ist `%ExtractedPDFTables[0]%`.
+- [Seiten in neues PDF übernehmen](aktionen.md#seiten-in-neues-pdf-übernehmen) und [PDFs zusammenfügen](aktionen.md#pdfs-zusammenfügen) teilen und verbinden Dateien.
+- [Bilder aus PDF entnehmen](aktionen.md#bilder-aus-pdf-entnehmen) speichert die enthaltenen Bilder.
+
+Eine Rechnungsnummer oder ein Datum holst du danach mit [Text durchsuchen](aktionen.md#text-durchsuchen) und einem regulären Ausdruck aus dem Text, etwa `Rechnung Nr\. (\d+)`.
+
+> Ein Scan enthält oft nur ein Bild. Dann ist der Text leer, und du brauchst [Text per OCR lesen](aktionen.md#text-per-ocr-lesen) mit einer Bilddatei.

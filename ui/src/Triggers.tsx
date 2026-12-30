@@ -93,7 +93,7 @@ export function HistoryPage() {
   useEffect(() => { if (!run) void ask<PastRun[]>('history').then(l => l && setList(l)); }, [run]);
   const show = async (p: PastRun) => { await openFlow(p.flow); const d = useStore.getState().doc, at = p.errorStep && d?.flow.name === p.flow && d.flow.subflows.find(x => find(x.steps, p.errorStep!)); if (at) goTo(at.name, p.errorStep!); };
   const why: Record<string, string> = { '@manual': t('Von Hand', 'Manual'), '@cli': t('Befehlszeile', 'Command line'), '@hotkey': t('Tastenkürzel', 'Hotkey'), '@start': t('Start von AblaufPilot', 'AblaufPilot started'), '@schedule': t('Zeitplan', 'Schedule') };
-  const text = { ok: t('Fertig', 'Finished'), failed: t('Fehler', 'Failed'), stopped: t('Gestoppt', 'Stopped'), missed: t('Verpasst, Computer war aus oder im Standby', 'Missed, the computer was off or asleep') };
+  const text = { ok: t('Fertig', 'Finished'), failed: t('Fehler', 'Failed'), stopped: t('Gestoppt', 'Stopped'), missed: t('Verpasst, Computer war im Standby', 'Missed, the computer was asleep') };
   return (
     <div className="page narrow"><header className="hero"><h1>{t('Verlauf', 'History')}</h1></header>
       {!!list?.length && <section className="panel past">{list.map((p, i) => { const C = STATE[p.state]; return (

@@ -23,7 +23,7 @@ h2 { font: 650 1.3rem/1.2 'Segoe UI Variable Display', 'Segoe UI', system-ui; le
 h3 { font-size: 1.07rem; font-weight: 640; letter-spacing: -.005em; line-height: 1.25; }
 h4, small, .hint, .err, kbd, .ms, .none { letter-spacing: .008em; }
 h4 { font-size: .86rem; font-weight: 620; color: var(--dim); }
-code, .mono, pre { font-family: 'Cascadia Code', Consolas, monospace; }
+code, .mono, pre { font-family: 'Cascadia Code', Consolas, monospace; font-variant-ligatures: none; }
 hr { border: 0; height: 1px; background: var(--line); margin: .3rem .6rem; }
 kbd { font: inherit; font-size: .8rem; color: var(--dim); padding: .05rem .4rem; border-radius: .35rem; background: var(--field); }
 .scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; flex: 1; }

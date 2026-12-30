@@ -21,6 +21,7 @@ Almost everything works without a mouse. Most keys are also shown in menus and h
 | `Alt+F5` | Run from the selected action |
 | `F10` | Single step |
 | `F9` | Set or remove a breakpoint |
+| `Ctrl+Shift+F12` | Stop the running flow, from any program |
 
 ## Editing a flow
 
