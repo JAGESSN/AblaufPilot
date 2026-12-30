@@ -147,5 +147,10 @@ public sealed class TriggerTests : IDisposable
             r.Finish(TimeSpan.FromSeconds(8)); Assert.False(await Until(() => Ran("A") > 0, 1.5));
         }, Watch("A"));
     }
+    [Fact] public Task A_file_trigger_reports_that_it_changed_the_flow()
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk((_, t) => { Assert.True(t.Set(Watch("A"))); Assert.False(t.Set(Watch("A"))); Assert.Contains(Host.Store.Load("A").Variables, v => v.Name == "TriggerFile"); return Task.CompletedTask; });
+    }
     // ----
 }

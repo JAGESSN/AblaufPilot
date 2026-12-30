@@ -114,17 +114,20 @@ public sealed class Triggers : IDisposable
     }
 
     /// <summary>Must run on the window thread, hotkeys belong to it.</summary>
-    public void Set(Trigger t)
+    /// <returns>true when the flow got a new variable</returns>
+    public bool Set(Trigger t)
     {
+        var grown = false;
         Check(t);
         // The flow gets the file as an input, so it needs a place for it.
         if (t.Enabled && t.Kind == "file" && Host.Store.Load(t.Flow) is var f && !f.Variables.Any(v => v.Name.Equals("TriggerFile", StringComparison.OrdinalIgnoreCase)))
         {
             f.Variables.Add(new() { Name = "TriggerFile", Description = L.T("Pfad der Datei, die den Flow ausgelöst hat", "Path of the file that started the flow") });
-            Host.Store.Save(f);
+            Host.Store.Save(f); grown = true;
         }
         lock (_l) { var i = _all.FindIndex(x => x.Id == t.Id); if (i < 0) _all.Add(t); else _all[i] = t; }
         Save();
+        return grown;
     }
     public static void Check(Trigger t)
     {

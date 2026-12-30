@@ -19,7 +19,14 @@ public sealed class Api : IAgentDesk, IDisposable
     AgentSettings IAgentDesk.Settings => Settings.Agents;
     bool IAgentDesk.Editing(string flow) => _editing.TryGetValue(flow, out var at) && DateTime.Now - at < TimeSpan.FromSeconds(10);
     IReadOnlyList<TriggerInfo> IAgentDesk.Triggers => Triggers.List();
-    Task IAgentDesk.SetTrigger(Trigger t, Action check) => _ui(() => { lock (Host.Writing) { check(); Triggers.Set(t); } _send("triggers", new { }); return null; });
+    Task IAgentDesk.SetTrigger(Trigger t, Action check) => _ui(() =>
+    {
+        bool grown; lock (Host.Writing) { check(); grown = Triggers.Set(t); }
+        _send("triggers", new { });
+        // The open designer would otherwise save its older state over it.
+        if (grown) _send("flow.changed", new { name = Host.Store.Load(t.Flow).Name, by = L.T("Der Auslöser", "The trigger") });
+        return null;
+    });
     public Approvals Approvals { get; } = new();
     public bool AgentConnected => _agents.Guests > 0;
     void IAgentDesk.Changed(string flow, string by) => _send("flow.changed", new { name = flow, by });
