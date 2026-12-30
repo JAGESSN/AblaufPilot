@@ -157,3 +157,12 @@ test('the keys for running leave the run of another flow alone', async () => {
   await S.playPause(); await S.stepOnce(); expect(sent.filter(x => x[0].startsWith('run.'))).toEqual([]);
   event('run', { state: 'finished', flow: 'B', ok: true, ms: 1, at: '' });
 });
+
+test('closing the window saves what was typed last', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); S.editStep('a', x => ({ ...x, disabled: true }));
+  event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
+  expect(files.A.flow.subflows[0].steps[0].disabled).toBe(true);
+  fail['flow.save'] = 'Datenträger voll'; S.editStep('a', x => ({ ...x, disabled: false }));
+  event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: false }]));
+  expect(get().toasts.at(-1)!.action).toBeTruthy(); get().toasts.at(-1)!.action!.run();
+});

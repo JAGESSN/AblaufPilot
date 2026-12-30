@@ -26,6 +26,14 @@ public sealed class Api : IAgentDesk, IDisposable
     void IAgentDesk.Removed(string flow) => _send("flow.removed", new { name = flow });
     public void Dispose() { _agents.Dispose(); Triggers.Dispose(); }
     public event Action? SettingsChanged;
+    TaskCompletionSource<bool>? _leaving;
+    /// <summary>Lets the page save what was typed last. False when that failed and the page asks what to do.</summary>
+    public async Task<bool> Leave()
+    {
+        _leaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _send("closing", new { });
+        return await Task.WhenAny(_leaving.Task, Task.Delay(4000)) != _leaving.Task || _leaving.Task.Result;
+    }
 
     static string S(JsonElement a, string n) => a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
     void On(string name, Func<JsonElement, object?> f) => _m[name] = a => Task.FromResult(f(a));
@@ -53,6 +61,7 @@ public sealed class Api : IAgentDesk, IDisposable
         Follow();
         On("flows", _ => Flows());
         On("flow.load", a => new { flow = store.Load(S(a, "name")), elements = store.LoadElements(S(a, "name")) });
+        Do("closing.done", a => _leaving?.TrySetResult(a.GetProperty("ok").GetBoolean()));
         On("flow.create", a =>
         {
             var n = S(a, "name").Trim();

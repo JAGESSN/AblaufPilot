@@ -151,6 +151,8 @@ async function left() {
   toast(t('Der Flow ist nicht gesichert. ', 'The flow is not saved. ') + trouble, true, { label: t('Ohne Sichern schließen', 'Close without saving'), run: () => { clearTimeout(timer); timer = 0; trouble = ''; pending = Promise.resolve(true); set({ doc: null, view: 'flows', drawer: null, saving: false }); void refreshFlows(); } });
   return false;
 }
+/** The window waits for this answer before it closes. */
+on('closing', async () => { await call('closing.done', { ok: await left() }); });
 /** Shows what was changed outside the page, as one step that can be undone. */
 async function adopt(name: string) {
   await refreshFlows();

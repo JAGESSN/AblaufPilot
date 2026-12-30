@@ -15,7 +15,7 @@ public sealed class MainWindow : Window
     readonly WebView2 _web = new();
     readonly Api _api;
     readonly System.Windows.Forms.NotifyIcon _tray = new();
-    bool _quit, _told, _gone;
+    bool _quit, _told, _gone, _asking, _saved;
 
     public MainWindow()
     {
@@ -32,7 +32,13 @@ public sealed class MainWindow : Window
         _api.Approvals.Changed += () => Dispatcher.BeginInvoke(Attention);
         Closing += (_, e) =>
         {
-            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any && !_api.AgentConnected) return;
+            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any && !_api.AgentConnected)
+            {
+                if (_saved || !_ready) return;
+                e.Cancel = true;
+                if (!_asking) _ = Leave();
+                return;
+            }
             e.Cancel = true; Hide();
             if (_told) return;
             _told = true;
@@ -42,6 +48,15 @@ public sealed class MainWindow : Window
         Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _gone = true; _api.Runs.Finish(TimeSpan.FromSeconds(8)); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
         SourceInitialized += (_, _) => Paint();
         Loaded += async (_, _) => await Open();
+    }
+    bool _ready;
+    async Task Leave()
+    {
+        _asking = true;
+        _saved = await _api.Leave();
+        _asking = false;
+        if (_gone) return;
+        if (_saved) Close(); else { _quit = false; Front(); }
     }
     void Menu()
     {
@@ -127,7 +142,7 @@ public sealed class MainWindow : Window
         // The bridge can start programs, so no other page may ever load in this window.
         w.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin + "/", StringComparison.Ordinal);
         w.NewWindowRequested += (_, e) => e.Handled = true;
-        w.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin + "/", StringComparison.Ordinal)) { var r = await _api.Handle(e.WebMessageAsJson); if (!_gone) _web.CoreWebView2?.PostWebMessageAsJson(r); } };
+        w.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin + "/", StringComparison.Ordinal)) { _ready = true; var r = await _api.Handle(e.WebMessageAsJson); if (!_gone) _web.CoreWebView2?.PostWebMessageAsJson(r); } };
         Paint();
         w.Navigate(Origin + "/index.html");
     }
