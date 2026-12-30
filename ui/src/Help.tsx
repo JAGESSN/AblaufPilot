@@ -1,4 +1,4 @@
-import { ArrowLeft, Printer, Search, X } from 'lucide-react';
+import { ArrowLeft, Compass, Printer, Search, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -6,6 +6,8 @@ import { create } from 'zustand';
 import { blocks, inline, plainText } from './markdown';
 import { search } from './search';
 import { ask, t, toast, useStore } from './store';
+import { startTour, tourMenu } from './Tour';
+import { tourAt } from './tours';
 import type { Hit } from './types';
 import { IconButton, menuAt } from './ui';
 
@@ -21,6 +23,7 @@ const useHelp = create<{ open: boolean; quick: boolean; lang: string; chapters: 
 const get = useHelp.getState, set = useHelp.setState;
 export const useHelpOpen = () => useHelp(s => s.open);
 export const helpOpen = () => get().open;
+export const printing = () => !!get().paper;
 
 async function load() {
   const lang = useStore.getState().settings.language;
@@ -64,7 +67,7 @@ export function printMenu(at?: HTMLElement | null) {
     { label: t('Dieses Kapitel', 'This chapter'), run: () => void printHelp('chapter') },
     { label: t('Ganzes Handbuch', 'Whole manual'), run: () => void printHelp('manual') },
     { label: t('Handbuch mit allen Aktionen', 'Manual with all actions'), run: () => void printHelp('all') },
-  ]);
+  ], 'print-menu');
 }
 /** The pages exist only while printing, next to the app instead of inside it, so no scroll area cuts them. */
 export function Paper() {
@@ -109,8 +112,9 @@ export function Blocks({ text, link }: { text: string; link: Link }) {
 /** Only the printed pages carry ids: a second set on screen would catch their links and page numbers. */
 const Body = memo(function Body({ chapter: c, link, ids }: { chapter: Chapter; link: Link; ids?: boolean }) {
   return <>{c.sections.map((s, i) => {
-    const H = ('h' + s.level) as 'h2';
+    const H = ('h' + s.level) as 'h2', tour = !ids && tourAt(c.id, s.slug);
     return <section key={s.slug} id={ids ? (i ? c.id + '/' + s.slug : c.id) : undefined} data-slug={s.slug} data-level={s.level}><H>{s.title}</H>
+      {tour && <button type="button" className="second show" onClick={() => startTour(tour.id)}><Compass />{t('Zeig es mir', 'Show me')}</button>}
       <Blocks text={s.text} link={link} /></section>;
   })}</>;
 });
@@ -167,7 +171,8 @@ function Reader() {
     </aside>
     <div className="page-box">
       <div className="help-bar"><IconButton icon={ArrowLeft} label={t('Zurück', 'Back')} keys={t('Alt+Pfeil links', 'Alt+Left')} disabled={trail.length < 2} onClick={back} /><span className="grow" />
-        <button id="print" type="button" className="text" title={t('Strg+P', 'Ctrl+P')} onClick={e => printMenu(e.currentTarget)}><Printer />{t('Drucken', 'Print')}</button><IconButton icon={X} label={t('Hilfe schließen', 'Close help')} keys="F1" onClick={() => closeHelp()} /></div>
+        <button type="button" className="text" aria-haspopup="menu" onClick={e => tourMenu(e.currentTarget)}><Compass />{t('Führungen', 'Tours')}</button>
+        <button id="print" data-tour="print" type="button" className="text" title={t('Strg+P', 'Ctrl+P')} onClick={e => printMenu(e.currentTarget)}><Printer />{t('Drucken', 'Print')}</button><IconButton icon={X} label={t('Hilfe schließen', 'Close help')} keys="F1" onClick={() => closeHelp()} /></div>
       <div className="read" ref={page} tabIndex={0} onScroll={spy}><article className="prose"><Body chapter={chapter} link={link} /></article></div>
     </div>
   </>;

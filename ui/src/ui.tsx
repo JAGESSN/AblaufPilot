@@ -27,16 +27,16 @@ const OWN: Record<string, I.LucideIcon> = {
 };
 export const ActionIcon = ({ def, small }: { def?: ActionDef; small?: boolean }) => def ? <GroupIcon group={def.group} small={small} own={OWN[def.id]} /> : <span className={'tile red' + (small ? ' small' : '')}><I.CircleHelp /></span>;
 
-export function IconButton({ icon: C, label, keys, onClick, active, disabled, tone, className = '' }: { icon: I.LucideIcon; label: string; keys?: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; active?: boolean; disabled?: boolean; tone?: string; className?: string }) {
-  return <button type="button" className={'icon ' + className + (active ? ' active' : '') + (tone ? ' ' + tone : '')} title={keys ? `${label} (${keys})` : label} aria-label={label} aria-pressed={active} disabled={disabled} onClick={onClick}><C /></button>;
+export function IconButton({ icon: C, label, keys, onClick, active, disabled, tone, className = '', tour }: { icon: I.LucideIcon; tour?: string; label: string; keys?: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; active?: boolean; disabled?: boolean; tone?: string; className?: string }) {
+  return <button type="button" className={'icon ' + className + (active ? ' active' : '') + (tone ? ' ' + tone : '')} title={keys ? `${label} (${keys})` : label} aria-label={label} aria-pressed={active} disabled={disabled} data-tour={tour} onClick={onClick}><C /></button>;
 }
-export function Toggle({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} className="toggle" onClick={() => set(!on)}><i /></button>;
+export function Toggle({ on, set, label, tour }: { on: boolean; set: (v: boolean) => void; label: string; tour?: string }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} data-tour={tour} className="toggle" onClick={() => set(!on)}><i /></button>;
 }
-export function Segments<T extends string>({ value, set, items, label }: { value: T; set: (v: T) => void; items: [T, ReactNode][]; label: string }) {
+export function Segments<T extends string>({ value, set, items, label, tour }: { tour?: string; value: T; set: (v: T) => void; items: [T, ReactNode][]; label: string }) {
   const at = items.findIndex(i => i[0] === value);
   return (
-    <div className="segments" role="radiogroup" aria-label={label} style={{ '--n': items.length, '--at': at } as React.CSSProperties}>
+    <div className="segments" role="radiogroup" data-tour={tour} aria-label={label} style={{ '--n': items.length, '--at': at } as React.CSSProperties}>
       <i />
       {items.map(([v, c]) => <button key={v} type="button" role="radio" aria-checked={v === value} onPointerDown={() => set(v)} onClick={() => set(v)}>{c}</button>)}
     </div>
@@ -44,7 +44,7 @@ export function Segments<T extends string>({ value, set, items, label }: { value
 }
 
 // ---- popover: grows out of the thing that opened it
-export interface MenuItem { label: string; icon?: I.LucideIcon; keys?: string; run: () => void; bad?: boolean; disabled?: boolean }
+export interface MenuItem { label: string; icon?: I.LucideIcon; keys?: string; run: () => void; bad?: boolean; disabled?: boolean; tour?: string }
 interface Pop { key: number; x: number; y: number; up: number; w?: number; body: ReactNode }
 const usePop = create<{ pop: Pop | null }>(() => ({ pop: null }));
 let popKey = 0;
@@ -53,9 +53,9 @@ export function popAt(at: { x: number; y: number } | HTMLElement, body: ReactNod
   const r = at instanceof HTMLElement ? at.getBoundingClientRect() : null;
   usePop.setState({ pop: { key: ++popKey, body, w, ...(r ? { x: r.left, y: r.bottom + 6, up: r.top - 6 } : { x: (at as any).x, y: (at as any).y, up: (at as any).y }) } });
 }
-export const menuAt = (at: { x: number; y: number } | HTMLElement, items: (MenuItem | null)[]) => popAt(at, <Menu items={items} />);
+export const menuAt = (at: { x: number; y: number } | HTMLElement, items: (MenuItem | null)[], tour?: string) => popAt(at, <Menu items={items} tour={tour} />);
 
-function Menu({ items }: { items: (MenuItem | null)[] }) {
+function Menu({ items, tour }: { items: (MenuItem | null)[]; tour?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   const go = (d: number) => {
@@ -63,9 +63,9 @@ function Menu({ items }: { items: (MenuItem | null)[] }) {
     b[(i + d + b.length + (i < 0 && d < 0 ? 1 : 0)) % b.length]?.focus();
   };
   return (
-    <div className="menu" role="menu" tabIndex={-1} ref={ref} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); go(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); go(-1); } }}>
+    <div className="menu" role="menu" data-tour={tour} tabIndex={-1} ref={ref} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); go(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); go(-1); } }}>
       {items.map((m, i) => m ? (
-        <button key={i} role="menuitem" type="button" disabled={m.disabled} className={m.bad ? 'bad' : ''} onClick={() => { closePop(); m.run(); }}>
+        <button key={i} role="menuitem" type="button" disabled={m.disabled} data-tour={m.tour} className={m.bad ? 'bad' : ''} onClick={() => { closePop(); m.run(); }}>
           {m.icon ? <m.icon /> : <span />}<span>{m.label}</span>{m.keys && <kbd>{m.keys}</kbd>}
         </button>
       ) : <hr key={i} />)}
@@ -78,7 +78,7 @@ export function PopLayer() {
   useEffect(() => {
     if (!pop) { if (back.current?.isConnected && document.activeElement === document.body) back.current.focus(); back.current = null; return; }
     if (!back.current) back.current = document.activeElement as HTMLElement;
-    const down = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.pop')) closePop(); };
+    const down = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.pop, .tour')) closePop(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
     window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', closePop);
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', closePop); };

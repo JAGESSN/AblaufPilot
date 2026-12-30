@@ -31,6 +31,8 @@ Write your question and press Enter, for example "How do I create a schedule?". 
 
 It only answers from this manual. The place is shown below the answer, and a click opens it. If it finds nothing that fits, it says so instead of guessing.
 
+If a [tour](01-first-steps.md#tours) fits your question, **Show me** appears below it. It leads you through the program step by step, even when the AI is off.
+
 At the bottom of the field you see whether it takes your text as a **Question** or as **Build a flow**. A click changes it. The conversation ends when you quit AblaufPilot.
 
 ## Describing a flow
@@ -56,7 +58,7 @@ The assistant splits the request, builds the steps and checks them. Then you see
 
 | Model | Right | Admits that the manual says nothing | Usual time |
 | --- | --- | --- | --- |
-| `gemma4:e2b` | 42 of 47 | 13 of 13 | 1 second |
+| `gemma4:e2b` | 41 of 47 | 13 of 13 | 1 second |
 | `gemma4:e4b` | 47 of 47 | 13 of 13 | 2 seconds |
 
 The first question takes longer because Ollama has to load the model. Even an answer with the right place can be inaccurate. When it matters, read it there.

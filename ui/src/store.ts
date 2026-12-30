@@ -351,9 +351,11 @@ export const stop = () => get().run && ask('run.stop');
 
 on('notice', d => toast(d.text, d.bad));
 on('run', d => {
-  if (d.state === 'started') return set({ run: { flow: d.flow, state: 'running' } });
   const s = get(), here = s.doc?.flow.name === d.flow;
-  set({ run: null, result: d });
+  // The log tells the whole story of a run: start, whatever it reports, and how it ended.
+  const line = (text: string, level = 'info', step?: string) => here ? [...s.log, { kind: 'log', text, level, step, ms: 0, at: d.at }].slice(-2000) : s.log;
+  if (d.state === 'started') return set({ run: { flow: d.flow, state: 'running' }, log: line(t('Gestartet', 'Started')) });
+  set({ run: null, result: d, log: d.ok ? line(t('Fertig in ', 'Finished in ') + secs(d.ms)) : d.cancelled ? line(t('Gestoppt nach ', 'Stopped after ') + secs(d.ms), 'warn') : line(d.error ?? t('Fehlgeschlagen', 'Failed'), 'error', d.errorStep) });
   if (d.ok || d.cancelled) { if (!here) toast(d.ok ? t(`„${d.flow}“ ist fertig.`, `"${d.flow}" finished.`) : t(`„${d.flow}“ wurde gestoppt.`, `"${d.flow}" was stopped.`)); return; }
   if (!here) return toast(`${d.flow}: ${d.error}`, true);
   const at = d.errorStep && s.doc!.flow.subflows.find(x => find(x.steps, d.errorStep));

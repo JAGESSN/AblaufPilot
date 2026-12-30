@@ -10,8 +10,8 @@ import { ActionIcon, closePop, IconButton, menuAt, popAt, Toggle } from './ui';
 
 const set = useStore.setState;
 
-export function Field({ label, error, hint, children, id }: { label: ReactNode; error?: string; hint?: ReactNode; children: ReactNode; id?: string }) {
-  return <div className={'field' + (error ? ' bad' : '')}><label htmlFor={id}>{label}</label>{children}{error ? <p className="err">{error}</p> : hint ? <p className="hint">{hint}</p> : null}</div>;
+export function Field({ label, error, hint, children, id, tour }: { tour?: string; label: ReactNode; error?: string; hint?: ReactNode; children: ReactNode; id?: string }) {
+  return <div data-tour={tour} className={'field' + (error ? ' bad' : '')}><label htmlFor={id}>{label}</label>{children}{error ? <p className="err">{error}</p> : hint ? <p className="hint">{hint}</p> : null}</div>;
 }
 
 /** Text with a button that puts a variable at the cursor. */
@@ -56,7 +56,7 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
     : p.type === 'image' ? async () => { const f = await ask<string | null>('image.pick', { flow: doc.flow.name }); if (f) put(f); } : null;
   const pick = aim && <button type="button" className="mini" title={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} aria-label={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} onClick={e => void aim(e)}><Crosshair /></button>;
   const browse = ['file', 'folder', 'save', 'image'].includes(p.type) && <button type="button" className="mini" title={t('Auswählen', 'Browse')} aria-label={t('Auswählen', 'Browse')} onClick={async () => { const f = await ask<string | null>('pickPath', { type: p.type }); if (f) put(f); }}><FolderOpen /></button>;
-  return <Field label={label} error={error} id={id} hint={p.type === 'element' ? t('Name eines UI-Elements oder Selektor', 'Name of a UI element or a selector') : p.type === 'key' ? t('Sondertasten in Klammern, z. B. {Ctrl}c', 'Special keys in braces, e.g. {Ctrl}c') : undefined}>
+  return <Field tour={'param-' + p.name} label={label} error={error} id={id} hint={p.type === 'element' ? t('Name eines UI-Elements oder Selektor', 'Name of a UI element or a selector') : p.type === 'key' ? t('Sondertasten in Klammern, z. B. {Ctrl}c', 'Special keys in braces, e.g. {Ctrl}c') : undefined}>
     <Text id={id} value={value} set={put} rows={p.type === 'multiline' ? 3 : p.type === 'code' ? 8 : undefined} mono={p.type === 'code'} list={list} right={<>{pick}{browse}</>} /></Field>;
 }
 
@@ -173,8 +173,8 @@ function ElementsPanel() {
   };
   return (
     <div className="form">
-      <header className="tight"><h4>{t('UI-Elemente', 'UI elements')}</h4><IconButton icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('In einem Programm zeigen', 'Point at it in an app'), icon: AppWindow, run: () => void pickElement('desktop') }, { label: t('Auf einer Webseite zeigen', 'Point at it on a web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void pickElement('web', url)} />, 300) }, { label: t('Selbst schreiben', 'Write it yourself'), icon: PencilLine, run: () => add(at) }]); }} /></header>
-      {els.map(e => <button key={e.id} type="button" className="var" onClick={x => popAt(x.currentTarget, <ElementForm id={e.id} />, 340)}><b>{e.name}</b><small>{e.kind === 'web' ? 'Web' : 'Windows'}</small><span>{e.selector}</span></button>)}
+      <header className="tight"><h4>{t('UI-Elemente', 'UI elements')}</h4><IconButton tour="element-add" icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('In einem Programm zeigen', 'Point at it in an app'), icon: AppWindow, tour: 'element-app', run: () => void pickElement('desktop') }, { label: t('Auf einer Webseite zeigen', 'Point at it on a web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void pickElement('web', url)} />, 300) }, { label: t('Selbst schreiben', 'Write it yourself'), icon: PencilLine, run: () => add(at) }]); }} /></header>
+      {els.map(e => <button key={e.id} type="button" data-tour="element" className="var" onClick={x => popAt(x.currentTarget, <ElementForm id={e.id} />, 340)}><b>{e.name}</b><small>{e.kind === 'web' ? 'Web' : 'Windows'}</small><span>{e.selector}</span></button>)}
       {!els.length && <p className="none">{t('Knöpfe und Felder, die der Flow bedienen soll.', 'Buttons and fields the flow should use.')}</p>}
     </div>
   );
@@ -182,7 +182,7 @@ function ElementsPanel() {
 
 export function Inspector() {
   const side = useStore(s => s.side);
-  const tab = (id: typeof side, text: string) => <button type="button" role="tab" aria-selected={side === id} onClick={() => set({ side: id })}>{text}</button>;
+  const tab = (id: typeof side, text: string) => <button type="button" role="tab" data-tour={'tab-' + id} aria-selected={side === id} onClick={() => set({ side: id })}>{text}</button>;
   return (
     <aside className="side right">
       <div className="tabs" role="tablist">{tab('step', t('Aktion', 'Action'))}{tab('vars', t('Variablen', 'Variables'))}{tab('elements', t('Elemente', 'Elements'))}<button type="button" role="tab" className="ai" aria-selected={side === 'ai'} aria-label={t('Assistent', 'Assistant')} title={t('Assistent', 'Assistant')} onClick={() => set({ side: 'ai' })}><Sparkles /></button></div>

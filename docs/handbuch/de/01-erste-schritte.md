@@ -29,3 +29,9 @@ Speichern musst du nicht. Jede Änderung ist sofort gesichert, und `Strg+Z` nimm
 - `Strg+P` druckt in der Hilfe das Kapitel oder das ganze Handbuch.
 
 Alle Tasten stehen unter [Tastenkürzel](15-tastenkuerzel.md).
+
+## Führungen
+
+Eine Führung zeigt dir im Programm, wo du klickst. Sie umrandet die richtige Stelle, erklärt den Schritt und geht weiter, sobald du ihn erledigt hast. Sie klickt nie für dich, und `Esc` beendet sie jederzeit.
+
+Du startest eine Führung hier in der Hilfe oben unter **Führungen**, mit **Zeig es mir** neben einem Thema oder über `Strg+K`. Es gibt sie für den ersten Flow, das Aufzeichnen, UI-Elemente, die Fehlersuche, Zeitpläne, Zugangsdaten, den Assistenten, KI-Agenten und das Drucken.

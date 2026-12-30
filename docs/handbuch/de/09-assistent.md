@@ -31,6 +31,8 @@ Schreib deine Frage und drück die Eingabetaste, zum Beispiel „Wie lege ich ei
 
 Er antwortet nur aus diesem Handbuch. Unter der Antwort steht die Stelle, ein Klick öffnet sie. Findet er nichts Passendes, sagt er das, statt zu raten.
 
+Passt eine [Führung](01-erste-schritte.md#führungen) zu deiner Frage, steht darunter **Zeig es mir**. Sie führt dich Schritt für Schritt durchs Programm, auch wenn die KI aus ist.
+
 Unten im Feld siehst du, ob er deinen Text als **Frage** oder als **Flow bauen** versteht. Ein Klick darauf stellt es um. Das Gespräch endet, wenn du AblaufPilot beendest.
 
 ## Einen Flow beschreiben
@@ -56,7 +58,7 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 | Modell | Richtig | Gibt zu, dass nichts dazu dasteht | Dauer meist |
 | --- | --- | --- | --- |
-| `gemma4:e2b` | 42 von 47 | 13 von 13 | 1 Sekunde |
+| `gemma4:e2b` | 41 von 47 | 13 von 13 | 1 Sekunde |
 | `gemma4:e4b` | 47 von 47 | 13 von 13 | 2 Sekunden |
 
 Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Antwort mit der richtigen Stelle kann ungenau sein. Wenn es darauf ankommt, lies dort nach.

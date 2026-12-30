@@ -29,3 +29,9 @@ You don't have to save. Every change is stored at once, and `Ctrl+Z` takes it ba
 - `Ctrl+P` prints the chapter or the whole manual while the help is open.
 
 All keys are listed under [Keyboard shortcuts](15-keyboard.md).
+
+## Tours
+
+A tour shows you in the program where to click. It outlines the right place, explains the step and moves on once you have done it. It never clicks for you, and `Esc` ends it at any time.
+
+You start a tour here in the help under **Tours** at the top, with **Show me** next to a topic, or through `Ctrl+K`. There are tours for the first flow, recording, UI elements, finding errors, schedules, credentials, the assistant, AI agents and printing.

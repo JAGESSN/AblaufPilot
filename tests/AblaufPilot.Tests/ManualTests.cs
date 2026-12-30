@@ -45,6 +45,17 @@ public class ManualTests
         Assert.Equal(s.Count, s.Select(x => x.Slug).Distinct().Count());
     }
 
+    /// <summary>The button "Show me" stands at these headings, in both languages.</summary>
+    [Fact]
+    public void EveryTourBelongsToAHeading()
+    {
+        var code = File.ReadAllText(Path.Combine(Docs(), "../../ui/src/tours.ts"));
+        var at = Regex.Matches(code, @"'(\d\d-[\w-]+)#([\w-]+)'").Select(m => (Chapter: m.Groups[1].Value, Slug: m.Groups[2].Value)).ToList();
+        Assert.True(at.Count >= 18);
+        var known = new[] { "de", "en" }.SelectMany(l => Manual.Chapters(l)).SelectMany(c => c.Sections.Select(s => (c.Id, s.Slug))).ToHashSet();
+        Assert.Empty(at.Where(x => !known.Contains(x)));
+    }
+
     [Fact]
     public void HeadingsInsideCodeAreText()
     {

@@ -18,7 +18,7 @@ If the flow is too fast to follow, set a **Delay between actions** in the **Sett
 
 ## The log
 
-At the bottom under **Log** you see what ran when and how long it took. [Log message](aktionen.md#log-message) writes lines of your own.
+At the bottom under **Log** you see the start and the end with its duration, plus warnings and errors. How long a single action took is shown at the right of its row. [Log message](aktionen.md#log-message) writes lines of your own.
 
 When something fails, AblaufPilot marks the action and shows the reason. **Explain** asks the [assistant](09-assistant.md) for the cause and a solution.
 

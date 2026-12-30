@@ -18,7 +18,7 @@ Läuft der Flow zu schnell zum Zuschauen, stell unter **Einstellungen** eine **P
 
 ## Das Protokoll
 
-Unten unter **Protokoll** steht, was wann lief und wie lange es dauerte. Eigene Zeilen schreibst du mit [Protokollieren](aktionen.md#protokollieren).
+Unten unter **Protokoll** stehen Start und Ende mit Dauer, dazu Warnungen und Fehler. Wie lange eine einzelne Aktion brauchte, steht rechts in ihrer Zeile. Eigene Zeilen schreibst du mit [Protokollieren](aktionen.md#protokollieren).
 
 Bei einem Fehler markiert AblaufPilot die Aktion und zeigt den Grund. **Erklären** fragt den [Assistenten](09-assistent.md) nach Ursache und Lösung.
 

@@ -11,7 +11,7 @@ Almost everything works without a mouse. Most keys are also shown in menus and h
 | `Ctrl+I` | Open or close the assistant |
 | `Ctrl+N` | New flow |
 | `Ctrl+F` | Go to the search |
-| `Esc` | Close a window or menu |
+| `Esc` | Close a window, menu or tour |
 
 ## Running a flow
 

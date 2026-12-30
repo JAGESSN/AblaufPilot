@@ -37,7 +37,7 @@ public sealed class Runs(Action<string, object> send)
         r.Event += Collect;
         if (watch is not null) r.Event += watch;
         var at = DateTime.Now;
-        send("run", new { state = "started", flow = name });
+        send("run", new { state = "started", flow = name, at = Clock() });
         Changed?.Invoke(true);
         return Task.Run(async () =>
         {
@@ -47,10 +47,11 @@ public sealed class Runs(Action<string, object> send)
             {
                 Flush(); Done(); Changed?.Invoke(false);
                 History.Add(new(name, at, res?.Duration.TotalMilliseconds ?? 0, res is { Ok: true } ? "ok" : res is { Cancelled: true } ? "stopped" : "failed", res?.Error, res?.ErrorStep, reason));
-                send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0 });
+                send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0, at = Clock() });
             }
         });
     }
+    static string Clock() => DateTime.Now.ToString("HH:mm:ss.fff");
     void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; } }
     public void Stop() { lock (_l) _cts?.Cancel(); }
     public void Pause() { lock (_l) _gate?.Pause(); }
@@ -64,7 +65,7 @@ public sealed class Runs(Action<string, object> send)
         {
             // Only the latest value of a variable matters to the screen; a fast loop would flood it otherwise.
             if (e.Kind == RunEventKind.Variable) _vars[e.Text!] = e.Value;
-            else _events.Add(new { kind = e.Kind, step = e.StepId, text = e.Text, level = e.Level, ms = Math.Round(e.Ms, 1), subflow = e.Subflow, at = DateTime.Now.ToString("HH:mm:ss.fff") });
+            else _events.Add(new { kind = e.Kind, step = e.StepId, text = e.Text, level = e.Level, ms = Math.Round(e.Ms, 1), subflow = e.Subflow, at = Clock() });
             if (_events.Count > 2000) _events.RemoveRange(0, 1000);
             if (_scheduled) return;
             _scheduled = true;

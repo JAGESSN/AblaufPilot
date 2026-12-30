@@ -26,7 +26,7 @@ export function Library() {
   const flip = (id: string) => setOpen(o => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   return (
     <aside className="side left" aria-label={t('Aktionen', 'Actions')}>
-      <div className="search"><Search /><input id="action-search" ref={input} value={q} placeholder={t('Aktion suchen', 'Search actions')} aria-label={t('Aktion suchen', 'Search actions')} spellCheck={false} onChange={e => setQ(e.target.value)}
+      <div className="search" data-tour="search"><Search /><input id="action-search" ref={input} value={q} placeholder={t('Aktion suchen', 'Search actions')} aria-label={t('Aktion suchen', 'Search actions')} spellCheck={false} onChange={e => setQ(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && hits?.[0]) addAction(hits[0].id); if (e.key === 'Escape') { setQ(''); input.current?.blur(); } }} />
         {q && <button type="button" className="clear" aria-label={t('Suche leeren', 'Clear search')} onClick={() => { setQ(''); input.current?.focus(); }}><X /></button>}</div>
       <div className="scroll">

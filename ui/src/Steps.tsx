@@ -46,7 +46,7 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
     else set({ sel: [s.id], side: 'step' });
   };
   return (
-    <div id={'s-' + s.id} className={cls} role="treeitem" aria-level={r.depth + 1} aria-selected={sel} aria-expanded={block ? !closed : undefined} data-row="step" data-step={s.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-pad={40 + r.depth * 24} data-open={block && !closed ? 1 : undefined} style={{ '--d': r.depth } as React.CSSProperties}
+    <div id={'s-' + s.id} className={cls} role="treeitem" aria-level={r.depth + 1} aria-selected={sel} aria-expanded={block ? !closed : undefined} data-row="step" data-tour="row" data-step={s.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-pad={40 + r.depth * 24} data-open={block && !closed ? 1 : undefined} style={{ '--d': r.depth } as React.CSSProperties}
       onPointerDown={e => {
         if ((e.target as HTMLElement).closest('button')) return;
         const st = useStore.getState(), plain = !e.ctrlKey && !e.shiftKey, was = st.sel.includes(s.id);
@@ -56,7 +56,7 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
           { tap: () => plain && was && select(e), drop: (to, l) => moveSteps(l.ids!, to) });
       }}
       onContextMenu={e => { e.preventDefault(); if (!sel) set({ sel: [s.id], side: 'step' }); menuAt({ x: e.clientX, y: e.clientY }, stepMenu(s.id)); }}>
-      <button type="button" className={'line' + (broken ? ' break' : '')} tabIndex={-1} aria-label={t('Haltepunkt', 'Breakpoint')} title={t('Haltepunkt (F9)', 'Breakpoint (F9)')} onClick={() => toggleBreak(s.id)}>{r.line}</button>
+      <button type="button" data-tour="line" className={'line' + (broken ? ' break' : '')} tabIndex={-1} aria-label={t('Haltepunkt', 'Breakpoint')} title={t('Haltepunkt (F9)', 'Breakpoint (F9)')} onClick={() => toggleBreak(s.id)}>{r.line}</button>
       <div className="body">
         {block && <button type="button" tabIndex={-1} className={'fold' + (closed ? '' : ' open')} aria-label={closed ? t('Aufklappen', 'Expand') : t('Zuklappen', 'Collapse')} onClick={() => fold(s.id)}><ChevronRight /></button>}
         <ActionIcon def={d} />

@@ -1,6 +1,6 @@
 import { call, on } from './bridge';
 import { AgentsPanel } from './Agents';
-import { CalendarClock, CircleHelp, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
+import { CalendarClock, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { search } from './search';
@@ -9,6 +9,7 @@ import type { FlowInfo, Settings } from './types';
 import { Field } from './Inspector';
 import { AssistantPanel, openAssistant } from './Assistant';
 import { openHelp } from './Help';
+import { startTour } from './Tour';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
 
 const set = useStore.setState;
@@ -42,9 +43,10 @@ export function Home() {
   const hits = useMemo(() => search(q, flows, f => f.name, f => f.description), [q, flows]);
   return (
     <div className="page"><header className="hero"><h1>Flows</h1><div className="search"><Search /><input value={q} placeholder={t('Flow suchen', 'Search flows')} aria-label={t('Flow suchen', 'Search flows')} spellCheck={false} onChange={e => setQ(e.target.value)} /></div>
-      <button type="button" className="primary" onClick={() => void createFlow()}><Plus />{t('Neuer Flow', 'New flow')}</button></header>
+      <button type="button" className="primary" data-tour="new-flow" onClick={() => void createFlow()}><Plus />{t('Neuer Flow', 'New flow')}</button></header>
       {hits.map(f => <Card key={f.name} f={f} />)}
       {!flows.length && <div className="blank"><h2>{t('Noch kein Flow', 'No flows yet')}</h2><p>{t('Ein Flow erledigt wiederkehrende Klicks, Eingaben und Dateien für dich.', 'A flow takes care of repeated clicks, input and files for you.')}</p>
+        <button type="button" className="second show" onClick={() => startTour('first')}><Compass />{t('Zeig mir, wie es geht', 'Show me how')}</button>
         {home.earlier > 0 && <button type="button" className="second" onClick={() => void ask<FlowInfo[]>('home.adopt').then(flows => flows && set({ flows }))}><CopyPlus />{t(`${home.earlier} ${home.earlier === 1 ? 'Flow' : 'Flows'} von diesem Computer übernehmen`, `Copy ${home.earlier} ${home.earlier === 1 ? 'flow' : 'flows'} from this computer`)}</button>}</div>}
       {!!flows.length && !hits.length && <p className="none">{t('Kein Flow passt zur Suche.', 'No flow matches.')}</p>}</div>
   );
@@ -52,7 +54,7 @@ export function Home() {
 
 function SecretForm({ name: n0 = '', user: u0 = '', done }: { name?: string; user?: string; done: (l: Cred[]) => void }) {
   const [name, setName] = useState(n0), [user, setUser] = useState(u0), [password, setPassword] = useState('');
-  return <form className="form pad" onSubmit={async e => { e.preventDefault(); const l = await ask<Cred[]>('credential.set', { name, user, password }); if (l) { closePop(); done(l); } }}>
+  return <form className="form pad" data-tour="secret-form" onSubmit={async e => { e.preventDefault(); const l = await ask<Cred[]>('credential.set', { name, user, password }); if (l) { closePop(); done(l); } }}>
     <Field label="Name"><input autoFocus={!n0} required value={name} readOnly={!!n0} onChange={e => setName(e.target.value)} /></Field><Field label={t('Benutzername', 'User name')}><input value={user} autoComplete="off" onChange={e => setUser(e.target.value)} /></Field>
     <Field label={t('Kennwort', 'Password')}><input type="password" autoFocus={!!n0} value={password} autoComplete="new-password" onChange={e => setPassword(e.target.value)} /></Field><button className="primary">{t('Sichern', 'Save')}</button></form>;
 }
@@ -83,13 +85,13 @@ function AiPanel() {
   useEffect(() => { if (ai.provider !== 'ollama') return; const id = setTimeout(load, 300); return () => clearTimeout(id); }, [ai.provider, ai.url]);
   useEffect(() => { if (ai.provider === 'claude') void ask<boolean>('ai.key').then(v => setHas(!!v)); }, [ai.provider]);
   return <section className="panel">
-    <div className="field line"><label>{t('Modell läuft', 'Model runs')}</label><Segments label={t('Assistent', 'Assistant')} value={ai.provider} set={provider => provider !== ai.provider && put({ provider, model: '' })} items={[['off', t('Aus', 'Off')], ['ollama', t('Auf diesem PC', 'On this PC')], ['claude', 'Claude']]} /></div>
+    <div className="field line"><label>{t('Modell läuft', 'Model runs')}</label><Segments tour="ai-provider" label={t('Assistent', 'Assistant')} value={ai.provider} set={provider => provider !== ai.provider && put({ provider, model: '' })} items={[['off', t('Aus', 'Off')], ['ollama', t('Auf diesem PC', 'On this PC')], ['claude', 'Claude']]} /></div>
     {ai.provider === 'ollama' && <><div className="field line"><label htmlFor="ai-url">{t('Adresse von Ollama', 'Ollama address')}</label><input id="ai-url" className="wide" value={ai.url} spellCheck={false} onChange={e => put({ url: e.target.value })} /></div>
-      <div className="field line"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" list="ai-models" value={ai.model} spellCheck={false} placeholder={models?.[0] ?? 'gemma4:e4b'} onChange={e => put({ model: e.target.value })} /><datalist id="ai-models">{models?.map(m => <option key={m} value={m} />)}</datalist></div>
+      <div className="field line" data-tour="ai-model"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" list="ai-models" value={ai.model} spellCheck={false} placeholder={models?.[0] ?? 'gemma4:e4b'} onChange={e => put({ model: e.target.value })} /><datalist id="ai-models">{models?.map(m => <option key={m} value={m} />)}</datalist></div>
       {!!models && <ModelAdvice models={models} reload={load} />}
       <div className="field line"><label><span>{t('In kleinen Schritten arbeiten', 'Work in small steps')}<small className="dim">{t('Für kleine Modelle. Große Modelle bekommen sonst alles auf einmal.', 'For small models. Otherwise large models get everything at once.')}</small></span></label><Toggle on={ai.stepwise} set={stepwise => put({ stepwise })} label={t('In kleinen Schritten arbeiten', 'Work in small steps')} /></div>
       {models?.length === 0 && <p className="note">{t('Noch kein Modell gefunden. Installiere Ollama von ollama.com, danach lädst du hier ein Modell. Alles bleibt auf diesem Computer.', 'No model found yet. Install Ollama from ollama.com, then download a model here. Everything stays on this computer.')}</p>}</>}
-    {ai.provider === 'claude' && <><div className="field line"><label>{t('API-Schlüssel', 'API key')}</label><button type="button" className="second" onClick={e => popAt(e.currentTarget, <KeyForm has={has} done={setHas} />, 320)}>{has ? t('Gesichert, ändern', 'Stored, change') : t('Hinterlegen', 'Add')}</button></div>
+    {ai.provider === 'claude' && <><div className="field line" data-tour="ai-key"><label>{t('API-Schlüssel', 'API key')}</label><button type="button" className="second" onClick={e => popAt(e.currentTarget, <KeyForm has={has} done={setHas} />, 320)}>{has ? t('Gesichert, ändern', 'Stored, change') : t('Hinterlegen', 'Add')}</button></div>
       <div className="field line"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" value={ai.model} spellCheck={false} placeholder="claude-opus-5-6" onChange={e => put({ model: e.target.value })} /></div>
       <p className="note">{t('Deine Beschreibung sowie Namen von Variablen und Elementen gehen an Anthropic, bei Fehlern auch die betroffene Aktion. Du siehst den Text vor jedem Senden. Anthropic bewahrt Anfragen an dieses Modell 30 Tage auf, und die Nutzung kostet Geld. Lehnt das Modell ab, kann ein anderes Claude-Modell antworten.', 'Your description and the names of variables and elements go to Anthropic, for errors also the failed action. You see the text before anything is sent. Anthropic keeps requests to this model for 30 days, and usage costs money. If the model declines, another Claude model may answer.')}</p></>}
   </section>;
@@ -111,14 +113,14 @@ export function SettingsPage() {
       </section>
       <header className="tight"><h2>{t('Assistent', 'Assistant')}</h2></header><AiPanel />
       <header className="tight"><h2>{t('Agenten', 'Agents')}</h2></header><AgentsPanel />
-      <header className="tight"><h2>{t('Zugangsdaten', 'Credentials')}</h2><IconButton icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => popAt(e.currentTarget, <SecretForm done={setCreds} />, 280)} /></header>
-      <section className="panel">{creds.map(c => <div className="card flat" key={c.name}><button type="button" className="open" onClick={e => popAt(e.currentTarget, <SecretForm name={c.name} user={c.user} done={setCreds} />, 280)}><span className="tile gray"><KeyRound /></span><span className="what"><b>{c.name}</b><span>{c.user}</span></span></button><IconButton icon={Trash2} label={t('Löschen', 'Delete')} onClick={e => menuAt(e.currentTarget, [{ label: t(`„${c.name}“ endgültig löschen`, `Delete "${c.name}" permanently`), icon: Trash2, bad: true, run: () => void ask<Cred[]>('credential.delete', { name: c.name }).then(l => l && setCreds(l)) }])} /></div>)}
+      <header className="tight"><h2>{t('Zugangsdaten', 'Credentials')}</h2><IconButton tour="secret-add" icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => popAt(e.currentTarget, <SecretForm done={setCreds} />, 280)} /></header>
+      <section className="panel">{creds.map(c => <div className="card flat" key={c.name} data-tour="secret"><button type="button" className="open" onClick={e => popAt(e.currentTarget, <SecretForm name={c.name} user={c.user} done={setCreds} />, 280)}><span className="tile gray"><KeyRound /></span><span className="what"><b>{c.name}</b><span>{c.user}</span></span></button><IconButton icon={Trash2} label={t('Löschen', 'Delete')} onClick={e => menuAt(e.currentTarget, [{ label: t(`„${c.name}“ endgültig löschen`, `Delete "${c.name}" permanently`), icon: Trash2, bad: true, run: () => void ask<Cred[]>('credential.delete', { name: c.name }).then(l => l && setCreds(l)) }])} /></div>)}
         {!creds.length && <p className="none">{t('Kennwörter liegen verschlüsselt auf diesem Computer, nie im Flow.', 'Passwords are stored encrypted on this computer, never in a flow.')}</p>}</section>
       <p className="hint center">AblaufPilot {version} · <button type="button" className="link" onClick={() => void ask('licences')}>{t('Lizenzhinweise', 'Licence notices')}</button></p></div>
   );
 }
 export function Shell({ children }: { children: React.ReactNode }) {
   const view = useStore(s => s.view);
-  const nav = (id: typeof view, I: typeof Workflow, text: string) => <button type="button" aria-current={view === id ? 'page' : undefined} onClick={() => set({ view: id })}><I />{text}</button>;
-  return <div className="shell"><nav>{nav('flows', Workflow, 'Flows')}{nav('triggers', CalendarClock, t('Auslöser', 'Triggers'))}{nav('history', History, t('Verlauf', 'History'))}{nav('settings', Settings2, t('Einstellungen', 'Settings'))}<span className="grow" /><button type="button" title={t('Strg+I', 'Ctrl+I')} onClick={() => openAssistant()}><Sparkles />{t('Assistent', 'Assistant')}</button><button type="button" title="F1" onClick={() => void openHelp()}><CircleHelp />{t('Hilfe', 'Help')}</button></nav><div className="content">{children}</div><AssistantPanel /></div>;
+  const nav = (id: typeof view, I: typeof Workflow, text: string) => <button type="button" data-tour={'nav-' + id} aria-current={view === id ? 'page' : undefined} onClick={() => set({ view: id })}><I />{text}</button>;
+  return <div className="shell"><nav>{nav('flows', Workflow, 'Flows')}{nav('triggers', CalendarClock, t('Auslöser', 'Triggers'))}{nav('history', History, t('Verlauf', 'History'))}{nav('settings', Settings2, t('Einstellungen', 'Settings'))}<span className="grow" /><button type="button" data-tour="assistant" title={t('Strg+I', 'Ctrl+I')} onClick={() => openAssistant()}><Sparkles />{t('Assistent', 'Assistant')}</button><button type="button" data-tour="help" title="F1" onClick={() => void openHelp()}><CircleHelp />{t('Hilfe', 'Help')}</button></nav><div className="content">{children}</div><AssistantPanel /></div>;
 }

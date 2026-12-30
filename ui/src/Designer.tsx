@@ -18,7 +18,7 @@ function Title() {
   useEffect(() => setV(name), [name]);
   useEffect(() => { if (fresh) { ref.current?.focus(); ref.current?.select(); set({ fresh: false }); } }, [fresh]);
   const done = () => { if (v.trim() && v.trim() !== name) void renameFlow(name, v).then(() => setV(useStore.getState().doc?.flow.name ?? name)); else setV(name); };
-  return <span className="title"><i aria-hidden>{v || ' '}</i><input ref={ref} value={v} aria-label={t('Name des Flows', 'Flow name')} spellCheck={false} maxLength={100} onChange={e => setV(e.target.value)} onBlur={done}
+  return <span className="title" data-tour="title"><i aria-hidden>{v || ' '}</i><input ref={ref} value={v} aria-label={t('Name des Flows', 'Flow name')} spellCheck={false} maxLength={100} onChange={e => setV(e.target.value)} onBlur={done}
     onKeyDown={e => { if (e.key === 'Enter') { e.currentTarget.blur(); document.getElementById('steps')?.focus(); } if (e.key === 'Escape') { setV(name); requestAnimationFrame(() => ref.current?.blur()); } }} /></span>;
 }
 
@@ -34,15 +34,15 @@ function Bar() {
   const here = run?.flow === doc!.flow.name, paused = run?.state === 'paused';
   return (
     <header className="bar">
-      <div className="lhs"><IconButton icon={ArrowLeft} label={t('Alle Flows', 'All flows')} onClick={() => void closeFlow()} /><Title /><span className={'saved' + (saving ? ' busy' : '')} title={saving ? t('Wird gespeichert', 'Saving') : t('Gespeichert', 'Saved')}><Check /></span></div>
+      <div className="lhs"><IconButton tour="back" icon={ArrowLeft} label={t('Alle Flows', 'All flows')} onClick={() => void closeFlow()} /><Title /><span className={'saved' + (saving ? ' busy' : '')} title={saving ? t('Wird gespeichert', 'Saving') : t('Gespeichert', 'Saved')}><Check /></span></div>
       <div className="controls" role="toolbar" aria-label={t('Ausführen', 'Run')}>
-        <IconButton icon={StepForward} label={t('Einzelschritt', 'Step')} keys="F10" disabled={!!run && (!here || !paused)} onClick={() => void stepOnce()} />
-        <IconButton className="play" icon={run && !paused ? Pause : Play} label={!run ? t('Starten', 'Run') : paused ? t('Fortsetzen', 'Resume') : t('Anhalten', 'Pause')} keys="F5" disabled={!!run && !here} onClick={() => void playPause()} />
+        <IconButton tour="step" icon={StepForward} label={t('Einzelschritt', 'Step')} keys="F10" disabled={!!run && (!here || !paused)} onClick={() => void stepOnce()} />
+        <IconButton tour="play" className="play" icon={run && !paused ? Pause : Play} label={!run ? t('Starten', 'Run') : paused ? t('Fortsetzen', 'Resume') : t('Anhalten', 'Pause')} keys="F5" disabled={!!run && !here} onClick={() => void playPause()} />
         <IconButton icon={Square} label={t('Stoppen', 'Stop')} keys={t('Umschalt+F5', 'Shift+F5')} disabled={!run} onClick={() => void stop()} />
-        <IconButton className="rec" icon={Circle} label={t('Aufzeichnen', 'Record')} disabled={!!run} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('Windows-Programm', 'Windows app'), icon: AppWindow, run: () => void record('desktop') }, { label: t('Webseite', 'Web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void record('web', url)} />, 300) }]); }} />
+        <IconButton tour="record" className="rec" icon={Circle} label={t('Aufzeichnen', 'Record')} disabled={!!run} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('Windows-Programm', 'Windows app'), icon: AppWindow, tour: 'record-app', run: () => void record('desktop') }, { label: t('Webseite', 'Web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void record('web', url)} />, 300) }]); }} />
       </div>
       <div className="rhs"><IconButton icon={Undo2} label={t('Rückgängig', 'Undo')} keys={t('Strg+Z', 'Ctrl+Z')} disabled={!past.length} onClick={undo} /><IconButton icon={Redo2} label={t('Wiederholen', 'Redo')} keys={t('Strg+Y', 'Ctrl+Y')} disabled={!future.length} onClick={redo} />
-        <IconButton icon={Command} label={t('Befehle', 'Commands')} keys={t('Strg+K', 'Ctrl+K')} onClick={() => set({ palette: true })} /><IconButton icon={CircleHelp} label={t('Hilfe', 'Help')} keys="F1" onClick={() => void openHelp()} /></div>
+        <IconButton icon={Command} label={t('Befehle', 'Commands')} keys={t('Strg+K', 'Ctrl+K')} onClick={() => set({ palette: true })} /><IconButton tour="help" icon={CircleHelp} label={t('Hilfe', 'Help')} keys="F1" onClick={() => void openHelp()} /></div>
     </header>
   );
 }
@@ -66,8 +66,8 @@ function Status() {
   const flip = (d: 'log' | 'issues') => set({ drawer: drawer === d ? null : d });
   return (
     <footer className="status">
-      <button type="button" aria-pressed={drawer === 'issues'} className={errors ? 'bad' : ''} onClick={() => flip('issues')}>{issues.length ? <TriangleAlert /> : <Check />}{issues.length ? t(`${issues.length} ${issues.length === 1 ? 'Hinweis' : 'Hinweise'}`, `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`) : t('Keine Hinweise', 'No issues')}</button>
-      <button type="button" aria-pressed={drawer === 'log'} onClick={() => flip('log')}><ScrollText />{t('Protokoll', 'Log')}{log.length > 0 && <small>{log.length}</small>}</button>
+      <button type="button" data-tour="issues" aria-pressed={drawer === 'issues'} className={errors ? 'bad' : ''} onClick={() => flip('issues')}>{issues.length ? <TriangleAlert /> : <Check />}{issues.length ? t(`${issues.length} ${issues.length === 1 ? 'Hinweis' : 'Hinweise'}`, `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`) : t('Keine Hinweise', 'No issues')}</button>
+      <button type="button" data-tour="log" aria-pressed={drawer === 'log'} onClick={() => flip('log')}><ScrollText />{t('Protokoll', 'Log')}{log.length > 0 && <small>{log.length}</small>}</button>
       <span className="grow" />
       <span role="status" className={'state' + (result && !result.ok && !result.cancelled ? ' bad' : '')}>{run ? (run.flow !== doc!.flow.name ? run.flow + ': ' : '') + (run.state === 'paused' ? t('Angehalten', 'Paused') : t('Läuft …', 'Running…')) : result ? (result.ok ? t('Fertig in ', 'Finished in ') + secs(result.ms) : result.cancelled ? t('Gestoppt', 'Stopped') : <><CircleAlert />{result.error}</>) : ''}</span>
       {!run && result && !result.ok && !result.cancelled && <button type="button" onClick={() => explain(result.error ?? '', result.errorStep)}><Sparkles />{t('Erklären', 'Explain')}</button>}
@@ -83,7 +83,7 @@ function Drawer() {
   const act = (sub: string, id: string) => { const a = find(doc!.flow.subflows.find(x => x.name === sub)?.steps ?? [], id)?.step.action, d = a && defs[a]; return d ? t(d.name.de, d.name.en) : a; };
   return (
     <AnimatePresence initial={false}>
-      {drawer && <motion.section className="drawer" key="drawer" aria-label={drawer === 'log' ? t('Protokoll', 'Log') : t('Hinweise', 'Issues')} initial={calm ? { opacity: 0 } : { y: '105%' }} animate={{ y: 0, opacity: 1 }} exit={calm ? { opacity: 0 } : { y: '105%' }} transition={spring}>
+      {drawer && <motion.section className="drawer" key="drawer" data-tour="drawer" aria-label={drawer === 'log' ? t('Protokoll', 'Log') : t('Hinweise', 'Issues')} initial={calm ? { opacity: 0 } : { y: '105%' }} animate={{ y: 0, opacity: 1 }} exit={calm ? { opacity: 0 } : { y: '105%' }} transition={spring}>
         <Splitter side="top" id="drawer" min={120} max={520} def={220} />
         <IconButton className="close" icon={X} label={t('Schließen', 'Close')} onClick={() => set({ drawer: null })} />
         <div className="scroll" ref={end} onScroll={e => { const x = e.currentTarget; stick.current = x.scrollHeight - x.scrollTop - x.clientHeight < 30; }}>

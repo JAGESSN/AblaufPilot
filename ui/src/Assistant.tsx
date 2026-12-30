@@ -1,4 +1,4 @@
-import { ArrowUp, BookOpen, CircleHelp, Hammer, LoaderCircle, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowUp, BookOpen, CircleHelp, Compass, Hammer, LoaderCircle, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, useEffect, useRef } from 'react';
 import { create } from 'zustand';
@@ -6,6 +6,8 @@ import { call, on } from './bridge';
 import { Blocks, openHelp } from './Help';
 import { kindOf, type Kind } from './kind';
 import { summary } from './Steps';
+import { startTour } from './Tour';
+import { tourFor } from './tours';
 import { closeFlow, createFlow, insertAnswer, t, toast, tx, useStore } from './store';
 import { all } from './tree';
 import type { AiAnswer, AiMessage, AiReply, Hit, Step } from './types';
@@ -60,6 +62,7 @@ export function openAssistant(quick = false) {
   if (useStore.getState().view === 'designer') useStore.setState({ side: 'ai' }); else put({ open: true, quick });
   requestAnimationFrame(() => document.getElementById('ask')?.focus());
 }
+export const closeAssistant = () => put({ open: false, quick: false });
 export function assistantKey() { if (useStore.getState().view !== 'designer' && get().open) put({ open: false, quick: true }); else openAssistant(true); }
 
 function Tree({ l, d = 0 }: { l: Step[]; d?: number }) {
@@ -72,12 +75,17 @@ const plain = (_: string, x: React.ReactNode, k: number) => <Fragment key={k}>{x
 function Places({ l }: { l: Hit[] }) {
   return <div className="places">{l.map(h => <button key={h.chapter + h.slug} type="button" onClick={() => void openHelp(h.chapter + '#' + h.slug)}><BookOpen /><span>{h.title}{h.title !== h.in && <small>{h.in}</small>}</span></button>)}</div>;
 }
+/** Tours are prepared. Which one fits is decided here, not by the model. */
+function Show({ e }: { e: Extract<Entry, { kind: 'ask' }> }) {
+  const x = tourFor(e.q, e.r.places);
+  return x ? <button type="button" className="second show" onClick={() => startTour(x.id)}><Compass />{t('Zeig es mir: ', 'Show me: ') + t(x.de, x.en)}</button> : null;
+}
 function Reply({ e, newest }: { e: Entry; newest: boolean }) {
   const doc = useStore(s => !!s.doc);
   const other = (k: Kind, text: string) => newest && !off() && <button type="button" className="link other" onClick={() => void run(e.q, k)}>{text}</button>;
   if (e.kind === 'ask') return <div className="reply">
     {e.r.found ? <div className="said"><Blocks text={e.r.text} link={plain} /></div> : <p>{e.searched ? (e.r.places.length ? t('Das steht dazu im Handbuch:', 'This is in the manual:') : t('Dazu steht nichts im Handbuch.', 'The manual has nothing on that.')) : t('Darauf gibt das Handbuch keine Antwort.', 'The manual has no answer to that.') + (e.r.places.length ? t(' Am nächsten kommt:', ' This comes closest:') : '')}</p>}
-    <Places l={e.r.places} />{!e.error && !e.searched && other('build', t('Lieber einen Flow daraus bauen', 'Build a flow from it instead'))}</div>;
+    <Places l={e.r.places} />{!e.error && <Show e={e} />}{!e.error && !e.searched && other('build', t('Lieber einen Flow daraus bauen', 'Build a flow from it instead'))}</div>;
   return <div className="reply">
     <p className="answer">{e.a.text}</p>
     {e.a.steps.length > 0 && <><div className="offers"><Tree l={e.a.steps} /></div>
@@ -116,7 +124,7 @@ export function Assistant() {
     </div>
     <form className="composer" onSubmit={e => { e.preventDefault(); go(); }}>
       {about && <div className="err box about"><span>{about.error}</span><IconButton icon={X} label={t('Fehler nicht mehr mitgeben', 'Leave out this error')} onClick={() => put({ about: undefined })} /></div>}
-      <div className="ask"><textarea id="ask" ref={box} rows={2} value={wish} placeholder={about ? t('Was sollte passieren? (freiwillig)', 'What should have happened? (optional)') : none ? t('Frage zum Programm', 'Question about the program') : t('Frage oder Aufgabe', 'Question or task')} aria-label={t('Frage oder Aufgabe', 'Question or task')} onChange={e => put({ wish: e.target.value, ...(!e.target.value && { as: undefined }) })}
+      <div className="ask" data-tour="ask"><textarea id="ask" ref={box} rows={2} value={wish} placeholder={about ? t('Was sollte passieren? (freiwillig)', 'What should have happened? (optional)') : none ? t('Frage zum Programm', 'Question about the program') : t('Frage oder Aufgabe', 'Question or task')} aria-label={t('Frage oder Aufgabe', 'Question or task')} onChange={e => put({ wish: e.target.value, ...(!e.target.value && { as: undefined }) })}
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }} />
         {!none && !about && !!wish.trim() && <button type="button" className="kind" title={t('Umschalten', 'Switch')} aria-label={(kind === 'ask' ? t('Wird als Frage beantwortet.', 'Will be answered as a question.') : t('Wird als Flow gebaut.', 'Will be built as a flow.')) + ' ' + t('Umschalten', 'Switch')} onClick={() => { put({ as: kind === 'ask' ? 'build' : 'ask' }); box.current?.focus(); }}>{kind === 'ask' ? <CircleHelp /> : <Hammer />}{kind === 'ask' ? t('Frage', 'Question') : t('Flow bauen', 'Build a flow')}</button>}
         <button className="send" disabled={busy || (!wish.trim() && !about)} aria-label={t('Senden', 'Send')} title={t('Senden', 'Send')}><ArrowUp /></button></div>

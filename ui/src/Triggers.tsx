@@ -58,8 +58,8 @@ function HotkeyBox({ value, put }: { value: string; put: (v: string) => void }) 
 function Form({ x: start, done }: { x: Trigger; done: (l: TriggerInfo[]) => void }) {
   const [x, setX] = useState(start), flows = useStore(s => s.flows), put = (p: Partial<Trigger>) => setX(o => ({ ...o, ...p }));
   return <form className="form pad" onSubmit={async e => { e.preventDefault(); const l = await ask<TriggerInfo[]>('trigger.set', { trigger: x }); if (l) { closePop(); done(l); } }}>
-    <Field label="Flow" id="tr-flow"><div className="input select"><select id="tr-flow" required value={x.flow} onChange={e => put({ flow: e.target.value })}><option value="" disabled>{t('Auswählen', 'Choose')}</option>{flows.map(f => <option key={f.name}>{f.name}</option>)}</select><ChevronDown /></div></Field>
-    <Segments label={t('Auslöser', 'Trigger')} value={x.kind} set={kind => put({ kind })} items={[['schedule', t('Zeitplan', 'Schedule')], ['file', t('Datei', 'File')], ['hotkey', t('Taste', 'Key')], ['start', 'Start']]} />
+    <Field label="Flow" id="tr-flow" tour="trigger-flow"><div className="input select"><select id="tr-flow" required value={x.flow} onChange={e => put({ flow: e.target.value })}><option value="" disabled>{t('Auswählen', 'Choose')}</option>{flows.map(f => <option key={f.name}>{f.name}</option>)}</select><ChevronDown /></div></Field>
+    <Segments tour="trigger-when" label={t('Auslöser', 'Trigger')} value={x.kind} set={kind => put({ kind })} items={[['schedule', t('Zeitplan', 'Schedule')], ['file', t('Datei', 'File')], ['hotkey', t('Taste', 'Key')], ['start', 'Start']]} />
     {x.kind === 'schedule' && <Schedule x={x} put={put} />}
     {x.kind === 'hotkey' && <HotkeyBox value={x.hotkey} put={hotkey => put({ hotkey })} />}
     {x.kind === 'start' && <p className="hint">{t('Startet, sobald AblaufPilot geöffnet wird. Mit „Mit Windows starten“ in den Einstellungen also bei jeder Anmeldung.', 'Starts as soon as AblaufPilot opens. With "Start with Windows" in the settings that means at every sign-in.')}</p>}
@@ -67,7 +67,7 @@ function Form({ x: start, done }: { x: Trigger; done: (l: TriggerInfo[]) => void
       <Field label={t('Ordner', 'Folder')} id="tr-dir"><div className="input"><input id="tr-dir" required value={x.folder} spellCheck={false} onChange={e => put({ folder: e.target.value })} /><button type="button" className="mini" aria-label={t('Auswählen', 'Browse')} title={t('Auswählen', 'Browse')} onClick={async () => { const f = await ask<string | null>('pickPath', { type: 'folder' }); if (f) popAt({ x: innerWidth / 2 - 180, y: 120 }, <Form x={{ ...x, folder: f }} done={done} />, 360); }}><FolderOpen /></button></div></Field>
       <Field label={t('Dateiname', 'File name')} hint={t('Der Pfad der Datei steht im Flow als %TriggerFile% bereit.', 'The flow receives the path of the file as %TriggerFile%.')}><input value={x.pattern} spellCheck={false} placeholder="*.pdf" onChange={e => put({ pattern: e.target.value })} /></Field>
       <div className="field line"><label>{t('Auch bei Änderungen', 'Also on changes')}</label><Toggle on={x.changed} set={changed => put({ changed })} label={t('Auch bei Änderungen', 'Also on changes')} /></div></>}
-    <button className="primary">{t('Sichern', 'Save')}</button></form>;
+    <button className="primary" data-tour="trigger-save">{t('Sichern', 'Save')}</button></form>;
 }
 
 export function TriggersPage() {
@@ -75,9 +75,9 @@ export function TriggersPage() {
   useEffect(() => { void ask<TriggerInfo[]>('triggers').then(l => l && setList(l)); }, [run, stamp]);
   const open = (at: HTMLElement, x?: Trigger) => popAt(at, <Form x={x ?? { id: newId(), flow: useStore.getState().flows[0]?.name ?? '', kind: 'schedule', enabled: true, cron: '0 8 * * 1,2,3,4,5', folder: '', pattern: '*.*', changed: false, hotkey: '' }} done={setList} />, 360);
   return (
-    <div className="page narrow"><header className="hero"><h1>{t('Auslöser', 'Triggers')}</h1><button type="button" className="primary" onClick={e => open(e.currentTarget)}><Plus />{t('Neuer Auslöser', 'New trigger')}</button></header>
+    <div className="page narrow"><header className="hero"><h1>{t('Auslöser', 'Triggers')}</h1><button type="button" className="primary" data-tour="trigger-new" onClick={e => open(e.currentTarget)}><Plus />{t('Neuer Auslöser', 'New trigger')}</button></header>
       {list?.map(({ trigger: x, next, problem }) => { const C = ICON[x.kind]; return (
-        <div className="card" key={x.id}>
+        <div className="card" key={x.id} data-tour="trigger">
           <button type="button" className="open" onClick={e => open(e.currentTarget, x)}><span className={'tile ' + (x.enabled ? TONE[x.kind] : 'gray')}><C /></span><span className="what"><b>{x.flow}</b><span>{tell(x)}</span>{problem ? <span className="bad">{problem}</span> : next && <span>{t('Nächster Lauf: ', 'Next run: ')}{when(next)}</span>}</span></button>
           <Toggle on={x.enabled} label={t('Aktiv', 'Active')} set={enabled => void ask<TriggerInfo[]>('trigger.set', { trigger: { ...x, enabled } }).then(l => l && setList(l))} />
           <IconButton icon={Ellipsis} label={t('Mehr', 'More')} onClick={e => menuAt(e.currentTarget, [{ label: t('Löschen', 'Delete'), icon: Trash2, bad: true, run: () => void ask<TriggerInfo[]>('trigger.delete', { id: x.id }).then(l => l && setList(l)) }])} />
