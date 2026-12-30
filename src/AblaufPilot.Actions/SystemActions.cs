@@ -52,7 +52,7 @@ static class SystemActions
     static EnvironmentVariableTarget Scope(Ctx c) => c.Text("scope") switch { "machine" => EnvironmentVariableTarget.Machine, "process" => EnvironmentVariableTarget.Process, _ => EnvironmentVariableTarget.User };
     static void SetEnv(Ctx c, string? v)
     {
-        try { Environment.SetEnvironmentVariable(c.Text("name"), v, Scope(c)); }
+        try { Environment.SetEnvironmentVariable(c.Text("name"), v, Scope(c)); Environment.SetEnvironmentVariable(c.Text("name"), v); }
         catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
     }
 

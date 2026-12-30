@@ -255,5 +255,11 @@ public sealed class RegressionTests : IDisposable
         using (var w = new BinaryWriter(File.Create(_l.At("s.wav")))) { w.Write("RIFF"u8); w.Write(36 + pcm.Length); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(8000); w.Write(8000); w.Write((short)1); w.Write((short)8); w.Write("data"u8); w.Write(pcm.Length); w.Write(pcm); }
         using var c = new CancellationTokenSource(500); var t = DateTime.Now; await _l.Try(F(S("workstation.sound", "what=file", "file=s.wav")), ct: c.Token); Assert.True((DateTime.Now - t).TotalSeconds < 4, "played on");
     }
+    [Fact] public async Task Changed_user_variables_are_visible_at_once()
+    {
+        const string n = "ABLAUFPILOT_REGRESSION"; Environment.SetEnvironmentVariable(n, "alt");
+        try { await _l.Ok(S("system.setEnv", "name=" + n, "value=neu"), S("system.getEnv", "name=" + n)); Assert.Equal("neu", _l["EnvironmentVariableValue"]); await _l.Ok(S("system.deleteEnv", "name=" + n), S("system.getEnv", "name=" + n)); Assert.Equal("", _l["EnvironmentVariableValue"]); }
+        finally { Environment.SetEnvironmentVariable(n, null); Environment.SetEnvironmentVariable(n, null, EnvironmentVariableTarget.User); }
+    }
     // ----
 }
