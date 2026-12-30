@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(Portable)' == 'true'"><AssemblyMetadata Include="Portable" Value="true" /></ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AblaufPilot.Tests" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

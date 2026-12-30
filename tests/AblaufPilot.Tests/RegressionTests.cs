@@ -1,4 +1,5 @@
 using System.Text;
+using AblaufPilot.App;
 using static AblaufPilot.Tests.Lab;
 
 namespace AblaufPilot.Tests;
@@ -328,6 +329,17 @@ public sealed class RegressionTests : IDisposable
     {
         var st = new FlowStore(_l.Dir); var f = F(S("flow.log", "text=x")); f.Name = "Rechnung"; st.Save(f);
         Assert.Equal("Rechnung", st.Load("rechnung").Name);
+    }
+    static List<string> Seen(Take t) => t.Done().Steps.Select(s => s.Action + " " + s.Params.GetValueOrDefault("element") + " " + (s.Params.GetValueOrDefault("text") ?? s.Params.GetValueOrDefault("key"))).ToList();
+    static async Task<List<string>> Settled(Take t) { var n = -1; for (var i = 0; i < 20 && t.Done().Steps.Count != n || i < 3; i++) { n = t.Done().Steps.Count; await Task.Delay(300); } return Seen(t); }
+    [Fact] public async Task Enter_in_a_web_form_is_recorded_once_and_in_order()
+    {
+        File.WriteAllText(_l.At("s.html"), "<form onsubmit='return false'><input name=\"nutzer\"><input type=password name=\"kw\"><button>Los</button></form>");
+        await using var b = await BrowserRef.Launch("edge", _l.At("s.html"), true, false, default);
+        var t = new Take([]); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t));
+        await b.Page.ClickAsync("[name=nutzer]"); await b.Page.Keyboard.TypeAsync("jan"); await b.Page.Keyboard.PressAsync("Tab");
+        await b.Page.Keyboard.TypeAsync("geheim"); await b.Page.Keyboard.PressAsync("Enter"); await Task.Delay(300); await b.Page.ClickAsync("button");
+        Assert.Equal(["browser.fill nutzer jan", "flow.comment  " + "Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "browser.fill kw ", "browser.keys kw Enter", "browser.click Los "], await Settled(t));
     }
     // ----
 }

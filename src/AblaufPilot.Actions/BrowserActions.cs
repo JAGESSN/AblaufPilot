@@ -38,7 +38,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
 
     static string Profile(string kind) => Path.Combine(Home.Data, "browser", kind);
 
-    static async Task<IBrowser?> TryConnect(string profile)
+    internal static async Task<IBrowser?> TryConnect(string profile)
     {
         var f = Path.Combine(profile, "DevToolsActivePort");
         if (!File.Exists(f)) return null;

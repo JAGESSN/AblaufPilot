@@ -151,9 +151,11 @@ static class Recorder
             for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); }, true);
             return;
           }
-          addEventListener('click', ev => { if (!ev.isTrusted) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); }, true);
+          // Enter in a field also "clicks" the submit button. The key alone repeats that already.
+          let enter = false; addEventListener('keyup', () => enter = false, true);
+          addEventListener('click', ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); }, true);
           addEventListener('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: e.selectedOptions[0]?.label ?? '' }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); }, true);
-          addEventListener('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (!['checkbox', 'radio', 'button', 'submit', 'password'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); } }, true);
+          addEventListener('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } }, true);
         })();
         """;
 
@@ -162,7 +164,7 @@ static class Recorder
         if (url.Length == 0) return (await BrowserRef.Attach("edge", ""), false);
         return (await BrowserRef.Launch("edge", url, false, false, default), true);
     }
-    static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got)
+    internal static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got)
     {
         var script = $"window.__apMode = '{mode}'; window.__apOn = false;\n" + Script;
         async Task Hook(IPage p)
@@ -216,12 +218,21 @@ static class Recorder
         var bar = new HintBar(L.T("Aufnahme im Browser läuft", "Recording in the browser"), (L.T("Verwerfen", "Discard"), () => end.TrySetResult(false)), (L.T("Fertig", "Done"), () => end.TrySetResult(true)));
         bar.Show();
         take.Changed += n => bar.Dispatcher.BeginInvoke(() => bar.Text = L.T($"Aufnahme im Browser läuft · {n} Aktionen", $"Recording in the browser · {n} actions"));
-        var gate = new SemaphoreSlim(1); // keeps the order
-        var last = "";
         try
         {
             b.Browser.Disconnected += (_, _) => end.TrySetResult(true);
-            await Listen(b.Page.Context, "record", async (p, m) =>
+            await Listen(b.Page.Context, "record", Writer(take));
+            await b.Page.BringToFrontAsync();
+            return await end.Task ? take.Done() : null;
+        }
+        finally { bar.Close(); }
+    }
+    /// <summary>Turns what the pages report into steps.</summary>
+    internal static Func<IFrame, JsonElement, Task> Writer(Take take)
+    {
+        var gate = new SemaphoreSlim(1); // keeps the order
+        var last = "";
+        return async (p, m) =>
             {
                 await gate.WaitAsync();
                 try
@@ -229,7 +240,7 @@ static class Recorder
                     string kind = m.GetProperty("kind").GetString()!, el = take.Element(m.GetProperty("name").GetString()!, "web", await Best(p, m)), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
                     // Enter reports the text and leaving the field reports it again.
                     var key = kind + el + v;
-                    if (kind == "fill" && key == last) return;
+                    if (kind is "fill" or "secret" && key == last) return;
                     last = kind == "enter" ? last : key;
                     switch (kind)
                     {
@@ -242,10 +253,6 @@ static class Recorder
                     }
                 }
                 finally { gate.Release(); }
-            });
-            await b.Page.BringToFrontAsync();
-            return await end.Task ? take.Done() : null;
-        }
-        finally { bar.Close(); }
+            };
     }
 }
