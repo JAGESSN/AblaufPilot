@@ -245,5 +245,9 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.extract", "element=css=li", "fields=N=a[data-m=\"a@b\"]\nH=a[data-m=\"a@b\"]@href"));
         Assert.Equal("[{\"N\":\"Eins\",\"H\":\"x1\"},{\"N\":\"Zwei\",\"H\":\"x2\"}]", J("DataFromWebPage"));
     }
+    [Fact] public async Task Failed_new_tab_does_not_stay_open()
+    {
+        await _l.Ok(S("browser.launch", "headless=true", "url=about:blank"), S("browser.newTab", "url=http://127.0.0.1:1/").Err("continue"), S("var.set", "name=N", "value=%Browser.TabCount%")); Assert.Equal("1", _l["N"]);
+    }
     // ----
 }

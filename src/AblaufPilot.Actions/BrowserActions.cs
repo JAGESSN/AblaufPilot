@@ -177,7 +177,7 @@ static class BrowserActions
         {
             var b = c.Handle<BrowserRef>("browser");
             var t = new BrowserRef { Browser = b.Browser, Page = await b.Page.Context.NewPageAsync() };
-            if (c.Text("url") is { Length: > 0 } u) await t.Go(u, 60, c.Ct);
+            if (c.Text("url") is { Length: > 0 } u) try { await t.Go(u, 60, c.Ct); } catch { await t.Page.CloseAsync(); throw; }
             c.Out("NewTab", t);
         });
         g.Add("closeTab", "Tab schließen", "Close tab").B().Web(c => Page(c).CloseAsync());
