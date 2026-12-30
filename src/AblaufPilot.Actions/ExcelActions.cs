@@ -36,6 +36,15 @@ static class ExcelActions
         IXLRangeAddress a = r.RangeAddress; int y1 = a.FirstAddress.RowNumber, x1 = a.FirstAddress.ColumnNumber;
         return s.Range(y1, x1, Math.Clamp(s.LastRowUsed()?.RowNumber() ?? 1, y1, a.LastAddress.RowNumber), Math.Clamp(s.LastColumnUsed()?.ColumnNumber() ?? 1, x1, a.LastAddress.ColumnNumber));
     }
+    /// <summary>The new name of a sheet. self: the sheet that is being renamed.</summary>
+    static string SheetName(Ctx c, IXLWorksheet? self = null)
+    {
+        var n = c.Text("name");
+        if (string.IsNullOrWhiteSpace(n) || n.Length > 31 || n.IndexOfAny([':', '\\', '/', '?', '*', '[', ']']) >= 0 || n[0] == '\'' || n[^1] == '\'')
+            throw new FlowException(L.T($"„{n}“ ist als Blattname nicht erlaubt. Möglich sind 1 bis 31 Zeichen ohne : \\ / ? * [ ] und ohne ' am Rand.", $"\"{n}\" is not allowed as a sheet name. Use 1 to 31 characters without : \\ / ? * [ ] and without ' at the ends."));
+        if (X(c).Book.Worksheets.Contains(n) && !n.Equals(self?.Name, StringComparison.OrdinalIgnoreCase)) throw new FlowException(L.T($"Ein Blatt namens „{n}“ gibt es schon.", $"A sheet named \"{n}\" already exists."));
+        return n;
+    }
     static IXLWorksheet SheetOf(Ctx c, string p)
     {
         return SheetOf(X(c).Book, c.Text(p));
@@ -160,12 +169,11 @@ static class ExcelActions
         g.Add("setSheet", "Blatt wechseln", "Set active Excel worksheet").E().Text("sheet", "Blatt (Name oder Nummer)", "Sheet (name or number)", true).Do(c => { X(c).Sheet = SheetOf(c, "sheet"); X(c).Sheet.SetTabActive(); });
         g.Add("addSheet", "Blatt hinzufügen", "Add new worksheet").E().Text("name", "Name", "Name", true).Enum("at", "Position", "Position", "end|Am Ende|Last", "start|Am Anfang|First").Do(c =>
         {
-            var b = X(c).Book; var n = c.Text("name");
-            if (b.Worksheets.Contains(n)) throw new FlowException(L.T("Ein Blatt mit diesem Namen gibt es schon.", "A sheet with this name already exists."));
+            var b = X(c).Book; var n = SheetName(c);
             X(c).Sheet = c.Text("at") == "start" ? b.AddWorksheet(n, 1) : b.AddWorksheet(n);
         });
-        g.Add("renameSheet", "Blatt umbenennen", "Rename Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Text("name", "Neuer Name", "New name", true).Do(c => { SheetOf(c, "sheet").Name = c.Text("name"); });
-        g.Add("copySheet", "Blatt kopieren", "Copy Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Text("name", "Name der Kopie", "Name of the copy", true).Do(c => { SheetOf(c, "sheet").CopyTo(c.Text("name")); });
+        g.Add("renameSheet", "Blatt umbenennen", "Rename Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Text("name", "Neuer Name", "New name", true).Do(c => { var s = SheetOf(c, "sheet"); s.Name = SheetName(c, s); });
+        g.Add("copySheet", "Blatt kopieren", "Copy Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Text("name", "Name der Kopie", "Name of the copy", true).Do(c => { SheetOf(c, "sheet").CopyTo(SheetName(c)); });
         g.Add("deleteSheet", "Blatt löschen", "Delete Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Do(c =>
         {
             var x = X(c); var s = SheetOf(c, "sheet");

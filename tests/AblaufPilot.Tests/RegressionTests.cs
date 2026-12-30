@@ -294,5 +294,13 @@ public sealed class RegressionTests : IDisposable
         Assert.False(Val.TryNum("NaN", out _));
     }
     [Fact] public async Task Broken_date_format_is_explained() { var r = await _l.Try(F([S("text.toDate", "text=1", "format=Q")])); Assert.Contains("Format", r.Error); Assert.DoesNotContain("Input", r.Error); }
+    [Fact] public async Task Impossible_sheet_names_are_explained()
+    {
+        foreach (var n in new[] { "a/b", "%' '%", new string('x', 32) })
+            foreach (var s in new[] { S("excel.addSheet", "name=" + n), S("excel.renameSheet", "sheet=1", "name=" + n), S("excel.copySheet", "sheet=1", "name=" + n) })
+            { var r = await _l.Try(F([S("excel.open", "mode=new"), s])); Assert.Contains("Blattname", r.Error); }
+        var twice = await _l.Try(F([S("excel.open", "mode=new"), S("excel.addSheet", "name=Zwei"), S("excel.renameSheet", "sheet=1", "name=zwei")]));
+        Assert.Contains("gibt es schon", twice.Error);
+    }
     // ----
 }
