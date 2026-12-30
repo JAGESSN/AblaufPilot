@@ -186,7 +186,13 @@ static class TextActions
         void Change(string id, string de, string en, Func<ActionDef, ActionDef> more, Action<Ctx, List<XElement>> act) =>
             more(X(id, de, en)).Out("XmlDocument", "Dokument", "Document").Do(c => { var d = new XDocument(Doc(c)); act(c, Find(c, d)); c.Out("XmlDocument", new XmlDoc(d)); });
 
-        g.Add("read", "XML aus Datei lesen", "Read XML from file").P("file", "file", "Datei", "File", true).Out("XmlDocument", "Dokument", "Document").Do(async c => c.Out("XmlDocument", new XmlDoc(Parse(await File.ReadAllTextAsync(c.Path("file"), c.Ct)))));
+        g.Add("read", "XML aus Datei lesen", "Read XML from file").P("file", "file", "Datei", "File", true).Out("XmlDocument", "Dokument", "Document").Do(async c => 
+        {
+            var f = c.Path("file");
+            // The declaration counts; a file whose declaration is wrong is still readable as text.
+            try { using var s = File.OpenRead(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
+            catch (System.Xml.XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(await File.ReadAllTextAsync(f, c.Ct)))); }
+        });
         g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => Doc(c).Save(c.Target("file")));
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
         {

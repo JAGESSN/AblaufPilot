@@ -150,5 +150,11 @@ public sealed class RegressionTests : IDisposable
             S("file.fromBase64", "base64=YQ==", "file=n4\\a.bin"), S("file.toBinary", "file=a.txt"), S("file.fromBinary", "data=%BinaryData%", "file=n5\\a.bin"));
         Assert.Equal(6, Directory.GetFiles(_l.Dir, "a.*", SearchOption.AllDirectories).Length);
     }
+    [Theory] [InlineData("ISO-8859-1", 28591)] [InlineData("windows-1252", 1252)] [InlineData("utf-8", 65001)] [InlineData("utf-16", 65001)]
+    public async Task Xml_is_read_in_its_encoding(string says, int page)
+    {
+        File.WriteAllText(_l.At("a.xml"), $"<?xml version=\"1.0\" encoding=\"{says}\"?><a>ü</a>", Encoding.GetEncoding(page));
+        await _l.Ok(S("xml.read", "file=a.xml"), S("xml.getValue", "xml=%XmlDocument%", "xpath=/a")); Assert.Equal("ü", _l["XmlElementValue"]);
+    }
     // ----
 }
