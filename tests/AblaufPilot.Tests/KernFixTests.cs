@@ -111,4 +111,29 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("var.set", "name=Leer", "value="), S("loop.foreach", "list=%Leer%").With(S("flow.throw", "message=x")), S("flow.log", "text=%Leer%"), S("if.switch", "value=%Leer%").With(S("if.case", "op=empty").With(S("var.set", "name=E", "value=1"))), S("list.merge", "first=%Leer%", "second=%[1]%"));
         Assert.Equal("1", _l["E"]); Assert.Equal("1", _l["OutputList"]);
     }
+    // ---- secrets
+    [Theory] [InlineData("%upper(P)%", "GEHEIM 7")] [InlineData("%lower(P)%", "geheim 7")] [InlineData("%trim(P)%", "Geheim 7")] [InlineData("%replace(P, 'Ge', 'da')%", "daheim 7")] [InlineData("%replace('a-b', '-', P)%", "aGeheim 7b")] [InlineData("%text(P)%", "Geheim 7")] [InlineData("%match(P, '[0-9]+')%", "7")] [InlineData("%join([P, 'x'], '-')%", "Geheim 7-x")] [InlineData("%format(T, 'yyyy')%", "2026")]
+    public void Functions_use_the_real_secret_and_keep_it_secret(string t, string want) => Assert.Equal(want, Bare(Ev(t, ("P", new SecretText("Geheim 7")), ("T", new SecretText("2026-12-30")))));
+    [Fact] public void Splitting_a_secret_gives_secrets() => Assert.Equal(["Geheim", "7"], Assert.IsType<List<object?>>(Ev("%split(P, ' ')%", ("P", new SecretText("Geheim 7")))).Select(Bare));
+    [Theory] [InlineData("%len(P)%", 8d)] [InlineData("%contains(P, 'heim')%", true)] [InlineData("%contains([P], 'Geheim 7')%", true)] [InlineData("%startsWith(P, 'ge')%", true)] [InlineData("%endsWith(P, '8')%", false)] [InlineData("%isEmpty(P)%", false)]
+    public void Facts_about_a_secret_are_plain(string t, object want) => Assert.Equal(want, Ev(t, ("P", new SecretText("Geheim 7"))));
+    [Theory] [InlineData("%number(P)%")] [InlineData("%min(P, 50)%")] [InlineData("%max([P, 1])%")] [InlineData("%round(P)%")] [InlineData("%abs(P)%")] [InlineData("%format(P, 'yyyy')%")] [InlineData("%match('a', Q)%")]
+    public void A_secret_is_never_revealed_as_number_or_in_an_error(string t)
+    {
+        var e = Assert.Throws<FlowException>(() => Ev(t, ("P", new SecretText("4711")), ("Q", new SecretText("(4711")))); Assert.DoesNotContain("4711", e.Message);
+    }
+    [Fact] public async Task Text_actions_keep_a_secret_secret()
+    {
+        await _l.Ok(S("flow.credential", "name=x"), S("text.case", "text=%Password%", "to=upper"), S("text.append", "text=a", "line=%Password%"), S("text.split", "text=%Password%", "separator=custom", "custom=h"), S("text.join", "list=%[Password, 'x']%", "separator=none"),
+            S("text.parse", "text=%Password%", "find=heim"), S("text.crop", "text=%Password%", "mode=after", "start=ge"), S("text.trim", "text=offen"));
+        Assert.Equal("GEHEIM", Bare(_l.Vars["TextWithNewCase"])); Assert.Equal("a" + Environment.NewLine + "geheim", Bare(_l.Vars["Result"])); Assert.Equal(["ge", "eim"], ((List<object?>)_l.Vars["TextList"]!).Select(Bare)); Assert.Equal("geheimx", Bare(_l.Vars["JoinedText"]));
+        Assert.Equal(2d, _l.Vars["Position"]); Assert.Equal("heim", Bare(_l.Vars["Match"])); Assert.Equal(true, _l.Vars["IsFlagFound"]); Assert.Equal("heim", Bare(_l.Vars["CroppedText"])); Assert.Equal("offen", _l.Vars["TrimmedText"]);
+    }
+    [Fact] public async Task Converting_a_secret_does_not_reveal_it()
+    {
+        var f = F(S("text.toNumber", "text=%N%"), S("text.toDate", "text=%D%"), S("text.toDate", "text=%N%x").Err("continue"), S("text.toDate", "text=%N%", "format=dd.MM.yyyy"));
+        f.Variables = [new() { Name = "N", Default = "4711", Sensitive = true }, new() { Name = "D", Default = "24.12.2026", Sensitive = true }];
+        var r = await _l.Try(f); Assert.Equal("4711", Bare(_l.Vars["TextAsNumber"])); Assert.Equal("2026-12-24", Bare(_l.Vars["TextAsDateTime"]));
+        Assert.False(r.Ok); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
+    }
 }

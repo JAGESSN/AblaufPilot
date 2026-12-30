@@ -425,6 +425,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public Runner Runner => runner;
     public Step Step => step;
     public CancellationToken Ct => runner.Ct;
+    bool _secret; // a parameter was secret
 
     // Here an empty value makes sense. Only a field that was left empty is a mistake.
     static readonly HashSet<string> MayBeEmpty = ["if.switch.value", "loop.foreach.list", "flow.log.text", "json.write.value", "list.merge.first", "list.merge.second", "list.common.first", "list.common.second", "list.subtract.first", "list.subtract.second", "text.join.list", "dialog.message.text", "keys.send.keys"];
@@ -433,6 +434,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public object? Value(string p)
     {
         var v = runner.Eval(Template(p));
+        _secret |= Val.HasSecret(v);
         var d = def.Params.FirstOrDefault(x => x.Name == p);
         if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && MayBeEmpty.Contains(def.Id + "." + p)))
             throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
@@ -474,7 +476,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secret && def.Group == "text" ? Val.Hide(v) : v);
     }
     public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, text, level));
 

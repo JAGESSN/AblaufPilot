@@ -388,7 +388,16 @@ public static class Functions
         "replace", "split", "join", "now", "today", "format", "if", "isEmpty", "number", "text", "match",
     };
 
-    public static object? Call(string name, List<object?> a) => name switch
+    /// <summary>Works on the real value of a secret. Texts made from it stay secret; as a number it stays refused.</summary>
+    public static object? Call(string name, List<object?> a)
+    {
+        if (name is "if" or "number" or "round" or "floor" or "ceil" or "abs" or "min" or "max" || !a.Any(Val.HasSecret)) return Plain(name, a);
+        try { return Val.Hide(Plain(name, a.Select(Val.Bare).ToList())); }
+        // The original message may quote the secret.
+        catch (Exception e) when (e is not ArgumentOutOfRangeException) { throw new FlowException(L.T($"„{name}“ ist mit diesem geheimen Wert nicht möglich.", $"\"{name}\" is not possible with this secret value.")); }
+    }
+
+    static object? Plain(string name, List<object?> a) => name switch
     {
         "upper" => Val.ToText(a[0]).ToUpper(), "lower" => Val.ToText(a[0]).ToLower(), "trim" => Val.ToText(a[0]).Trim(),
         "len" => a[0] is List<object?> l ? l.Count : a[0] is Table t ? t.Rows.Count : Val.ToText(a[0]).Length,

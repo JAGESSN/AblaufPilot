@@ -56,17 +56,21 @@ static class TextActions
             var t = c.Text("text"); var ci = CultureInfo.CurrentCulture;
             c.Out("TextWithNewCase", c.Text("to") switch { "upper" => t.ToUpper(ci), "lower" => t.ToLower(ci), "title" => ci.TextInfo.ToTitleCase(t.ToLower(ci)), _ => Regex.Replace(t.ToLower(ci), @"(^|[.!?]\s+)(\p{L})", m => m.Value.ToUpper(ci)) });
         });
-        T("toNumber", "Text in Zahl umwandeln", "Convert text to number").Notation().Out("TextAsNumber", "Zahl", "Number").Do(c => c.Out("TextAsNumber", c.Value("text") is double n ? n : Number(c)));
+        T("toNumber", "Text in Zahl umwandeln", "Convert text to number").Notation().Out("TextAsNumber", "Zahl", "Number").Do(c => c.Out("TextAsNumber", c.Value("text") switch { double n => n, SecretText => new SecretText(Val.NumText(Number(c))), _ => Number(c) }));
         g.Add("fromNumber", "Zahl in Text umwandeln", "Convert number to text").Num("number", "Zahl", "Number").Num("decimals", "Nachkommastellen", "Decimal places", "2").Bool("group", "Tausendertrennzeichen", "Thousands separator", true).Notation().Out("FormattedNumber", "Text", "Text")
             .Do(c => c.Out("FormattedNumber", c.Num("number").ToString((c.Bool("group") ? "N" : "F") + Math.Clamp(c.Int("decimals"), 0, 20), Culture(c))));
         T("toDate", "Text in Datum umwandeln", "Convert text to datetime").Text("format", "Format (leer = automatisch)", "Format (empty = automatic)").Out("TextAsDateTime", "Datum", "Datetime").Do(c =>
         {
-            var f = c.Text("format"); var t = c.Text("text").Trim();
-            if (f.Length == 0) { c.Out("TextAsDateTime", Val.ToDate(t)); return; }
+            var f = c.Text("format"); var t = c.Text("text").Trim(); var shown = Val.Short(c.Value("text"));
+            if (f.Length == 0)
+            {
+                try { c.Out("TextAsDateTime", Val.ToDate(t)); return; }
+                catch (FlowException) { throw new FlowException(L.T($"„{shown}“ ist kein Datum.", $"\"{shown}\" is not a date.")); }
+            }
             bool ok; DateTime d;
             try { ok = DateTime.TryParseExact(t, f, CultureInfo.CurrentCulture, DateTimeStyles.None, out d); }
             catch (FormatException e) { throw new FlowException(L.T($"„{f}“ ist kein gültiges Format. Beispiel: dd.MM.yyyy", $"\"{f}\" is not a valid format. Example: yyyy-MM-dd"), e); }
-            c.Out("TextAsDateTime", ok ? d : throw new FlowException(L.T($"„{t}“ passt nicht zum Format „{f}“.", $"\"{t}\" does not match the format \"{f}\".")));
+            c.Out("TextAsDateTime", ok ? d : throw new FlowException(L.T($"„{shown}“ passt nicht zum Format „{f}“.", $"\"{shown}\" does not match the format \"{f}\".")));
         });
         g.Add("fromDate", "Datum in Text umwandeln", "Convert datetime to text").Text("date", "Datum", "Datetime", true).Text("format", "Format", "Format", true, "dd.MM.yyyy HH:mm").Out("FormattedDateTime", "Text", "Text").Do(c => c.Out("FormattedDateTime", Functions.Format(c.Date("date"), c.Text("format"))));
         g.Add("random", "Zufallstext erzeugen", "Create random text").Num("length", "Länge", "Length", "12").Bool("upper", "Großbuchstaben", "Uppercase", true).Bool("lower", "Kleinbuchstaben", "Lowercase", true).Bool("digits", "Ziffern", "Digits", true).Bool("symbols", "Sonderzeichen", "Symbols").Out("RandomText", "Text", "Text").Do(c =>
@@ -75,7 +79,7 @@ static class TextActions
             if (set.Length == 0) throw new FlowException(L.T("Mindestens eine Zeichenart auswählen.", "Choose at least one kind of character."));
             c.Out("RandomText", RandomNumberGenerator.GetString(set, Math.Clamp(c.Int("length"), 1, 100_000)));
         });
-        g.Add("join", "Liste zu Text verbinden", "Join text").Text("list", "Liste", "List", true).Sep().Out("JoinedText", "Text", "Text").Do(c => c.Out("JoinedText", string.Join(SepOf(c), c.List("list").Select(Val.ToText))));
+        g.Add("join", "Liste zu Text verbinden", "Join text").Text("list", "Liste", "List", true).Sep().Out("JoinedText", "Text", "Text").Do(c => c.Out("JoinedText", string.Join(SepOf(c), c.List("list").Select(Val.Raw))));
         T("split", "Text aufteilen", "Split text").Sep().Bool("regex", "Trennzeichen ist Regex", "Separator is a regex", when: "separator=custom").Bool("skipEmpty", "Leere Teile weglassen", "Skip empty parts").Out("TextList", "Liste", "List").Do(c =>
         {
             var t = c.Text("text"); var s = SepOf(c);

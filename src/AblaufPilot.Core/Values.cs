@@ -297,6 +297,12 @@ public static partial class Val
     /// <summary>Text including revealed secrets. Only for passing a value into an action.</summary>
     public static string Raw(object? v) => v is SecretText s ? s.Reveal() : ToText(v);
 
+    public static bool HasSecret(object? v) => v is SecretText || v is List<object?> l && l.Any(HasSecret);
+    /// <summary>The value with its secrets revealed. Whatever is made from it has to go through Hide.</summary>
+    public static object? Bare(object? v) => v switch { SecretText s => s.Reveal(), List<object?> l => l.Select(Bare).ToList(), _ => v };
+    /// <summary>Makes texts secret, also those in a list. Yes/no and numbers stay plain.</summary>
+    public static object? Hide(object? v) => Norm(v) switch { string s => new SecretText(s), DateTime d => new SecretText(ToText(d)), List<object?> l => l.Select(Hide).ToList(), var x => x };
+
     public static bool IsEmpty(object? v) => v switch
     {
         null => true, string s => s.Length == 0, List<object?> l => l.Count == 0, Table t => t.Rows.Count == 0,
