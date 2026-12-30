@@ -18,7 +18,7 @@ Der Schalter in der Liste setzt einen Auslöser aus, ohne ihn zu löschen.
 
 Klick links auf **Auslöser**, dann auf **Neuer Auslöser**, und wähl den Flow und **Zeitplan**. Der Flow läuft dann so, wie du es einstellst:
 
-Zu einer Uhrzeit an bestimmten Tagen, in einem festen Abstand von Minuten oder als Cron-Ausdruck. Darunter stehen die nächsten Läufe, so siehst du sofort, ob es stimmt.
+Zu einer Uhrzeit an bestimmten Tagen, in einem festen Abstand von 1 bis 30 Minuten oder als Cron-Ausdruck. Darunter stehen die nächsten Läufe, so siehst du sofort, ob es stimmt.
 
 Ein Cron-Ausdruck hat fünf Felder: Minute, Stunde, Tag, Monat, Wochentag.
 
@@ -27,6 +27,8 @@ Ein Cron-Ausdruck hat fünf Felder: Minute, Stunde, Tag, Monat, Wochentag.
 | `0 8 * * 1-5` | montags bis freitags um 8:00 |
 | `*/15 * * * *` | alle 15 Minuten |
 | `30 17 1 * *` | am Ersten jedes Monats um 17:30 |
+
+> Cron zählt die Minuten in jeder Stunde neu. `*/45` läuft deshalb zur vollen Stunde und um Viertel vor, nicht alle 45 Minuten.
 
 War der PC im Standby, holt AblaufPilot einen Lauf nur nach, wenn er weniger als fünf Minuten zurückliegt. Sonst steht er als verpasst im Verlauf. War AblaufPilot beendet oder der PC aus, wird der Lauf weder nachgeholt noch vermerkt.
 

@@ -15,6 +15,8 @@ Nimm [Schaltfläche drücken](aktionen.md#schaltfläche-drücken) oder „Auslö
 
 `Strg+Umschalt+F12` stoppt ihn von überall. Meist fehlt in einer Schleife [Solange](aktionen.md#solange) etwas, das die Bedingung irgendwann falsch werden lässt.
 
+Beendest du AblaufPilot, während ein Flow läuft, stoppt es ihn vorher. Der Lauf steht als gestoppt im **Verlauf**.
+
 ## Ein Auslöser hat nicht ausgelöst
 
 - Lief AblaufPilot zu der Zeit? Das Symbol im Infobereich muss zu sehen sein.

@@ -1,6 +1,6 @@
 # Designer
 
-Hier baust du Flows. Du musst nichts speichern: Jede Änderung ist sofort gesichert.
+Hier baust du Flows. Du musst nichts speichern: Jede Änderung ist sofort gesichert. Klappt das einmal nicht, etwa weil ein anderes Programm die Datei sperrt, sagt AblaufPilot es, versucht es weiter und lässt den Flow so lange offen.
 
 ## Aktionen einfügen
 
@@ -16,9 +16,9 @@ Die Suche kennt auch Begriffe, die nicht im Namen stehen. Für „SVERWEIS“ fi
 
 Zieh Aktionen mit der Maus oder schieb sie mit `Alt+Pfeil hoch` und `Alt+Pfeil runter`. Mit `Strg` oder `Umschalt` wählst du mehrere aus. Ein Rechtsklick zeigt alles, was mit der Auswahl geht.
 
-Kopierte Aktionen kannst du auch in einen anderen Flow einfügen.
+Kopierte Aktionen kannst du auch in einen anderen Flow einfügen. Ihre UI-Elemente kommen mit. Eingefügt wird hinter der letzten ausgewählten Aktion.
 
-Mit `Strg+E` schaltest du eine Aktion ab, ohne sie zu löschen. Der Flow überspringt sie dann. Das hilft beim Ausprobieren.
+Mit `Strg+E` schaltest du eine Aktion ab, ohne sie zu löschen. Der Flow überspringt sie dann. Das hilft beim Ausprobieren. Schaltest du ein **Wenn** ab, laufen auch seine **Sonst**-Zweige nicht.
 
 ## Blöcke
 
@@ -39,7 +39,7 @@ Ein Subflow ist ein eigener Abschnitt im selben Flow. Er lohnt sich, wenn du die
 
 Alle Subflows teilen sich dieselben Variablen. „Haupt“ läuft immer zuerst und lässt sich nicht löschen.
 
-Einen ganz anderen Flow startest du mit [Anderen Flow ausführen](aktionen.md#anderen-flow-ausführen). Er hat eigene Variablen und bekommt Werte nur über seine [Ein- und Ausgaben](03-variablen.md#ein--und-ausgaben).
+Einen ganz anderen Flow startest du mit [Anderen Flow ausführen](aktionen.md#anderen-flow-ausführen). Er hat eigene Variablen und bekommt Werte nur über seine [Ein- und Ausgaben](03-variablen.md#ein--und-ausgaben). Benennst du einen Flow in der App um, passt AblaufPilot die Flows an, die ihn aufrufen.
 
 ## Einstellungen einer Aktion
 

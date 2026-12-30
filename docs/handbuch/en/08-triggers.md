@@ -18,7 +18,7 @@ The switch in the list turns a trigger off without deleting it.
 
 Click **Triggers** on the left, then **New trigger**, and choose the flow and **Schedule**. The flow then runs the way you set it:
 
-At a time on certain days, at a fixed interval of minutes, or as a cron expression. The next runs are shown below, so you see at once whether it is right.
+At a time on certain days, at a fixed interval of 1 to 30 minutes, or as a cron expression. The next runs are shown below, so you see at once whether it is right.
 
 A cron expression has five fields: minute, hour, day, month, weekday.
 
@@ -27,6 +27,8 @@ A cron expression has five fields: minute, hour, day, month, weekday.
 | `0 8 * * 1-5` | Monday to Friday at 8:00 |
 | `*/15 * * * *` | every 15 minutes |
 | `30 17 1 * *` | on the first of each month at 17:30 |
+
+> Cron counts the minutes anew in every hour. `*/45` therefore runs on the hour and at a quarter to, not every 45 minutes.
 
 If the PC was asleep, AblaufPilot only catches up on a run that is less than five minutes old. Otherwise the history lists it as missed. If AblaufPilot was closed or the PC was off, the run is neither caught up on nor listed.
 

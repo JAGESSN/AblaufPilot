@@ -15,6 +15,8 @@ Use [Press button](aktionen.md#press-button) or "Invoke without mouse". And keep
 
 `Ctrl+Shift+F12` stops it from anywhere. Usually a [Loop condition](aktionen.md#loop-condition) is missing something that makes the condition false at some point.
 
+If you quit AblaufPilot while a flow is running, it stops the flow first. The run is listed as stopped in the **History**.
+
 ## A trigger did not fire
 
 - Was AblaufPilot running at that time? Its icon must be visible in the tray.

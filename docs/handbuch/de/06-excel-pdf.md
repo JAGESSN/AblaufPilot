@@ -4,7 +4,7 @@ Excel muss dafür nicht installiert sein. AblaufPilot liest und schreibt die Dat
 
 ## Eine Excel-Datei bearbeiten
 
-1. [Excel-Datei öffnen](aktionen.md#excel-datei-öffnen) legt die Mappe in `%Excel%` ab.
+1. [Excel-Datei öffnen](aktionen.md#excel-datei-öffnen) legt die Mappe in `%Excel%` ab. Das Blatt gibst du mit Namen oder Nummer an.
 2. Lesen, schreiben, sortieren: Alle weiteren Aktionen benutzen `%Excel%`.
 3. [Excel speichern](aktionen.md#excel-speichern).
 4. [Excel schließen](aktionen.md#excel-schließen).
@@ -15,7 +15,7 @@ Unterstützt werden `.xlsx` und `.xlsm`. Alte `.xls`-Dateien speicherst du vorhe
 
 ## Tabellen lesen
 
-[Aus Excel lesen](aktionen.md#aus-excel-lesen) liest eine Zelle (`B2`), einen Bereich (`A1:C10`) oder ohne Angabe das ganze benutzte Blatt. Schalt **Erste Zeile enthält Spaltennamen** ein, dann sprichst du Spalten mit Namen an:
+[Aus Excel lesen](aktionen.md#aus-excel-lesen) liest eine Zelle (`B2`), einen Bereich (`A1:C10`) ganze Spalten (`A:C`, bis zur letzten gefüllten Zeile) oder ohne Angabe das ganze benutzte Blatt. Schalt **Erste Zeile enthält Spaltennamen** ein, dann sprichst du Spalten mit Namen an:
 
 ```
 %ExcelData[0]['Betrag']%

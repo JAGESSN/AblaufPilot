@@ -12,7 +12,7 @@ Hallo %UserInput%, du hast %Files.Count% Dateien.
 
 Der Knopf **{ }** am Feld fügt eine Variable ein. Groß- und Kleinschreibung ist bei Namen egal. Ein echtes Prozentzeichen schreibst du doppelt: `%%`.
 
-Mit [Variable setzen](aktionen.md#variable-setzen) legst du selbst eine an. Rechts unter **Variablen** siehst du alle. Nach einem Lauf stehen dort die Werte, ein Klick zeigt Listen und Tabellen ganz.
+Mit [Variable setzen](aktionen.md#variable-setzen) legst du selbst eine an. Rechts unter **Variablen** siehst du alle. Nach einem Lauf stehen dort die Werte, ein Klick zeigt Listen und Tabellen ganz. Setzt du eine Variable auf eine Liste oder Tabelle, bekommt sie eine eigene Kopie. Änderst du die eine, bleibt die andere, wie sie ist.
 
 ## Rechnen und vergleichen
 
@@ -27,7 +27,7 @@ Zwischen den Prozentzeichen darf gerechnet werden:
 
 - Rechnen: `+` `-` `*` `/` und `mod` für den Rest
 - Vergleichen: `=` `<>` `<` `>` `<=` `>=`
-- Verknüpfen: `and` `or` `not`, dazu Klammern
+- Verknüpfen: `and` `or` `not`, dazu Klammern. Steht das Ergebnis nach dem linken Teil fest, wird der rechte nicht mehr ausgewertet. So geht `%Liste.Count > 0 and Liste[0] = 'A'%` auch bei einer leeren Liste gut.
 - Text steht in einfachen oder doppelten Anführungszeichen: `'Text'`
 
 > Zahlen schreibst du im Ausdruck mit Punkt, also `1.19`. Kommt eine Zahl als Text wie „1.234,56“ aus einer Datei, macht [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) daraus eine echte Zahl.

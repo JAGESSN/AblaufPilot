@@ -1,6 +1,6 @@
 # Designer
 
-This is where you build flows. There is nothing to save: every change is stored at once.
+This is where you build flows. There is nothing to save: every change is stored at once. If that fails, for example because another program locks the file, AblaufPilot tells you, keeps trying and leaves the flow open until then.
 
 ## Adding actions
 
@@ -16,9 +16,9 @@ The search also knows words that are not in the name. For "VLOOKUP" it finds [Lo
 
 Drag actions with the mouse or move them with `Alt+Up` and `Alt+Down`. Hold `Ctrl` or `Shift` to select several. A right-click shows everything you can do with the selection.
 
-You can paste copied actions into another flow, too.
+You can paste copied actions into another flow, too. Their UI elements come along. They land after the last selected action.
 
-`Ctrl+E` switches an action off without deleting it. The flow then skips it, which helps while you try things out.
+`Ctrl+E` switches an action off without deleting it. The flow then skips it, which helps while you try things out. If you switch off an **If**, its **Else** branches do not run either.
 
 ## Blocks
 
@@ -39,7 +39,7 @@ A subflow is a separate section of the same flow. It pays off when you need the 
 
 All subflows share the same variables. "Main" always runs first and cannot be deleted.
 
-To start an entirely different flow, use [Run flow](aktionen.md#run-flow). It has its own variables and only receives values through its [inputs and outputs](03-variables.md#inputs-and-outputs).
+To start an entirely different flow, use [Run flow](aktionen.md#run-flow). It has its own variables and only receives values through its [inputs and outputs](03-variables.md#inputs-and-outputs). When you rename a flow in the app, AblaufPilot adjusts the flows that call it.
 
 ## Settings of an action
 
