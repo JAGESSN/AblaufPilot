@@ -31,15 +31,30 @@ static class WebActions
     }
     static HttpClient Client(bool redirect = true) => new(new SocketsHttpHandler { AllowAutoRedirect = redirect, AutomaticDecompression = DecompressionMethods.All });
     static Obj Headers(HttpResponseMessage r) { var o = new Obj(); foreach (var h in r.Headers.Concat(r.Content.Headers)) o[h.Key] = string.Join(", ", h.Value); return o; }
+    /// <summary>The content of an answer. The time limit applies to each pause, so large downloads may take longer.</summary>
+    static async Task Read(Ctx c, HttpResponseMessage r, Stream to)
+    {
+        var max = TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400)); var b = new byte[81920];
+        await using var s = await r.Content.ReadAsStreamAsync(c.Ct);
+        while (true)
+        {
+            using var t = CancellationTokenSource.CreateLinkedTokenSource(c.Ct); t.CancelAfter(max); int n;
+            try { n = await s.ReadAsync(b, t.Token); }
+            catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { var h = r.RequestMessage!.RequestUri!.Host; throw new FlowException(L.T($"{h} hat die Antwort nicht zu Ende geschickt.", $"{h} did not finish sending the response."), e); }
+            if (n == 0) return;
+            await to.WriteAsync(b.AsMemory(0, n), c.Ct);
+        }
+    }
     /// <summary>The answer as text. Servers often name the character set wrongly, then UTF-8 is the best guess.</summary>
-    static async Task<string> Body(HttpResponseMessage r, CancellationToken ct)
+    static async Task<string> Body(Ctx c, HttpResponseMessage r)
     {
         Encoding e = Encoding.UTF8;
         try { if (r.Content.Headers.ContentType?.CharSet?.Trim('"', '\'', ' ') is { Length: > 0 } n) e = Encoding.GetEncoding(n); } catch (ArgumentException) { }
-        using var s = new StreamReader(await r.Content.ReadAsStreamAsync(ct), e, true);
-        return await s.ReadToEndAsync(ct);
+        using var m = new MemoryStream(); await Read(c, r, m); m.Position = 0;
+        using var s = new StreamReader(m, e, true);
+        return s.ReadToEnd();
     }
-    static async Task<string> SaveTo(HttpResponseMessage r, string target, CancellationToken ct)
+    static async Task<string> SaveTo(Ctx c, HttpResponseMessage r, string target)
     {
         if (Directory.Exists(target) || target.EndsWith('\\'))
         {
@@ -51,7 +66,7 @@ static class WebActions
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         // An aborted download must not leave a file that looks complete.
         var part = target + ".part";
-        try { await using (var f = File.Create(part)) await r.Content.CopyToAsync(f, ct); File.Move(part, target, true); }
+        try { await using (var f = File.Create(part)) await Read(c, r, f); File.Move(part, target, true); }
         finally { File.Delete(part); }
         return target;
     }
@@ -71,14 +86,14 @@ static class WebActions
             }
             using var client = Client(c.Bool("redirect")); using var s = await Send(c, m, body, client);
             c.Out("StatusCode", (double)(int)s.StatusCode); c.Out("WebServiceResponseHeaders", Headers(s));
-            if (c.Bool("fail") && (int)s.StatusCode >= 400) throw new FlowException(L.T($"Der Dienst antwortet mit {(int)s.StatusCode} {s.ReasonPhrase}: ", $"The service responded with {(int)s.StatusCode} {s.ReasonPhrase}: ") + Val.Short(await Body(s, c.Ct), 300));
-            c.Out("WebServiceResponse", c.Text("file").Length > 0 ? new FileItem(await SaveTo(s, c.Path("file"), c.Ct)) : await Body(s, c.Ct));
+            if (c.Bool("fail") && (int)s.StatusCode >= 400) throw new FlowException(L.T($"Der Dienst antwortet mit {(int)s.StatusCode} {s.ReasonPhrase}: ", $"The service responded with {(int)s.StatusCode} {s.ReasonPhrase}: ") + Val.Short(await Body(c, s), 300));
+            c.Out("WebServiceResponse", c.Text("file").Length > 0 ? new FileItem(await SaveTo(c, s, c.Path("file"))) : await Body(c, s));
         });
         g.Add("download", "Aus dem Web herunterladen", "Download from web").Text("url", "Adresse", "URL", true).Enum("to", "Speichern", "Save", "file|In Datei oder Ordner|To file or folder", "text|Als Text in Variable|As text in variable").P("file", "save", "Datei oder Ordner", "File or folder", true, when: "to=file").Auth().Out("Downloaded", "Datei oder Text", "File or text").Do(async c =>
         {
             using var client = Client(); using var s = await Send(c, HttpMethod.Get, null, client);
             if (!s.IsSuccessStatusCode) throw new FlowException(L.T($"Herunterladen fehlgeschlagen: {(int)s.StatusCode} {s.ReasonPhrase}", $"Download failed: {(int)s.StatusCode} {s.ReasonPhrase}"));
-            c.Out("Downloaded", c.Text("to") == "text" ? await Body(s, c.Ct) : new FileItem(await SaveTo(s, c.Path("file") + (c.Text("file").TrimEnd().EndsWith('\\') ? "\\" : ""), c.Ct)));
+            c.Out("Downloaded", c.Text("to") == "text" ? await Body(c, s) : new FileItem(await SaveTo(c, s, c.Path("file"))));
         });
         g.Add("soap", "SOAP-Dienst aufrufen", "Invoke SOAP web service").Text("url", "Adresse", "URL", true).Text("action", "SOAPAction", "SOAPAction").P("body", "code", "XML des Aufrufs (Umschlag wird ergänzt)", "XML of the call (envelope is added)", true).Enum("version", "Version", "Version", "1.1", "1.2").Auth().Out("SoapResponse", "Antwort (XML)", "Response (XML)").Do(async c =>
         {
@@ -86,7 +101,7 @@ static class WebActions
             if (!x.Contains("Envelope")) x = $"<soap:Envelope xmlns:soap=\"{(v12 ? "http://www.w3.org/2003/05/soap-envelope" : "http://schemas.xmlsoap.org/soap/envelope/")}\"><soap:Body>{x}</soap:Body></soap:Envelope>";
             var body = new StringContent(x, Encoding.UTF8, v12 ? "application/soap+xml" : "text/xml"); var a = c.Text("action").Trim('"');
             if (v12) { if (a.Length > 0) body.Headers.ContentType!.Parameters.Add(new("action", $"\"{a}\"")); } else body.Headers.TryAddWithoutValidation("SOAPAction", $"\"{a}\"");
-            using var client = Client(); using var s = await Send(c, HttpMethod.Post, body, client); var t = await Body(s, c.Ct);
+            using var client = Client(); using var s = await Send(c, HttpMethod.Post, body, client); var t = await Body(c, s);
             if (!s.IsSuccessStatusCode) throw new FlowException(L.T($"Der Dienst antwortet mit {(int)s.StatusCode}: ", $"The service responded with {(int)s.StatusCode}: ") + Val.Short(t, 300));
             c.Out("SoapResponse", t);
         });

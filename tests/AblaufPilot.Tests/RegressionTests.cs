@@ -231,5 +231,13 @@ public sealed class RegressionTests : IDisposable
         (u, _) = Serve("Content-Type: text/plain; charset=" + cs, Encoding.UTF8.GetBytes("Grüße"));
         await _l.Ok(S("http.download", "url=" + u, "to=text")); Assert.Equal("Grüße", _l["Downloaded"]);
     }
+    [Fact] public async Task Stalled_answers_end_after_the_timeout()
+    {
+        foreach (var x in new[] { S("http.request", "timeout=1"), S("http.download", "to=text", "timeout=1"), S("http.download", "file=a.bin", "timeout=1") })
+        {
+            var (u, _) = Serve("Content-Length: 100", [65], 15000); x.Params["url"] = u; var t = DateTime.Now;
+            Assert.False((await _l.Try(x)).Ok); Assert.True((DateTime.Now - t).TotalSeconds < 6, "waited too long");
+        }
+    }
     // ----
 }
