@@ -309,7 +309,11 @@ public static partial class Val
                 return o;
             case JsonValueKind.Array: return e.EnumerateArray().Select(FromJson).ToList();
             case JsonValueKind.String: return e.GetString();
-            case JsonValueKind.Number: return e.GetDouble();
+            case JsonValueKind.Number:
+                // Long ids do not fit into a number exactly; as text no digit is lost.
+                var n = e.GetDouble();
+                var raw = e.GetRawText();
+                return raw.Length > 15 && raw.AsSpan().TrimStart('-').IndexOfAnyExceptInRange('0', '9') < 0 && System.Numerics.BigInteger.Parse(raw, Inv) != new System.Numerics.BigInteger(n) ? raw : n;
             case JsonValueKind.True: return true;
             case JsonValueKind.False: return false;
             default: return null;

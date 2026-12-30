@@ -55,5 +55,10 @@ public sealed class RegressionTests : IDisposable
         foreach (var x in a) foreach (var y in a) foreach (var z in a)
             if (Val.Order(x).CompareTo(Val.Order(y)) < 0 && Val.Order(y).CompareTo(Val.Order(z)) < 0) Assert.True(Val.Order(x).CompareTo(Val.Order(z)) < 0, $"{x} < {y} < {z}");
     }
+    [Fact] public async Task Long_numbers_in_json_keep_their_digits()
+    {
+        await _l.Ok(S("json.parse", "json={\"id\":12345678901234567890123,\"b\":9007199254740993,\"c\":900719925474099,\"d\":1.5}"));
+        Assert.Equal("{\"id\":\"12345678901234567890123\",\"b\":\"9007199254740993\",\"c\":900719925474099,\"d\":1.5}", J("JsonObject"));
+    }
     // ----
 }
