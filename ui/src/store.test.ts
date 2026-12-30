@@ -1,0 +1,37 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { Step, UiElement } from './types';
+
+// ---- a host that answers from memory
+let tell: (e: { data: any }) => void, sent: [string, any][] = [], fail: Record<string, string> = {}, wait: Record<string, Promise<unknown>> = {}, files: Record<string, any> = {};
+const kept = new Map<string, string>(), g = globalThis as any;
+const answer = (m: string, a: any): unknown => ({
+  'flow.load': () => structuredClone(files[a.name]), 'flow.save': () => { files[a.flow.name] = structuredClone(a); return []; },
+  'flow.rename': () => { files[a.to] = files[a.name]; files[a.to].flow.name = a.to; delete files[a.name]; return []; },
+}[m] ?? (() => []))();
+g.window = { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), chrome: { webview: {
+  addEventListener: (_: string, f: typeof tell) => { tell = f; },
+  postMessage: async ({ id, method, args }: any) => { sent.push([method, args]); await wait[method]; tell({ data: fail[method] ? { id, error: fail[method] } : { id, result: answer(method, args) } }); },
+} } };
+g.requestAnimationFrame = (f: () => void) => setTimeout(f, 0);
+g.document = { getElementById: () => null };
+g.localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+const S = await import('./store'), get = S.useStore.getState, set = S.useStore.setState;
+
+const s = (id: string, action = 'x', params: Record<string, string> = {}, children?: Step[]): Step => ({ id, action, params, ...(children && { children }) });
+const file = (name: string, steps: Step[], elements: UiElement[] = []) => { files[name] = { flow: { name, variables: [], subflows: [{ name: 'Main', steps }] }, elements }; };
+export const el = (name: string, selector: string) => ({ id: name + selector, name, kind: 'web', selector }) as unknown as UiElement;
+const main = () => get().doc!.flow.subflows[0].steps, ids = (l = main()): string => l.map(x => x.id + (x.children?.length ? '(' + ids(x.children) + ')' : '')).join(' ');
+export const event = (name: string, data: object) => tell({ data: { event: name, data } });
+const def = (shape: string, params: object[] = []) => ({ shape, params, outputs: [] }) as any;
+export const IF = [s('a'), s('i', 'if', {}, [s('b')]), s('e', 'else', {}, [s('c')]), s('f')];
+
+beforeEach(() => {
+  vi.useRealTimers(); sent = []; fail = {}; wait = {}; files = {}; kept.clear();
+  set({ doc: null, run: null, result: null, log: [], vars: {}, times: {}, breaks: new Set(), toasts: [], saving: false, sel: [], sub: 'Main', view: 'flows', defs: { x: def('step', [{ name: 'el', type: 'element' }, { name: 'sub', type: 'subflow' }]), if: def('if'), else: def('else'), elseIf: def('elseIf') } });
+});
+
+test('renaming another flow leaves the breakpoints where they belong', async () => {
+  file('A', [s('a')]); file('B', [s('b')]); kept.set('breaks:A', '["a"]'); kept.set('breaks:B', '["b"]');
+  await S.openFlow('A'); await S.closeFlow(); await S.renameFlow('B', 'C');
+  expect(kept.get('breaks:C')).toBe('["b"]'); expect(kept.has('breaks:B')).toBe(false); expect(kept.get('breaks:A')).toBe('["a"]');
+});

@@ -90,7 +90,8 @@ export async function renameFlow(from: string, to: string) {
   if (!flows) return;
   const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
   set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }) }));
-  localStorage.setItem('breaks:' + to, JSON.stringify([...get().breaks]));
+  const breaks = localStorage.getItem('breaks:' + from);
+  if (breaks) localStorage.setItem('breaks:' + to, breaks);
   localStorage.removeItem('breaks:' + from);
 }
 export async function duplicateFlow(name: string) { const flows = await ask<FlowInfo[]>('flow.duplicate', { name }); if (flows) set({ flows }); }
