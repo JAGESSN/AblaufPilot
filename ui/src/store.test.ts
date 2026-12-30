@@ -99,3 +99,16 @@ test('an edit during a rename does not bring the old file back', async () => {
   go(); await done; await vi.advanceTimersByTimeAsync(1000);
   expect(Object.keys(files)).toEqual(['B']); expect(files.B.flow.subflows[0].steps[0].disabled).toBe(true);
 });
+
+test('moving with the keyboard jumps over an If and its branches', async () => {
+  file('A', IF); await S.openFlow('A');
+  set({ sel: ['a'] }); S.nudge(1); expect(ids()).toBe('i(b) e(c) a f');
+  S.nudge(-1); expect(ids()).toBe('a i(b) e(c) f');
+  set({ sel: ['f'] }); S.nudge(-1); expect(ids()).toBe('a f i(b) e(c)');
+});
+test('a branch moved with the keyboard stays with its If', async () => {
+  file('A', [s('i', 'if'), s('1', 'elseIf'), s('2', 'elseIf'), s('e', 'else'), s('f')]); await S.openFlow('A');
+  set({ sel: ['1'] }); S.nudge(-1); expect(ids()).toBe('i 1 2 e f');
+  S.nudge(1); expect(ids()).toBe('i 2 1 e f'); S.nudge(1); expect(ids()).toBe('i 2 1 e f');
+  set({ sel: ['e'] }); S.nudge(1); S.nudge(-1); expect(ids()).toBe('i 2 1 e f');
+});

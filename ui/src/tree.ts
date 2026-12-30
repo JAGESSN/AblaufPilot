@@ -67,6 +67,8 @@ export function move(steps: Step[], ids: Set<string>, loc: Loc): Step[] {
 
 export const copyOf = (s: Step): Step => ({ ...s, id: newId(), ...(s.children && { children: s.children.map(copyOf) }) });
 
+export const isBranch = (s?: Shape) => s === 'else' || s === 'elseIf';
+
 /** "Else" belongs to its "If": whoever moves or deletes the If takes the branches along. */
 export function withBranches(steps: Step[], ids: Set<string>, shape: (action: string) => Shape | undefined): Set<string> {
   const r = new Set(ids);

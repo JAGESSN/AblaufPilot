@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
-import { all, copyOf, find, insert, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
+import { all, copyOf, find, insert, isBranch, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
 import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
@@ -246,8 +246,13 @@ export function nudge(dir: -1 | 1) {
   edit(l => {
     const ids = branches(sel), f = find(l, sel[0])!;
     const at = f.siblings.map((s, i) => (ids.has(s.id) ? i : -1)).filter(i => i >= 0);
-    const i = dir < 0 ? at[0] - 1 : at.at(-1)! + 2;
-    return i < 0 || i > f.siblings.length ? l : move(l, ids, { parent: f.loc.parent, index: i });
+    const sh = (i: number) => shapeOf(f.siblings[i]?.action ?? ''), last = at.at(-1)!;
+    let i = dir < 0 ? at[0] - 1 : last + 2;
+    if (i < 0 || i > f.siblings.length) return l;
+    // A branch changes places with its neighbour branch only, everything else jumps over the whole If.
+    if (isBranch(sh(at[0]))) { if (sh(last) === 'else' || sh(dir < 0 ? i : last + 1) !== 'elseIf') return l; }
+    else while (isBranch(sh(i))) i += dir;
+    return move(l, ids, { parent: f.loc.parent, index: i });
   });
 }
 
