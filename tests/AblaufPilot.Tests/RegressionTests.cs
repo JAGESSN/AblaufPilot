@@ -76,5 +76,10 @@ public sealed class RegressionTests : IDisposable
     }
     [Theory] [InlineData("CON")] [InlineData("nul")] [InlineData("COM1")] [InlineData("aux.x")] public void Reserved_names_are_refused(string n) => Assert.Throws<FlowException>(() => FlowStore.CheckName(n));
     [Theory] [InlineData("Konto")] [InlineData("COM10")] [InlineData("Con Bericht")] [InlineData("Auxilium.x")] public void Similar_names_are_fine(string n) => FlowStore.CheckName(n);
+    [Fact] public async Task Parallel_saves_do_not_collide()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => { for (var n = 0; n < 50; n++) FlowStore.WriteAtomic(_l.At("x.json"), "a" + i); })));
+        Assert.Single(Directory.GetFiles(_l.Dir));
+    }
     // ----
 }

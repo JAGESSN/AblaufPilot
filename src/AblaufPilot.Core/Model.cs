@@ -212,8 +212,15 @@ public sealed partial class FlowStore(string root)
     public static void WriteAtomic(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, true);
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, text);
+            // A reader or a virus scanner may hold the file for a moment.
+            for (var i = 0; ; i++)
+                try { File.Move(tmp, path, true); return; }
+                catch (Exception e) when (i < 20 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(10 + i * 5); }
+        }
+        catch { File.Delete(tmp); throw; }
     }
 }
