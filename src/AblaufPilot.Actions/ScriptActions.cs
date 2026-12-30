@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text;
 
 namespace AblaufPilot.Actions;
@@ -7,15 +8,22 @@ namespace AblaufPilot.Actions;
 public sealed class CmdRef : IProps, IAsyncDisposable
 {
     readonly Process _p;
+    readonly nint _console;
+    readonly AnonymousPipeServerStream _keys = new(PipeDirection.Out), _screen = new(PipeDirection.In), _out = new(PipeDirection.In, HandleInheritability.Inheritable);
+    bool _done;
     readonly StringBuilder _buf = new();
     readonly StringBuilder _all = new();
     public string Kind => L.T("CMD-Sitzung", "CMD session");
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
     public CmdRef(string dir)
     {
-        _p = Process.Start(new ProcessStartInfo("cmd.exe", "/d /q /k chcp 65001>nul") { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false) })!;
-        _ = Pump(_p.StandardOutput); _ = Pump(_p.StandardError);
+        // From a pipe cmd reads byte by byte and loses every non-ASCII character. From a console it reads real characters. /f:off: a tab is a tab, not a completion.
+        (_p, _console) = Native.StartInConsole(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /q /f:off /k chcp 65001>nul", dir, _keys.ClientSafePipeHandle, _screen.ClientSafePipeHandle, _out.ClientSafePipeHandle);
+        _keys.DisposeLocalCopyOfClientHandle(); _screen.DisposeLocalCopyOfClientHandle(); _out.DisposeLocalCopyOfClientHandle();
+        _ = Pump(new StreamReader(_out, new UTF8Encoding(false))); _ = Drain();
     }
+    /// <summary>What the console shows is of no interest, but it stops when nobody reads it.</summary>
+    async Task Drain() { try { await _screen.CopyToAsync(Stream.Null); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
     async Task Pump(StreamReader r)
     {
         var b = new char[4096];
@@ -25,14 +33,17 @@ public sealed class CmdRef : IProps, IAsyncDisposable
     public void Write(string s)
     {
         if (_p.HasExited) throw new FlowException(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
-        _p.StandardInput.Write(s); _p.StandardInput.Flush();
+        _keys.Write(Encoding.UTF8.GetBytes(s.ReplaceLineEndings("\r"))); _keys.Flush();
     }
     public string Read() { lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
     public bool Seen(string t) { lock (_buf) return _all.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
     public async ValueTask DisposeAsync()
     {
+        if (_done) return;
+        _done = true;
         try { if (!_p.HasExited) { _p.Kill(true); await _p.WaitForExitAsync(); } } catch (InvalidOperationException) { }
-        _p.Dispose();
+        Native.ClosePseudoConsole(_console);
+        _keys.Dispose(); _screen.Dispose(); _out.Dispose(); _p.Dispose();
     }
 }
 

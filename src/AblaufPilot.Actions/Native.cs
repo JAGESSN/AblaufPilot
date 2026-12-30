@@ -40,6 +40,34 @@ public static class Native
         EnumWindows((h, _) => { if (IsWindowVisible(h) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) r.Add(h); return true; }, 0);
         return r;
     }
+    [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public int cb; public nint r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public nint r3, stdin, stdout, stderr, attributes; }
+    [DllImport("kernel32.dll")] static extern int CreatePseudoConsole(int size, SafeHandle input, SafeHandle output, uint flags, out nint console);
+    [DllImport("kernel32.dll")] public static extern void ClosePseudoConsole(nint console);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(nint list, uint flags, nint attribute, nint value, nint size, nint r1, nint r2);
+    [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(nint list);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessW(string app, char[] line, nint pa, nint ta, bool inherit, uint flags, nint env, string dir, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public nint process, thread; public int pid, tid; }
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
+    /// <summary>Starts a program that reads the keyboard of its own invisible console but writes into a pipe.</summary>
+    public static unsafe (System.Diagnostics.Process Process, nint Console) StartInConsole(string exe, string args, string dir, SafeHandle keys, SafeHandle screen, SafeHandle output)
+    {
+        Marshal.ThrowExceptionForHR(CreatePseudoConsole(120 | 30 << 16, keys, screen, 0, out var con));
+        nint size = 0, handle = output.DangerousGetHandle(), list = 0;
+        var ready = false;
+        try
+        {
+            InitializeProcThreadAttributeList(0, 2, 0, ref size);
+            list = Marshal.AllocHGlobal(size);
+            // The pipe is the only handle the program inherits. An empty input makes Windows put the console there.
+            if (!(ready = InitializeProcThreadAttributeList(list, 2, 0, ref size)) || !UpdateProcThreadAttribute(list, 0, 0x20016, con, nint.Size, 0, 0) || !UpdateProcThreadAttribute(list, 0, 0x20002, (nint)(&handle), nint.Size, 0, 0)) throw new System.ComponentModel.Win32Exception();
+            var si = new STARTUPINFOEX { cb = sizeof(STARTUPINFOEX), flags = 0x100, stdout = handle, stderr = handle, attributes = list };
+            if (!CreateProcessW(exe, $"\"{exe}\" {args}\0".ToCharArray(), 0, 0, true, 0x80000, 0, dir, ref si, out var pi)) throw new System.ComponentModel.Win32Exception();
+            try { return (System.Diagnostics.Process.GetProcessById(pi.pid), con); } finally { CloseHandle(pi.process); CloseHandle(pi.thread); }
+        }
+        catch { ClosePseudoConsole(con); throw; }
+        finally { if (ready) DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); }
+    }
     [DllImport("user32.dll")] public static extern nint GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(nint h, uint msg, nint w, nint l);
