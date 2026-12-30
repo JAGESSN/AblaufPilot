@@ -1,0 +1,148 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace AblaufPilot.App;
+
+/// <summary>What the page may ask for. Each method gets its arguments as JSON and returns something serialisable.</summary>
+public sealed class Api
+{
+    readonly Dictionary<string, Func<JsonElement, Task<object?>>> _m = [];
+    readonly Func<Func<object?>, Task<object?>> _ui;
+    public Settings Settings { get; private set; } = Paths.Read<Settings>("settings.json");
+    public Runs Runs { get; }
+    public Triggers Triggers { get; }
+    readonly Ai _ai;
+    public event Action? SettingsChanged;
+
+    static string S(JsonElement a, string n) => a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+    void On(string name, Func<JsonElement, object?> f) => _m[name] = a => Task.FromResult(f(a));
+    void Do(string name, Action<JsonElement> f) => _m[name] = a => { f(a); return Task.FromResult<object?>(null); };
+
+    /// <param name="ui">runs on the window thread</param>
+    /// <param name="aside">runs on the window thread while the window is out of the way</param>
+    /// <param name="notify">message for the user, true when it is a problem</param>
+    public Api(Action<string, object> send, Func<Func<object?>, Task<object?>> ui, Func<Func<Task<object?>>, Task<object?>> aside, Action<string, bool> notify)
+    {
+        _ui = ui;
+        L.Lang = Settings.Language;
+        Runs = new(send);
+        Triggers = new(Runs, notify);
+        _ai = new(() => Settings.Ai);
+        var store = Host.Store;
+
+        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names });
+        On("flows", _ => Flows());
+        On("flow.load", a => new { flow = store.Load(S(a, "name")), elements = store.LoadElements(S(a, "name")) });
+        On("flow.create", a =>
+        {
+            var n = S(a, "name").Trim();
+            if (Directory.Exists(store.Dir(n))) throw new FlowException(L.T($"„{n}“ gibt es schon.", $"\"{n}\" already exists."));
+            store.Save(new() { Name = n });
+            return Flows();
+        });
+        On("flow.save", a =>
+        {
+            var f = a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!;
+            var e = a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!;
+            store.Save(f); store.SaveElements(f.Name, e);
+            return Validator.Check(Host.Actions, f, e);
+        });
+        On("flow.check", a => Validator.Check(Host.Actions, a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!, a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!));
+        On("flow.rename", a => { store.Rename(S(a, "name"), S(a, "to").Trim()); Triggers.Renamed(S(a, "name"), S(a, "to").Trim()); return Flows(); });
+        On("flow.duplicate", a =>
+        {
+            string from = S(a, "name"), to = from + L.T(" Kopie", " copy");
+            for (var i = 2; Directory.Exists(store.Dir(to)); i++) to = from + L.T(" Kopie ", " copy ") + i;
+            var src = store.Dir(from);
+            foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories)) { var t = Path.Combine(store.Dir(to), Path.GetRelativePath(src, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
+            store.Save(store.Load(to));
+            return Flows();
+        });
+        // Goes to the recycle bin, so a mistake can be undone without asking first.
+        On("flow.delete", a =>
+        {
+            if (!store.Exists(S(a, "name"))) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(store.Dir(S(a, "name")), Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            return Flows();
+        });
+        Do("flow.folder", a => { using var _ = Process.Start("explorer.exe", "\"" + store.Dir(S(a, "name")) + "\""); });
+
+        On("triggers", _ => Triggers.List());
+        On("trigger.set", a => { Triggers.Set(a.GetProperty("trigger").Deserialize<Trigger>(Paths.Json)!); return Triggers.List(); });
+        On("trigger.delete", a => { Triggers.Remove(S(a, "id")); return Triggers.List(); });
+        On("cron.next", a => Triggers.Upcoming(S(a, "cron"), 3));
+        On("history", _ => History.All());
+
+        // Picking and recording: the window steps aside and comes back with the result.
+        _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") == "web" ? await Recorder.PickWeb(S(a, "url")) : await Picker.Desktop()); };
+        _m["record"] = a => { Free(); var taken = a.GetProperty("taken").Deserialize<string[]>()!; return aside(async () => S(a, "kind") == "web" ? await Recorder.Web(S(a, "url"), taken) : await Recorder.Desktop(taken)); };
+        _m["image.pick"] = a => aside(async () =>
+        {
+            using var b = await Picker.Region();
+            if (b is null) return null;
+            var n = 1; while (File.Exists(Path.Combine(store.Dir(S(a, "flow")), L.T("bild-", "image-") + n + ".png"))) n++;
+            var f = L.T("bild-", "image-") + n + ".png";
+            b.Save(Path.Combine(store.Dir(S(a, "flow")), f), System.Drawing.Imaging.ImageFormat.Png);
+            return f;
+        });
+
+        On("ai.prepare", a => _ai.Prepare(S(a, "kind"), S(a, "wish"), a.TryGetProperty("flow", out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<Flow>(Paths.Json) : null,
+            a.TryGetProperty("elements", out var e) && e.ValueKind == JsonValueKind.Array ? e.Deserialize<List<UiElement>>(Paths.Json)! : [], S(a, "step"), S(a, "error")));
+        _m["ai.send"] = async a => await _ai.Send(S(a, "id"));
+        Do("ai.cancel", _ => _ai.Cancel());
+        _m["ai.models"] = async _ => await _ai.Models();
+        On("ai.key", a => { if (a.TryGetProperty("key", out _)) Ai.SetKey(S(a, "key")); return Ai.HasKey; });
+        On("autostart", a => { if (a.TryGetProperty("on", out var v)) Autostart = v.GetBoolean(); return Autostart; });
+
+        Do("run.start", a => Runs.Start(S(a, "name"), new()
+        {
+            Breakpoints = a.TryGetProperty("breakpoints", out var b) ? b.Deserialize<HashSet<string>>()! : [],
+            StartAt = S(a, "startAt") is { Length: > 0 } at ? at : null, StartSubflow = S(a, "subflow") is { Length: > 0 } sf ? sf : null,
+            Step = a.TryGetProperty("step", out var st) && st.ValueKind == JsonValueKind.True, StepDelayMs = Math.Clamp(Settings.StepDelayMs, 0, 10000),
+        }));
+        Do("run.stop", _ => Runs.Stop());
+        Do("run.pause", _ => Runs.Pause());
+        Do("run.resume", _ => Runs.Resume());
+        Do("run.step", _ => Runs.StepOnce());
+
+        On("settings.set", a => { Settings = a.GetProperty("settings").Deserialize<Settings>(Paths.Json)!; L.Lang = Settings.Language; Paths.Write("settings.json", Settings); SettingsChanged?.Invoke(); return Settings; });
+        On("credentials", _ => Secrets.List());
+        On("credential.set", a => { Secrets.Set(S(a, "name"), S(a, "user"), S(a, "password")); return Secrets.List(); });
+        On("credential.delete", a => { Secrets.Delete(S(a, "name")); return Secrets.List(); });
+        _m["pickPath"] = a => _ui(() =>
+        {
+            if (S(a, "type") == "folder") { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog() == true ? d.FolderName : null; }
+            Microsoft.Win32.FileDialog f = S(a, "type") == "save" ? new Microsoft.Win32.SaveFileDialog() : new Microsoft.Win32.OpenFileDialog();
+            if (S(a, "type") == "image") f.Filter = L.T("Bilder", "Images") + "|*.png;*.jpg;*.jpeg;*.bmp";
+            return f.ShowDialog() == true ? f.FileName : null;
+        });
+    }
+
+    void Free() { if (Runs.Busy) throw new FlowException(L.T("Bitte erst den laufenden Flow beenden.", "Please finish the running flow first.")); }
+
+    /// <summary>Starts in the tray when Windows starts, only for this user.</summary>
+    static bool Autostart
+    {
+        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("AblaufPilot") is not null; }
+        set { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey); if (value) k.SetValue("AblaufPilot", "\"" + Environment.ProcessPath + "\" --tray"); else k.DeleteValue("AblaufPilot", false); }
+    }
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    static object Flows() => Host.Store.List().OrderByDescending(f => f.Modified).Select(f => new { name = f.Name, description = f.Description, steps = f.Steps, modified = f.Modified });
+
+    /// <summary>Request {id, method, args} in, {id, result} or {id, error} out.</summary>
+    public async Task<string> Handle(string json)
+    {
+        var id = 0;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            id = d.RootElement.GetProperty("id").GetInt32();
+            var m = d.RootElement.GetProperty("method").GetString()!;
+            if (!_m.TryGetValue(m, out var f)) throw new FlowException("Unknown method " + m);
+            var a = d.RootElement.TryGetProperty("args", out var x) && x.ValueKind == JsonValueKind.Object ? x : JsonDocument.Parse("{}").RootElement;
+            return JsonSerializer.Serialize(new { id, result = await f(a) }, Paths.Json);
+        }
+        catch (Exception e) { return JsonSerializer.Serialize(new { id, error = Runner.Describe(e) }, Paths.Json); }
+    }
+}

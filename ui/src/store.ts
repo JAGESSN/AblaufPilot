@@ -1,0 +1,339 @@
+import { create } from 'zustand';
+import { call, on } from './bridge';
+import { all, copyOf, find, insert, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
+import type { ActionDef, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
+
+export interface Doc { flow: Flow; elements: UiElement[] }
+export interface Run { flow: string; state: 'running' | 'paused'; current?: string }
+export interface Result { ok: boolean; cancelled: boolean; error?: string; errorStep?: string; ms: number }
+export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
+export type View = 'flows' | 'triggers' | 'history' | 'designer' | 'settings';
+export type Side = 'step' | 'vars' | 'elements' | 'ai';
+
+interface State {
+  ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[];
+  settings: Settings; flows: FlowInfo[]; view: View;
+  doc: Doc | null; past: Doc[]; future: Doc[]; sub: string; sel: string[]; closed: Set<string>; issues: Issue[]; saving: boolean;
+  breaks: Set<string>; run: Run | null; result: Result | null; times: Record<string, number>; log: LogLine[]; vars: Record<string, Preview>;
+  side: Side; drawer: 'log' | 'issues' | null; palette: boolean; fresh: boolean; toasts: Toast[];
+}
+export const useStore = create<State>(() => ({
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, ai: { provider: 'off', url: '', model: '' } }, flows: [], view: 'flows',
+  doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
+  breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [],
+}));
+const get = useStore.getState, set = useStore.setState;
+
+export const secs = (ms: number) => (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1).replace('.', t(',', '.')) + ' s');
+export const t = (de: string, en: string) => (get().settings.language === 'en' ? en : de);
+export const tx = (x: Text2) => t(x.de, x.en);
+export const shapeOf = (action: string) => get().defs[action]?.shape;
+export const subName = (n: string) => (n === 'Main' ? t('Haupt', 'Main') : n);
+
+// ---- messages
+let toastId = 0;
+export function toast(text: string, bad = false, action?: Toast['action']) {
+  const id = ++toastId;
+  set(s => ({ toasts: [...s.toasts.slice(-2), { id, text, bad, action }] }));
+  setTimeout(() => dismiss(id), bad ? 8000 : 5000);
+}
+export const dismiss = (id: number) => set(s => ({ toasts: s.toasts.filter(x => x.id !== id) }));
+/** Runs a host call and shows its error, if any. */
+export async function ask<T>(method: string, args: object = {}): Promise<T | undefined> {
+  try { return await call<T>(method, args); } catch (e) { toast((e as Error).message, true); return undefined; }
+}
+
+// ---- start
+export async function init() {
+  const d = await call<any>('init');
+  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions });
+}
+export async function setSettings(p: Partial<Settings>) {
+  const settings = { ...get().settings, ...p };
+  set({ settings });
+  await ask('settings.set', { settings });
+  if (p.language && get().doc) check();
+}
+
+// ---- flows
+export async function refreshFlows() { const flows = await ask<FlowInfo[]>('flows'); if (flows) set({ flows }); }
+export async function openFlow(name: string, fresh = false) {
+  await flush();
+  const doc = await ask<Doc>('flow.load', { name });
+  if (!doc) return;
+  const breaks = new Set<string>(JSON.parse(localStorage.getItem('breaks:' + name) ?? '[]'));
+  const same = get().run?.flow === name;
+  set({ doc, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], view: 'designer', breaks, side: 'step', fresh, ...(!same && { result: null, times: {}, log: [], vars: {} }) });
+  check();
+}
+export async function closeFlow() { await flush(); await refreshFlows(); set({ view: 'flows', doc: null, drawer: null }); }
+export async function createFlow() {
+  const names = new Set(get().flows.map(f => f.name.toLowerCase()));
+  const base = t('Neuer Flow', 'New flow');
+  let name = base;
+  for (let i = 2; names.has(name.toLowerCase()); i++) name = base + ' ' + i;
+  const flows = await ask<FlowInfo[]>('flow.create', { name });
+  if (flows) { set({ flows }); await openFlow(name, true); }
+}
+export async function renameFlow(from: string, to: string) {
+  to = to.trim();
+  if (!to || to === from) return;
+  await flush();
+  const flows = await ask<FlowInfo[]>('flow.rename', { name: from, to });
+  if (!flows) return;
+  const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
+  set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }) }));
+  localStorage.setItem('breaks:' + to, JSON.stringify([...get().breaks]));
+  localStorage.removeItem('breaks:' + from);
+}
+export async function duplicateFlow(name: string) { const flows = await ask<FlowInfo[]>('flow.duplicate', { name }); if (flows) set({ flows }); }
+export async function deleteFlow(name: string) {
+  const flows = await ask<FlowInfo[]>('flow.delete', { name });
+  if (flows) { set({ flows }); toast(t(`„${name}“ liegt jetzt im Papierkorb.`, `"${name}" is now in the recycle bin.`)); }
+}
+
+// ---- editing: every change is one undo step, typing in the same field is joined
+let lastKey = '', lastAt = 0, timer = 0, pending: Promise<void> = Promise.resolve();
+export function change(f: (d: Doc) => Doc, key = '') {
+  const { doc, past } = get();
+  if (!doc) return;
+  const next = f(doc);
+  if (next === doc) return;
+  const join = key !== '' && key === lastKey && Date.now() - lastAt < 1500;
+  lastKey = key; lastAt = Date.now();
+  set({ doc: next, past: join ? past : [...past.slice(-199), doc], future: [], saving: true });
+  later();
+}
+function later() { clearTimeout(timer); timer = window.setTimeout(() => void save(), 400); }
+function save() {
+  clearTimeout(timer); timer = 0;
+  // One after the other, so an older state never overwrites a newer one.
+  pending = pending.then(async () => {
+    const doc = get().doc;
+    if (!doc) return;
+    const issues = await ask<Issue[]>('flow.save', doc);
+    if (issues && get().doc?.flow.name === doc.flow.name) set({ issues, saving: get().doc !== doc });
+  });
+  return pending;
+}
+export const flush = () => (timer ? save() : pending);
+async function check() { const d = get().doc; const issues = d && await ask<Issue[]>('flow.check', d); if (issues) set({ issues }); }
+
+export function undo() { step('past', 'future'); }
+export function redo() { step('future', 'past'); }
+function step(from: 'past' | 'future', to: 'past' | 'future') {
+  const s = get();
+  const d = s[from].at(-1);
+  if (!d || !s.doc) return;
+  lastKey = '';
+  const sub = d.flow.subflows.some(x => x.name === s.sub) ? s.sub : 'Main';
+  const steps = d.flow.subflows.find(x => x.name === sub)!.steps;
+  set({ doc: d, [from]: s[from].slice(0, -1), [to]: [...s[to], s.doc], sub, sel: s.sel.filter(i => find(steps, i)), saving: true } as Partial<State>);
+  later();
+}
+
+export const stepsOf = (s: State) => s.doc?.flow.subflows.find(x => x.name === s.sub)?.steps ?? NONE;
+const NONE: Step[] = [];
+export function edit(f: (l: Step[]) => Step[], key = '') {
+  change(d => {
+    const { sub } = get();
+    const old = d.flow.subflows.find(x => x.name === sub)!;
+    const steps = f(old.steps);
+    return steps === old.steps ? d : { ...d, flow: { ...d.flow, subflows: d.flow.subflows.map(x => (x === old ? { ...x, steps } : x)) } };
+  }, key);
+}
+export const editStep = (id: string, f: (s: Step) => Step, key = '') => edit(l => update(l, id, f), key && id + key);
+export const editFlow = (p: Partial<Flow>, key = '') => change(d => ({ ...d, flow: { ...d.flow, ...p } }), key);
+
+export function addAction(id: string, at?: Loc) {
+  const { defs, sel } = get();
+  const def = defs[id];
+  if (!def) return;
+  const s: Step = { id: newId(), action: id, params: {} };
+  if (def.shape === 'switch') s.children = [{ id: newId(), action: 'if.case', params: {} }];
+  edit(l => insert(l, at ?? placeFor(l, sel.at(-1), def, shapeOf), [s]));
+  set({ sel: [s.id], side: 'step' });
+  open([s.id]);
+}
+function open(ids: string[]) {
+  const s = get(), closed = new Set(s.closed);
+  for (const id of ids) for (let p = find(stepsOf(s), id)?.loc.parent; p; p = find(stepsOf(s), p)?.loc.parent) closed.delete(p);
+  if (closed.size !== s.closed.size) set({ closed });
+}
+const branches = (ids: string[]) => withBranches(stepsOf(get()), new Set(ids), shapeOf);
+export const moveSteps = (ids: string[], to: Loc) => edit(l => move(l, branches(ids), to));
+export function deleteSteps(ids = get().sel) {
+  if (!ids.length) return;
+  const l = stepsOf(get()), gone = branches(ids), f = find(l, ids[0])!;
+  edit(x => remove(x, gone)[0]);
+  const after = find(l, ids[0]) && f.siblings.slice(f.loc.index).find(x => !gone.has(x.id));
+  const before = f.siblings.slice(0, f.loc.index).findLast(x => !gone.has(x.id));
+  const next = after?.id ?? before?.id ?? f.loc.parent;
+  set({ sel: next && find(stepsOf(get()), next) ? [next] : [] });
+}
+export function duplicateSteps(ids = get().sel) { const p = pack(ids); if (p) place(p.steps, ids); }
+export function toggleSteps(ids = get().sel) {
+  const l = stepsOf(get()), off = !ids.every(i => find(l, i)?.step.disabled);
+  edit(x => ids.reduce((a, i) => update(a, i, s => { const { disabled: _, ...r } = s; return off ? { ...r, disabled: true } : r; }), x));
+}
+/** Up or down among the siblings, an If together with its branches. */
+export function nudge(dir: -1 | 1) {
+  const { sel } = get();
+  if (!sel.length) return;
+  edit(l => {
+    const ids = branches(sel), f = find(l, sel[0])!;
+    const at = f.siblings.map((s, i) => (ids.has(s.id) ? i : -1)).filter(i => i >= 0);
+    const i = dir < 0 ? at[0] - 1 : at.at(-1)! + 2;
+    return i < 0 || i > f.siblings.length ? l : move(l, ids, { parent: f.loc.parent, index: i });
+  });
+}
+
+// ---- clipboard: readable JSON, with the UI elements the steps use
+export function pack(ids = get().sel) {
+  const { doc } = get();
+  const steps = remove(stepsOf(get()), branches(ids))[1];
+  if (!steps.length || !doc) return null;
+  const used = new Set(all(steps).flatMap(s => Object.values(s.params)));
+  return { ablaufpilot: 1, steps, elements: doc.elements.filter(e => used.has(e.name)) };
+}
+export function paste(text: string): boolean {
+  let d: { ablaufpilot?: number; steps?: Step[]; elements?: UiElement[] };
+  try { d = JSON.parse(text); } catch { return false; }
+  if (d?.ablaufpilot !== 1 || !Array.isArray(d.steps)) return false;
+  const known = new Set(get().doc?.elements.map(e => e.name));
+  place(d.steps, get().sel, (d.elements ?? []).filter(e => !known.has(e.name)));
+  return true;
+}
+function place(steps: Step[], after: string[], elements: UiElement[] = [], variables: FlowVar[] = []) {
+  const items = steps.map(copyOf), { sub } = get();
+  change(d => ({
+    elements: elements.length ? [...d.elements, ...elements] : d.elements,
+    flow: { ...d.flow, variables: variables.length ? [...d.flow.variables, ...variables] : d.flow.variables, subflows: d.flow.subflows.map(x => {
+      if (x.name !== sub) return x;
+      const last = after.length ? [...withBranches(x.steps, new Set(after), shapeOf)].map(i => find(x.steps, i)!).filter(f => f.loc.parent === find(x.steps, after[0])!.loc.parent).at(-1) : null;
+      return { ...x, steps: insert(x.steps, last ? { parent: last.loc.parent, index: last.loc.index + 1 } : { parent: null, index: x.steps.length }, items) };
+    }) },
+  }));
+  set({ sel: items.map(i => i.id) });
+}
+
+export function insertAnswer(a: AiAnswer) {
+  const known = new Set(get().doc!.flow.variables.map(v => v.name.toLowerCase()));
+  place(a.steps, get().sel, [], a.variables.filter(v => !known.has(v.name.toLowerCase())));
+}
+
+// ---- picking and recording: the window steps aside until the user is done
+export async function record(kind: 'desktop' | 'web', url = '') {
+  const d = get().doc;
+  const r = d && await ask<{ steps: Step[]; elements: UiElement[] } | null>('record', { kind, url, taken: d.elements.map(e => e.name) });
+  if (!r) return;
+  if (!r.steps.length) return toast(t('Es wurde nichts aufgezeichnet.', 'Nothing was recorded.'));
+  place(r.steps, get().sel, r.elements);
+}
+/** Picks an element, stores it with a free name and returns that name. */
+export async function pickElement(kind: 'desktop' | 'web', url = '', replace?: string): Promise<string | undefined> {
+  const e = await ask<UiElement | null>('element.pick', { kind, url }), d = get().doc;
+  if (!e || !d) return undefined;
+  if (replace) { change(x => ({ ...x, elements: x.elements.map(y => (y.id === replace ? { ...y, kind: e.kind, selector: e.selector } : y)) })); return undefined; }
+  const same = d.elements.find(x => x.selector === e.selector && x.kind === e.kind);
+  if (same) return same.name;
+  const base = e.name.replaceAll('%', '').trim() || 'Element', names = new Set(d.elements.map(x => x.name.toLowerCase()));
+  let name = base;
+  for (let i = 2; names.has(name.toLowerCase()); i++) name = base + ' ' + i;
+  change(x => ({ ...x, elements: [...x.elements, { ...e, name }] }));
+  return name;
+}
+
+// ---- names used in several places
+/** Renames a subflow or element everywhere it is chosen as a parameter. */
+export function renameUses(type: 'subflow' | 'element', from: string, to: string, d: Doc): Doc {
+  const { defs } = get();
+  const go = (l: Step[]): Step[] => l.map(s => {
+    const hit = (defs[s.action]?.params ?? []).filter(p => p.type === type && s.params[p.name] === from);
+    const err = type === 'subflow' && s.onError?.mode === 'subflow' && s.onError.target === from;
+    if (!hit.length && !err && !s.children) return s;
+    return { ...s, params: hit.length ? { ...s.params, ...Object.fromEntries(hit.map(p => [p.name, to])) } : s.params, ...(err && { onError: { ...s.onError!, target: to } }), ...(s.children && { children: go(s.children) }) };
+  });
+  return { ...d, flow: { ...d.flow, subflows: d.flow.subflows.map(x => ({ ...x, steps: go(x.steps) })) } };
+}
+export function addSubflow() {
+  const names = new Set(get().doc!.flow.subflows.map(x => x.name));
+  let i = 1;
+  while (names.has('Subflow' + i)) i++;
+  editFlow({ subflows: [...get().doc!.flow.subflows, { name: 'Subflow' + i, steps: [] }] });
+  set({ sub: 'Subflow' + i, sel: [] });
+}
+export function renameSubflow(from: string, to: string) {
+  to = to.trim();
+  if (!to || to === from || from === 'Main') return;
+  if (get().doc!.flow.subflows.some(x => x !== undefined && x.name.toLowerCase() === to.toLowerCase() && x.name !== from)) return toast(t(`„${to}“ gibt es schon.`, `"${to}" already exists.`), true);
+  change(d => { const r = renameUses('subflow', from, to, d); return { ...r, flow: { ...r.flow, subflows: r.flow.subflows.map(x => (x.name === from ? { ...x, name: to } : x)) } }; });
+  set(s => ({ sub: s.sub === from ? to : s.sub }));
+}
+export function deleteSubflow(name: string) {
+  if (name === 'Main') return;
+  editFlow({ subflows: get().doc!.flow.subflows.filter(x => x.name !== name) });
+  if (get().sub === name) set({ sub: 'Main', sel: [] });
+}
+export function goTo(sub: string, id?: string) { set({ sub, sel: id ? [id] : [], side: 'step' }); if (id) { open([id]); reveal(id); } }
+export const reveal = (id: string) => requestAnimationFrame(() => document.getElementById('s-' + id)?.scrollIntoView({ block: 'nearest' }));
+
+/** All variable names the flow can know, for suggestions. */
+export function variableNames(d: Doc): string[] {
+  const { defs } = get(), r = new Set(d.flow.variables.map(v => v.name));
+  for (const s of d.flow.subflows.flatMap(x => all(x.steps))) {
+    const def = defs[s.action];
+    def?.outputs.forEach(o => r.add(s.outputs?.[o.name] || o.name));
+    def?.params.filter(p => p.type === 'variable').forEach(p => r.add(s.params[p.name] ?? ''));
+  }
+  r.delete('');
+  return [...r].sort((a, b) => a.localeCompare(b));
+}
+
+// ---- running
+export function toggleBreak(id: string) {
+  const breaks = new Set(get().breaks);
+  if (!breaks.delete(id)) breaks.add(id);
+  set({ breaks });
+  localStorage.setItem('breaks:' + get().doc!.flow.name, JSON.stringify([...breaks]));
+}
+export async function start(o: { step?: boolean; startAt?: string } = {}, name = get().doc?.flow.name) {
+  if (!name || get().run) return;
+  await flush();
+  const { breaks, sub, doc } = get();
+  set({ result: null, times: {}, log: [], vars: {} });
+  await ask('run.start', { name, breakpoints: doc ? [...breaks] : [], ...(o.step && { step: true }), ...(o.startAt && { startAt: o.startAt, subflow: sub }) });
+}
+export function playPause() {
+  const { run } = get();
+  if (!run) return start();
+  return ask(run.state === 'paused' ? 'run.resume' : 'run.pause');
+}
+export const stepOnce = () => (get().run ? ask('run.step') : start({ step: true }));
+export const stop = () => get().run && ask('run.stop');
+
+on('notice', d => toast(d.text, d.bad));
+on('run', d => {
+  if (d.state === 'started') return set({ run: { flow: d.flow, state: 'running' } });
+  const s = get(), here = s.doc?.flow.name === d.flow;
+  set({ run: null, result: d });
+  if (d.ok || d.cancelled) { if (!here) toast(d.ok ? t(`„${d.flow}“ ist fertig.`, `"${d.flow}" finished.`) : t(`„${d.flow}“ wurde gestoppt.`, `"${d.flow}" was stopped.`)); return; }
+  if (!here) return toast(`${d.flow}: ${d.error}`, true);
+  const at = d.errorStep && s.doc!.flow.subflows.find(x => find(x.steps, d.errorStep));
+  if (at) goTo(at.name, d.errorStep);
+});
+on('steps', (d: { events: LogLine[]; vars: Record<string, Preview> }) => {
+  const s = get(), times = { ...s.times }, log: LogLine[] = [];
+  let run = s.run;
+  for (const e of d.events) {
+    if (e.kind === 'log') log.push(e);
+    else if (e.kind === 'stepDone') times[e.step!] = e.ms;
+    else if (run && e.kind === 'step') run = { ...run, current: e.step };
+    else if (run && e.kind === 'paused') {
+      run = { ...run, state: 'paused', current: e.step ?? run.current };
+      const at = s.doc?.flow.name === run.flow && s.doc.flow.subflows.find(x => find(x.steps, run!.current!));
+      if (at) queueMicrotask(() => { set({ sub: at.name }); open([run!.current!]); reveal(run!.current!); });
+    } else if (run && e.kind === 'resumed') run = { ...run, state: 'running' };
+  }
+  set({ run, times, vars: { ...s.vars, ...d.vars }, log: log.length ? [...s.log, ...log].slice(-2000) : s.log });
+});

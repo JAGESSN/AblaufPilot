@@ -1,0 +1,127 @@
+import type { ActionDef, Shape, Step } from './types';
+
+/** A place between steps: child number `index` of `parent` (null = top level). */
+export interface Loc { parent: string | null; index: number }
+export interface Row { kind: 'step' | 'end' | 'empty'; step: Step; depth: number; loc: Loc; line: number; last: boolean }
+
+const HOLDS = new Set<Shape>(['if', 'elseIf', 'else', 'loop', 'switch', 'case', 'default', 'region', 'onError']);
+export const holds = (s?: Shape) => !!s && HOLDS.has(s);
+export const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
+
+export function find(steps: Step[], id: string, parent: string | null = null): { step: Step; loc: Loc; siblings: Step[] } | null {
+  for (let i = 0; i < steps.length; i++) {
+    if (steps[i].id === id) return { step: steps[i], loc: { parent, index: i }, siblings: steps };
+    const r = steps[i].children && find(steps[i].children!, id, steps[i].id);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** Changes one step; everything untouched keeps its identity, so only that row renders again. */
+export function update(steps: Step[], id: string, f: (s: Step) => Step): Step[] {
+  let hit = false;
+  const r = steps.map(s => {
+    if (s.id === id) { hit = true; return f(s); }
+    if (!s.children) return s;
+    const c = update(s.children, id, f);
+    if (c === s.children) return s;
+    hit = true;
+    return { ...s, children: c };
+  });
+  return hit ? r : steps;
+}
+
+/** Takes steps out, children included, and returns them in document order. */
+export function remove(steps: Step[], ids: Set<string>): [rest: Step[], removed: Step[]] {
+  const out: Step[] = [];
+  const go = (l: Step[]): Step[] => {
+    let changed = false;
+    const r: Step[] = [];
+    for (const s of l) {
+      if (ids.has(s.id)) { out.push(s); changed = true; continue; }
+      const c = s.children && go(s.children);
+      if (c !== s.children) { changed = true; r.push({ ...s, children: c }); } else r.push(s);
+    }
+    return changed ? r : l;
+  };
+  return [go(steps), out];
+}
+
+export function insert(steps: Step[], loc: Loc, items: Step[]): Step[] {
+  if (loc.parent === null) return steps.toSpliced(loc.index, 0, ...items);
+  return update(steps, loc.parent, s => ({ ...s, children: (s.children ?? []).toSpliced(loc.index, 0, ...items) }));
+}
+
+export function contains(steps: Step[], ids: Set<string>, id: string): boolean {
+  return steps.some(s => (ids.has(s.id) && (s.id === id || !!find(s.children ?? [], id))) || contains(s.children ?? [], ids, id));
+}
+
+/** Returns the same list when the target lies inside the moved steps. */
+export function move(steps: Step[], ids: Set<string>, loc: Loc): Step[] {
+  if (loc.parent !== null && contains(steps, ids, loc.parent)) return steps;
+  const mark: Step = { id: '~', action: '', params: {} };
+  const [rest, moved] = remove(insert(steps, loc, [mark]), ids);
+  const at = find(rest, '~')!.loc;
+  return insert(remove(rest, new Set(['~']))[0], at, moved);
+}
+
+export const copyOf = (s: Step): Step => ({ ...s, id: newId(), ...(s.children && { children: s.children.map(copyOf) }) });
+
+/** "Else" belongs to its "If": whoever moves or deletes the If takes the branches along. */
+export function withBranches(steps: Step[], ids: Set<string>, shape: (action: string) => Shape | undefined): Set<string> {
+  const r = new Set(ids);
+  const go = (l: Step[]) => {
+    let take = false;
+    for (const s of l) {
+      const sh = shape(s.action);
+      const branch = sh === 'elseIf' || sh === 'else';
+      take = r.has(s.id) ? sh === 'if' || (take && branch) : take && branch;
+      if (take) r.add(s.id);
+      if (s.children) go(s.children);
+    }
+  };
+  go(steps);
+  return r;
+}
+
+/** Flat list for the screen. A block ends with its own row, so there is a place to drop behind it. */
+export function rows(steps: Step[], shape: (action: string) => Shape | undefined, closed: Set<string>): Row[] {
+  const r: Row[] = [];
+  let line = 0;
+  const go = (l: Step[], parent: string | null, depth: number) => l.forEach((step, index) => {
+    const loc = { parent, index };
+    r.push({ kind: 'step', step, depth, loc, line: ++line, last: false });
+    if (!holds(shape(step.action))) return;
+    const kids = step.children ?? [];
+    if (closed.has(step.id)) { line += count(kids); return; }
+    if (kids.length) go(kids, step.id, depth + 1);
+    else r.push({ kind: 'empty', step, depth: depth + 1, loc: { parent: step.id, index: 0 }, line: 0, last: false });
+    const next = shape(l[index + 1]?.action ?? '');
+    r.push({ kind: 'end', step, depth, loc, line: 0, last: next !== 'else' && next !== 'elseIf' });
+  });
+  go(steps, null, 0);
+  return r;
+}
+export const count = (l: Step[]): number => l.reduce((n, s) => n + 1 + count(s.children ?? []), 0);
+export const all = (l: Step[]): Step[] => l.flatMap(s => [s, ...all(s.children ?? [])]);
+
+/** Where a new step goes: into an open block, otherwise behind the selected step. */
+export function placeFor(steps: Step[], selected: string | undefined, add: ActionDef, shape: (action: string) => Shape | undefined): Loc {
+  const f = selected ? find(steps, selected) : null;
+  if (!f) return { parent: null, index: steps.length };
+  const sh = shape(f.step.action);
+  const branch = add.shape === 'else' || add.shape === 'elseIf';
+  const isCase = add.shape === 'case' || add.shape === 'default';
+  if (isCase && sh === 'switch') return { parent: f.step.id, index: f.step.children?.length ?? 0 };
+  if (holds(sh) && !(branch && (sh === 'if' || sh === 'elseIf')) && !(isCase && (sh === 'case' || sh === 'default'))) return { parent: f.step.id, index: 0 };
+  let i = f.loc.index + 1;
+  // Nothing may stand between an If and its Else.
+  if (!branch) while (['else', 'elseIf'].includes(shape(f.siblings[i]?.action ?? '') ?? '')) i++;
+  return { parent: f.loc.parent, index: i };
+}
+
+export const isActive = (p: { when?: string }, get: (n: string) => string) => {
+  if (!p.when) return true;
+  const i = p.when.indexOf('=');
+  return p.when.slice(i + 1).split('|').includes(get(p.when.slice(0, i)));
+};

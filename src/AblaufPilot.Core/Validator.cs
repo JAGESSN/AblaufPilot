@@ -1,0 +1,84 @@
+namespace AblaufPilot.Core;
+
+public sealed record Issue(string Level, string Subflow, string StepId, string? Param, string Message);
+
+public static class Validator
+{
+    public static List<Issue> Check(Registry reg, Flow flow, IEnumerable<UiElement> elements)
+    {
+        var issues = new List<Issue>();
+        var known = new HashSet<string>(flow.Variables.Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
+        var elementNames = elements.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in flow.Subflows) Collect(s.Steps);
+
+        void Collect(List<Step> steps)
+        {
+            foreach (var s in steps)
+            {
+                if (reg.Find(s.Action) is { } d)
+                {
+                    foreach (var o in d.Outputs) known.Add(s.Outputs is { } so && so.TryGetValue(o.Name, out var n) ? n.Trim().Trim('%') : o.Name);
+                    foreach (var p in d.Params.Where(p => p.Type == "variable")) known.Add(s.Params.GetValueOrDefault(p.Name, "").Trim().Trim('%'));
+                }
+                if (s.Children is { } c) Collect(c);
+            }
+        }
+
+        foreach (var sub in flow.Subflows)
+        {
+            var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Labels(sub.Steps);
+            Walk(sub.Steps, false, null);
+
+            void Labels(List<Step> steps)
+            {
+                foreach (var s in steps)
+                {
+                    if (reg.Find(s.Action)?.Shape == Shape.Label && s.Disabled != true && !labels.Add(s.Params.GetValueOrDefault("name", "")))
+                        issues.Add(new("error", sub.Name, s.Id, "name", L.T("Diese Sprungmarke gibt es doppelt.", "This label exists twice.")));
+                    if (s.Children is { } c) Labels(c);
+                }
+            }
+
+            void Walk(List<Step> steps, bool inLoop, Shape? parent)
+            {
+                var chain = false;
+                foreach (var s in steps)
+                {
+                    if (s.Disabled == true) continue;
+                    void Add(string level, string? p, string de, string en) => issues.Add(new(level, sub.Name, s.Id, p, L.T(de, en)));
+                    var d = reg.Find(s.Action);
+                    if (d is null) { Add("error", null, $"Unbekannte Aktion „{s.Action}“.", $"Unknown action \"{s.Action}\"."); chain = false; continue; }
+                    if (d.Shape is Shape.Else or Shape.ElseIf && !chain) Add("error", null, "Braucht direkt davor ein „Wenn“.", "Needs an \"If\" directly before it.");
+                    if (d.Shape != Shape.Comment) chain = d.Shape is Shape.If or Shape.ElseIf;
+                    if (d.Shape is Shape.Case or Shape.Default && parent != Shape.Switch) Add("error", null, "Gehört in eine Fallunterscheidung.", "Belongs inside a switch.");
+                    if (parent == Shape.Switch && d.Shape is not (Shape.Case or Shape.Default or Shape.Comment)) Add("error", null, "In einer Fallunterscheidung sind nur Fälle erlaubt.", "Only cases are allowed inside a switch.");
+                    if (s.Action is "loop.exit" or "loop.next" && !inLoop) Add("error", null, "Nur innerhalb einer Schleife möglich.", "Only possible inside a loop.");
+
+                    string Get(string n) => s.Params.TryGetValue(n, out var v) ? v : d.Params.FirstOrDefault(x => x.Name == n)?.Default ?? "";
+                    foreach (var p in d.Params)
+                    {
+                        if (!ActionDef.IsActive(p, Get)) continue;
+                        var v = Get(p.Name);
+                        if (p.Required && string.IsNullOrWhiteSpace(v)) { Add("error", p.Name, $"„{p.Label.De}“ fehlt.", $"\"{p.Label.En}\" is missing."); continue; }
+                        var used = new List<string>();
+                        if (Expr.Check(v, used) is { } err) { Add("error", p.Name, err, err); continue; }
+                        foreach (var u in used.Distinct(StringComparer.OrdinalIgnoreCase).Where(u => !known.Contains(u)))
+                            Add("error", p.Name, $"Variable „{u}“ wird nirgends gesetzt.", $"Variable \"{u}\" is never set.");
+                        if (v.Contains('%') || v.Length == 0) continue;
+                        if (p.Type == "enum" && p.Options!.All(o => o.Value != v)) Add("error", p.Name, $"„{v}“ ist keine gültige Auswahl.", $"\"{v}\" is not a valid choice.");
+                        if (p.Type == "number" && !Val.TryNum(v, out _)) Add("error", p.Name, $"„{v}“ ist keine Zahl.", $"\"{v}\" is not a number.");
+                        if (p.Type == "subflow" && flow.Subflows.All(x => !x.Name.Equals(v, StringComparison.OrdinalIgnoreCase))) Add("error", p.Name, $"Subflow „{v}“ gibt es nicht.", $"Subflow \"{v}\" does not exist.");
+                        if (p.Type == "label" && s.Action == "flow.goto" && !labels.Contains(v)) Add("error", p.Name, $"Sprungmarke „{v}“ gibt es nicht.", $"Label \"{v}\" does not exist.");
+                        if (p.Type == "element" && !elementNames.Contains(v) && v.IndexOfAny(['[', '#', '.', '=', '/', '>']) < 0)
+                            Add("warn", p.Name, $"Kein UI-Element heißt „{v}“. Es wird als Selektor verwendet.", $"No UI element is named \"{v}\". It is used as a selector.");
+                    }
+                    if (s.OnError is { Mode: "goto" } g && !labels.Contains(g.Target ?? "")) Add("error", null, "Fehlerbehandlung: Die Sprungmarke gibt es nicht.", "Error handling: the label does not exist.");
+                    if (s.OnError is { Mode: "subflow" } h && flow.Subflows.All(x => x.Name != h.Target)) Add("error", null, "Fehlerbehandlung: Den Subflow gibt es nicht.", "Error handling: the subflow does not exist.");
+                    if (s.Children is { } c) Walk(c, inLoop || d.Shape == Shape.Loop, d.Shape);
+                }
+            }
+        }
+        return issues;
+    }
+}

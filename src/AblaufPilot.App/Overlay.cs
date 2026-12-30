@@ -1,0 +1,191 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Rect = System.Drawing.Rectangle;
+
+namespace AblaufPilot.App;
+
+/// <summary>Global mouse and key events, seen before the target program gets them. Return true to swallow one.</summary>
+sealed class Hooks : IDisposable
+{
+    delegate nint Proc(int code, nint w, nint l);
+    [StructLayout(LayoutKind.Sequential)] struct MS { public int X, Y; public uint Data, Flags, Time; public nint Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct KB { public int Vk, Scan; public uint Flags, Time; public nint Extra; }
+    [DllImport("user32.dll", SetLastError = true)] static extern nint SetWindowsHookExW(int id, Proc p, nint mod, uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(nint h);
+    [DllImport("user32.dll")] static extern nint CallNextHookEx(nint h, int code, nint w, nint l);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern nint GetModuleHandleW(string? n);
+
+    readonly nint _m, _k;
+    readonly Proc _mp, _kp; // kept, or the collector would take them while Windows still calls them
+
+    /// <param name="mouse">message (0x201 left down, 0x202 left up, 0x204 right down …), x, y</param>
+    /// <param name="key">virtual key, pressed</param>
+    public Hooks(Func<int, int, int, bool> mouse, Func<int, bool, bool> key)
+    {
+        _mp = (c, w, l) => { if (c >= 0 && w != 0x200) { var s = Marshal.PtrToStructure<MS>(l); if (mouse((int)w, s.X, s.Y)) return 1; } return CallNextHookEx(0, c, w, l); };
+        _kp = (c, w, l) => { if (c >= 0) { var s = Marshal.PtrToStructure<KB>(l); if (key(s.Vk, w is 0x100 or 0x104)) return 1; } return CallNextHookEx(0, c, w, l); };
+        var mod = GetModuleHandleW(null);
+        _m = SetWindowsHookExW(14, _mp, mod, 0); _k = SetWindowsHookExW(13, _kp, mod, 0);
+        if (_m == 0 || _k == 0) { Dispose(); throw new FlowException(L.T("Windows erlaubt gerade keine Aufzeichnung.", "Windows does not allow recording right now.")); }
+    }
+    public void Dispose() { if (_m != 0) UnhookWindowsHookEx(_m); if (_k != 0) UnhookWindowsHookEx(_k); }
+    public static bool Down(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+/// <summary>Frame around an element. Clicks go straight through it.</summary>
+sealed class Frame : Window
+{
+    [DllImport("user32.dll")] static extern int GetWindowLongW(nint h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLongW(nint h, int i, int v);
+    readonly Border _box = new() { BorderThickness = new(2.5), CornerRadius = new(6), BorderBrush = new SolidColorBrush(Color.FromRgb(0x3F, 0x7D, 0xFF)), Background = new SolidColorBrush(Color.FromArgb(0x22, 0x3F, 0x7D, 0xFF)) };
+    readonly TextBlock _label = new() { Foreground = Brushes.White, FontSize = 12.5, FontFamily = new("Segoe UI Variable Text, Segoe UI"), TextTrimming = TextTrimming.CharacterEllipsis };
+    nint _h;
+
+    public Frame()
+    {
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; Left = Top = -5000; Width = Height = 10;
+        var tag = new Border { Background = new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xE8)), CornerRadius = new(6), Padding = new(8, 3, 8, 4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = _label };
+        var g = new Grid(); g.RowDefinitions.Add(new() { Height = new(28) }); g.RowDefinitions.Add(new());
+        Grid.SetRow(_box, 1); g.Children.Add(tag); g.Children.Add(_box); Content = g;
+        SourceInitialized += (_, _) => { _h = new WindowInteropHelper(this).Handle; SetWindowLongW(_h, -20, GetWindowLongW(_h, -20) | 0x20 | 0x80 | 0x8000000); };
+    }
+    public void Around(Rect r, string text)
+    {
+        _label.Text = text;
+        var top = (int)(28 * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        Native.SetWindowPos(_h, -1, r.X - 3, r.Y - 3 - top, Math.Max(r.Width + 6, 60), r.Height + 6 + top, 0x10);
+    }
+}
+
+/// <summary>Small bar at the bottom of the screen that says what is going on.</summary>
+sealed class HintBar : Window
+{
+    static readonly ControlTemplate Chip = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+          <Border x:Name="b" Background="#30FFFFFF" CornerRadius="9" Padding="13,5,13,6"><ContentPresenter TextBlock.Foreground="White" TextBlock.FontSize="14" TextBlock.FontWeight="SemiBold"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#60FFFFFF"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+        """);
+    readonly TextBlock _text = new() { Foreground = Brushes.White, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 14, 0) };
+    public string Text { set => _text.Text = value; }
+    public HintBar(string text, params (string Label, Action Run)[] buttons)
+    {
+        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; Topmost = true; ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize; FontFamily = new("Segoe UI Variable Text, Segoe UI"); Title = "AblaufPilot";
+        Text = text;
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Children = { new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0x5F, 0x57)), Margin = new(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center }, _text } };
+        foreach (var (l, run) in buttons)
+        {
+            var b = new Button { Content = l, Template = Chip, Focusable = false, Margin = new(5, 0, 0, 0) };
+            b.Click += (_, _) => run();
+            p.Children.Add(b);
+        }
+        Content = new Border { Background = new SolidColorBrush(Color.FromArgb(0xEE, 0x2A, 0x2A, 0x2E)), CornerRadius = new(16), Padding = new(12, 9, 9, 9), Margin = new(16), Child = p, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 5, Opacity = .4 } };
+        SizeChanged += (_, _) => { var a = SystemParameters.WorkArea; Left = a.Left + (a.Width - ActualWidth) / 2; Top = a.Bottom - ActualHeight - 12; };
+    }
+}
+
+/// <summary>Follows the pointer and prepares the selector while hovering, so a click never has to wait for it.</summary>
+sealed class Tracker : IDisposable
+{
+    public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret);
+    readonly CancellationTokenSource _stop = new();
+    readonly Frame? _frame;
+    volatile Hit? _last;
+    long _seen = -1; // the point _last belongs to
+    static long Key(int x, int y) => ((long)x << 32) | (uint)y;
+
+    public Tracker(bool frame)
+    {
+        if (frame) { _frame = new(); _frame.Show(); }
+        _ = Task.Run(async () =>
+        {
+            var old = new System.Drawing.Point(-1, -1);
+            while (!_stop.IsCancellationRequested)
+            {
+                var p = Native.Cursor;
+                if (p != old || _last is null) { old = p; if (At(p.X, p.Y) is null) _last = null; }
+                await Task.Delay(60);
+            }
+        });
+    }
+    /// <summary>The element at a point, null over AblaufPilot itself.</summary>
+    public Hit? At(int x, int y)
+    {
+        try
+        {
+            var e = Uia.Automation.FromPoint(new(x, y));
+            if (e is null || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId) return null;
+            e = AblaufPilot.Actions.Selector.Target(e);
+            if (_last is { } l && l.El.Equals(e) && l.Box == e.BoundingRectangle) { Interlocked.Exchange(ref _seen, Key(x, y)); return l; }
+            var type = e.Properties.ControlType.ValueOrDefault.ToString();
+            var hit = new Hit(e, e.BoundingRectangle, Selector.Build(e), Selector.Describe(e), type, e.Properties.IsPassword.ValueOrDefault);
+            _last = hit; Interlocked.Exchange(ref _seen, Key(x, y));
+            _frame?.Dispatcher.BeginInvoke(() => { if (!_stop.IsCancellationRequested) _frame.Around(hit.Box, hit.Name); });
+            return hit;
+        }
+        catch (Exception) { return null; } // foreign programs answer with all sorts of errors, and the loop has to go on
+    }
+    /// <summary>What is already known about exactly this point. Anything older may be what lay there before.</summary>
+    public Hit? Known(int x, int y) => Interlocked.Read(ref _seen) == Key(x, y) && _last is { } l && l.Box.Contains(x, y) ? l : null;
+    public void Dispose() { _stop.Cancel(); _frame?.Close(); }
+}
+
+static class Picker
+{
+    /// <summary>Ctrl+click takes the element under the pointer, Esc gives up. Must be called on the window thread.</summary>
+    public static async Task<UiElement?> Desktop()
+    {
+        var done = new TaskCompletionSource<UiElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bar = new HintBar(L.T("Strg halten und auf das Element klicken", "Hold Ctrl and click the element"), (L.T("Abbrechen", "Cancel"), () => done.TrySetResult(null)));
+        bar.Show();
+        using var t = new Tracker(true);
+        var eat = false;
+        using var h = new Hooks((m, x, y) =>
+        {
+            if (m == 0x202 && eat) { eat = false; return true; }
+            if (m != 0x201 || !Hooks.Down(0x11)) return false;
+            eat = true;
+            _ = Task.Run(() => { if ((t.Known(x, y) ?? t.At(x, y)) is { } hit) done.TrySetResult(new() { Name = hit.Name, Kind = "desktop", Selector = hit.Selector }); });
+            return true;
+        }, (vk, down) => { if (vk != 0x1B) return false; if (down) done.TrySetResult(null); return true; });
+        try { return await done.Task; } finally { bar.Close(); }
+    }
+
+    /// <summary>Shows a still of the screen and cuts out the marked area. Null when cancelled.</summary>
+    public static Task<System.Drawing.Bitmap?> Region()
+    {
+        var done = new TaskCompletionSource<System.Drawing.Bitmap?>();
+        var area = Native.Screen;
+        var shot = Native.Capture(area);
+        var bits = shot.LockBits(new(0, 0, shot.Width, shot.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var src = BitmapSource.Create(shot.Width, shot.Height, 96, 96, PixelFormats.Bgr32, null, bits.Scan0, bits.Stride * bits.Height, bits.Stride);
+        shot.UnlockBits(bits);
+        var clear = new RectangleGeometry();
+        var dim = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)) };
+        var line = new System.Windows.Shapes.Path { Data = clear, Stroke = new SolidColorBrush(Color.FromRgb(0x5B, 0x92, 0xFF)), StrokeThickness = 2 };
+        var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true, ShowInTaskbar = false, Cursor = Cursors.Cross, Title = "AblaufPilot", Content = new Grid { Children = { new Image { Source = src, Stretch = Stretch.Fill }, dim, line } } };
+        w.SourceInitialized += (_, _) => Native.SetWindowPos(new WindowInteropHelper(w).Handle, -1, area.X, area.Y, area.Width, area.Height, 0);
+        w.SizeChanged += (_, _) => dim.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new(0, 0, w.ActualWidth, w.ActualHeight)), clear);
+        Point? from = null;
+        w.MouseLeftButtonDown += (_, e) => { from = e.GetPosition(w); clear.Rect = new(from.Value, from.Value); w.CaptureMouse(); };
+        w.MouseMove += (_, e) => { if (from is { } f) clear.Rect = new(f, e.GetPosition(w)); };
+        w.MouseLeftButtonUp += (_, _) =>
+        {
+            from = null; w.ReleaseMouseCapture();
+            var r = clear.Rect; double sx = shot.Width / w.ActualWidth, sy = shot.Height / w.ActualHeight;
+            var cut = Rect.Intersect(new((int)(r.X * sx), (int)(r.Y * sy), (int)(r.Width * sx), (int)(r.Height * sy)), new(0, 0, shot.Width, shot.Height));
+            if (cut.Width < 4 || cut.Height < 4) return; // a slip of the hand, keep waiting
+            done.TrySetResult(shot.Clone(cut, shot.PixelFormat)); w.Close();
+        };
+        w.KeyDown += (_, e) => { if (e.Key == Key.Escape) w.Close(); };
+        w.MouseRightButtonDown += (_, _) => w.Close();
+        w.Closed += (_, _) => { done.TrySetResult(null); shot.Dispose(); };
+        w.Show(); w.Activate();
+        return done.Task;
+    }
+}

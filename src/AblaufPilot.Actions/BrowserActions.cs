@@ -1,0 +1,292 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Microsoft.Playwright;
+
+namespace AblaufPilot.Actions;
+
+/// <summary>
+/// Edge and Chrome are started as normal programs with their own AblaufPilot profile and driven through the
+/// DevTools protocol. So they stay open after the run, keep logins and can be attached to again.
+/// </summary>
+public sealed class BrowserRef : IProps, IAsyncDisposable
+{
+    static readonly SemaphoreSlim Gate = new(1);
+    static IPlaywright? _pw;
+    public required IBrowser Browser { get; init; }
+    public required IPage Page { get; set; }
+    Process? _owned;
+    string? _tempProfile;
+    bool _done;
+
+    public string Kind => "Browser";
+    public IReadOnlyDictionary<string, object?> Props => new Obj { ["Url"] = Page.Url, ["Title"] = Page.IsClosed ? "" : Page.TitleAsync().GetAwaiter().GetResult(), ["TabCount"] = (double)Page.Context.Pages.Count };
+    public override string ToString() => Page.Url;
+
+    static async Task<IPlaywright> Pw()
+    {
+        await Gate.WaitAsync();
+        try { return _pw ??= await Playwright.CreateAsync(); } finally { Gate.Release(); }
+    }
+
+    static string Exe(string kind)
+    {
+        string[] roots = [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)];
+        var rel = kind == "chrome" ? @"Google\Chrome\Application\chrome.exe" : @"Microsoft\Edge\Application\msedge.exe";
+        var name = kind == "chrome" ? "Google Chrome" : "Microsoft Edge";
+        return roots.Select(r => Path.Combine(r, rel)).FirstOrDefault(File.Exists) ?? throw new FlowException(L.T($"{name} ist nicht installiert.", $"{name} is not installed."));
+    }
+
+    static string Profile(string kind) => Path.Combine(Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AblaufPilot"), "browser", kind);
+
+    static async Task<IBrowser?> TryConnect(string profile)
+    {
+        var f = Path.Combine(profile, "DevToolsActivePort");
+        if (!File.Exists(f)) return null;
+        try
+        {
+            string[] lines;
+            using (var s = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))) lines = (await s.ReadToEndAsync()).Split('\n');
+            return lines.Length < 2 ? null : await (await Pw()).Chromium.ConnectOverCDPAsync($"ws://127.0.0.1:{lines[0].Trim()}{lines[1].Trim()}", new() { Timeout = 5000 });
+        }
+        catch (Exception e) when (e is PlaywrightException or IOException or TimeoutException) { return null; }
+    }
+
+    public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct)
+    {
+        var exe = Exe(kind);
+        var temp = headless ? Path.Combine(Path.GetTempPath(), "AblaufPilot-" + Guid.NewGuid().ToString("N")) : null;
+        var profile = temp ?? Profile(kind);
+        Directory.CreateDirectory(profile);
+        Process? proc = null;
+        var browser = headless ? null : await TryConnect(profile);
+        var fresh = browser is null;
+        if (browser is null)
+        {
+            var port = Path.Combine(profile, "DevToolsActivePort");
+            try { File.Delete(port); } catch (IOException) { }
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = true /* else it writes its messages into our console */ };
+            foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check" }) psi.ArgumentList.Add(a);
+            if (headless) psi.ArgumentList.Add("--headless=new");
+            if (maximized) psi.ArgumentList.Add("--start-maximized");
+            psi.ArgumentList.Add("about:blank");
+            proc = Process.Start(psi)!;
+            for (var i = 0; i < 150 && browser is null; i++) { await Task.Delay(200, ct); if (File.Exists(port)) browser = await TryConnect(profile); }
+            if (browser is null)
+            {
+                if (headless) try { proc.Kill(true); } catch (InvalidOperationException) { }
+                throw new FlowException(L.T("Der Browser hat nicht rechtzeitig geantwortet.", "The browser did not respond in time."));
+            }
+        }
+        var ctx = browser.Contexts[0];
+        var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync();
+        var res = new BrowserRef { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
+        if (!headless) await page.BringToFrontAsync();
+        if (url.Length > 0) try { await res.Go(url, 60, ct); } catch { await res.DisposeAsync(); throw; }
+        return res;
+    }
+
+    public static async Task<BrowserRef> Attach(string kind, string match)
+    {
+        var b = await TryConnect(Profile(kind)) ?? throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
+        foreach (var p in b.Contexts.SelectMany(c => c.Pages))
+            if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase)) return new() { Browser = b, Page = p };
+        throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
+    }
+
+    public static string Url(string u) => u.Contains("://") || u.StartsWith("about:") || u.StartsWith("data:") ? u : File.Exists(u) ? new Uri(Path.GetFullPath(u)).AbsoluteUri : (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
+    public async Task Go(string url, double secs, CancellationToken ct) => await Page.GotoAsync(Url(url), new() { Timeout = (float)(secs * 1000), WaitUntil = WaitUntilState.Load }).WaitAsync(ct);
+
+    public async Task Close()
+    {
+        if (_done) return;
+        if (_owned is null) try { var s = await Browser.NewBrowserCDPSessionAsync(); await s.SendAsync("Browser.close"); } catch (PlaywrightException) { }
+        await DisposeAsync();
+    }
+    /// <summary>Only disconnects from a visible browser; an invisible one is ended, nobody else could.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_done) return;
+        _done = true;
+        try { await Browser.CloseAsync(); } catch (PlaywrightException) { }
+        if (_owned is null) return;
+        try { _owned.Kill(true); using var t = new CancellationTokenSource(5000); await _owned.WaitForExitAsync(t.Token); } catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { }
+        for (var i = 0; i < 10 && Directory.Exists(_tempProfile); i++) try { Directory.Delete(_tempProfile!, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(200); }
+    }
+}
+
+static class BrowserActions
+{
+    static readonly string[] Kinds = ["edge|Microsoft Edge|Microsoft Edge", "chrome|Google Chrome|Google Chrome"];
+    static ActionDef B(this ActionDef a) => a.Text("browser", "Browser", "Browser", true, "%Browser%");
+    static ActionDef El(this ActionDef a) => a.P("element", "element", "Web-Element", "Web element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "30");
+    static IPage Page(Ctx c)
+    {
+        var p = c.Handle<BrowserRef>("browser").Page;
+        return !p.IsClosed ? p : throw new FlowException(L.T("Der Tab wurde geschlossen.", "The tab was closed."));
+    }
+    static string Sel(Ctx c)
+    {
+        var e = c.Runner.Element(c.Text("element"));
+        return e.Kind != "desktop" ? e.Selector : throw new FlowException(L.T($"„{e.Name}“ ist ein Desktop-Element. Dafür die UI-Automation verwenden.", $"\"{e.Name}\" is a desktop element. Use UI automation for it."));
+    }
+    /// <summary>The first frame that contains the element. Embedded pages are searched too.</summary>
+    static async Task<IFrame?> Seek(Ctx c, string sel)
+    {
+        foreach (var f in Page(c).Frames)
+            try { if (await f.Locator(sel).CountAsync() > 0) return f; }
+            catch (PlaywrightException) when (f.IsDetached || f != Page(c).MainFrame) { /* the embedded page just changed */ }
+        return null;
+    }
+    static async Task<IFrame> In(Ctx c, string sel)
+    {
+        IFrame? f = null;
+        return await c.Until(async () => (f = await Seek(c, sel)) is not null, Ms(c) / 1000, 100) ? f! : throw new TimeoutException();
+    }
+    static async Task<ILocator> Loc(Ctx c) { var s = Sel(c); return (await In(c, s)).Locator(s).First; }
+    static float Ms(Ctx c) => c.Template("timeout") is { Length: > 0 } ? (float)(Math.Max(0.1, c.Num("timeout")) * 1000) : 30000;
+
+    /// <summary>Turns Playwright's long log output into one readable sentence.</summary>
+    static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
+    {
+        try { await run(c).WaitAsync(c.Ct); }
+        catch (TimeoutException e) { var n = c.Template("element") is { Length: > 0 } x ? x : c.Template("url"); throw new FlowException(L.T($"„{n}“ war nicht rechtzeitig bereit.", $"\"{n}\" was not ready in time."), e); }
+        catch (PlaywrightException e) { throw new FlowException(e.Message.Split('\n')[0], e); }
+    });
+
+    public static void Register(Registry r)
+    {
+        var g = r.Group("browser", "Browser", "Browser automation", "globe");
+        g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
+        {
+            var b = await BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct);
+            c.Runner.Own(b); c.Out("Browser", b);
+        });
+        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match")); c.Runner.Own(b); c.Out("Browser", b); });
+        g.Add("goto", "Webseite öffnen", "Go to web page").B().Enum("action", "Navigation", "Navigate", "url|Zu Adresse|To URL", "back|Zurück|Back", "forward|Vorwärts|Forward", "reload|Neu laden|Reload").Text("url", "Adresse", "URL", true, when: "action=url").Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "60").Web(async c =>
+        {
+            var p = Page(c);
+            switch (c.Text("action"))
+            {
+                case "back": await p.GoBackAsync(new() { Timeout = Ms(c) }); break;
+                case "forward": await p.GoForwardAsync(new() { Timeout = Ms(c) }); break;
+                case "reload": await p.ReloadAsync(new() { Timeout = Ms(c) }); break;
+                default: await c.Handle<BrowserRef>("browser").Go(c.Text("url"), c.Num("timeout"), c.Ct); break;
+            }
+        });
+        g.Add("newTab", "Neuen Tab öffnen", "Create new tab").B().Text("url", "Adresse", "URL").Out("NewTab", "Tab", "Tab").Web(async c =>
+        {
+            var b = c.Handle<BrowserRef>("browser");
+            var t = new BrowserRef { Browser = b.Browser, Page = await b.Page.Context.NewPageAsync() };
+            if (c.Text("url") is { Length: > 0 } u) await t.Go(u, 60, c.Ct);
+            c.Out("NewTab", t);
+        });
+        g.Add("closeTab", "Tab schließen", "Close tab").B().Web(c => Page(c).CloseAsync());
+        g.Add("close", "Browser schließen", "Close web browser").B().Web(c => c.Handle<BrowserRef>("browser").Close());
+        g.Add("click", "Web-Element anklicken", "Click element on web page").B().El().Enum("kind", "Klickart", "Click type", "left|Linksklick|Left click", "double|Doppelklick|Double click", "right|Rechtsklick|Right click", "middle|Mittelklick|Middle click").Find("link button schaltfläche press").Web(async c =>
+        {
+            var l = await Loc(c); var k = c.Text("kind");
+            if (k == "double") await l.DblClickAsync(new() { Timeout = Ms(c) });
+            else await l.ClickAsync(new() { Timeout = Ms(c), Button = k switch { "right" => MouseButton.Right, "middle" => MouseButton.Middle, _ => MouseButton.Left } });
+        });
+        g.Add("fill", "Webformular-Feld ausfüllen", "Populate text field on web page").B().El().Multi("text", "Text", "Text").Enum("mode", "Eingabe", "Input", "replace|Inhalt ersetzen|Replace content", "type|Zeichenweise tippen|Type characters").Web(async c =>
+        {
+            var t = c.Text("text");
+            if (c.Text("mode") == "type") await (await Loc(c)).PressSequentiallyAsync(t, new() { Delay = 15, Timeout = Ms(c) + t.Length * 40 });
+            else await (await Loc(c)).FillAsync(t, new() { Timeout = Ms(c) });
+        });
+        g.Add("keys", "Taste im Web-Element drücken", "Press key on web element").B().El().Text("key", "Taste, z. B. Enter oder Control+A", "Key, e.g. Enter or Control+A", true, "Enter").Web(async c => await (await Loc(c)).PressAsync(c.Text("key"), new() { Timeout = Ms(c) }));
+        g.Add("focus", "Web-Element fokussieren", "Focus text field on web page").B().El().Web(async c => await (await Loc(c)).FocusAsync(new() { Timeout = Ms(c) }));
+        g.Add("hover", "Maus über Web-Element bewegen", "Hover mouse over element on web page").B().El().Web(async c => await (await Loc(c)).HoverAsync(new() { Timeout = Ms(c) }));
+        g.Add("check", "Web-Kontrollkästchen setzen", "Set check box state on web page").B().El().Enum("state", "Zustand", "State", "on|Angehakt|Checked", "off|Nicht angehakt|Unchecked").Web(async c => await (await Loc(c)).SetCheckedAsync(c.Text("state") == "on", new() { Timeout = Ms(c) }));
+        g.Add("radio", "Web-Optionsfeld auswählen", "Select radio button on web page").B().El().Web(async c => await (await Loc(c)).CheckAsync(new() { Timeout = Ms(c) }));
+        g.Add("select", "Web-Auswahlliste setzen", "Set drop-down list value on web page").B().El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "value|Wert|Value", "index|Position|Index").Text("option", "Eintrag (mehrere: Liste)", "Option (several: list)", true).Web(async c =>
+        {
+            var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.ToText(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.ToText(x) } });
+            await (await Loc(c)).SelectOptionAsync(o, new() { Timeout = Ms(c) });
+        });
+        g.Add("upload", "Datei auf Webseite hochladen", "Upload file to web page").B().El().P("file", "file", "Datei", "File", true).Web(async c => await (await Loc(c)).SetInputFilesAsync(c.Path("file"), new() { Timeout = Ms(c) }));
+        g.Add("download", "Download-Link anklicken", "Click download link on web page").B().El().P("folder", "folder", "Zielordner", "Target folder", true).Out("DownloadedFile", "Datei", "File").Web(async c =>
+        {
+            var d = await Page(c).RunAndWaitForDownloadAsync(async () => await (await Loc(c)).ClickAsync(new() { Timeout = Ms(c) }), new() { Timeout = Ms(c) });
+            var f = Path.Combine(c.Path("folder"), Path.GetFileName(d.SuggestedFilename));
+            await d.SaveAsAsync(f); c.Out("DownloadedFile", new FileItem(f));
+        });
+        g.Add("get", "Web-Element auslesen", "Get details of element on web page").B().El().Enum("what", "Merkmal", "Attribute", "text|Text|Text", "value|Feldwert|Field value", "attribute|HTML-Attribut|HTML attribute", "html|HTML|HTML", "checked|Angehakt|Checked", "exists|Vorhanden|Exists").Text("attribute", "Attributname", "Attribute name", true, "href", when: "what=attribute").Out("AttributeValue", "Wert", "Value").Web(async c =>
+        {
+            var w = c.Text("what");
+            if (w == "exists") { c.Out("AttributeValue", await Seek(c, Sel(c)) is not null); return; }
+            var l = await Loc(c); var t = Ms(c);
+            c.Out("AttributeValue", w switch
+            {
+                "value" => await l.InputValueAsync(new() { Timeout = t }), "attribute" => await l.GetAttributeAsync(c.Text("attribute"), new() { Timeout = t }) ?? "",
+                "html" => await l.EvaluateAsync<string>("e => e.outerHTML", null, new() { Timeout = t }), "checked" => await l.IsCheckedAsync(new() { Timeout = t }), _ => (object)await l.InnerTextAsync(new() { Timeout = t }),
+            });
+        });
+        g.Add("extract", "Daten von Webseite auslesen", "Extract data from web page").B().El().Multi("fields", "Spalten: Name=Selektor[@Attribut] je Zeile (leer = automatisch)", "Columns: Name=selector[@attribute] per line (empty = automatic)").Text("next", "Selektor für „Nächste Seite“ (optional)", "Selector for \"next page\" (optional)").Num("pages", "Höchstens Seiten", "Maximum pages", "10").Out("DataFromWebPage", "Daten", "Data").Web(Extract);
+        g.Add("details", "Webseite auslesen", "Get details of web page").B().Enum("what", "Merkmal", "Property", "title|Titel|Title", "url|Adresse|URL", "text|Seitentext|Page text", "html|Quelltext|Source").Out("WebPageProperty", "Wert", "Value").Web(async c => { var p = Page(c); c.Out("WebPageProperty", c.Text("what") switch { "url" => p.Url, "text" => await p.InnerTextAsync("body"), "html" => await p.ContentAsync(), _ => await p.TitleAsync() }); });
+        g.Add("js", "JavaScript auf Webseite ausführen", "Run JavaScript function on web page").B().P("code", "code", "JavaScript, z. B. () => document.title", "JavaScript, e.g. () => document.title", true, "() => document.title").Out("Result", "Ergebnis", "Result").Web(async c =>
+        {
+            // Serialised in the page, because Playwright adds its own "$id" fields to returned objects.
+            var js = "async () => { let r = (" + c.Text("code").Trim().TrimEnd(';') + "\n); if (typeof r === 'function') r = await r(); return JSON.stringify(await r) ?? null; }";
+            c.Out("Result", await Page(c).EvaluateAsync<string?>(js) is { } s ? Val.ParseJson(s) : null);
+        });
+        g.Add("screenshot", "Bildschirmfoto der Webseite", "Take screenshot of web page").B().P("element", "element", "Nur dieses Element (optional)", "Only this element (optional)").Bool("full", "Ganze Seite", "Full page").P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Web(async c =>
+        {
+            var f = c.Path("file");
+            if (c.Text("element").Length > 0) await (await Loc(c)).ScreenshotAsync(new() { Path = f });
+            else await Page(c).ScreenshotAsync(new() { Path = f, FullPage = c.Bool("full") });
+        });
+        g.Add("pdf", "Webseite als PDF speichern", "Save web page as PDF").B().P("file", "save", "PDF-Datei", "PDF file", true).Web(c => Page(c).PdfAsync(new() { Path = c.Path("file"), PrintBackground = true }));
+
+        string[] st = ["visible|Sichtbar ist|Is visible", "hidden|Nicht sichtbar ist|Is not visible", "text|Seite Text enthält|Page contains text", "noText|Seite Text nicht enthält|Page does not contain text"];
+        static async Task<bool> Has(Ctx c)
+        {
+            var p = Page(c); var s = c.Text("state");
+            if (s is "text" or "noText") return (await p.InnerTextAsync("body")).Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase) == (s == "text");
+            var sel = Sel(c); var f = await Seek(c, sel);
+            return (f is not null && await f.Locator(sel).First.IsVisibleAsync()) == (s == "visible");
+        }
+        g.Add("if", "Wenn Webseite enthält", "If web page contains", Shape.If).B().Enum("state", "Prüfen, ob", "Check if", st).P("element", "element", "Web-Element", "Web element", true, when: "state=visible|hidden").Text("text", "Text", "Text", true, when: "state=text|noText").If(Has);
+        g.Add("wait", "Auf Webseiten-Inhalt warten", "Wait for web page content").B().Enum("state", "Bis", "Until", st).P("element", "element", "Web-Element", "Web element", true, when: "state=visible|hidden").Text("text", "Text", "Text", true, when: "state=text|noText").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Web(c => c.WaitFor(() => Has(c), c.Num("timeout"), 250));
+    }
+
+    const string ExtractJs = """
+        (els, fields) => {
+          const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
+          if (fields.length) return { rows: els.map(e => fields.map(f => { const x = f.sel ? e.querySelector(f.sel) : e; return x ? (f.attr ? x.getAttribute(f.attr) ?? '' : text(x)) : ''; })) };
+          const t = els[0].closest('table') ?? els[0].querySelector('table');
+          if (t) { const rows = [...t.rows].map(r => [...r.cells].map(text)); const head = t.rows[0] && [...t.rows[0].cells].every(x => x.tagName === 'TH'); return { head: head ? rows.shift() : null, rows }; }
+          const items = els.length > 1 ? els : [...els[0].children].length > 1 ? [...els[0].children] : els;
+          return { list: items.map(text) };
+        }
+        """;
+
+    static async Task Extract(Ctx c)
+    {
+        var page = Page(c);
+        var sel = Sel(c);
+        var fields = c.Text("fields").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).Where(x => x.Length == 2)
+            .Select(x => new Dictionary<string, object> { ["name"] = x[0].Trim(), ["sel"] = x[1].Split('@')[0].Trim(), ["attr"] = x[1].Contains('@') ? x[1].Split('@')[1].Trim() : "" }).ToArray();
+        var next = c.Text("next");
+        var res = new Table(fields.Select(f => (string)f["name"]));
+        var plain = new List<object?>();
+        for (var n = 0; n < Math.Max(1, c.Int("pages")); n++)
+        {
+            var frame = await In(c, sel);
+            var j = await frame.Locator(sel).EvaluateAllAsync<JsonElement>(ExtractJs, fields);
+            if (j.TryGetProperty("list", out var l)) plain.AddRange((List<object?>)Val.FromJson(l)!);
+            else
+            {
+                if (j.TryGetProperty("head", out var h) && h.ValueKind == JsonValueKind.Array && res.Columns.Count == 0)
+                    foreach (var x in h.EnumerateArray()) res.AddColumn(res.UniqueName(x.GetString() is { Length: > 0 } s ? s : "Column" + (res.Columns.Count + 1)));
+                foreach (var row in j.GetProperty("rows").EnumerateArray()) res.AddRow((List<object?>)Val.FromJson(row)!);
+            }
+            if (next.Length == 0) break;
+            var btn = frame.Locator(next).First;
+            if (await btn.CountAsync() == 0 || !await btn.IsVisibleAsync() || !await btn.IsEnabledAsync()) break;
+            await btn.ClickAsync(new() { Timeout = Ms(c) });
+            await page.WaitForLoadStateAsync(LoadState.Load); await Task.Delay(400, c.Ct);
+        }
+        c.Out("DataFromWebPage", plain.Count > 0 ? plain : res);
+    }
+}

@@ -1,0 +1,223 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using Cronos;
+
+namespace AblaufPilot.App;
+
+public sealed class Trigger
+{
+    public string Id { get; set; } = Step.NewId();
+    public string Flow { get; set; } = "";
+    public string Kind { get; set; } = "schedule"; // schedule | file | hotkey | start
+    public bool Enabled { get; set; } = true;
+    public string Cron { get; set; } = "0 8 * * 1-5";
+    public string Folder { get; set; } = "";
+    public string Pattern { get; set; } = "*.*";
+    public bool Changed { get; set; } // also when an existing file changes, not only for new ones
+    public string Hotkey { get; set; } = "";
+}
+
+/// <summary>One line per finished run, newest 500 are kept.</summary>
+/// <summary>Reason: "@manual", "@cli", "@hotkey", "@start", "@schedule" or the name of the file that triggered the run.</summary>
+public sealed record Past(string Flow, DateTime At, double Ms, string State, string? Error, string? ErrorStep, string Reason);
+public static class History
+{
+    const string FileName = "history.json";
+    static readonly Lock Gate = new();
+    public static List<Past> All() { lock (Gate) return Paths.Read<List<Past>>(FileName); }
+    public static void Add(Past p)
+    {
+        lock (Gate)
+        {
+            var l = Paths.Read<List<Past>>(FileName);
+            l.Insert(0, p);
+            if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
+            try { Paths.Write(FileName, l); } catch (IOException) { /* a run must not fail because of its history */ }
+        }
+    }
+}
+
+/// <summary>
+/// Starts flows by schedule, new files, hotkey or with the app. Works while AblaufPilot runs, if only in the tray.
+/// Everything goes through one queue, because two flows would fight for mouse and windows.
+/// </summary>
+public sealed class Triggers : IDisposable
+{
+    [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(nint h, int id, uint mod, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint h, int id);
+    const string FileName = "triggers.json";
+    const int StopKey = 1;
+
+    readonly Runs _runs;
+    readonly Action<string, bool> _tell;
+    readonly System.Windows.Interop.HwndSource _keys;
+    readonly CancellationTokenSource _end = new();
+    readonly BlockingCollection<(Trigger T, string Reason, string? File)> _queue = [];
+    readonly ConcurrentDictionary<string, byte> _waiting = new();
+    readonly Dictionary<string, string> _problems = [];
+    readonly List<FileSystemWatcher> _watch = [];
+    readonly Dictionary<int, Trigger> _hot = [];
+    readonly Lock _l = new();
+    readonly Dictionary<string, DateTimeOffset> _next = [];
+    List<Trigger> _all = Paths.Read<List<Trigger>>(FileName);
+
+    /// <param name="tell">message for the user, true when it is a problem</param>
+    public Triggers(Runs runs, Action<string, bool> tell)
+    {
+        _runs = runs; _tell = tell;
+        _keys = new(new System.Windows.Interop.HwndSourceParameters("AblaufPilotKeys") { ParentWindow = -3, WindowStyle = 0 });
+        _keys.AddHook((nint _, int msg, nint w, nint _, ref bool done) =>
+        {
+            if (msg != 0x312) return 0;
+            done = true;
+            if (w == StopKey) _runs.Stop();
+            else if (_hot.TryGetValue((int)w, out var t)) Queue(t, "@hotkey");
+            return 0;
+        });
+        // A flow that moves the mouse has to be stoppable without the mouse.
+        _runs.Changed += on => _keys.Dispatcher.BeginInvoke(() => { if (on) RegisterHotKey(_keys.Handle, StopKey, 0x4006, 0x7B); else UnregisterHotKey(_keys.Handle, StopKey); });
+        Apply();
+        _ = Task.Run(Clock);
+        _ = Task.Factory.StartNew(Work, TaskCreationOptions.LongRunning);
+        foreach (var t in _all.Where(t => t.Enabled && t.Kind == "start")) Queue(t, "@start");
+    }
+
+    public bool Any { get { lock (_l) return _all.Any(t => t.Enabled && t.Kind != "start"); } }
+
+    public object List()
+    {
+        lock (_l) return _all.Select(t => new { trigger = t, next = t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : (DateTimeOffset?)null, problem = _problems.GetValueOrDefault(t.Id) }).ToList();
+    }
+
+    static CronExpression Cron(string s)
+    {
+        try { return CronExpression.Parse(s.Trim()); }
+        catch (CronFormatException e) { throw new FlowException(L.T($"Der Zeitplan „{s}“ ist ungültig. Er braucht fünf Felder: Minute Stunde Tag Monat Wochentag.", $"The schedule \"{s}\" is not valid. It needs five fields: minute hour day month weekday."), e); }
+    }
+    public static IEnumerable<DateTimeOffset> Upcoming(string cron, int n) => Cron(cron).GetOccurrences(DateTimeOffset.Now, DateTimeOffset.Now.AddYears(5), TimeZoneInfo.Local).Take(n);
+
+    static (uint Mod, uint Key) Hotkey(string s)
+    {
+        uint mod = 0; var key = 0;
+        foreach (var k in Native.Combo(s))
+            switch (k) { case 0x11: mod |= 2; break; case 0x12: mod |= 1; break; case 0x10: mod |= 4; break; case 0x5B: mod |= 8; break; default: key = key == 0 ? k : -1; break; }
+        if (key <= 0 || mod is 0 or 4 && key is < 0x70 or > 0x87) throw new FlowException(L.T("Ein Tastenkürzel braucht Strg, Alt oder Win und eine weitere Taste, z. B. Ctrl+Alt+R.", "A hotkey needs Ctrl, Alt or Win and one more key, e.g. Ctrl+Alt+R."));
+        return (mod | 0x4000, (uint)key);
+    }
+
+    /// <summary>Must run on the window thread, hotkeys belong to it.</summary>
+    public void Set(Trigger t)
+    {
+        if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
+        if (t.Kind == "schedule") Cron(t.Cron);
+        if (t.Kind == "hotkey") Hotkey(t.Hotkey);
+        if (t.Kind == "file" && !Directory.Exists(t.Folder)) throw new FlowException(L.T($"Den Ordner „{t.Folder}“ gibt es nicht.", $"The folder \"{t.Folder}\" does not exist."));
+        // The flow gets the file as an input, so it needs a place for it.
+        if (t.Kind == "file" && Host.Store.Load(t.Flow) is var f && !f.Variables.Any(v => v.Name.Equals("TriggerFile", StringComparison.OrdinalIgnoreCase)))
+        {
+            f.Variables.Add(new() { Name = "TriggerFile", Description = L.T("Pfad der Datei, die den Flow ausgelöst hat", "Path of the file that started the flow") });
+            Host.Store.Save(f);
+        }
+        lock (_l) { var i = _all.FindIndex(x => x.Id == t.Id); if (i < 0) _all.Add(t); else _all[i] = t; }
+        Save();
+    }
+    public void Remove(string id) { lock (_l) _all.RemoveAll(t => t.Id == id); Save(); }
+    public void Renamed(string from, string to) { lock (_l) foreach (var t in _all.Where(t => t.Flow.Equals(from, StringComparison.OrdinalIgnoreCase))) t.Flow = to; Save(); }
+    void Save() { lock (_l) Paths.Write(FileName, _all); Apply(); }
+
+    void Apply()
+    {
+        foreach (var id in _hot.Keys) UnregisterHotKey(_keys.Handle, id);
+        foreach (var w in _watch) w.Dispose();
+        lock (_l)
+        {
+            _hot.Clear(); _watch.Clear(); _problems.Clear(); _next.Clear();
+            var n = 10;
+            foreach (var t in _all.Where(t => t.Enabled))
+                try
+                {
+                    if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht mehr.", "This flow no longer exists."));
+                    if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is { } at) _next[t.Id] = at;
+                    else if (t.Kind == "hotkey")
+                    {
+                        var (mod, key) = Hotkey(t.Hotkey);
+                        if (!RegisterHotKey(_keys.Handle, ++n, mod, key)) throw new FlowException(L.T("Dieses Tastenkürzel benutzt schon ein anderes Programm.", "Another program already uses this hotkey."));
+                        _hot[n] = t;
+                    }
+                    else if (t.Kind == "file") Watch(t);
+                }
+                catch (Exception e) when (e is FlowException or ArgumentException or IOException) { _problems[t.Id] = e.Message; }
+        }
+    }
+
+    void Watch(Trigger t)
+    {
+        var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+        void Hit(string path) { if (!_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(path)) Queue(t, Path.GetFileName(path), path); else _waiting.TryRemove(t.Id + path, out byte _); }); }
+        w.Created += (_, e) => Hit(e.FullPath);
+        w.Renamed += (_, e) => Hit(e.FullPath);
+        if (t.Changed) w.Changed += (_, e) => Hit(e.FullPath);
+        w.Error += (_, e) => { lock (_l) _problems[t.Id] = e.GetException().Message; _tell(t.Flow + ": " + e.GetException().Message, true); };
+        w.EnableRaisingEvents = true;
+        _watch.Add(w);
+    }
+    /// <summary>A copied file appears long before it is complete, so wait until nobody writes to it.</summary>
+    async Task<bool> Ready(string path)
+    {
+        for (var i = 0; i < 600 && !_end.IsCancellationRequested; i++)
+        {
+            await Task.Delay(i == 0 ? 300 : 500);
+            if (!File.Exists(path)) return false;
+            try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); return true; }
+            catch (IOException) { } catch (UnauthorizedAccessException) { return false; }
+        }
+        return false;
+    }
+
+    async Task Clock()
+    {
+        while (!_end.IsCancellationRequested)
+        {
+            await Task.Delay(500);
+            var now = DateTimeOffset.Now;
+            lock (_l)
+                foreach (var t in _all.Where(t => t.Enabled && t.Kind == "schedule"))
+                {
+                    if (!_next.TryGetValue(t.Id, out var at) || at > now) continue;
+                    if (Cron(t.Cron).GetNextOccurrence(now, TimeZoneInfo.Local) is { } nx) _next[t.Id] = nx; else _next.Remove(t.Id);
+                    // After standby a run from hours ago would come as a surprise.
+                    if (now - at < TimeSpan.FromMinutes(5)) Queue(t, "@schedule");
+                    else History.Add(new(t.Flow, at.LocalDateTime, 0, "missed", null, null, "@schedule"));
+                }
+        }
+    }
+
+    void Queue(Trigger t, string reason, string? file = null)
+    {
+        // The same trigger waits only once, new files each count.
+        if (file is null && !_waiting.TryAdd(t.Id, 0)) return;
+        if (!_queue.IsAddingCompleted) _queue.Add((t, reason, file));
+    }
+    async Task Work()
+    {
+        try
+        {
+            foreach (var (t, reason, file) in _queue.GetConsumingEnumerable(_end.Token))
+            {
+                var o = new RunOptions();
+                if (file is not null) o.Inputs["TriggerFile"] = file;
+                try
+                {
+                    Task? run;
+                    while ((run = _runs.TryStart(t.Flow, o, reason)) is null) await Task.Delay(200, _end.Token);
+                    _waiting.TryRemove(t.Id + file, out byte _);
+                    await run;
+                }
+                catch (FlowException e) { _waiting.TryRemove(t.Id + file, out byte _); _tell(t.Flow + ": " + e.Message, true); }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose() { _end.Cancel(); foreach (var w in _watch) w.Dispose(); foreach (var id in _hot.Keys) UnregisterHotKey(_keys.Handle, id); _keys.Dispose(); }
+}

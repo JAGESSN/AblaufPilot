@@ -1,0 +1,450 @@
+using System.Text;
+
+namespace AblaufPilot.Core;
+
+/// <summary>What the engine needs from its surroundings.</summary>
+public interface IRunHost
+{
+    Flow LoadFlow(string name);
+    IReadOnlyList<UiElement> LoadElements(string flow);
+    string FlowDir(string flow);
+    (string User, SecretText Password) Credential(string name);
+}
+
+public enum RunEventKind { Step, StepDone, Paused, Resumed, Log, Variable, Finished }
+public sealed record RunEvent(RunEventKind Kind, string? StepId = null, string? Text = null, string Level = "info", object? Value = null, double Ms = 0, string? Subflow = null);
+
+public sealed class RunOptions
+{
+    public HashSet<string> Breakpoints { get; init; } = [];
+    public string? StartAt { get; init; }
+    public string? StartSubflow { get; init; }
+    public bool Step { get; init; }
+    public int StepDelayMs { get; init; }
+    public Dictionary<string, object?> Inputs { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed record RunResult(bool Ok, bool Cancelled, string? Error, string? ErrorStep, Dictionary<string, object?> Outputs, TimeSpan Duration);
+
+/// <summary>Pause, resume and single-step; shared between a flow and the flows it calls.</summary>
+public sealed class DebugGate
+{
+    readonly Lock _l = new();
+    TaskCompletionSource? _wait;
+    bool _pauseNext;
+    public bool IsPaused { get { lock (_l) return _wait is not null; } }
+    public void Pause() { lock (_l) _pauseNext = true; }
+    public void Resume() => Release(false);
+    public void StepOnce() => Release(true);
+    void Release(bool pauseNext) { TaskCompletionSource? w; lock (_l) { _pauseNext = pauseNext; w = _wait; _wait = null; } w?.TrySetResult(); }
+    internal Task? Enter(bool breakpoint)
+    {
+        lock (_l)
+        {
+            if (!_pauseNext && !breakpoint) return null;
+            _pauseNext = false;
+            _wait = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _wait.Task;
+        }
+    }
+}
+
+public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptions options)
+{
+    enum Sig { None, Break, Continue, ExitSubflow, Stop, Goto }
+
+    readonly Lock _varLock = new();
+    readonly Dictionary<string, object?> _vars = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<IAsyncDisposable> _resources = [];
+    IReadOnlyList<UiElement>? _elements;
+    string? _label;
+    string? _stopError;
+    int _depth;
+    CancellationToken _ct;
+
+    public event Action<RunEvent>? Event;
+    public DebugGate Gate { get; init; } = new();
+    public int FlowDepth { get; init; }
+    public Flow Flow => flow;
+    public IRunHost Host => host;
+    public Registry Registry => registry;
+    public CancellationToken Ct => _ct;
+    public string? LastError { get; private set; }
+    public string? LastErrorStep { get; private set; }
+
+    internal void Emit(RunEvent e) => Event?.Invoke(e);
+
+    public bool TryGet(string name, out object? v) { lock (_varLock) return _vars.TryGetValue(name, out v); }
+    public void Set(string name, object? v)
+    {
+        name = name.Trim().Trim('%');
+        if (name.Length == 0) return;
+        v = Val.Norm(v);
+        lock (_varLock) _vars[name] = v;
+        Emit(new(RunEventKind.Variable, Text: name, Value: v));
+    }
+    public Dictionary<string, object?> Snapshot() { lock (_varLock) return new(_vars, StringComparer.OrdinalIgnoreCase); }
+    public object? Eval(string? template) => Expr.Eval(template, TryGet);
+    /// <summary>Released when the run ends, however it ends.</summary>
+    public void Own(IAsyncDisposable r) { lock (_resources) _resources.Add(r); }
+
+    public UiElement Element(string nameOrSelector)
+    {
+        _elements ??= host.LoadElements(flow.Name);
+        return _elements.FirstOrDefault(e => e.Name.Equals(nameOrSelector, StringComparison.OrdinalIgnoreCase))
+            ?? new UiElement { Name = nameOrSelector, Selector = nameOrSelector, Kind = "raw" };
+    }
+
+    public async Task<RunResult> RunAsync(CancellationToken ct)
+    {
+        _ct = ct;
+        var t0 = DateTime.UtcNow;
+        string? error = null;
+        var cancelled = false;
+        try
+        {
+            foreach (var v in flow.Variables)
+            {
+                var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Norm(given) : v.Default;
+                Set(v.Name, v.Sensitive && val is not SecretText ? new SecretText(Val.ToText(val)) : val);
+            }
+            if (options.Step) Gate.Pause();
+            var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
+            var sig = await RunList(sub.Steps, sub, options.StartAt is { } id ? PathTo(sub.Steps, id) : null);
+            if (sig == Sig.Goto) throw new FlowException(L.T($"Sprungmarke „{_label}“ wurde nicht gefunden.", $"Label \"{_label}\" was not found."));
+            error = _stopError;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { cancelled = true; }
+        catch (Exception e) { error = Describe(e); }
+        finally
+        {
+            foreach (var r in Enumerable.Reverse(_resources))
+                try { await r.DisposeAsync(); } catch (Exception e) { Emit(new(RunEventKind.Log, Text: Describe(e), Level: "warn")); }
+        }
+        var outs = flow.Variables.Where(v => v.Direction != "in").ToDictionary(v => v.Name, v => TryGet(v.Name, out var x) ? x : null);
+        var res = new RunResult(error is null && !cancelled, cancelled, error, error is null ? null : LastErrorStep, outs, DateTime.UtcNow - t0);
+        Emit(new(RunEventKind.Finished, StepId: res.ErrorStep, Text: error, Level: error is null ? "info" : "error", Ms: res.Duration.TotalMilliseconds));
+        return res;
+    }
+
+    public static string Describe(Exception e) => e switch
+    {
+        FlowException => e.Message,
+        AggregateException { InnerException: { } i } => Describe(i),
+        TimeoutException => L.T("Zeitüberschreitung: ", "Timed out: ") + e.Message,
+        // Windows sometimes reports an error without any text.
+        _ => e.Message.Length > 0 ? e.Message : $"{e.GetType().Name} 0x{e.HResult:X8}",
+    };
+
+    Subflow FindSub(string name) => flow.Subflows.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        ?? throw new FlowException(L.T($"Subflow „{name}“ gibt es nicht.", $"Subflow \"{name}\" does not exist."));
+
+    static List<int>? PathTo(List<Step> steps, string id)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i].Id == id) return [i];
+            if (steps[i].Children is { } c && PathTo(c, id) is { } p) { p.Insert(0, i); return p; }
+        }
+        return null;
+    }
+
+    async Task<Sig> RunSubflow(string name)
+    {
+        if (++_depth > 200) throw new FlowException(L.T("Subflows rufen sich endlos gegenseitig auf.", "Subflows call each other endlessly."));
+        var sub = FindSub(name);
+        var sig = await RunList(sub.Steps, sub, null);
+        _depth--;
+        if (sig == Sig.Goto) throw new FlowException(L.T($"Sprungmarke „{_label}“ gibt es in „{name}“ nicht.", $"Label \"{_label}\" does not exist in \"{name}\"."));
+        return sig == Sig.Stop ? Sig.Stop : Sig.None;
+    }
+
+    async Task<Sig> RunList(List<Step> steps, Subflow sub, List<int>? start)
+    {
+        var i = 0;
+        bool? chain = null; // result of the preceding If chain, null when there is none
+        if (start is { Count: > 0 })
+        {
+            i = start[0];
+            if (start.Count > 1 && steps[i].Children is { } inner)
+            {
+                var sig = await RunList(inner, sub, start[1..]);
+                if (sig == Sig.Goto && FindLabel(steps) is var at and >= 0) i = at;
+                else if (sig is Sig.Break or Sig.Continue) i++;
+                else if (sig != Sig.None) return sig;
+                else i++;
+                chain = true; // skip Else branches that belong to the block we started in
+            }
+        }
+        for (; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (s.Disabled == true) continue;
+            var def = registry.Find(s.Action) ?? throw Fail(s, L.T($"Unbekannte Aktion „{s.Action}“.", $"Unknown action \"{s.Action}\"."));
+            if (def.Shape == Shape.Comment) continue;
+            if (def.Shape is Shape.Else or Shape.ElseIf)
+            {
+                if (chain is null) throw Fail(s, L.T("„Sonst“ ohne passendes „Wenn“ davor.", "\"Else\" without a matching \"If\" before it."));
+                if (chain == true) continue;
+            }
+            else chain = null;
+
+            var sig = await RunStep(s, def, sub, v => chain = v);
+            if (sig == Sig.Goto)
+            {
+                var at = FindLabel(steps);
+                if (at < 0) return sig;
+                i = at;
+                chain = null;
+            }
+            else if (sig != Sig.None) return sig;
+        }
+        return Sig.None;
+    }
+
+    int FindLabel(List<Step> steps) => steps.FindIndex(x => x.Disabled != true && registry.Find(x.Action)?.Shape == Shape.Label
+        && x.Params.GetValueOrDefault("name", "").Equals(_label, StringComparison.OrdinalIgnoreCase));
+
+    FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; return new(msg); }
+
+    async Task<Sig> RunStep(Step s, ActionDef def, Subflow sub, Action<bool> setChain)
+    {
+        _ct.ThrowIfCancellationRequested();
+        if (Gate.Enter(options.Breakpoints.Contains(s.Id)) is { } wait)
+        {
+            Emit(new(RunEventKind.Paused, s.Id, Subflow: sub.Name));
+            await wait.WaitAsync(_ct);
+            Emit(new(RunEventKind.Resumed, s.Id));
+        }
+        Emit(new(RunEventKind.Step, s.Id, Subflow: sub.Name));
+        if (options.StepDelayMs > 0) await Task.Delay(options.StepDelayMs, _ct);
+
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var sig = await Execute(s, def, sub, setChain);
+                Emit(new(RunEventKind.StepDone, s.Id, Ms: System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds));
+                return sig;
+            }
+            catch (OperationCanceledException) when (_ct.IsCancellationRequested) { throw; }
+            catch (Exception e)
+            {
+                // A container's error was already reported by the step inside it.
+                var nested = def.Shape is not Shape.Step && s.Children is not null && LastErrorStep is not null && LastErrorStep != s.Id && LastError == Describe(e);
+                if (!nested) { LastError = Describe(e); LastErrorStep = s.Id; }
+                var p = s.OnError;
+                if (p is not null && attempt < p.Retries)
+                {
+                    Emit(new(RunEventKind.Log, s.Id, L.T($"Versuch {attempt + 1} fehlgeschlagen: {LastError}", $"Attempt {attempt + 1} failed: {LastError}"), "warn"));
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, p.RetryDelay)), _ct);
+                    continue;
+                }
+                Emit(new(RunEventKind.StepDone, s.Id, LastError, "error"));
+                switch (p?.Mode)
+                {
+                    case "continue": Emit(new(RunEventKind.Log, s.Id, L.T("Fehler übergangen: ", "Error ignored: ") + LastError, "warn")); return Sig.None;
+                    case "goto": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); _label = p.Target; return Sig.Goto;
+                    case "subflow": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); return await RunSubflow(p.Target ?? "");
+                }
+                throw;
+            }
+        }
+    }
+
+    async Task<Sig> Execute(Step s, ActionDef def, Subflow sub, Action<bool> setChain)
+    {
+        var c = new Ctx(this, s, def);
+        var kids = s.Children ?? [];
+        switch (def.Shape)
+        {
+            case Shape.If:
+            case Shape.ElseIf:
+                if (!await def.Condition!(c)) { setChain(false); return Sig.None; }
+                setChain(true);
+                return await RunList(kids, sub, null);
+            case Shape.Else: setChain(true); return await RunList(kids, sub, null);
+            case Shape.Region: return await RunList(kids, sub, null);
+            case Shape.Label: return Sig.None;
+            case Shape.Switch: return await RunSwitch(c, kids, sub);
+            case Shape.Loop: return await RunLoop(c, kids, sub);
+            case Shape.OnError: return await RunGuarded(c, kids, sub);
+            case Shape.Case or Shape.Default: throw new FlowException(L.T("Diese Aktion gehört in eine Fallunterscheidung.", "This action belongs inside a switch."));
+        }
+        switch (s.Action)
+        {
+            case "loop.exit": return Sig.Break;
+            case "loop.next": return Sig.Continue;
+            case "flow.exitSubflow": return Sig.ExitSubflow;
+            case "flow.goto": _label = c.Text("label"); return Sig.Goto;
+            case "flow.runSubflow": return await RunSubflow(c.Text("subflow"));
+            case "flow.stop":
+                if (c.Text("result") == "error") { _stopError = c.Text("message") is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
+                return Sig.Stop;
+        }
+        await def.Run!(c);
+        return Sig.None;
+    }
+
+    async Task<Sig> RunSwitch(Ctx c, List<Step> kids, Subflow sub)
+    {
+        var value = c.Value("value");
+        Step? fallback = null;
+        foreach (var k in kids.Where(k => k.Disabled != true))
+        {
+            var d = registry.Find(k.Action);
+            if (d?.Shape == Shape.Default) { fallback ??= k; continue; }
+            if (d?.Shape != Shape.Case) continue;
+            var kc = new Ctx(this, k, d);
+            if (Conditions.Test(value, kc.Text("op"), kc.Value("value"), kc.Bool("ignoreCase"))) return await Enter(k);
+        }
+        return fallback is null ? Sig.None : await Enter(fallback);
+
+        async Task<Sig> Enter(Step k)
+        {
+            Emit(new(RunEventKind.Step, k.Id, Subflow: sub.Name));
+            var sig = await RunList(k.Children ?? [], sub, null);
+            Emit(new(RunEventKind.StepDone, k.Id));
+            return sig;
+        }
+    }
+
+    async Task<Sig> RunLoop(Ctx c, List<Step> kids, Subflow sub)
+    {
+        async Task<Sig> Body() { _ct.ThrowIfCancellationRequested(); return await RunList(kids, sub, null); }
+        switch (c.Step.Action)
+        {
+            case "loop.count":
+                double from = c.Num("from"), to = c.Num("to"), step = c.Num("step");
+                if (step == 0) throw new FlowException(L.T("Die Schrittweite darf nicht 0 sein.", "The increment must not be 0."));
+                for (long n = 0; ; n++)
+                {
+                    var i = Math.Round(from + n * step, 10);
+                    if (step > 0 ? i > to : i < to) return Sig.None;
+                    c.Out("LoopIndex", i);
+                    var sig = await Body();
+                    if (sig == Sig.Break) return Sig.None;
+                    if (sig is not (Sig.None or Sig.Continue)) return sig;
+                }
+            case "loop.foreach":
+                foreach (var item in Val.ToList(c.Value("list")).ToArray())
+                {
+                    c.Out("CurrentItem", item);
+                    var sig = await Body();
+                    if (sig == Sig.Break) return Sig.None;
+                    if (sig is not (Sig.None or Sig.Continue)) return sig;
+                }
+                return Sig.None;
+            default:
+                while (Conditions.Test(c))
+                {
+                    var sig = await Body();
+                    if (sig == Sig.Break) return Sig.None;
+                    if (sig is not (Sig.None or Sig.Continue)) return sig;
+                    if (kids.Count == 0) await Task.Delay(10, _ct);
+                }
+                return Sig.None;
+        }
+    }
+
+    async Task<Sig> RunGuarded(Ctx c, List<Step> kids, Subflow sub)
+    {
+        var retries = c.Int("retries");
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return await RunList(kids, sub, null); }
+            catch (OperationCanceledException) when (_ct.IsCancellationRequested) { throw; }
+            catch (Exception e)
+            {
+                var msg = Describe(e);
+                c.Out("ErrorMessage", msg);
+                Emit(new(RunEventKind.Log, LastErrorStep, L.T("Im Block abgefangen: ", "Caught by block: ") + msg, "warn"));
+                if (attempt < retries) { await Task.Delay(TimeSpan.FromSeconds(c.Num("delay")), _ct); continue; }
+                switch (c.Text("then"))
+                {
+                    case "continue": return Sig.None;
+                    case "goto": _label = c.Text("target"); return Sig.Goto;
+                    case "subflow": return await RunSubflow(c.Text("target"));
+                    default: throw;
+                }
+            }
+        }
+    }
+
+    public async Task<RunResult> RunChild(string name, Dictionary<string, object?> inputs)
+    {
+        if (FlowDepth >= 20) throw new FlowException(L.T("Flows rufen sich endlos gegenseitig auf.", "Flows call each other endlessly."));
+        var child = new Runner(registry, host.LoadFlow(name), host, new() { Inputs = inputs }) { FlowDepth = FlowDepth + 1 };
+        child.Event += e => { if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{name}] {e.Text}" }); };
+        return await child.RunAsync(_ct);
+    }
+}
+
+/// <summary>Everything an action needs: evaluated parameters, outputs, log and cancellation.</summary>
+public sealed class Ctx(Runner runner, Step step, ActionDef def)
+{
+    public Runner Runner => runner;
+    public Step Step => step;
+    public CancellationToken Ct => runner.Ct;
+
+    public string Template(string p) => step.Params.TryGetValue(p, out var t) ? t : def.Params.FirstOrDefault(x => x.Name == p)?.Default ?? "";
+    public object? Value(string p)
+    {
+        var v = runner.Eval(Template(p));
+        var d = def.Params.FirstOrDefault(x => x.Name == p);
+        if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template))
+            throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
+        return v;
+    }
+    string Lbl(string p) => def.Params.FirstOrDefault(x => x.Name == p) is { } d ? L.T(d.Label.De, d.Label.En) + ": " : "";
+    public string Text(string p) => Val.Raw(Value(p));
+    public double Num(string p) => Val.ToNum(Value(p), Lbl(p));
+    public int Int(string p)
+    {
+        var d = Num(p);
+        return d is >= int.MinValue and <= int.MaxValue ? (int)d : throw new FlowException(Lbl(p) + L.T("Die Zahl ist zu groß.", "The number is too large."));
+    }
+    public double? NumOr(string p) => Value(p) is null or "" ? null : Num(p);
+    public bool Bool(string p) => Val.ToBool(Value(p));
+    public DateTime Date(string p) => Val.ToDate(Value(p));
+    public List<object?> List(string p) => Val.ToList(Value(p));
+    public Table Table(string p) => Val.ToTable(Value(p));
+    public Encoding Enc(string p = "encoding") => Text(p) switch
+    {
+        "utf8bom" => new UTF8Encoding(true), "utf16" => Encoding.Unicode, "ansi" => Encoding.Latin1, "ascii" => Encoding.ASCII, _ => new UTF8Encoding(false),
+    };
+    /// <summary>Relative paths belong to the flow's folder, not to the program's.</summary>
+    public string Path(string p)
+    {
+        var s = Environment.ExpandEnvironmentVariables(Text(p).Trim().Trim('"'));
+        if (s.Length == 0) throw new FlowException(Lbl(p) + L.T("Der Pfad fehlt.", "The path is missing."));
+        return System.IO.Path.GetFullPath(s, runner.Host.FlowDir(runner.Flow.Name));
+    }
+    public T Handle<T>(string p) where T : class => Value(p) as T
+        ?? throw new FlowException(Lbl(p) + L.T("Hier wird die Ausgabe der passenden Start- oder Öffnen-Aktion erwartet, z. B. %Browser%.", "Expects the output of the matching launch or open action, e.g. %Browser%."));
+    public void Out(string name, object? v)
+    {
+        var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, v);
+    }
+    public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, text, level));
+
+    /// <summary>Polls until the condition holds. False when the time is up; 0 seconds waits forever.</summary>
+    public async Task<bool> Until(Func<Task<bool>> cond, double seconds, int pollMs = 200)
+    {
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            Ct.ThrowIfCancellationRequested();
+            if (await cond()) return true;
+            if (seconds > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds >= seconds) return false;
+            await Task.Delay(pollMs, Ct);
+        }
+    }
+    public async Task WaitFor(Func<Task<bool>> cond, double seconds, int pollMs = 200)
+    {
+        if (!await Until(cond, seconds, pollMs))
+            throw new FlowException(L.T($"Nach {Val.NumText(seconds)} Sekunden nicht eingetreten.", $"Did not happen within {Val.NumText(seconds)} seconds."));
+    }
+}

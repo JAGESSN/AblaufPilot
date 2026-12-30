@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <AssemblyName>AblaufPilot</AssemblyName>
+    <RootNamespace>AblaufPilot.App</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="AblaufPilot.Core" />
+    <Using Include="AblaufPilot.Actions" />
+    <Using Include="System.IO" />
+    <ProjectReference Include="../AblaufPilot.Core/AblaufPilot.Core.csproj" />
+    <ProjectReference Include="../AblaufPilot.Actions/AblaufPilot.Actions.csproj" />
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="Cronos" Version="0.13.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../ui/dist/**" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

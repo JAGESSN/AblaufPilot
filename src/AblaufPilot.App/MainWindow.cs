@@ -1,0 +1,109 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace AblaufPilot.App;
+
+public sealed class MainWindow : Window
+{
+    const string Origin = "https://app.ablaufpilot.local";
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int attr, ref int v, int size);
+    readonly WebView2 _web = new();
+    readonly Api _api;
+    readonly System.Windows.Forms.NotifyIcon _tray = new();
+    bool _quit, _told;
+
+    public MainWindow()
+    {
+        Title = "AblaufPilot"; Width = 1440; Height = 900; MinWidth = 960; MinHeight = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Content = _web;
+        Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        _api = new(Send, f => Dispatcher.InvokeAsync(f).Task, Aside, (text, bad) => { Send("notice", new { text, bad }); Dispatcher.BeginInvoke(() => { if (!IsVisible) _tray.ShowBalloonTip(8000, "AblaufPilot", text, bad ? System.Windows.Forms.ToolTipIcon.Warning : System.Windows.Forms.ToolTipIcon.Info); }); });
+        _api.SettingsChanged += () => Dispatcher.Invoke(() => { Paint(); Menu(); });
+        _api.Runs.Changed += on => Dispatcher.BeginInvoke(() => { _tray.Text = on ? L.T("AblaufPilot: Flow läuft (Strg+Umschalt+F12 stoppt)", "AblaufPilot: flow running (Ctrl+Shift+F12 stops)") : "AblaufPilot"; });
+        _tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); _tray.Text = "AblaufPilot"; _tray.Visible = true;
+        _tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Front(); };
+        Menu();
+        Closing += (_, e) =>
+        {
+            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any) return;
+            e.Cancel = true; Hide();
+            if (_told) return;
+            _told = true;
+            _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, damit deine Auslöser funktionieren.", "Keeps running in the tray so your triggers work."), System.Windows.Forms.ToolTipIcon.Info);
+        };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += Changed;
+        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _api.Runs.Stop(); _api.Triggers.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
+        SourceInitialized += (_, _) => Paint();
+        Loaded += async (_, _) => await Open();
+    }
+    void Menu()
+    {
+        var m = new System.Windows.Forms.ContextMenuStrip();
+        m.Items.Add(L.T("AblaufPilot öffnen", "Open AblaufPilot"), null, (_, _) => Front());
+        var stop = m.Items.Add(L.T("Laufenden Flow stoppen", "Stop running flow"), null, (_, _) => _api.Runs.Stop());
+        m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        m.Items.Add(L.T("Beenden", "Quit"), null, (_, _) => { _quit = true; Close(); });
+        m.Opening += (_, _) => stop.Enabled = _api.Runs.Busy;
+        _tray.ContextMenuStrip = m;
+    }
+    public void Front()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+    async Task<object?> Aside(Func<Task<object?>> work)
+    {
+        var was = WindowState;
+        WindowState = WindowState.Minimized;
+        try { await Task.Delay(250); return await work(); }
+        finally { WindowState = was; Activate(); }
+    }
+    void Changed(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Dispatcher.BeginInvoke(Paint);
+
+    static bool SystemDark => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
+    /// <summary>The title bar takes the page's colour, so window and content read as one surface.</summary>
+    void Paint()
+    {
+        var dark = _api.Settings.Theme == "dark" || _api.Settings.Theme == "system" && SystemDark;
+        var c = dark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : Color.FromRgb(0xF5, 0xF5, 0xF7);
+        Background = new SolidColorBrush(c);
+        _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(c.R, c.G, c.B);
+        var h = new WindowInteropHelper(this).Handle;
+        if (h == 0) return;
+        int d = dark ? 1 : 0, bar = c.R | c.G << 8 | c.B << 16;
+        DwmSetWindowAttribute(h, 20, ref d, 4); DwmSetWindowAttribute(h, 35, ref bar, 4);
+        if (_web.CoreWebView2 is { } w) w.Profile.PreferredColorScheme = _api.Settings.Theme switch { "dark" => CoreWebView2PreferredColorScheme.Dark, "light" => CoreWebView2PreferredColorScheme.Light, _ => CoreWebView2PreferredColorScheme.Auto };
+    }
+
+    async Task Open()
+    {
+        try
+        {
+            var o = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = Environment.GetEnvironmentVariable("ABLAUFPILOT_DEBUG_PORT") is { Length: > 0 } p && int.TryParse(p, out var n) ? "--remote-debugging-port=" + n : "" };
+            await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Paths.In("webview"), o));
+        }
+        catch (WebView2RuntimeNotFoundException) { MessageBox.Show(L.T("Die Microsoft Edge WebView2-Laufzeit fehlt. Bitte installieren.", "The Microsoft Edge WebView2 runtime is missing. Please install it."), "AblaufPilot"); Close(); return; }
+        var w = _web.CoreWebView2;
+        w.Settings.AreDefaultContextMenusEnabled = false; w.Settings.IsStatusBarEnabled = false; w.Settings.IsZoomControlEnabled = true;
+        w.Settings.AreBrowserAcceleratorKeysEnabled = false; w.Settings.IsPasswordAutosaveEnabled = false; w.Settings.IsGeneralAutofillEnabled = false;
+        w.SetVirtualHostNameToFolderMapping("app.ablaufpilot.local", Path.Combine(AppContext.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Deny);
+        // The bridge can start programs, so no other page may ever load in this window.
+        w.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin + "/", StringComparison.Ordinal);
+        w.NewWindowRequested += (_, e) => e.Handled = true;
+        w.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin + "/", StringComparison.Ordinal)) { var r = await _api.Handle(e.WebMessageAsJson); _web.CoreWebView2?.PostWebMessageAsJson(r); } };
+        Paint();
+        w.Navigate(Origin + "/index.html");
+    }
+    void Send(string name, object data)
+    {
+        var j = JsonSerializer.Serialize(new { @event = name, data }, Paths.Json);
+        Dispatcher.BeginInvoke(() => _web.CoreWebView2?.PostWebMessageAsJson(j));
+    }
+}

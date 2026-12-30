@@ -1,0 +1,81 @@
+namespace AblaufPilot.App;
+
+/// <summary>One run at a time, because flows share mouse, keyboard and windows. Events reach the UI in small batches.</summary>
+public sealed class Runs(Action<string, object> send)
+{
+    readonly Lock _l = new();
+    readonly List<object> _events = [];
+    readonly Dictionary<string, object?> _vars = [];
+    CancellationTokenSource? _cts;
+    DebugGate? _gate;
+    bool _scheduled;
+
+    public bool Busy { get { lock (_l) return _cts is not null; } }
+
+    /// <summary>A run began (true) or ended.</summary>
+    public event Action<bool>? Changed;
+
+    public void Start(string name, RunOptions o)
+    {
+        if (TryStart(name, o, "@manual") is null) throw new FlowException(L.T("Es läuft bereits ein Flow.", "A flow is already running."));
+    }
+    /// <summary>Null when another flow is running, otherwise a task that ends with the run.</summary>
+    public Task? TryStart(string name, RunOptions o, string reason)
+    {
+        var cts = new CancellationTokenSource();
+        lock (_l)
+        {
+            if (_cts is not null) return null;
+            _cts = cts; _gate = new();
+        }
+        Runner r;
+        try { r = new(Host.Actions, Host.Store.Load(name), new Host(), o) { Gate = _gate }; }
+        catch { Done(); throw; }
+        r.Event += Collect;
+        var at = DateTime.Now;
+        send("run", new { state = "started", flow = name });
+        Changed?.Invoke(true);
+        return Task.Run(async () =>
+        {
+            RunResult? res = null;
+            try { res = await r.RunAsync(cts.Token); }
+            finally
+            {
+                Flush(); Done(); Changed?.Invoke(false);
+                History.Add(new(name, at, res?.Duration.TotalMilliseconds ?? 0, res is { Ok: true } ? "ok" : res is { Cancelled: true } ? "stopped" : "failed", res?.Error, res?.ErrorStep, reason));
+                send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0 });
+            }
+        });
+    }
+    void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; } }
+    public void Stop() { lock (_l) _cts?.Cancel(); }
+    public void Pause() { lock (_l) _gate?.Pause(); }
+    public void Resume() { lock (_l) _gate?.Resume(); }
+    public void StepOnce() { lock (_l) _gate?.StepOnce(); }
+
+    void Collect(RunEvent e)
+    {
+        if (e.Kind == RunEventKind.Finished) return;
+        lock (_l)
+        {
+            // Only the latest value of a variable matters to the screen; a fast loop would flood it otherwise.
+            if (e.Kind == RunEventKind.Variable) _vars[e.Text!] = e.Value;
+            else _events.Add(new { kind = e.Kind, step = e.StepId, text = e.Text, level = e.Level, ms = Math.Round(e.Ms, 1), subflow = e.Subflow, at = DateTime.Now.ToString("HH:mm:ss.fff") });
+            if (_events.Count > 2000) _events.RemoveRange(0, 1000);
+            if (_scheduled) return;
+            _scheduled = true;
+        }
+        _ = Task.Delay(50).ContinueWith(_ => Flush(), TaskScheduler.Default);
+    }
+    void Flush()
+    {
+        object[] ev; KeyValuePair<string, object?>[] vars;
+        lock (_l) { _scheduled = false; ev = [.. _events]; vars = [.. _vars]; _events.Clear(); _vars.Clear(); }
+        if (ev.Length + vars.Length == 0) return;
+        var shown = new Dictionary<string, object>();
+        foreach (var v in vars)
+            // The flow may change a list while it is being shown; the next batch then brings the final state.
+            try { shown[v.Key] = Val.Preview(v.Value); } catch (InvalidOperationException) { }
+        send("steps", new { events = ev, vars = shown });
+    }
+}

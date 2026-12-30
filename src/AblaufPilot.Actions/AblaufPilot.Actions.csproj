@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="AblaufPilot.Core" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <ProjectReference Include="../AblaufPilot.Core/AblaufPilot.Core.csproj" />
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <InternalsVisibleTo Include="AblaufPilot.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,174 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
+using System.ServiceProcess;
+
+namespace AblaufPilot.Actions;
+
+static class SystemActions
+{
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, nint pv, uint ini);
+
+    static Process[] Named(string s)
+    {
+        s = s.Trim();
+        if (int.TryParse(s, out var id)) try { return [Process.GetProcessById(id)]; } catch (ArgumentException) { return []; }
+        return Process.GetProcessesByName(s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s[..^4] : s);
+    }
+    static bool Running(string s) { var p = Named(s); foreach (var x in p) x.Dispose(); return p.Length > 0; }
+
+    static ServiceController Service(string name)
+    {
+        var s = ServiceController.GetServices().FirstOrDefault(x => x.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase) || x.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return s ?? throw new FlowException(L.T($"Dienst „{name}“ gibt es nicht.", $"Service \"{name}\" does not exist."));
+    }
+    static bool ServiceIs(string name, string state)
+    {
+        var s = ServiceController.GetServices().FirstOrDefault(x => x.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase) || x.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return state switch { "installed" => s is not null, "missing" => s is null, "running" => s?.Status == ServiceControllerStatus.Running, "paused" => s?.Status == ServiceControllerStatus.Paused, _ => s?.Status == ServiceControllerStatus.Stopped };
+    }
+
+    static void Tool(string exe, params string[] args)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi);
+    }
+
+    static EnvironmentVariableTarget Scope(Ctx c) => c.Text("scope") switch { "machine" => EnvironmentVariableTarget.Machine, "process" => EnvironmentVariableTarget.Process, _ => EnvironmentVariableTarget.User };
+    static void SetEnv(Ctx c, string? v)
+    {
+        try { Environment.SetEnvironmentVariable(c.Text("name"), v, Scope(c)); }
+        catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
+    }
+
+    public static void Register(Registry r)
+    {
+        var g = r.Group("system", "System", "System", "cpu");
+        g.Add("run", "Programm starten", "Run application").P("app", "file", "Programm, Dokument oder Adresse", "Application, document or address", true).Text("args", "Argumente", "Arguments").P("folder", "folder", "Arbeitsordner", "Working folder").Enum("style", "Fenster", "Window", "normal|Normal|Normal", "max|Maximiert|Maximized", "min|Minimiert|Minimized", "hidden|Versteckt|Hidden")
+            .Enum("wait", "Danach", "After launch", "no|Sofort weitermachen|Continue immediately", "loaded|Warten, bis es bereit ist|Wait until loaded", "exit|Warten, bis es beendet ist|Wait until it completes").Num("timeout", "Höchstens warten (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0", when: "wait=loaded|exit").Bool("admin", "Als Administrator", "Run as administrator")
+            .Out("AppProcessId", "Prozess-ID", "Process ID").Out("Window", "Fenster", "Window").Out("AppExitCode", "Exitcode", "Exit code").Find("application öffnen launch exe app").Do(async c =>
+        {
+            var app = Environment.ExpandEnvironmentVariables(c.Text("app").Trim().Trim('"'));
+            // Plain names such as "notepad" are looked up by Windows; relative paths belong to the flow folder.
+            if (!app.Contains(':') && (app.Contains('\\') || app.Contains('/'))) app = c.Path("app");
+            var psi = new ProcessStartInfo(app, c.Text("args")) { UseShellExecute = true, WorkingDirectory = c.Text("folder").Length > 0 ? c.Path("folder") : "", WindowStyle = c.Text("style") switch { "max" => ProcessWindowStyle.Maximized, "min" => ProcessWindowStyle.Minimized, "hidden" => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal } };
+            if (c.Bool("admin")) psi.Verb = "runas";
+            Process? p;
+            try { p = Process.Start(psi); } catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + e.Message, e); }
+            using (p)
+            {
+                c.Out("AppProcessId", (double)(p?.Id ?? 0)); c.Out("Window", ""); c.Out("AppExitCode", "");
+                if (p is null || c.Text("wait") == "no") return;
+                var max = c.Num("timeout");
+                if (c.Text("wait") == "exit") { await c.WaitFor(() => Task.FromResult(p.HasExited), max, 100); c.Out("AppExitCode", (double)p.ExitCode); return; }
+                await c.WaitFor(() => { p.Refresh(); return Task.FromResult(p.HasExited || p.MainWindowHandle != 0); }, max > 0 ? max : 60, 100);
+                if (!p.HasExited) { try { p.WaitForInputIdle(5000); } catch (InvalidOperationException) { } c.Out("Window", WindowRef.From(p.MainWindowHandle)); }
+            }
+        });
+        g.Add("kill", "Prozess beenden", "Terminate process").Text("process", "Prozessname oder ID", "Process name or ID", true).Danger().Do(c =>
+        {
+            var l = Named(c.Text("process"));
+            if (l.Length == 0) throw new FlowException(L.T($"Prozess „{c.Text("process")}“ läuft nicht.", $"Process \"{c.Text("process")}\" is not running."));
+            foreach (var p in l) using (p) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{p.ProcessName}“ darf nicht beendet werden: ", $"\"{p.ProcessName}\" must not be terminated: ") + e.Message, e); }
+        });
+        string[] run = ["running|Läuft|Is running", "stopped|Läuft nicht|Is not running"];
+        g.Add("ifProcess", "Wenn Prozess", "If process", Shape.If).Text("process", "Prozessname oder ID", "Process name or ID", true).Enum("state", "Prüfen", "Check", run).If(c => Running(c.Text("process")) == (c.Text("state") == "running"));
+        g.Add("waitProcess", "Auf Prozess warten", "Wait for process").Text("process", "Prozessname oder ID", "Process name or ID", true).Enum("state", "Bis er", "Until it", run).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(Running(c.Text("process")) == (c.Text("state") == "running")), c.Num("timeout"), 300));
+        g.Add("ping", "Ping", "Ping").Text("host", "Rechnername oder IP", "Host name or IP", true).Num("timeout", "Höchstens warten (s)", "Timeout (s)", "5").Out("PingResult", "Ergebnis", "Result").Out("RoundTripTime", "Antwortzeit (ms)", "Round trip time (ms)").Do(async c =>
+        {
+            using var p = new Ping(); PingReply? a = null;
+            try { a = await p.SendPingAsync(c.Text("host"), TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 600)), cancellationToken: c.Ct); } catch (PingException) { }
+            c.Out("PingResult", a?.Status.ToString() ?? "UnknownHost"); c.Out("RoundTripTime", (double)(a?.RoundtripTime ?? 0));
+        });
+        string[] scope = ["user|Benutzer|User", "machine|System|System", "process|Nur dieser Lauf|This process only"];
+        g.Add("getEnv", "Umgebungsvariable lesen", "Get Windows environment variable").Text("name", "Name", "Name", true).Out("EnvironmentVariableValue", "Wert", "Value").Do(c => { var n = c.Text("name"); c.Out("EnvironmentVariableValue", Environment.GetEnvironmentVariable(n) ?? Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.User) ?? Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.Machine) ?? ""); });
+        g.Add("setEnv", "Umgebungsvariable setzen", "Set Windows environment variable").Text("name", "Name", "Name", true).Text("value", "Wert", "Value", true).Enum("scope", "Gültig für", "Scope", scope).Do(c => SetEnv(c, c.Text("value")));
+        g.Add("deleteEnv", "Umgebungsvariable löschen", "Delete Windows environment variable").Text("name", "Name", "Name", true).Enum("scope", "Gültig für", "Scope", scope).Danger().Do(c => SetEnv(c, null));
+
+        g = r.Group("service", "Windows-Dienste", "Windows services", "server-cog");
+        string[] st = ["running|Läuft|Is running", "stopped|Angehalten ist|Is stopped", "paused|Pausiert ist|Is paused", "installed|Installiert ist|Is installed", "missing|Nicht installiert ist|Is not installed"];
+        ActionDef S(ActionDef a) => a.Text("service", "Dienst (Name oder Anzeigename)", "Service (name or display name)", true);
+        S(g.Add("if", "Wenn Dienst", "If service", Shape.If)).Enum("state", "Prüfen, ob er", "Check if it", st).If(c => ServiceIs(c.Text("service"), c.Text("state")));
+        S(g.Add("wait", "Auf Dienst warten", "Wait for service")).Enum("state", "Bis er", "Until it", st).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(ServiceIs(c.Text("service"), c.Text("state"))), c.Num("timeout"), 400));
+        void Change(string id, string de, string en, Action<ServiceController> act, ServiceControllerStatus target) => S(g.Add(id, de, en)).Do(async c =>
+        {
+            using var s = Service(c.Text("service"));
+            if (s.Status == target) return;
+            try { act(s); } catch (InvalidOperationException e) { throw new FlowException(L.T($"Dienst „{s.DisplayName}“: ", $"Service \"{s.DisplayName}\": ") + (e.InnerException?.Message ?? e.Message) + L.T(" Meist sind Administratorrechte nötig.", " Administrator rights are usually required."), e); }
+            await c.WaitFor(() => { s.Refresh(); return Task.FromResult(s.Status == target); }, 30, 250);
+        });
+        Change("start", "Dienst starten", "Start service", s => s.Start(), ServiceControllerStatus.Running);
+        Change("stop", "Dienst anhalten", "Stop service", s => s.Stop(), ServiceControllerStatus.Stopped);
+        Change("pause", "Dienst pausieren", "Pause service", s => s.Pause(), ServiceControllerStatus.Paused);
+        Change("resume", "Dienst fortsetzen", "Resume service", s => s.Continue(), ServiceControllerStatus.Running);
+
+        g = r.Group("workstation", "Arbeitsstation", "Workstation", "monitor");
+        g.Add("screenshot", "Bildschirmfoto aufnehmen", "Take screenshot").Enum("what", "Aufnehmen", "Capture", "all|Alle Bildschirme|All screens", "primary|Hauptbildschirm|Primary screen", "window|Aktives Fenster|Foreground window").Enum("to", "Speichern in", "Save to", "file|Datei|File", "clipboard|Zwischenablage|Clipboard").P("file", "save", "Bilddatei (.png)", "Image file (.png)", true, when: "to=file").Do(async c =>
+        {
+            var a = c.Text("what") switch { "primary" => System.Windows.Forms.Screen.PrimaryScreen!.Bounds, "window" => System.Drawing.Rectangle.Intersect(Native.Screen, WindowRef.From(Native.GetForegroundWindow()).Bounds), _ => Native.Screen };
+            using var b = Native.Capture(a);
+            if (c.Text("to") == "clipboard") { await Native.Sta(() => { System.Windows.Forms.Clipboard.SetImage(b); return 0; }); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(c.Path("file"))!); b.Save(c.Path("file"));
+        });
+        g.Add("print", "Dokument drucken", "Print document").P("file", "file", "Dokument", "Document", true).Do(c =>
+        {
+            var f = c.Path("file");
+            if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
+            try { using var p = Process.Start(new ProcessStartInfo(f) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized }); }
+            catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T("Für diesen Dateityp kennt Windows kein Druckprogramm.", "Windows knows no program to print this file type."), e); }
+        });
+        g.Add("getPrinter", "Standarddrucker lesen", "Get default printer").Out("PrinterName", "Drucker", "Printer").Do(c => c.Out("PrinterName", new System.Drawing.Printing.PrinterSettings().PrinterName));
+        g.Add("setPrinter", "Standarddrucker festlegen", "Set default printer").Text("name", "Drucker", "Printer", true).Do(c =>
+        {
+            if (!Native.SetDefaultPrinter(c.Text("name"))) throw new FlowException(L.T($"Drucker „{c.Text("name")}“ gibt es nicht. Vorhanden: ", $"Printer \"{c.Text("name")}\" does not exist. Available: ") + string.Join(", ", System.Drawing.Printing.PrinterSettings.InstalledPrinters.Cast<string>()));
+        });
+        g.Add("desktop", "Desktop anzeigen", "Show desktop").Enum("mode", "Aktion", "Action", "show|Alle Fenster minimieren|Minimize all windows", "restore|Fenster wiederherstellen|Restore windows").Do(async c =>
+        {
+            var show = c.Text("mode") == "show";
+            await Native.Sta(() => { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; if (show) s.MinimizeAll(); else s.UndoMinimizeALL(); return 0; });
+        });
+        g.Add("sound", "Ton abspielen", "Play sound").Enum("what", "Ton", "Sound", "info|Hinweis|Information", "warning|Warnung|Warning", "error|Fehler|Error", "file|WAV-Datei|WAV file").P("file", "file", "WAV-Datei", "WAV file", true, when: "what=file").Do(async c =>
+        {
+            switch (c.Text("what"))
+            {
+                case "file":
+                    var f = c.Path("file");
+                    using (var p = new System.Media.SoundPlayer(f))
+                        try { await Task.Run(p.PlaySync, c.Ct); } catch (Exception e) when (e is InvalidOperationException or FileNotFoundException) { throw new FlowException(L.T("Die WAV-Datei kann nicht abgespielt werden.", "The WAV file cannot be played."), e); }
+                    break;
+                case "warning": System.Media.SystemSounds.Exclamation.Play(); break;
+                case "error": System.Media.SystemSounds.Hand.Play(); break;
+                default: System.Media.SystemSounds.Asterisk.Play(); break;
+            }
+        });
+        g.Add("getResolution", "Bildschirmauflösung lesen", "Get screen resolution").Out("ScreenWidth", "Breite", "Width").Out("ScreenHeight", "Höhe", "Height").Out("ScreenFrequency", "Bildwiederholrate", "Refresh rate").Do(c => { var d = Mode(); c.Out("ScreenWidth", (double)d.dmPelsWidth); c.Out("ScreenHeight", (double)d.dmPelsHeight); c.Out("ScreenFrequency", (double)d.dmDisplayFrequency); });
+        g.Add("setResolution", "Bildschirmauflösung setzen", "Set screen resolution").Num("width", "Breite", "Width", "1920").Num("height", "Höhe", "Height", "1080").Do(c =>
+        {
+            var d = Mode(); d.dmPelsWidth = (uint)c.Int("width"); d.dmPelsHeight = (uint)c.Int("height"); d.dmFields = 0x80000 | 0x100000;
+            if (Native.ChangeDisplaySettings(ref d, 2) != 0) throw new FlowException(L.T("Diese Auflösung unterstützt der Bildschirm nicht.", "The screen does not support this resolution."));
+            Native.ChangeDisplaySettings(ref d, 0);
+        });
+        g.Add("screensaver", "Bildschirmschoner steuern", "Control screen saver").Enum("mode", "Aktion", "Action", "enable|Einschalten|Enable", "disable|Ausschalten|Disable", "start|Starten|Start").Do(c =>
+        {
+            if (c.Text("mode") == "start") Native.PostMessage(Native.GetForegroundWindow(), 0x112, 0xF140, 0);
+            else if (!SystemParametersInfo(0x11, c.Text("mode") == "enable" ? 1u : 0u, 0, 3)) throw new FlowException(L.T("Windows erlaubt die Änderung nicht.", "Windows does not allow this change."));
+        });
+        g.Add("recycleBin", "Papierkorb leeren", "Empty recycle bin").Danger().Do(c => { Native.SHEmptyRecycleBin(0, null, 7); });
+        g.Add("lock", "Arbeitsstation sperren", "Lock workstation").Danger().Do(c => { if (!Native.LockWorkStation()) throw new FlowException(L.T("Windows konnte nicht gesperrt werden.", "Windows could not be locked.")); });
+        g.Add("logoff", "Benutzer abmelden", "Log off user").Danger().Do(c => Tool("shutdown.exe", "/l"));
+        g.Add("shutdown", "Computer herunterfahren", "Shutdown computer").Enum("mode", "Aktion", "Action", "shutdown|Herunterfahren|Shut down", "restart|Neu starten|Restart", "hibernate|Ruhezustand|Hibernate").Num("delay", "Vorlauf (s)", "Delay (s)", "30", when: "mode=shutdown|restart").Bool("force", "Programme zwangsweise schließen", "Force programs to close").Danger().Do(c =>
+        {
+            if (c.Text("mode") == "hibernate") { Tool("shutdown.exe", "/h"); return; }
+            List<string> a = [c.Text("mode") == "restart" ? "/r" : "/s", "/t", Math.Clamp(c.Int("delay"), 0, 315360000).ToString()];
+            if (c.Bool("force")) a.Add("/f");
+            Tool("shutdown.exe", [.. a]);
+        });
+
+        static Native.DEVMODE Mode()
+        {
+            var d = new Native.DEVMODE { dmSize = (ushort)Marshal.SizeOf<Native.DEVMODE>() };
+            return Native.EnumDisplaySettings(null, -1, ref d) ? d : throw new FlowException(L.T("Die Auflösung ist nicht lesbar.", "The resolution cannot be read."));
+        }
+    }
+}

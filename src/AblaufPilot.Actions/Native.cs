@@ -1,0 +1,234 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+
+namespace AblaufPilot.Actions;
+
+public static class Native
+{
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion u; }
+    [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public nint extra; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public nint extra; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] i, int size);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool BlockInput(bool block);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(nint h, int cmd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(nint h);
+    [DllImport("user32.dll")] public static extern bool IsWindow(nint h);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    delegate bool Each(nint h, nint l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each f, nint l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(nint h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint h, char[] s, int max);
+    public static string Title(nint h) { var b = new char[512]; return new(b, 0, GetWindowTextW(h, b, b.Length)); }
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h, int a, out int v, int size);
+    /// <summary>Visible windows, front to back. Sleeping store apps count as visible for Windows but are cloaked.</summary>
+    public static List<nint> TopWindows()
+    {
+        var r = new List<nint>();
+        EnumWindows((h, _) => { if (IsWindowVisible(h) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) r.Add(h); return true; }, 0);
+        return r;
+    }
+    [DllImport("user32.dll")] public static extern nint GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(nint h, uint msg, nint w, nint l);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(nint h, string? root, uint flags);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetDefaultPrinter(string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string? device, int mode, ref DEVMODE dm);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, uint flags);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public uint dmFields;
+        public int dmPositionX, dmPositionY; public uint dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public ushort dmLogPixels; public uint dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public uint i1, i2, i3, i4, i5, i6, i7, i8;
+    }
+
+    static void Send(params INPUT[] i)
+    {
+        if (SendInput((uint)i.Length, i, Marshal.SizeOf<INPUT>()) != i.Length)
+            throw new FlowException(L.T("Windows hat die Eingabe blockiert. Läuft das Zielfenster als Administrator oder ist der Bildschirm gesperrt?", "Windows blocked the input. Does the target window run as administrator, or is the screen locked?"));
+    }
+
+    // Mouse ---------------------------------------------------------------
+    public static Point Cursor { get { GetCursorPos(out var p); return new(p.X, p.Y); } }
+    public static async Task MoveTo(int x, int y, bool smooth, CancellationToken ct)
+    {
+        if (smooth)
+        {
+            var a = Cursor;
+            var n = Math.Clamp((int)(Math.Sqrt(Math.Pow(x - a.X, 2) + Math.Pow(y - a.Y, 2)) / 25), 1, 60);
+            for (var i = 1; i < n; i++)
+            {
+                var t = (double)i / n; t = t * t * (3 - 2 * t);
+                SetCursorPos((int)(a.X + (x - a.X) * t), (int)(a.Y + (y - a.Y) * t));
+                await Task.Delay(8, ct);
+            }
+        }
+        SetCursorPos(x, y);
+    }
+    public static void MouseButton(string button, bool down)
+    {
+        var f = (button, down) switch { ("right", true) => 0x8u, ("right", false) => 0x10u, ("middle", true) => 0x20u, ("middle", false) => 0x40u, (_, true) => 0x2u, _ => 0x4u };
+        Send(new INPUT { type = 0, u = new() { mi = new() { dwFlags = f } } });
+    }
+    public static async Task Click(string button, int count, CancellationToken ct)
+    {
+        for (var i = 0; i < count; i++) { MouseButton(button, true); await Task.Delay(20, ct); MouseButton(button, false); if (i + 1 < count) await Task.Delay(60, ct); }
+    }
+    public static void Wheel(int delta, bool horizontal) => Send(new INPUT { type = 0, u = new() { mi = new() { mouseData = unchecked((uint)delta), dwFlags = horizontal ? 0x1000u : 0x800u } } });
+
+    // Keyboard ------------------------------------------------------------
+    static readonly HashSet<int> Extended = [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0xA3, 0xA5];
+    public static void Key(int vk, bool down) =>
+        Send(new INPUT { type = 1, u = new() { ki = new() { wVk = (ushort)vk, dwFlags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } });
+    public static void Char(char c) => Send(
+        new INPUT { type = 1, u = new() { ki = new() { wScan = c, dwFlags = 4 } } },
+        new INPUT { type = 1, u = new() { ki = new() { wScan = c, dwFlags = 6 } } });
+
+    static readonly Dictionary<string, int> Names = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Enter"] = 0x0D, ["Return"] = 0x0D, ["Tab"] = 0x09, ["Esc"] = 0x1B, ["Escape"] = 0x1B, ["Space"] = 0x20, ["Backspace"] = 0x08, ["Back"] = 0x08, ["Delete"] = 0x2E, ["Del"] = 0x2E, ["Insert"] = 0x2D,
+        ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22, ["Up"] = 0x26, ["Down"] = 0x28, ["Left"] = 0x25, ["Right"] = 0x27,
+        ["Ctrl"] = 0x11, ["Control"] = 0x11, ["Strg"] = 0x11, ["LControlKey"] = 0xA2, ["RControlKey"] = 0xA3, ["Shift"] = 0x10, ["Umschalt"] = 0x10, ["LShiftKey"] = 0xA0, ["RShiftKey"] = 0xA1, ["Alt"] = 0x12, ["Win"] = 0x5B, ["LWin"] = 0x5B,
+        ["CapsLock"] = 0x14, ["NumLock"] = 0x90, ["ScrollLock"] = 0x91, ["PrintScreen"] = 0x2C, ["Pause"] = 0x13, ["Apps"] = 0x5D,
+        ["VolumeUp"] = 0xAF, ["VolumeDown"] = 0xAE, ["VolumeMute"] = 0xAD, ["MediaPlayPause"] = 0xB3, ["MediaNextTrack"] = 0xB0, ["MediaPreviousTrack"] = 0xB1,
+        ["Plus"] = 0xBB, ["Minus"] = 0xBD, ["Comma"] = 0xBC, ["Period"] = 0xBE,
+    };
+    public static int Vk(string name)
+    {
+        name = name.Trim();
+        if (Names.TryGetValue(name, out var v)) return v;
+        if (name.Length == 1 && char.IsAsciiLetterOrDigit(name[0])) return char.ToUpperInvariant(name[0]);
+        if (name.Length is 2 or 3 && name[0] is 'F' or 'f' && int.TryParse(name[1..], out var f) && f is >= 1 and <= 24) return 0x6F + f;
+        throw new FlowException(L.T($"Taste „{name}“ ist unbekannt. Beispiele: Enter, F5, Ctrl+Shift+S", $"Key \"{name}\" is unknown. Examples: Enter, F5, Ctrl+Shift+S"));
+    }
+    public static int[] Combo(string s) => s.Split('+', StringSplitOptions.RemoveEmptyEntries).Select(Vk).ToArray();
+    public static async Task Press(int[] keys, CancellationToken ct)
+    {
+        var down = new Stack<int>();
+        try { foreach (var k in keys) { Key(k, true); down.Push(k); await Task.Delay(12, ct); } }
+        finally { while (down.Count > 0) Key(down.Pop(), false); }
+    }
+
+    /// <summary>Text with {Enter}, {Ctrl+C} or the original's {Control}({A}). "{{" types a brace.</summary>
+    public static List<object> ParseKeys(string s)
+    {
+        var res = new List<object>();
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] is '{' or '}' && i + 1 < s.Length && s[i + 1] == s[i]) { res.Add(s[i]); i++; continue; }
+            if (s[i] != '{') { if (s[i] != '\r') res.Add(s[i]); continue; }
+            var e = s.IndexOf('}', i);
+            if (e < 0) throw new FlowException(L.T("Eine Klammer { ist nicht geschlossen. Für eine echte Klammer {{ schreiben.", "A brace { is not closed. Write {{ for a literal brace."));
+            var combo = Combo(s[(i + 1)..e]).ToList();
+            i = e;
+            if (i + 1 < s.Length && s[i + 1] == '(' && s.IndexOf(')', i) is var close and > 0)
+            {
+                var inner = s[(i + 2)..close];
+                combo.AddRange(inner.Contains('{') ? Regex.Matches(inner, @"\{([^}]+)\}").SelectMany(m => Combo(m.Groups[1].Value)) : inner.Select(ch => Vk(ch.ToString())));
+                i = close;
+            }
+            res.Add(combo.ToArray());
+        }
+        return res;
+    }
+    public static async Task SendKeys(string s, int delay, CancellationToken ct)
+    {
+        foreach (var k in ParseKeys(s))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (k is int[] combo) await Press(combo, ct);
+            else if (k is '\n') await Press([0x0D], ct);
+            else if (k is '\t') await Press([0x09], ct);
+            else Char((char)k);
+            if (delay > 0) await Task.Delay(delay, ct);
+        }
+    }
+
+    // Screen --------------------------------------------------------------
+    public static Rectangle Screen => System.Windows.Forms.SystemInformation.VirtualScreen;
+    public static Bitmap Capture(Rectangle r)
+    {
+        if (r.Width <= 0 || r.Height <= 0) throw new FlowException(L.T("Der Bereich ist leer.", "The area is empty."));
+        var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb);
+        try { using var g = Graphics.FromImage(b); g.CopyFromScreen(r.Location, Point.Empty, r.Size); return b; }
+        catch (System.ComponentModel.Win32Exception e) { b.Dispose(); throw new FlowException(L.T("Der Bildschirm kann nicht aufgenommen werden. Ist er gesperrt?", "The screen cannot be captured. Is it locked?"), e); }
+    }
+
+    /// <summary>Finds the topmost match. Tolerance is the allowed mean difference per channel in percent.</summary>
+    public static unsafe Rectangle? FindImage(Bitmap hay, Bitmap needle, double tolerancePercent)
+    {
+        int W = hay.Width, H = hay.Height, w = needle.Width, h = needle.Height;
+        if (w > W || h > H) return null;
+        var a = hay.LockBits(new(0, 0, W, H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var b = needle.LockBits(new(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            byte* pa = (byte*)a.Scan0, pb = (byte*)b.Scan0;
+            int sa = a.Stride, sb = b.Stride;
+            var limit = (long)(tolerancePercent / 100 * 255 * 3 * w * h);
+            var rnd = new Random(1);
+            var probes = Enumerable.Range(0, 48).Select(_ => (X: rnd.Next(w), Y: rnd.Next(h))).ToArray();
+            var probeLimit = (long)(tolerancePercent / 100 * 255 * 3 * probes.Length * 2.5) + 60;
+            Rectangle? best = null;
+            var lk = new Lock();
+            Parallel.For(0, H - h + 1, (y, st) =>
+            {
+                for (var x = 0; x <= W - w; x++)
+                {
+                    long d = 0;
+                    foreach (var (px, py) in probes)
+                    {
+                        byte* p = pa + (long)(y + py) * sa + (x + px) * 4, q = pb + (long)py * sb + px * 4;
+                        d += Math.Abs(p[0] - q[0]) + Math.Abs(p[1] - q[1]) + Math.Abs(p[2] - q[2]);
+                        if (d > probeLimit) break;
+                    }
+                    if (d > probeLimit) continue;
+                    d = 0;
+                    for (var yy = 0; yy < h && d <= limit; yy++)
+                    {
+                        byte* p = pa + (long)(y + yy) * sa + x * 4, q = pb + (long)yy * sb;
+                        for (var xx = 0; xx < w * 4; xx += 4) d += Math.Abs(p[xx] - q[xx]) + Math.Abs(p[xx + 1] - q[xx + 1]) + Math.Abs(p[xx + 2] - q[xx + 2]);
+                    }
+                    if (d > limit) continue;
+                    lock (lk) if (best is not { } o || y < o.Y) best = new(x, y, w, h);
+                    st.Break();
+                    return;
+                }
+            });
+            return best;
+        }
+        finally { hay.UnlockBits(a); needle.UnlockBits(b); }
+    }
+
+    /// <summary>Runs on a fresh STA thread. Clipboard, dialogs and COM need that.</summary>
+    public static Task<T> Sta<T>(Func<T> f)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var t = new Thread(() =>
+        {
+            try { tcs.SetResult(f()); } catch (Exception e) { tcs.SetException(e); }
+            finally { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return tcs.Task;
+    }
+}

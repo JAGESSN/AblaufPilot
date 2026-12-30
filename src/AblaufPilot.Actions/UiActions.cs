@@ -1,0 +1,215 @@
+using System.Drawing;
+using System.Text.RegularExpressions;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+
+namespace AblaufPilot.Actions;
+
+static class UiActions
+{
+    static ActionDef Win(this ActionDef a) => a.P("window", "element", "Fenster (Element, Titel oder %Window%)", "Window (element, title or %Window%)", true);
+    static ActionDef El(this ActionDef a) => a.P("element", "element", "UI-Element", "UI element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10");
+
+    static List<AutomationElement> FindAll(Ctx c, string p, bool window)
+    {
+        var v = c.Value(p);
+        if (v is WindowRef w) return Native.IsWindow(w.Handle) ? [w.Element] : [];
+        var name = Val.ToText(v);
+        var e = c.Runner.Element(name);
+        if (e.Kind == "web") throw new FlowException(L.T($"„{name}“ ist ein Web-Element. Dafür die Browser-Aktionen verwenden.", $"\"{name}\" is a web element. Use the browser actions for it."));
+        if (e.Kind == "raw" && !name.Contains('[') && window)
+        {
+            var rx = new Regex("^" + Regex.Escape(name).Replace(@"\*", ".*") + "$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+            var all = Native.TopWindows().Select(h => (H: h, Title: Native.Title(h))).ToList();
+            var hits = all.Where(x => rx.IsMatch(x.Title)).ToList();
+            if (hits.Count == 0) hits = all.Where(x => x.Title.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+            return hits.Select(x => Uia.From(x.H)).OfType<AutomationElement>().ToList();
+        }
+        if (e.Kind == "raw" && !name.Contains('[')) throw new FlowException(L.T($"Das UI-Element „{name}“ gibt es in diesem Flow nicht.", $"This flow has no UI element \"{name}\"."));
+        var s = Selector.Parse(e.Selector);
+        if (window && s.Levels.Count > 1) s.Levels.RemoveRange(1, s.Levels.Count - 1);
+        return s.FindAll();
+    }
+
+    static async Task<AutomationElement> Need(Ctx c, string p = "element", bool window = false)
+    {
+        AutomationElement? e = null;
+        var secs = window ? 10 : Math.Max(0.1, c.Num("timeout"));
+        if (!await c.Until(() => Task.FromResult((e = FindAll(c, p, window).FirstOrDefault()) is not null), secs, 250))
+            throw new FlowException(L.T($"{(window ? "Fenster" : "UI-Element")} „{Val.Short(c.Value(p))}“ wurde nicht gefunden.", $"{(window ? "Window" : "UI element")} \"{Val.Short(c.Value(p))}\" was not found."));
+        return e!;
+    }
+    static async Task<WindowRef> NeedWindow(Ctx c) => c.Value("window") as WindowRef ?? new((await Need(c, "window", true)).Properties.NativeWindowHandle.Value);
+
+    static void Front(AutomationElement e)
+    {
+        var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
+        for (var x = e; x is not null; x = walker.GetParent(x))
+            if (x.Properties.ControlType.ValueOrDefault == ControlType.Window && x.Properties.NativeWindowHandle.ValueOrDefault is var h and not 0) { Focus(h); return; }
+    }
+    internal static void Focus(nint h)
+    {
+        if (Native.IsIconic(h)) Native.ShowWindow(h, 9);
+        if (Native.GetForegroundWindow() == h) return;
+        // Windows only lets a process that just received input change the foreground window.
+        Native.Key(0x12, true); Native.Key(0x12, false);
+        Native.SetForegroundWindow(h);
+        Thread.Sleep(60);
+    }
+    static Point Center(AutomationElement e)
+    {
+        try { if (e.Patterns.ScrollItem.IsSupported && e.Properties.IsOffscreen.ValueOrDefault) e.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (Exception x) when (x is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
+        if (e.TryGetClickablePoint(out var p)) return p;
+        var r = e.BoundingRectangle;
+        if (r.IsEmpty) throw new FlowException(L.T("Das Element ist nicht sichtbar.", "The element is not visible."));
+        return new(r.X + r.Width / 2, r.Y + r.Height / 2);
+    }
+    static string TextOf(AutomationElement e) => e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : e.Patterns.Text.IsSupported ? e.Patterns.Text.Pattern.DocumentRange.GetText(-1) : e.Properties.Name.ValueOrDefault ?? "";
+
+    static async Task Click(Ctx c, AutomationElement e, string kind)
+    {
+        Front(e);
+        var p = Center(e);
+        await Native.MoveTo(p.X, p.Y, false, c.Ct);
+        await Task.Delay(30, c.Ct);
+        await Native.Click(kind is "right" or "middle" ? kind : "left", kind == "double" ? 2 : 1, c.Ct);
+    }
+
+    public static void Register(Registry r)
+    {
+        var g = r.Group("window", "Fenster", "Windows", "app-window");
+        g.Add("get", "Fenster holen", "Get window").Win().Bool("focus", "In den Vordergrund", "Bring to front", true).Out("Window", "Fenster", "Window").Do(async c => { var w = await NeedWindow(c); if (c.Bool("focus")) Focus(w.Handle); c.Out("Window", w); });
+        g.Add("active", "Aktives Fenster holen", "Get active window").Out("Window", "Fenster", "Window").Do(c => c.Out("Window", WindowRef.From(Native.GetForegroundWindow())));
+        g.Add("focus", "Fenster aktivieren", "Focus window").Win().Do(async c => Focus((await NeedWindow(c)).Handle));
+        g.Add("state", "Fensterzustand setzen", "Set window state").Win().Enum("state", "Zustand", "State", "9|Wiederherstellen|Restored", "3|Maximieren|Maximized", "6|Minimieren|Minimized").Do(async c => { Native.ShowWindow((await NeedWindow(c)).Handle, c.Int("state")); });
+        g.Add("visibility", "Fenster ein-/ausblenden", "Set window visibility").Win().Enum("state", "Zustand", "State", "5|Einblenden|Visible", "0|Ausblenden|Hidden").Do(async c => { Native.ShowWindow((await NeedWindow(c)).Handle, c.Int("state")); });
+        g.Add("move", "Fenster verschieben", "Move window").Win().Num("x", "X", "X", "0").Num("y", "Y", "Y", "0").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, c.Int("x"), c.Int("y"), 0, 0, 0x15); });
+        g.Add("resize", "Fenstergröße ändern", "Resize window").Win().Num("width", "Breite", "Width", "1200").Num("height", "Höhe", "Height", "800").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, 0, 0, c.Int("width"), c.Int("height"), 0x16); });
+        g.Add("close", "Fenster schließen", "Close window").Win().Do(async c => { Native.PostMessage((await NeedWindow(c)).Handle, 0x10, 0, 0); });
+        string[] states = ["open|Ist geöffnet|Is open", "closed|Ist nicht geöffnet|Is not open", "focused|Ist im Vordergrund|Is focused"];
+        static bool WinState(Ctx c)
+        {
+            var l = FindAll(c, "window", true);
+            return c.Text("state") switch { "closed" => l.Count == 0, "focused" => l.Any(x => x.Properties.NativeWindowHandle.ValueOrDefault == Native.GetForegroundWindow()), _ => l.Count > 0 };
+        }
+        g.Add("if", "Wenn Fenster", "If window", Shape.If).Win().Enum("state", "Prüfen", "Check", states).If(WinState);
+        g.Add("wait", "Auf Fenster warten", "Wait for window").Win().Enum("state", "Bis es", "Until it", states).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(WinState(c)), c.Num("timeout"), 300));
+
+        g = r.Group("ui", "UI-Automation", "UI automation", "mouse-pointer-click");
+        g.Add("click", "UI-Element anklicken", "Click UI element").El().Enum("kind", "Klickart", "Click type", "left|Linksklick|Left click", "double|Doppelklick|Double click", "right|Rechtsklick|Right click", "middle|Mittelklick|Middle click", "invoke|Auslösen ohne Maus|Invoke without mouse").Do(async c =>
+        {
+            var e = await Need(c);
+            if (c.Text("kind") != "invoke") { await Click(c, e, c.Text("kind")); return; }
+            if (e.Patterns.Invoke.IsSupported) e.Patterns.Invoke.Pattern.Invoke();
+            else if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select();
+            else if (e.Patterns.Toggle.IsSupported) e.Patterns.Toggle.Pattern.Toggle();
+            else if (e.Patterns.LegacyIAccessible.IsSupported) e.Patterns.LegacyIAccessible.Pattern.DoDefaultAction();
+            else throw new FlowException(L.T("Dieses Element lässt sich nur mit der Maus anklicken.", "This element can only be clicked with the mouse."));
+        });
+        g.Add("press", "Schaltfläche drücken", "Press button").El().Do(async c => { var e = await Need(c); if (e.Patterns.Invoke.IsSupported) e.Patterns.Invoke.Pattern.Invoke(); else await Click(c, e, "left"); });
+        g.Add("setText", "Textfeld ausfüllen", "Populate text field").El().Multi("text", "Text", "Text").Enum("mode", "Vorhandener Text", "Existing text", "replace|Ersetzen|Replace", "append|Anhängen|Append").Bool("type", "Tastatureingabe nachahmen", "Simulate typing").Do(async c =>
+        {
+            var e = await Need(c); var t = c.Text("text"); var app = c.Text("mode") == "append";
+            if (!c.Bool("type") && e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault) { e.Patterns.Value.Pattern.SetValue(app ? TextOf(e) + t : t); return; }
+            Front(e); e.Focus(); await Task.Delay(50, c.Ct);
+            await Native.Press(app ? [0x11, 0x23] : [0x11, 'A'], c.Ct);
+            if (!app && t.Length == 0) await Native.Press([0x2E], c.Ct);
+            await Native.SendKeys(t.Replace("{", "{{").Replace("}", "}}"), 5, c.Ct);
+        });
+        g.Add("focus", "Element fokussieren", "Focus UI element").El().Do(async c => { var e = await Need(c); Front(e); e.Focus(); });
+        g.Add("check", "Kontrollkästchen setzen", "Set checkbox state").El().Enum("state", "Zustand", "State", "on|Angehakt|Checked", "off|Nicht angehakt|Unchecked").Do(async c =>
+        {
+            var e = await Need(c);
+            if (!e.Patterns.Toggle.IsSupported) throw new FlowException(L.T("Das ist kein Kontrollkästchen.", "This is not a checkbox."));
+            var want = c.Text("state") == "on" ? ToggleState.On : ToggleState.Off;
+            for (var i = 0; i < 3 && e.Patterns.Toggle.Pattern.ToggleState.Value != want; i++) e.Patterns.Toggle.Pattern.Toggle();
+        });
+        g.Add("radio", "Optionsfeld auswählen", "Select radio button").El().Do(async c => { var e = await Need(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
+        g.Add("select", "Auswahlliste setzen", "Set drop-down list value").El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "index|Position|Index").Text("value", "Eintrag", "Item", true).Do(async c =>
+        {
+            var e = await Need(c); var v = c.Text("value");
+            if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); await Task.Delay(150, c.Ct); }
+            var items = e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem));
+            var it = c.Text("by") == "index" ? items.ElementAtOrDefault(c.Int("value")) : items.FirstOrDefault(x => x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)) ?? items.FirstOrDefault(x => x.Name.Contains(v, StringComparison.OrdinalIgnoreCase));
+            var names = string.Join(", ", items.Take(20).Select(x => x.Name));
+            it?.Patterns.SelectionItem.Pattern.Select();
+            if (e.Patterns.ExpandCollapse.IsSupported) e.Patterns.ExpandCollapse.Pattern.Collapse();
+            if (it is null) throw new FlowException(L.T($"Eintrag „{v}“ gibt es nicht. Vorhanden: {names}", $"Item \"{v}\" does not exist. Available: {names}"));
+        });
+        g.Add("tab", "Registerkarte auswählen", "Select tab").El().Do(async c => { var e = await Need(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
+        g.Add("menu", "Menüeintrag auswählen", "Select menu option").Win().Text("path", "Menüpfad, z. B. Datei > Speichern", "Menu path, e.g. File > Save", true).Do(async c =>
+        {
+            var w = (await NeedWindow(c)).Element; Focus(w.Properties.NativeWindowHandle.Value);
+            foreach (var part in c.Text("path").Split('>', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                AutomationElement? m = null;
+                IEnumerable<AutomationElement> Items(AutomationElement x) => x.FindAllDescendants(f => f.ByControlType(ControlType.MenuItem));
+                await c.Until(() => Task.FromResult((m = Items(w).Concat(Uia.Desktop.FindAllChildren(f => f.ByControlType(ControlType.Menu)).SelectMany(Items)).FirstOrDefault(x => x.Name.StartsWith(part, StringComparison.OrdinalIgnoreCase))) is not null), 5);
+                if (m is null) throw new FlowException(L.T($"Menüeintrag „{part}“ gibt es nicht.", $"Menu item \"{part}\" does not exist."));
+                if (m.Patterns.ExpandCollapse.IsSupported && m.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.ValueOrDefault != ExpandCollapseState.LeafNode) m.Patterns.ExpandCollapse.Pattern.Expand();
+                else if (m.Patterns.Invoke.IsSupported) m.Patterns.Invoke.Pattern.Invoke();
+                else await Click(c, m, "left");
+                await Task.Delay(120, c.Ct);
+            }
+        });
+        g.Add("expand", "Baumknoten auf-/zuklappen", "Expand/collapse tree node").El().Enum("state", "Aktion", "Action", "expand|Aufklappen|Expand", "collapse|Zuklappen|Collapse").Do(async c =>
+        {
+            var p = (await Need(c)).Patterns.ExpandCollapse;
+            if (!p.IsSupported) throw new FlowException(L.T("Dieses Element lässt sich nicht aufklappen.", "This element cannot be expanded."));
+            if (c.Text("state") == "expand") p.Pattern.Expand(); else p.Pattern.Collapse();
+        });
+        g.Add("hover", "Maus über Element bewegen", "Hover mouse over UI element").El().Do(async c => { var e = await Need(c); Front(e); var p = Center(e); await Native.MoveTo(p.X, p.Y, true, c.Ct); });
+        g.Add("drag", "Element ziehen und ablegen", "Drag and drop UI element").El().P("target", "element", "Zielelement", "Target element", true).Do(async c =>
+        {
+            Point a = Center(await Need(c)), b = Center(await Need(c, "target"));
+            await Native.MoveTo(a.X, a.Y, true, c.Ct); Native.MouseButton("left", true);
+            try { await Task.Delay(100, c.Ct); await Native.MoveTo(b.X, b.Y, true, c.Ct); await Task.Delay(150, c.Ct); } finally { Native.MouseButton("left", false); }
+        });
+        g.Add("get", "Element auslesen", "Get details of UI element").El().Enum("what", "Merkmal", "Attribute", "text|Text oder Wert|Text or value", "name|Name|Name", "checked|Angehakt/ausgewählt|Checked/selected", "enabled|Aktiviert|Enabled", "exists|Vorhanden|Exists", "location|Position und Größe|Location and size").Out("AttributeValue", "Wert", "Value").Do(async c =>
+        {
+            var what = c.Text("what");
+            if (what == "exists") { c.Out("AttributeValue", FindAll(c, "element", false).Count > 0); return; }
+            var e = await Need(c); var b = e.BoundingRectangle;
+            c.Out("AttributeValue", what switch
+            {
+                "name" => e.Name, "enabled" => e.IsEnabled, "location" => new Obj { ["X"] = (double)b.X, ["Y"] = (double)b.Y, ["Width"] = (double)b.Width, ["Height"] = (double)b.Height },
+                "checked" => e.Patterns.Toggle.IsSupported ? e.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On : e.Patterns.SelectionItem.IsSupported && e.Patterns.SelectionItem.Pattern.IsSelected.Value,
+                _ => TextOf(e),
+            });
+        });
+        g.Add("selected", "Ausgewählte Optionen lesen", "Get selected checkboxes/radio buttons").P("window", "element", "Fenster oder Bereich", "Window or area", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10").Out("Selected", "Namen", "Names").Do(async c =>
+        {
+            var e = await Need(c, "window");
+            c.Out("Selected", e.FindAllDescendants().Where(x => x.Patterns.Toggle.IsSupported && x.Patterns.Toggle.Pattern.ToggleState.ValueOrDefault == ToggleState.On || x.ControlType == ControlType.RadioButton && x.Patterns.SelectionItem.IsSupported && x.Patterns.SelectionItem.Pattern.IsSelected.ValueOrDefault).Select(x => x.Name).ToList());
+        });
+        g.Add("extract", "Daten aus Tabelle oder Liste lesen", "Extract data from window").El().Out("DataFromWindow", "Daten", "Data").Do(async c =>
+        {
+            var e = await Need(c);
+            if (e.Patterns.Grid.IsSupported)
+            {
+                var gp = e.Patterns.Grid.Pattern;
+                var t = new Table();
+                var heads = e.Patterns.Table.IsSupported ? e.Patterns.Table.Pattern.ColumnHeaders.ValueOrDefault ?? [] : [];
+                for (var i = 0; i < gp.ColumnCount.Value; i++) t.AddColumn(t.UniqueName(heads.ElementAtOrDefault(i)?.Name is { Length: > 0 } n ? n : "Column" + (i + 1)));
+                for (var y = 0; y < gp.RowCount.Value; y++) { c.Ct.ThrowIfCancellationRequested(); var yy = y; t.AddRow(Enumerable.Range(0, t.Columns.Count).Select(x => gp.GetItem(yy, x) is { } cell ? (object?)TextOf(cell) : "").ToList()); }
+                c.Out("DataFromWindow", t);
+                return;
+            }
+            var items = e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem).Or(f.ByControlType(ControlType.TreeItem)).Or(f.ByControlType(ControlType.DataItem)));
+            c.Out("DataFromWindow", items.Length > 0 ? items.Select(x => x.Name).ToList() : e.FindAllDescendants().Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());
+        });
+        g.Add("screenshot", "Bildschirmfoto eines Elements", "Take screenshot of UI element").El().P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Do(async c =>
+        {
+            var e = await Need(c); Front(e); await Task.Delay(120, c.Ct);
+            using var b = Native.Capture(e.BoundingRectangle); Directory.CreateDirectory(Path.GetDirectoryName(c.Path("file"))!); b.Save(c.Path("file"));
+        });
+        static bool Has(Ctx c)
+        {
+            var l = FindAll(c, "element", false);
+            return c.Text("state") switch { "missing" => l.Count == 0, "enabled" => l.Any(x => x.IsEnabled), "text" => l.Any(x => TextOf(x).Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase)), _ => l.Count > 0 };
+        }
+        string[] st = ["exists|Vorhanden ist|Exists", "missing|Nicht vorhanden ist|Does not exist", "enabled|Aktiviert ist|Is enabled", "text|Text enthält|Contains text"];
+        g.Add("if", "Wenn Fenster Element enthält", "If window contains", Shape.If).P("element", "element", "UI-Element", "UI element", true).Enum("state", "Prüfen, ob es", "Check if it", st).Text("text", "Text", "Text", true, when: "state=text").If(Has);
+        g.Add("wait", "Auf Element warten", "Wait for window content").P("element", "element", "UI-Element", "UI element", true).Enum("state", "Bis es", "Until it", st).Text("text", "Text", "Text", true, when: "state=text").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(Has(c)), c.Num("timeout"), 300));
+    }
+}

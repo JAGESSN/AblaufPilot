@@ -1,0 +1,251 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Playwright;
+
+namespace AblaufPilot.App;
+
+public sealed record Recording(List<Step> Steps, List<UiElement> Elements);
+
+/// <summary>Collects steps and gives every new element a unique, readable name.</summary>
+sealed class Take
+{
+    readonly List<Step> _steps = [];
+    readonly List<UiElement> _elements = [];
+    readonly HashSet<string> _taken;
+    readonly Lock _l = new();
+    public event Action<int>? Changed;
+    public Take(IEnumerable<string> taken) => _taken = new(taken, StringComparer.OrdinalIgnoreCase);
+
+    public string Element(string name, string kind, string selector)
+    {
+        lock (_l)
+        {
+            if (_elements.FirstOrDefault(e => e.Selector == selector && e.Kind == kind) is { } old) return old.Name;
+            // Names may stand in a parameter, where % would start an expression.
+            name = name.Replace("%", "").Trim();
+            if (name.Length == 0) name = "Element";
+            var n = name;
+            for (var i = 2; !_taken.Add(n); i++) n = name + " " + i;
+            _elements.Add(new() { Name = n, Kind = kind, Selector = selector });
+            return n;
+        }
+    }
+    public void Add(string action, params string[] kv)
+    {
+        int n;
+        lock (_l)
+        {
+            var s = new Step { Action = action };
+            for (var i = 0; i < kv.Length; i += 2) s.Params[kv[i]] = kv[i + 1];
+            _steps.Add(s); n = _steps.Count;
+        }
+        Changed?.Invoke(n);
+    }
+    /// <summary>The second click of a double click turns the step before into one.</summary>
+    public bool Double(string element)
+    {
+        lock (_l)
+        {
+            if (_steps.LastOrDefault() is not { } s || s.Params.GetValueOrDefault("element") != element || s.Action is not ("ui.click" or "ui.press")) return false;
+            s.Action = "ui.click"; s.Params["kind"] = "double";
+            return true;
+        }
+    }
+    public Recording Done() { lock (_l) return new([.. _steps], [.. _elements]); }
+    /// <summary>Percent signs mark variables, so recorded text has to double them.</summary>
+    public static string Lit(string s) => s.Replace("%", "%%");
+}
+
+static class Recorder
+{
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+
+    /// <summary>
+    /// Records clicks and special keys in any program. Typed text is not logged key by key: the field is read once
+    /// when it is left. Password fields are never read.
+    /// </summary>
+    public static async Task<Recording?> Desktop(IEnumerable<string> taken)
+    {
+        var take = new Take(taken);
+        var end = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bar = new HintBar(L.T("Aufnahme läuft", "Recording"), (L.T("Verwerfen", "Discard"), () => end.TrySetResult(false)), (L.T("Fertig", "Done"), () => end.TrySetResult(true)));
+        bar.Show();
+        take.Changed += n => bar.Dispatcher.BeginInvoke(() => bar.Text = L.T($"Aufnahme läuft · {n} {(n == 1 ? "Aktion" : "Aktionen")}", $"Recording · {n} {(n == 1 ? "action" : "actions")}"));
+        // One worker keeps the order of what happened.
+        var work = System.Threading.Channels.Channel.CreateUnbounded<Action>();
+        var worker = Task.Run(async () => { await foreach (var a in work.Reader.ReadAllAsync()) try { a(); } catch (Exception e) when (e is COMException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException) { /* the element is gone, nothing to record */ } });
+
+        (Tracker.Hit Hit, string Before)? field = null;
+        static string Value(Tracker.Hit h) => h.Secret ? "" : h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "";
+        void Leave()
+        {
+            if (field is not { } f) return;
+            field = null;
+            if (f.Hit.Secret) { take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("ui.setText", "element", take.Element(f.Hit.Name, "desktop", f.Hit.Selector), "text", ""); return; }
+            var v = Value(f.Hit);
+            if (v != f.Before) take.Add("ui.setText", "element", take.Element(f.Hit.Name, "desktop", f.Hit.Selector), "text", Take.Lit(v));
+        }
+
+        using var t = new Tracker(true);
+        long lastDown = 0; System.Drawing.Point lastAt = default;
+        using var hooks = new Hooks((m, x, y) =>
+        {
+            if (m is not (0x201 or 0x204)) return false;
+            var right = m == 0x204;
+            var now = Environment.TickCount64;
+            var twice = !right && now - lastDown < GetDoubleClickTime() && Math.Abs(x - lastAt.X) < 5 && Math.Abs(y - lastAt.Y) < 5;
+            lastDown = twice || right ? 0 : now; lastAt = new(x, y);
+            // The element may vanish with the click (menus), so it is looked up before the program sees it.
+            var hit = t.Known(x, y);
+            if (hit is null) { var look = Task.Run(() => t.At(x, y)); if (look.Wait(200)) hit = look.Result; }
+            if (hit is null) return false;
+            work.Writer.TryWrite(() =>
+            {
+                if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;
+                Leave();
+                if (hit.Type is "Edit" or "Document" && !right && !twice) { field = (hit, Value(hit)); return; }
+                var el = take.Element(hit.Name, "desktop", hit.Selector);
+                if (right) take.Add("ui.click", "element", el, "kind", "right");
+                else if (hit.Type == "CheckBox" && hit.El.Patterns.Toggle.IsSupported)
+                {
+                    Thread.Sleep(250); // the click has to arrive first
+                    take.Add("ui.check", "element", el, "state", hit.El.Patterns.Toggle.Pattern.ToggleState.ValueOrDefault == FlaUI.Core.Definitions.ToggleState.On ? "on" : "off");
+                }
+                else take.Add(hit.Type switch { "RadioButton" => "ui.radio", "TabItem" => "ui.tab", "Button" => "ui.press", _ => "ui.click" }, "element", el);
+            });
+            return false;
+        }, (vk, down) =>
+        {
+            if (!down) return false;
+            var ctrl = Hooks.Down(0x11); var alt = Hooks.Down(0x12);
+            // Letters without Ctrl are typing and belong to the field, not into the recording.
+            var name = vk switch { 0x0D => "Enter", 0x1B => "Esc", >= 0x70 and <= 0x7B => "F" + (vk - 0x6F), >= 0x41 and <= 0x5A when ctrl && !alt => ((char)vk).ToString(), _ => null };
+            if (name is null) return false;
+            var keys = "{" + (ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (Hooks.Down(0x10) ? "Shift+" : "") + name + "}";
+            work.Writer.TryWrite(() => { var f = field; if (name == "Enter" && f?.Hit.Type == "Document") return; Leave(); take.Add("keys.send", "keys", keys); });
+            return false;
+        });
+        var keep = await end.Task;
+        work.Writer.TryWrite(Leave); work.Writer.Complete();
+        await worker;
+        bar.Close();
+        return keep ? take.Done() : null;
+    }
+
+    // ---- browser: a small script in every page reports back
+    const string Script = """
+        (() => {
+          if (window.__apOn) return; window.__apOn = true;
+          const esc = s => CSS.escape(s), q = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+          const odd = s => /\d{4,}|[0-9a-f]{8}-|^:|^(ember|react|radix|headlessui)/i.test(s);
+          const text = e => (e.innerText || e.value || '').trim().replace(/\s+/g, ' ');
+          const pathOf = e => { const p = []; for (; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) { if (e.id && !odd(e.id)) { p.unshift('#' + esc(e.id)); break; } const same = e.parentElement ? [...e.parentElement.children].filter(x => x.tagName === e.tagName) : [e]; p.unshift(e.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(e) + 1) + ')' : '')); } return p.join(' > '); };
+          const tries = e => { const t = e.tagName.toLowerCase(), r = []; if (e.id && !odd(e.id)) r.push('#' + esc(e.id)); for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'title', 'alt']) { const v = e.getAttribute(a); if (v && v.length < 80 && !odd(v)) r.push(t + '[' + a + '=' + q(v) + ']'); } const x = text(e); if (['a', 'button', 'label', 'summary', 'li', 'td', 'h1', 'h2', 'h3', 'span'].includes(t) && x && x.length < 60 && e.tagName !== 'INPUT') r.push(t + ':text-is(' + q(x) + ')'); r.push(pathOf(e)); return r; };
+          const nameOf = e => { let l = e.labels && e.labels[0]; if (l) { l = l.cloneNode(true); l.querySelectorAll('select, textarea, button').forEach(x => x.remove()); l = l.textContent.trim().replace(/\s+/g, ' '); } return (l || e.getAttribute('aria-label') || e.placeholder || (e.matches('input,select,textarea') ? e.name : '') || text(e) || e.id || e.tagName.toLowerCase()).slice(0, 40).trim(); };
+          const send = (kind, e, o) => window.__ap(JSON.stringify({ kind, tries: tries(e), name: nameOf(e), ...o }));
+          const near = e => e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
+          const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
+          addEventListener('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); }, true);
+          document.addEventListener('mouseleave', () => box.style.display = 'none');
+          if (window.__apMode === 'pick') {
+            for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); }, true);
+            return;
+          }
+          addEventListener('click', ev => { if (!ev.isTrusted) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); }, true);
+          addEventListener('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: e.selectedOptions[0]?.label ?? '' }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); }, true);
+          addEventListener('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (!['checkbox', 'radio', 'button', 'submit', 'password'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); } }, true);
+        })();
+        """;
+
+    static async Task<(BrowserRef B, bool Started)> Browser(string url)
+    {
+        if (url.Length == 0) return (await BrowserRef.Attach("edge", ""), false);
+        return (await BrowserRef.Launch("edge", url, false, false, default), true);
+    }
+    static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got)
+    {
+        var script = $"window.__apMode = '{mode}'; window.__apOn = false;\n" + Script;
+        async Task Hook(IPage p)
+        {
+            try
+            {
+                await p.ExposeBindingAsync("__ap", (BindingSource s, string j) => { _ = got(s.Frame, JsonDocument.Parse(j).RootElement); });
+                await p.AddInitScriptAsync(script);
+                foreach (var f in p.Frames) try { await f.EvaluateAsync("() => {" + script + "}"); } catch (PlaywrightException) { /* frame just went away */ }
+            }
+            catch (PlaywrightException) { /* tab closed meanwhile */ }
+        }
+        ctx.Page += (_, p) => _ = Hook(p);
+        foreach (var p in ctx.Pages) await Hook(p);
+    }
+    /// <summary>The first suggestion that finds exactly one element.</summary>
+    static async Task<string> Best(IFrame p, JsonElement m)
+    {
+        var all = m.GetProperty("tries").EnumerateArray().Select(x => x.GetString()!).ToList();
+        foreach (var s in all) try { if (await p.Locator(s).CountAsync() == 1) return s; } catch (PlaywrightException) { }
+        return all[^1];
+    }
+
+    public static async Task<UiElement?> PickWeb(string url)
+    {
+        var (b, _) = await Browser(url);
+        await using var __ = b;
+        var done = new TaskCompletionSource<UiElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bar = new HintBar(L.T("Im Browser: Strg halten und auf das Element klicken", "In the browser: hold Ctrl and click the element"), (L.T("Abbrechen", "Cancel"), () => done.TrySetResult(null)));
+        bar.Show();
+        try
+        {
+            b.Browser.Disconnected += (_, _) => done.TrySetResult(null);
+            await Listen(b.Page.Context, "pick", async (p, m) => done.TrySetResult(new() { Name = m.GetProperty("name").GetString()!, Kind = "web", Selector = await Best(p, m) }));
+            await b.Page.BringToFrontAsync();
+            var r = await done.Task;
+            // Without a reload the frame would keep following the pointer.
+            foreach (var p in b.Page.Context.Pages) try { await p.EvaluateAsync("() => { window.__apOn = true; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.style.visibility = 'hidden'); }"); } catch (PlaywrightException) { }
+            return r;
+        }
+        finally { bar.Close(); }
+    }
+
+    public static async Task<Recording?> Web(string url, IEnumerable<string> taken)
+    {
+        var take = new Take(taken);
+        var (b, started) = await Browser(url);
+        await using var __ = b;
+        if (started) take.Add("browser.launch", "url", Take.Lit(url)); else take.Add("browser.attach");
+        var end = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bar = new HintBar(L.T("Aufnahme im Browser läuft", "Recording in the browser"), (L.T("Verwerfen", "Discard"), () => end.TrySetResult(false)), (L.T("Fertig", "Done"), () => end.TrySetResult(true)));
+        bar.Show();
+        take.Changed += n => bar.Dispatcher.BeginInvoke(() => bar.Text = L.T($"Aufnahme im Browser läuft · {n} Aktionen", $"Recording in the browser · {n} actions"));
+        var gate = new SemaphoreSlim(1); // keeps the order
+        var last = "";
+        try
+        {
+            b.Browser.Disconnected += (_, _) => end.TrySetResult(true);
+            await Listen(b.Page.Context, "record", async (p, m) =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    string kind = m.GetProperty("kind").GetString()!, el = take.Element(m.GetProperty("name").GetString()!, "web", await Best(p, m)), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
+                    // Enter reports the text and leaving the field reports it again.
+                    var key = kind + el + v;
+                    if (kind == "fill" && key == last) return;
+                    last = kind == "enter" ? last : key;
+                    switch (kind)
+                    {
+                        case "click": take.Add("browser.click", "element", el); break;
+                        case "fill": take.Add("browser.fill", "element", el, "text", v); break;
+                        case "select": take.Add("browser.select", "element", el, "option", v); break;
+                        case "check": take.Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;
+                        case "enter": take.Add("browser.keys", "element", el, "key", "Enter"); break;
+                        case "secret": take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("browser.fill", "element", el, "text", ""); break;
+                    }
+                }
+                finally { gate.Release(); }
+            });
+            await b.Page.BringToFrontAsync();
+            return await end.Task ? take.Done() : null;
+        }
+        finally { bar.Close(); }
+    }
+}

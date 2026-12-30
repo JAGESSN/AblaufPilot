@@ -1,0 +1,251 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using UglyToad.PdfPig.Writer;
+using Windows.Globalization;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+
+namespace AblaufPilot.Actions;
+
+/// <summary>Windows' own text recognition. Runs locally, nothing leaves the computer.</summary>
+public static class Ocr
+{
+    public sealed record Word(string Text, Rectangle Box, int Line);
+
+    static OcrEngine Engine(string lang)
+    {
+        var e = lang.Length > 0 && Language.IsWellFormed(lang) ? OcrEngine.TryCreateFromLanguage(new Language(lang)) : lang.Length > 0 ? null : OcrEngine.TryCreateFromUserProfileLanguages();
+        if (e is not null) return e;
+        var have = string.Join(", ", OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag));
+        throw new FlowException(L.T($"Für die Texterkennung fehlt das Windows-Sprachpaket „{lang}“. Vorhanden: {have}", $"The Windows language pack \"{lang}\" for text recognition is missing. Available: {have}"));
+    }
+
+    public static async Task<List<Word>> Read(Bitmap src, string lang = "")
+    {
+        var engine = Engine(lang);
+        // Small screen text is recognised far better when enlarged.
+        var max = (double)OcrEngine.MaxImageDimension;
+        var scale = Math.Min(2, max / Math.Max(src.Width, src.Height));
+        using var b = new Bitmap(Math.Max(40, (int)(src.Width * scale)), Math.Max(40, (int)(src.Height * scale)), PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(b))
+        {
+            g.Clear(System.Drawing.Color.White);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(src, 0, 0, (int)(src.Width * scale), (int)(src.Height * scale));
+        }
+        var d = b.LockBits(new(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        var bytes = new byte[b.Width * b.Height * 4];
+        try { for (var y = 0; y < b.Height; y++) System.Runtime.InteropServices.Marshal.Copy(d.Scan0 + y * d.Stride, bytes, y * b.Width * 4, b.Width * 4); }
+        finally { b.UnlockBits(d); }
+        using var sb = SoftwareBitmap.CreateCopyFromBuffer(bytes.AsBuffer(), BitmapPixelFormat.Bgra8, b.Width, b.Height, BitmapAlphaMode.Premultiplied);
+        var res = await engine.RecognizeAsync(sb);
+        return res.Lines.SelectMany((l, i) => l.Words.Select(w => new Word(w.Text, new((int)(w.BoundingRect.X / scale), (int)(w.BoundingRect.Y / scale), (int)(w.BoundingRect.Width / scale), (int)(w.BoundingRect.Height / scale)), i))).ToList();
+    }
+
+    public static string Join(IEnumerable<Word> words) => string.Join("\n", words.GroupBy(w => w.Line).Select(l => string.Join(" ", l.Select(w => w.Text))));
+
+    static string Norm(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    /// <summary>Ignores spaces, punctuation and case, because recognition often gets those wrong.</summary>
+    public static Rectangle? Find(List<Word> words, string text)
+    {
+        var want = Norm(text);
+        if (want.Length == 0) return null;
+        foreach (var line in words.GroupBy(w => w.Line).Select(g => g.ToList()))
+            for (var i = 0; i < line.Count; i++)
+            {
+                var sb = "";
+                for (var j = i; j < line.Count; j++)
+                {
+                    sb += Norm(line[j].Text);
+                    if (!sb.Contains(want)) continue;
+                    var from = i;
+                    while (from < j && string.Concat(line.Skip(from + 1).Take(j - from).Select(w => Norm(w.Text))).Contains(want)) from++;
+                    return line.Skip(from).Take(j - from + 1).Select(w => w.Box).Aggregate(Rectangle.Union);
+                }
+            }
+        return null;
+    }
+
+    public static async Task<Rectangle?> FindOnScreen(string text, string lang = "", Rectangle? area = null)
+    {
+        var a = area ?? Native.Screen;
+        using var b = Native.Capture(a);
+        if (Find(await Read(b, lang), text) is not { } r) return null;
+        r.Offset(a.Location);
+        return r;
+    }
+}
+
+static class DocumentActions
+{
+    static List<int> Pages(string spec, int count)
+    {
+        if (spec.Trim().Length == 0) return Enumerable.Range(1, count).ToList();
+        var res = new List<int>();
+        foreach (var part in spec.Split(',', ';').Select(x => x.Trim()).Where(x => x.Length > 0))
+        {
+            var ab = part.Split('-');
+            if (!int.TryParse(ab[0], out var a) || ab.Length > 2) throw Bad();
+            var b = a;
+            if (ab.Length == 2) { if (ab[1].Trim().Length == 0) b = count; else if (!int.TryParse(ab[1], out b)) throw Bad(); }
+            if (a < 1 || b < a || b > count) throw new FlowException(L.T($"Seite „{part}“ gibt es nicht. Das PDF hat {count} Seiten.", $"Page \"{part}\" does not exist. The PDF has {count} pages."));
+            res.AddRange(Enumerable.Range(a, b - a + 1));
+            FlowException Bad() => new(L.T($"Seitenangabe „{part}“ ist ungültig. Beispiel: 1-3, 5", $"Page range \"{part}\" is invalid. Example: 1-3, 5"));
+        }
+        return res;
+    }
+    static ActionDef Pdf(this ActionDef a) => a.P("file", "file", "PDF-Datei", "PDF file", true).Text("pages", "Seiten, z. B. 1-3, 5 (leer = alle)", "Pages, e.g. 1-3, 5 (empty = all)").Text("password", "Kennwort (optional)", "Password (optional)");
+
+    static UglyToad.PdfPig.PdfDocument Open(Ctx c) => Open(c.Path("file"), c.Text("password"));
+    static UglyToad.PdfPig.PdfDocument Open(string f, string password)
+    {
+        if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
+        try { return UglyToad.PdfPig.PdfDocument.Open(f, new ParsingOptions { Password = password, UseLenientParsing = true }); }
+        catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException e) { throw new FlowException(L.T("Das PDF ist geschützt. Das Kennwort fehlt oder ist falsch.", "The PDF is protected. The password is missing or wrong."), e); }
+        catch (UglyToad.PdfPig.Core.PdfDocumentFormatException e) { throw new FlowException(L.T("Die Datei ist kein lesbares PDF.", "The file is not a readable PDF."), e); }
+    }
+
+    /// <summary>Finds runs of lines that split into the same kind of columns. Good for simple tables, not for nested ones.</summary>
+    static List<Table> Tables(Page page, bool header)
+    {
+        var words = page.GetWords().Where(w => w.Text.Trim().Length > 0).OrderByDescending(w => w.BoundingBox.Bottom).ToList();
+        var lines = new List<List<UglyToad.PdfPig.Content.Word>>();
+        foreach (var w in words)
+        {
+            var h = Math.Max(4, w.BoundingBox.Height);
+            if (lines.Count > 0 && Math.Abs(lines[^1][0].BoundingBox.Bottom - w.BoundingBox.Bottom) < h * 0.6) lines[^1].Add(w); else lines.Add([w]);
+        }
+        var split = lines.Select(l =>
+        {
+            var cells = new List<(double L, double R, string T)>();
+            foreach (var w in l.OrderBy(x => x.BoundingBox.Left))
+            {
+                var b = w.BoundingBox;
+                var gap = Math.Max(6, w.Letters.Average(x => x.PointSize) * 0.9);
+                if (cells.Count > 0 && b.Left - cells[^1].R < gap) cells[^1] = (cells[^1].L, b.Right, cells[^1].T + " " + w.Text); else cells.Add((b.Left, b.Right, w.Text));
+            }
+            return cells;
+        }).ToList();
+        var res = new List<Table>();
+        for (var i = 0; i < split.Count; i++)
+        {
+            if (split[i].Count < 2) continue;
+            var j = i;
+            while (j < split.Count && split[j].Count >= 2) j++;
+            if (j - i < 2) { i = j; continue; }
+            var block = split.GetRange(i, j - i);
+            // Columns are the merged horizontal extents of all cells in the block.
+            var cols = new List<(double L, double R)>();
+            foreach (var cell in block.SelectMany(x => x).OrderBy(x => x.L))
+                if (cols.Count > 0 && cell.L <= cols[^1].R) cols[^1] = (cols[^1].L, Math.Max(cols[^1].R, cell.R)); else cols.Add((cell.L, cell.R));
+            i = j;
+            if (cols.Count < 2) continue;
+            var rows = block.Select(r => cols.Select(k => (object?)string.Join(" ", r.Where(x => x.L >= k.L && x.L <= k.R).Select(x => x.T))).ToList()).ToList();
+            var t = new Table();
+            for (var n = 0; n < cols.Count; n++) t.AddColumn(t.UniqueName(header && Val.ToText(rows[0][n]) is { Length: > 0 } s ? s : "Column" + (n + 1)));
+            foreach (var r in rows.Skip(header ? 1 : 0)) t.AddRow(r);
+            res.Add(t);
+        }
+        return res;
+    }
+
+    static void Save(PdfDocumentBuilder b, string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllBytes(target, b.Build());
+    }
+
+    public static void Register(Registry r)
+    {
+        var g = r.Group("pdf", "PDF", "PDF", "file-text");
+        g.Add("text", "Text aus PDF lesen", "Extract text from PDF").Pdf().Out("ExtractedPDFText", "Text", "Text").Do(c =>
+        {
+            using var d = Open(c); var sb = new StringBuilder();
+            foreach (var n in Pages(c.Text("pages"), d.NumberOfPages)) { c.Ct.ThrowIfCancellationRequested(); if (sb.Length > 0) sb.Append("\n\n"); sb.Append(ContentOrderTextExtractor.GetText(d.GetPage(n)).ReplaceLineEndings("\n").Trim()); }
+            if (sb.ToString().Trim().Length == 0) c.Log(L.T("Das PDF enthält keinen Text, vermutlich ist es ein Scan. Die Bilder lassen sich entnehmen und per OCR lesen.", "The PDF contains no text, it is probably a scan. You can extract the images and read them with OCR."), "warn");
+            c.Out("ExtractedPDFText", sb.ToString());
+        });
+        g.Add("tables", "Tabellen aus PDF lesen", "Extract tables from PDF").Pdf().Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names", true).Out("ExtractedPDFTables", "Tabellen", "Tables").Do(c =>
+        {
+            using var d = Open(c);
+            c.Out("ExtractedPDFTables", Pages(c.Text("pages"), d.NumberOfPages).SelectMany(n => Tables(d.GetPage(n), c.Bool("header"))).ToList<object?>());
+        });
+        g.Add("images", "Bilder aus PDF entnehmen", "Extract images from PDF").Pdf().P("folder", "folder", "Zielordner", "Target folder", true).Text("prefix", "Namensanfang", "Name prefix", true, "Bild").Out("Images", "Bilddateien", "Image files").Do(c =>
+        {
+            using var d = Open(c); var res = new List<object?>(); var dir = c.Path("folder"); var skipped = 0;
+            Directory.CreateDirectory(dir);
+            foreach (var n in Pages(c.Text("pages"), d.NumberOfPages))
+                foreach (var img in d.GetPage(n).GetImages())
+                {
+                    c.Ct.ThrowIfCancellationRequested();
+                    byte[]? data = null; var ext = ".png";
+                    var raw = img.RawBytes.ToArray();
+                    if (raw.Length > 3 && raw[0] == 0xFF && raw[1] == 0xD8) { data = raw; ext = ".jpg"; }
+                    else if (img.TryGetPng(out var png)) data = png;
+                    if (data is null) { skipped++; continue; }
+                    var f = Path.Combine(dir, $"{c.Text("prefix")}_{res.Count + 1}{ext}");
+                    File.WriteAllBytes(f, data); res.Add(new FileItem(f));
+                }
+            if (skipped > 0) c.Log(L.T($"{skipped} Bilder haben ein nicht unterstütztes Format und wurden ausgelassen.", $"{skipped} images have an unsupported format and were skipped."), "warn");
+            c.Out("Images", res);
+        });
+        g.Add("extract", "Seiten in neues PDF übernehmen", "Extract PDF file pages to new PDF file").Pdf().P("target", "save", "Neue PDF-Datei", "New PDF file", true).Find("split teilen").Do(c =>
+        {
+            using var s = Open(c); using var b = new PdfDocumentBuilder();
+            foreach (var n in Pages(c.Text("pages"), s.NumberOfPages)) b.AddPage(s, n);
+            Save(b, c.Path("target"));
+        });
+        g.Add("merge", "PDFs zusammenfügen", "Merge PDF files").Multi("files", "PDF-Dateien (Liste oder eine je Zeile)", "PDF files (list or one per line)", true).P("target", "save", "Neue PDF-Datei", "New PDF file", true).Do(c =>
+        {
+            using var b = new PdfDocumentBuilder();
+            var root = c.Runner.Host.FlowDir(c.Runner.Flow.Name);
+            var v = c.Value("files");
+            var files = v is string s ? s.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : Val.ToList(v).Select(Val.ToText).ToArray();
+            if (files.Length == 0) throw new FlowException(L.T("Es wurden keine PDF-Dateien angegeben.", "No PDF files were given."));
+            // The builder reads page contents lazily, so the sources stay open until it is saved.
+            var open = new List<UglyToad.PdfPig.PdfDocument>();
+            try
+            {
+                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(f, root), ""); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
+                Save(b, c.Path("target"));
+            }
+            finally { open.ForEach(d => d.Dispose()); }
+        });
+
+        g = r.Group("ocr", "Texterkennung (OCR)", "OCR", "scan-text");
+        string[] src = ["screen|Ganzer Bildschirm|Entire screen", "window|Aktives Fenster|Foreground window", "area|Bildschirmbereich|Screen area", "file|Bilddatei|Image file"];
+        ActionDef Src(ActionDef a, bool file) => a.Enum("source", "Quelle", "Source", file ? src : src[..3]).Text("area", "Bereich: X, Y, Breite, Höhe", "Area: X, Y, width, height", true, when: "source=area").Text("lang", "Sprache, z. B. de-DE (leer = Windows)", "Language, e.g. de-DE (empty = Windows)");
+        static Rectangle Area(Ctx c)
+        {
+            switch (c.Text("source"))
+            {
+                case "window": return Rectangle.Intersect(Native.Screen, WindowRef.From(Native.GetForegroundWindow()).Bounds);
+                case "area":
+                    var n = c.Text("area").Split(',', ';').Select(x => (int)Val.ToNum(x.Trim())).ToArray();
+                    return n.Length == 4 ? new(n[0], n[1], n[2], n[3]) : throw new FlowException(L.T("Der Bereich braucht vier Zahlen: X, Y, Breite, Höhe", "The area needs four numbers: X, Y, width, height"));
+                default: return Native.Screen;
+            }
+        }
+        Src(g.Add("text", "Text per OCR lesen", "Extract text with OCR"), true).P("file", "image", "Bilddatei", "Image file", true, when: "source=file").Out("OcrText", "Text", "Text").Do(async c =>
+        {
+            Bitmap b;
+            if (c.Text("source") != "file") b = Native.Capture(Area(c));
+            else try { b = new Bitmap(c.Path("file")); } catch (Exception e) when (e is ArgumentException or FileNotFoundException) { throw new FlowException(L.T("Die Bilddatei kann nicht gelesen werden.", "The image file cannot be read."), e); }
+            using (b) c.Out("OcrText", Ocr.Join(await Ocr.Read(b, c.Text("lang"))));
+        });
+        string[] st = ["exists|Vorhanden ist|Exists", "missing|Nicht vorhanden ist|Does not exist"];
+        static async Task<bool> Has(Ctx c)
+        {
+            var hit = await Ocr.FindOnScreen(c.Text("text"), c.Text("lang"), Area(c));
+            return hit is not null == (c.Text("state") == "exists");
+        }
+        Src(g.Add("if", "Wenn Text auf dem Bildschirm", "If text on screen (OCR)", Shape.If).Text("text", "Text", "Text", true).Enum("state", "Prüfen, ob er", "Check if it", st), false).If(Has);
+        Src(g.Add("wait", "Auf Text auf dem Bildschirm warten", "Wait for text on screen (OCR)").Text("text", "Text", "Text", true).Enum("state", "Bis er", "Until it", st), false).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Has(c), c.Num("timeout"), 500));
+    }
+}

@@ -1,0 +1,317 @@
+using System.Collections;
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace AblaufPilot.Core;
+
+/// <summary>Language of messages and action texts. Set once at start and when the user switches.</summary>
+public static class L
+{
+    public static string Lang { get; set; } = "de";
+    public static string T(string de, string en) => Lang == "en" ? en : de;
+}
+
+public sealed class FlowException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Objects that expose named properties to expressions, e.g. %Browser.Url%.</summary>
+public interface IProps
+{
+    string Kind { get; }
+    IReadOnlyDictionary<string, object?> Props { get; }
+}
+
+public sealed class Obj : OrderedDictionary<string, object?>
+{
+    public Obj() : base(StringComparer.OrdinalIgnoreCase) { }
+}
+
+/// <summary>A secret is usable by actions but never shown in variables, logs or errors.</summary>
+public sealed class SecretText(string value)
+{
+    public string Reveal() => value;
+    public override string ToString() => "••••••";
+}
+
+public sealed class Table
+{
+    public List<string> Columns { get; } = [];
+    public List<List<object?>> Rows { get; } = [];
+
+    public Table() { }
+    public Table(IEnumerable<string> columns) => Columns.AddRange(columns);
+
+    public void AddRow(IEnumerable<object?> cells)
+    {
+        var row = cells.ToList();
+        while (Columns.Count < row.Count) AddColumn(UniqueName("Column" + (Columns.Count + 1)));
+        while (row.Count < Columns.Count) row.Add("");
+        Rows.Add(row);
+    }
+
+    public void AddColumn(string name, int at = -1)
+    {
+        if (Columns.Contains(name, StringComparer.OrdinalIgnoreCase))
+            throw new FlowException(L.T($"Spalte „{name}“ gibt es schon.", $"Column \"{name}\" already exists."));
+        if (at < 0 || at > Columns.Count) at = Columns.Count;
+        Columns.Insert(at, name);
+        foreach (var r in Rows) r.Insert(at, "");
+    }
+
+    public string UniqueName(string name)
+    {
+        var n = name;
+        for (var i = 2; Columns.Contains(n, StringComparer.OrdinalIgnoreCase); i++) n = name + "_" + i;
+        return n;
+    }
+
+    /// <summary>Accepts a column name or a zero-based index.</summary>
+    public int ColumnIndex(object? key)
+    {
+        if (key is double d)
+        {
+            var i = (int)d;
+            if (i >= 0 && i < Columns.Count) return i;
+        }
+        else
+        {
+            var name = Val.ToText(key);
+            var i = Columns.FindIndex(c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (i >= 0) return i;
+            if (int.TryParse(name, out i) && i >= 0 && i < Columns.Count) return i;
+        }
+        throw new FlowException(L.T($"Spalte „{Val.ToText(key)}“ gibt es nicht. Vorhanden: {string.Join(", ", Columns)}",
+            $"Column \"{Val.ToText(key)}\" does not exist. Available: {string.Join(", ", Columns)}"));
+    }
+
+    public Table Clone()
+    {
+        var t = new Table(Columns);
+        foreach (var r in Rows) t.Rows.Add([.. r]);
+        return t;
+    }
+}
+
+public sealed record TableRow(Table Table, List<object?> Cells);
+
+public sealed class FileItem(string path) : IProps
+{
+    public string FullPath { get; } = Path.GetFullPath(path);
+    public string Kind => Directory.Exists(FullPath) ? "Folder" : "File";
+    public IReadOnlyDictionary<string, object?> Props
+    {
+        get
+        {
+            var isDir = Directory.Exists(FullPath);
+            FileSystemInfo i = isDir ? new DirectoryInfo(FullPath) : new FileInfo(FullPath);
+            return new Obj
+            {
+                ["FullName"] = FullPath, ["Name"] = i.Name, ["NameWithoutExtension"] = Path.GetFileNameWithoutExtension(FullPath),
+                ["Extension"] = i.Extension, ["Directory"] = Path.GetDirectoryName(FullPath) ?? "", ["Exists"] = i.Exists,
+                ["Size"] = i is FileInfo { Exists: true } f ? (double)f.Length : 0d,
+                ["CreationTime"] = i.CreationTime, ["LastModified"] = i.LastWriteTime,
+            };
+        }
+    }
+    public override string ToString() => FullPath;
+}
+
+public static class Val
+{
+    static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>Brings any CLR value into the small set of types the engine works with.</summary>
+    public static object? Norm(object? v) => v switch
+    {
+        null or string or double or bool or DateTime or Table or TableRow or Obj or SecretText or FileItem or byte[] or IProps => v,
+        List<object?> => v,
+        int or long or short or byte or uint or ulong or float or decimal => Convert.ToDouble(v, Inv),
+        DateTimeOffset o => o.LocalDateTime,
+        DateOnly d => d.ToDateTime(TimeOnly.MinValue),
+        TimeSpan t => t.ToString(),
+        JsonElement j => FromJson(j),
+        IDictionary d => ToObj(d),
+        IEnumerable e => e.Cast<object?>().Select(Norm).ToList(),
+        _ => v.ToString(),
+    };
+
+    static Obj ToObj(IDictionary d)
+    {
+        var o = new Obj();
+        foreach (DictionaryEntry e in d) o[e.Key.ToString()!] = Norm(e.Value);
+        return o;
+    }
+
+    public static string TypeName(object? v) => v switch
+    {
+        null => L.T("Leer", "Empty"), string => "Text", double => L.T("Zahl", "Number"), bool => L.T("Ja/Nein", "Boolean"),
+        DateTime => L.T("Datum", "Date"), Table => L.T("Tabelle", "Table"), TableRow => L.T("Zeile", "Row"),
+        List<object?> => L.T("Liste", "List"), Obj => L.T("Objekt", "Object"), SecretText => L.T("Geheim", "Secret"),
+        byte[] => L.T("Binär", "Binary"), IProps p => p.Kind, _ => v.GetType().Name,
+    };
+
+    public static string NumText(double d) => d.ToString(Math.Abs(d) < 1e15 ? "0.###############" : "R", Inv);
+
+    public static string ToText(object? v) => v switch
+    {
+        null => "", string s => s, double d => NumText(d), bool b => b ? "True" : "False",
+        DateTime t => t.ToString(t.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss", Inv),
+        List<object?> l => string.Join(Environment.NewLine, l.Select(ToText)),
+        Obj or Table or TableRow => ToJson(v),
+        byte[] b => Convert.ToBase64String(b),
+        _ => v.ToString() ?? "",
+    };
+
+    public static bool TryNum(object? v, out double d)
+    {
+        switch (v)
+        {
+            case double x: d = x; return true;
+            case bool b: d = b ? 1 : 0; return true;
+            case string s: return double.TryParse(s.Trim(), NumberStyles.Float, Inv, out d);
+            default: d = 0; return false;
+        }
+    }
+
+    public static double ToNum(object? v, string what = "") => TryNum(v, out var d) ? d
+        : throw new FlowException(L.T($"{what}„{Short(v)}“ ist keine Zahl.", $"{what}\"{Short(v)}\" is not a number."));
+
+    public static bool ToBool(object? v)
+    {
+        switch (v)
+        {
+            case bool b: return b;
+            case double d: return d != 0;
+            case null: return false;
+            case string s:
+                s = s.Trim().ToLowerInvariant();
+                if (s is "true" or "1" or "ja" or "yes" or "wahr") return true;
+                if (s is "" or "false" or "0" or "nein" or "no" or "falsch") return false;
+                break;
+        }
+        throw new FlowException(L.T($"„{Short(v)}“ ist weder Ja noch Nein.", $"\"{Short(v)}\" is neither true nor false."));
+    }
+
+    public static DateTime ToDate(object? v)
+    {
+        if (v is DateTime t) return t;
+        var s = ToText(v).Trim();
+        if (DateTime.TryParse(s, Inv, DateTimeStyles.None, out var r) && !s.Contains('.')) return r;
+        if (DateTime.TryParse(s, CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out r)) return r;
+        if (DateTime.TryParse(s, Inv, DateTimeStyles.None, out r)) return r;
+        throw new FlowException(L.T($"„{Short(v)}“ ist kein Datum.", $"\"{Short(v)}\" is not a date."));
+    }
+
+    public static List<object?> ToList(object? v) => v switch
+    {
+        List<object?> l => l,
+        Table t => t.Rows.Select(r => (object?)new TableRow(t, r)).ToList(),
+        TableRow r => r.Cells,
+        Obj o => o.Values.ToList(),
+        null or "" => [],
+        string s => s.Split('\n').Select(x => (object?)x.TrimEnd('\r')).ToList(),
+        _ => [v],
+    };
+
+    public static Table ToTable(object? v) => v as Table
+        ?? throw new FlowException(L.T($"Es wird eine Tabelle erwartet, nicht {TypeName(v)}.", $"A table is expected, not {TypeName(v)}."));
+
+    public static bool AreEqual(object? a, object? b, bool ignoreCase = false)
+    {
+        if (a is bool || b is bool) { try { return ToBool(a) == ToBool(b); } catch (FlowException) { return false; } }
+        if ((a is double || b is double) && TryNum(a, out var x) && TryNum(b, out var y)) return x == y;
+        if (a is DateTime || b is DateTime) { try { return ToDate(a) == ToDate(b); } catch (FlowException) { return false; } }
+        return string.Equals(Raw(a), Raw(b), ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    public static int Compare(object? a, object? b)
+    {
+        if (TryNum(a, out var x) && TryNum(b, out var y)) return x.CompareTo(y);
+        if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
+        return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    /// <summary>Text including revealed secrets. Only for passing a value into an action.</summary>
+    public static string Raw(object? v) => v is SecretText s ? s.Reveal() : ToText(v);
+
+    public static bool IsEmpty(object? v) => v switch
+    {
+        null => true, string s => s.Length == 0, List<object?> l => l.Count == 0, Table t => t.Rows.Count == 0,
+        Obj o => o.Count == 0, SecretText s => s.Reveal().Length == 0, _ => false,
+    };
+
+    public static string Short(object? v, int max = 80)
+    {
+        var s = ToText(v).ReplaceLineEndings(" ");
+        return s.Length > max ? s[..max] + "…" : s;
+    }
+
+    static object? Plain(object? v) => v switch
+    {
+        Table t => t.Rows.Select(r => RowObj(t, r)).ToList(),
+        TableRow r => RowObj(r.Table, r.Cells),
+        List<object?> l => l.Select(Plain).ToList(),
+        Obj o => PlainObj(o),
+        DateTime d => d.ToString("s"),
+        double d when d == Math.Floor(d) && Math.Abs(d) < 9e15 => (long)d,
+        double d when !double.IsFinite(d) => null,
+        null or string or bool or double => v,
+        _ => ToText(v),
+    };
+    static Dictionary<string, object?> PlainObj(Obj o) => o.ToDictionary(k => k.Key, k => Plain(k.Value));
+    static Dictionary<string, object?> RowObj(Table t, List<object?> r)
+    {
+        var d = new Dictionary<string, object?>();
+        for (var i = 0; i < t.Columns.Count; i++) d[t.Columns[i]] = Plain(r[i]);
+        return d;
+    }
+
+    static readonly JsonSerializerOptions Tight = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    public static string ToJson(object? v, bool indent = false) =>
+        JsonSerializer.Serialize(Plain(v), indent ? new JsonSerializerOptions(Tight) { WriteIndented = true } : Tight);
+
+    public static object? ParseJson(string s)
+    {
+        try { using var d = JsonDocument.Parse(s); return FromJson(d.RootElement); }
+        catch (JsonException e) { throw new FlowException(L.T("Ungültiges JSON: ", "Invalid JSON: ") + e.Message, e); }
+    }
+
+    public static object? FromJson(JsonElement e)
+    {
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var o = new Obj();
+                foreach (var p in e.EnumerateObject()) o[p.Name] = FromJson(p.Value);
+                return o;
+            case JsonValueKind.Array: return e.EnumerateArray().Select(FromJson).ToList();
+            case JsonValueKind.String: return e.GetString();
+            case JsonValueKind.Number: return e.GetDouble();
+            case JsonValueKind.True: return true;
+            case JsonValueKind.False: return false;
+            default: return null;
+        }
+    }
+
+    /// <summary>Compact, size-limited view of a value for the variables pane.</summary>
+    public static object Preview(object? v)
+    {
+        const int maxRows = 200;
+        return v switch
+        {
+            Table t => new { type = TypeName(v), text = $"{t.Rows.Count} × {t.Columns.Count}", columns = t.Columns, rows = t.Rows.Take(maxRows).Select(r => r.Select(c => Short(c, 200))), total = t.Rows.Count },
+            List<object?> l => new { type = TypeName(v), text = L.T($"{l.Count} Einträge", $"{l.Count} items"), rows = l.Take(maxRows).Select(c => new[] { Short(c, 500) }), total = l.Count },
+            TableRow r => new { type = TypeName(v), text = Short(v, 200), columns = r.Table.Columns, rows = new[] { r.Cells.Select(c => Short(c, 200)) }, total = 1 },
+            Obj o => new { type = TypeName(v), text = L.T($"{o.Count} Felder", $"{o.Count} fields"), rows = o.Take(maxRows).Select(k => new[] { k.Key, Short(k.Value, 500) }), total = o.Count },
+            byte[] b => new { type = TypeName(v), text = $"{b.Length} Bytes" },
+            _ => new { type = TypeName(v), text = ToText(v) is { Length: > 4000 } s ? s[..4000] + "…" : ToText(v) },
+        };
+    }
+}

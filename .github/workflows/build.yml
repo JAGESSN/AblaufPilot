@@ -1,0 +1,44 @@
+name: Build
+# Jeder Push trägt ein Versions-Tag, deshalb genügt das Tag als Auslöser.
+on:
+  push:
+    tags: ['v0.0.*']
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Oberfläche
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit 1 }
+          npm test
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build
+      - name: Tests
+        run: dotnet test tests/AblaufPilot.Tests -c Release --nologo --filter "Needs!=Desktop"
+      - name: App packen
+        run: |
+          dotnet publish src/AblaufPilot.App -c Release -r win-x64 --self-contained -o artifacts/AblaufPilot --nologo
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive artifacts/AblaufPilot artifacts/AblaufPilot-win-x64.zip
+      - name: Vorabversion veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create $env:GITHUB_REF_NAME artifacts/AblaufPilot-win-x64.zip
+          --prerelease --title $env:GITHUB_REF_NAME
+          --notes "Portable Version für Windows x64: entpacken und AblaufPilot.exe starten. Die Datei ist nicht signiert, Windows SmartScreen kann deshalb warnen."
