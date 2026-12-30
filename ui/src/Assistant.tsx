@@ -114,7 +114,7 @@ export function Assistant() {
       {!talk.length && !busy && <div className="quiet">{none ? <BookOpen /> : <Sparkles />}<h3>{none ? t('Frag das Handbuch', 'Ask the manual') : t('Fragen oder bauen lassen', 'Ask, or have it built')}</h3>
         <p>{none ? t('Du bekommst die passenden Stellen. Mit eingeschalteter KI gibt es fertige Antworten und Flows.', 'You get the matching places. With the AI turned on there are ready answers and flows.') : t('Stell eine Frage zum Programm oder beschreib, was erledigt werden soll.', 'Ask about the program, or describe what should get done.')}</p>
         <div className="ideas">{ideas.map(x => <button key={x} type="button" onClick={() => void run(x, 'ask')}>{x}</button>)}</div>
-        {none && <button type="button" className="link" onClick={() => void closeFlow().then(() => useStore.setState({ view: 'settings' }))}>{t('KI einschalten', 'Turn on the AI')}</button>}</div>}
+        {none && <button type="button" className="link" onClick={() => void closeFlow('settings')}>{t('KI einschalten', 'Turn on the AI')}</button>}</div>}
       {talk.map((e, i) => <div className="turn" key={e.id}><p className="mine">{e.q}</p><Reply e={e} newest={i === talk.length - 1 && !busy} /></div>)}
       {phase.is !== 'idle' && <div className="turn"><p className="mine">{phase.q}</p>
         {phase.is === 'check' ? <section className="reply"><h4>{t('Das geht an ', 'This goes to ')}{phase.m.target}</h4><pre className="sent">{phase.m.user}</pre><details><summary>{t('Anleitung für das Modell (immer gleich)', 'Instructions for the model (always the same)')}</summary><pre className="sent">{phase.m.system}</pre></details>

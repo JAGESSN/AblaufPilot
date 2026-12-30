@@ -71,3 +71,22 @@ test('a flow renamed while it runs stays the running one', async () => {
   event('run', { state: 'finished', flow: 'A', ok: true, ms: 1, at: '' });
   expect(get().result!.ok).toBe(true); expect(get().toasts).toEqual([]);
 });
+
+test('a flow that cannot be saved stays open and is saved later', async () => {
+  vi.useFakeTimers(); file('A', [s('a')]); file('B', []); await S.openFlow('A');
+  fail['flow.save'] = 'Datenträger voll';
+  S.editStep('a', x => ({ ...x, disabled: true }));
+  await S.closeFlow(); expect(get().doc?.flow.name).toBe('A'); expect(get().view).toBe('designer');
+  await S.openFlow('B'); expect(get().doc!.flow.name).toBe('A');
+  await S.start(); expect(sent.some(x => x[0] === 'run.start')).toBe(false);
+  delete fail['flow.save'];
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(files.A.flow.subflows[0].steps[0].disabled).toBe(true); expect(get().saving).toBe(false);
+});
+test('a flow that cannot be saved can still be left', async () => {
+  file('A', [s('a')]); await S.openFlow('A');
+  fail['flow.save'] = 'Datenträger voll'; S.editStep('a', x => ({ ...x, disabled: true }));
+  await S.closeFlow(); get().toasts.at(-1)!.action!.run();
+  await vi.waitFor(() => expect(get()).toMatchObject({ doc: null, view: 'flows', saving: false }));
+  delete fail['flow.save']; await S.openFlow('A'); await S.closeFlow(); expect(get().doc).toBe(null);
+});

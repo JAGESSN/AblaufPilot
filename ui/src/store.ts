@@ -67,7 +67,7 @@ export async function setSettings(p: Partial<Settings>) {
 let shown = '';
 export async function refreshFlows() { const flows = await ask<FlowInfo[]>('flows'); if (flows) set({ flows }); }
 export async function openFlow(name: string, fresh = false) {
-  await flush();
+  if (!(await left())) return;
   const doc = await ask<Doc>('flow.load', { name });
   if (!doc) return;
   const breaks = new Set<string>(JSON.parse(localStorage.getItem('breaks:' + name) ?? '[]'));
@@ -76,7 +76,7 @@ export async function openFlow(name: string, fresh = false) {
   set({ doc, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], view: 'designer', breaks, side: 'step', fresh, ...(!same && { result: null, times: {}, log: [], vars: {} }) });
   check();
 }
-export async function closeFlow() { await flush(); await refreshFlows(); set({ view: 'flows', doc: null, drawer: null }); }
+export async function closeFlow(view: View = 'flows') { if (!(await left())) return; await refreshFlows(); set({ view, doc: null, drawer: null }); }
 export async function createFlow() {
   const names = new Set(get().flows.map(f => f.name.toLowerCase()));
   const base = t('Neuer Flow', 'New flow');
@@ -88,7 +88,7 @@ export async function createFlow() {
 export async function renameFlow(from: string, to: string) {
   to = to.trim();
   if (!to || to === from) return;
-  await flush();
+  if (!(await flush())) return;
   const flows = await ask<FlowInfo[]>('flow.rename', { name: from, to });
   if (!flows) return;
   const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
@@ -105,7 +105,7 @@ export async function deleteFlow(name: string) {
 }
 
 // ---- editing: every change is one undo step, typing in the same field is joined
-let lastKey = '', lastAt = 0, timer = 0, pending: Promise<void> = Promise.resolve();
+let lastKey = '', lastAt = 0, timer = 0, pending: Promise<boolean> = Promise.resolve(true), trouble = '';
 export function change(f: (d: Doc) => Doc, key = '') {
   const { doc, past } = get();
   if (!doc) return;
@@ -120,18 +120,35 @@ export function change(f: (d: Doc) => Doc, key = '') {
 let claimed = 0;
 function claim(name: string) { if (Date.now() - claimed > 3000 || !get().saving) { claimed = Date.now(); void call('flow.editing', { name }).catch(() => undefined); } }
 function later() { clearTimeout(timer); timer = window.setTimeout(() => void save(), 400); }
-function save() {
+function save(): Promise<boolean> {
   clearTimeout(timer); timer = 0;
   // One after the other, so an older state never overwrites a newer one.
   pending = pending.then(async () => {
     const doc = get().doc;
-    if (!doc) return;
-    const issues = await ask<Issue[]>('flow.save', doc);
-    if (issues && get().doc?.flow.name === doc.flow.name) set({ issues, saving: get().doc !== doc });
+    if (!doc) return true;
+    try {
+      const issues = await call<Issue[]>('flow.save', doc);
+      trouble = '';
+      if (get().doc?.flow.name === doc.flow.name) set({ issues, saving: get().doc !== doc });
+      return true;
+    } catch (e) {
+      const m = (e as Error).message;
+      if (m !== trouble) toast(m, true);
+      trouble = m;
+      // A locked file or a missing drive often comes back by itself.
+      if (get().doc && !timer) timer = window.setTimeout(() => void save(), 5000);
+      return false;
+    }
   });
   return pending;
 }
 export const flush = () => (timer ? save() : pending);
+/** False when the open flow holds changes that cannot be saved: then it stays open, unless the user gives them up. */
+async function left() {
+  if (await flush()) return true;
+  toast(t('Der Flow ist nicht gesichert. ', 'The flow is not saved. ') + trouble, true, { label: t('Ohne Sichern schließen', 'Close without saving'), run: () => { clearTimeout(timer); timer = 0; trouble = ''; pending = Promise.resolve(true); set({ doc: null, view: 'flows', drawer: null, saving: false }); void refreshFlows(); } });
+  return false;
+}
 /** Shows what was changed outside the page, as one step that can be undone. */
 async function adopt(name: string) {
   await refreshFlows();
@@ -154,7 +171,7 @@ on('flow.removed', (d: { name: string }) => {
   toast(t(`Ein Agent hat „${d.name}“ in den Papierkorb gelegt.`, `An agent moved "${d.name}" to the recycle bin.`));
 });
 export async function restoreVersion(name: string, id: string) {
-  await flush();
+  if (!(await flush())) return;
   if (await ask('flow.restore', { name, id }) === undefined) return;
   await adopt(name);
   toast(t(`„${name}“ ist wieder auf dem früheren Stand.`, `"${name}" is back at the earlier version.`));
@@ -341,7 +358,7 @@ export function toggleBreak(id: string) {
 }
 export async function start(o: { step?: boolean; startAt?: string } = {}, name = get().doc?.flow.name) {
   if (!name || get().run) return;
-  await flush();
+  if (!(await flush())) return;
   const { breaks, sub, doc } = get();
   set({ result: null, times: {}, log: [], vars: {} });
   shown = name;
