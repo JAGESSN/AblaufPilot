@@ -28,6 +28,14 @@ static class ExcelActions
         try { return s.Range(t) ?? throw Bad(null); }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException) { throw Bad(e); }
     }
+    /// <summary>Whole columns or rows end where the data ends, otherwise A:A means a million rows.</summary>
+    static IXLRange Data(Ctx c)
+    {
+        var r = Rng(c); var s = r.Worksheet;
+        if (r.RowCount() < XLHelper.MaxRowNumber && r.ColumnCount() < XLHelper.MaxColumnNumber) return r;
+        IXLRangeAddress a = r.RangeAddress; int y1 = a.FirstAddress.RowNumber, x1 = a.FirstAddress.ColumnNumber;
+        return s.Range(y1, x1, Math.Clamp(s.LastRowUsed()?.RowNumber() ?? 1, y1, a.LastAddress.RowNumber), Math.Clamp(s.LastColumnUsed()?.ColumnNumber() ?? 1, x1, a.LastAddress.ColumnNumber));
+    }
     static IXLWorksheet SheetOf(Ctx c, string p)
     {
         var b = X(c).Book; var name = c.Text(p);
@@ -101,7 +109,7 @@ static class ExcelActions
         g.Add("read", "Aus Excel lesen", "Read from Excel worksheet").E().RangeOption(req: false).Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names").Bool("text", "Als formatierten Text", "As formatted text").Out("ExcelData", "Daten", "Data").Do(c =>
         {
             if (c.Text("range").Trim().Length == 0 && X(c).Sheet.RangeUsed() is null) { c.Out("ExcelData", new Table()); return; }
-            var rg = Rng(c); bool tx = c.Bool("text"), head = c.Bool("header");
+            var rg = Data(c); bool tx = c.Bool("text"), head = c.Bool("header");
             if (rg.RowCount() == 1 && rg.ColumnCount() == 1 && c.Text("range").Length > 0) { c.Out("ExcelData", Read(rg.FirstCell(), tx)); return; }
             var t = new Table();
             for (var i = 1; i <= rg.ColumnCount(); i++) t.AddColumn(t.UniqueName(head && Val.ToText(Read(rg.Cell(1, i), false)) is { Length: > 0 } n ? n : "Column" + i));
@@ -196,12 +204,12 @@ static class ExcelActions
         });
         g.Add("lookup", "Wert nachschlagen (SVERWEIS)", "Lookup range").E().Text("value", "Suchwert", "Lookup value", true).RangeOption(req: false).Num("column", "Rückgabe aus Spalte Nr. im Bereich", "Return from column no. in range", "2").Out("LookupResult", "Ergebnis", "Result").Out("Found", "Gefunden", "Found").Do(c =>
         {
-            var v = c.Value("value"); var hit = Rng(c).Rows().FirstOrDefault(x => Val.AreEqual(Read(x.Cell(1), false), v, true));
+            var v = c.Value("value"); var hit = Data(c).Rows().FirstOrDefault(x => Val.AreEqual(Read(x.Cell(1), false), v, true));
             c.Out("LookupResult", hit is null ? "" : Read(hit.Cell(c.Int("column")), false)); c.Out("Found", hit is not null);
         });
         g.Add("sort", "Zellen in Excel sortieren", "Sort cells").E().RangeOption(req: false).Num("column", "Nach Spalte Nr. im Bereich", "By column no. in range", "1").Bool("desc", "Absteigend", "Descending").Bool("header", "Erste Zeile ist Überschrift", "First row is header", true).Do(c =>
         {
-            var x = Rng(c);
+            var x = Data(c);
             if (c.Bool("header")) { if (x.RowCount() < 3) return; x = X(c).Sheet.Range(x.Cell(2, 1), x.LastCell()); }
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);
         });

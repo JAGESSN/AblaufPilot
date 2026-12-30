@@ -182,5 +182,10 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("zip.create", "files=x\\\n%%ABLAUF_TEST_DIR%%\\?.txt\n", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=r")); Assert.True(File.Exists(_l.At("r/x/a.txt"))); Assert.True(File.Exists(_l.At("r/a.txt")));
     }
     [Fact] public async Task Empty_sheet_gives_an_empty_table() { await _l.Ok(S("excel.open", "mode=new"), S("excel.read")); Assert.Equal("[]", J("ExcelData")); }
+    [Theory] [InlineData("A:A", 3, 1)] [InlineData("1:1", 1, 2)] public async Task Whole_columns_end_with_the_data(string range, int rows, int cols)
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=x", "cell=A1"), S("excel.write", "value=y", "cell=A3"), S("excel.write", "value=z", "cell=B1"), S("excel.read", "range=" + range));
+        var t = (Table)_l.Vars["ExcelData"]!; Assert.Equal((rows, cols), (t.Rows.Count, t.Columns.Count));
+    }
     // ----
 }
