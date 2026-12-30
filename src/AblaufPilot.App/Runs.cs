@@ -34,7 +34,8 @@ public sealed class Runs(Action<string, object> send)
         }
         Runner r;
         try { var f = host.LoadFlow(name); if (f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) name = f.Name; r = new(Host.Actions, f, host, o) { Gate = _gate }; }
-        catch { Done(); throw; }
+        // Who looked in the meantime saw a run that never began.
+        catch { Done(); Changed?.Invoke(false); throw; }
         r.Event += Collect;
         if (watch is not null) r.Event += watch;
         var at = DateTime.Now;

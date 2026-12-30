@@ -161,5 +161,10 @@ public sealed class TriggerTests : IDisposable
             Assert.False(await Until(() => Ran("A") > 0, 2)); File.WriteAllText(Path.Combine(other, "a.txt"), "x"); Assert.True(await Until(() => Ran("A") == 1));
         }, Watch("A"));
     }
+    [Fact] public Task A_start_that_fails_reports_that_nothing_runs()
+    {
+        Save("A", S("flow.log", "text=x")); File.WriteAllText(Path.Combine(Host.Store.Dir("A"), "flow.json"), "{");
+        return Desk((r, _) => { var seen = new List<bool>(); r.Changed += seen.Add; Assert.Throws<FlowException>(() => r.Start("A", new())); Assert.Equal([false], seen); Assert.False(r.Busy); return Task.CompletedTask; });
+    }
     // ----
 }
