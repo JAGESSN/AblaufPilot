@@ -49,5 +49,15 @@ public sealed class TriggerTests : IDisposable
         Save("A", S("flow.log", "text=x")); Drop("a.pdf");
         return Desk(async (_, _) => { File.Move(Path.Combine(_in, "a.pdf"), Path.Combine(_in, "a.txt")); Assert.False(await Until(() => Ran("A") > 0, 2)); Drop("b.pdf"); Assert.True(await Until(() => Ran("A") == 1)); }, Watch("A", "*.pdf"));
     }
+    [Theory] [InlineData(true)] [InlineData(false)] public Task A_removed_or_paused_trigger_no_longer_starts_what_was_waiting(bool remove)
+    {
+        Save("Lang", S("flow.wait", "seconds=2")); Save("A", S("flow.log", "text=x"));
+        return Desk(async (r, t) =>
+        {
+            r.Start("Lang", new()); Drop("a.txt"); await Task.Delay(900);
+            if (remove) t.Remove("A"); else { var w = Watch("A"); w.Enabled = false; t.Set(w); }
+            Assert.True(await Until(() => Ran("Lang") == 1)); Assert.False(await Until(() => Ran("A") > 0, 1.5));
+        }, Watch("A"));
+    }
     // ----
 }
