@@ -36,5 +36,12 @@ public sealed class RegressionTests : IDisposable
         var f = F(S("var.set", "name=A", "value=1")); f.Variables = [new() { Name = "A", Direction = "out" }, new() { Name = "A", Direction = "out" }];
         await _l.Try(f); Assert.Contains(_l.Events, e => e.Kind == RunEventKind.Finished);
     }
+    [Fact] public async Task Breakpoint_on_a_case()
+    {
+        var k = S("if.case", "value=B").With(S("var.set", "name=A", "value=2"));
+        using var c = new CancellationTokenSource(1500);
+        await _l.Try(F(S("if.switch", "value=B").With(k)), new() { Breakpoints = [k.Id] }, c.Token);
+        Assert.Contains(_l.Events, e => e.Kind == RunEventKind.Paused && e.StepId == k.Id);
+    }
     // ----
 }

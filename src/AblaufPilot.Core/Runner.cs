@@ -209,15 +209,18 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
     FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; return new(msg); }
 
+    async Task Halt(Step s, Subflow sub)
+    {
+        if (Gate.Enter(options.Breakpoints.Contains(s.Id)) is not { } wait) return;
+        Emit(new(RunEventKind.Paused, s.Id, Subflow: sub.Name));
+        await wait.WaitAsync(_ct);
+        Emit(new(RunEventKind.Resumed, s.Id));
+    }
+
     async Task<Sig> RunStep(Step s, ActionDef def, Subflow sub, Action<bool> setChain)
     {
         _ct.ThrowIfCancellationRequested();
-        if (Gate.Enter(options.Breakpoints.Contains(s.Id)) is { } wait)
-        {
-            Emit(new(RunEventKind.Paused, s.Id, Subflow: sub.Name));
-            await wait.WaitAsync(_ct);
-            Emit(new(RunEventKind.Resumed, s.Id));
-        }
+        await Halt(s, sub);
         Emit(new(RunEventKind.Step, s.Id, Subflow: sub.Name));
         if (options.StepDelayMs > 0) await Task.Delay(options.StepDelayMs, _ct);
 
@@ -306,6 +309,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
         async Task<Sig> Enter(Step k)
         {
+            await Halt(k, sub);
             Emit(new(RunEventKind.Step, k.Id, Subflow: sub.Name));
             var sig = await RunList(k.Children ?? [], sub, null);
             Emit(new(RunEventKind.StepDone, k.Id));
