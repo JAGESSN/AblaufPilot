@@ -153,7 +153,7 @@ static class VariableActions
                         var s = Val.ToText(t.Rows[y][x]);
                         if (whole ? !s.Equals(find, cmp) : !s.Contains(find, cmp)) continue;
                         hits.AddRow([(double)y, t.Columns[x]]);
-                        if (rep) t.Rows[y][x] = whole ? c.Value("with") : s.Replace(find, c.Text("with"), cmp);
+                        if (rep) t.Rows[y][x] = Val.Replaced(t.Rows[y][x], whole ? c.Value("with") : s.Replace(find, c.Text("with"), cmp));
                     }
                 if (rep) Touch(c, "table", t);
                 c.Out("Matches", hits);
