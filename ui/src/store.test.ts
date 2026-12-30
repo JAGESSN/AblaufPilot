@@ -177,3 +177,11 @@ test('moving a mixed selection never takes an Else away from its If', async () =
   for (const sel of [['e', 'z', 'a'], ['a', 'e'], ['z', 'k']]) for (const d of [-1, 1] as const) { set({ sel }); S.nudge(d); expect(ids()).toBe(was); }
   set({ sel: ['z', 'y'] }); S.nudge(-1); expect(ids()).toBe('a z y i k e');
 });
+
+test('pasting works after a pause has switched to a subflow', async () => {
+  file('A', [s('a')]); files.A.flow.subflows.push({ name: 'Sub', steps: [s('u')] }); await S.openFlow('A'); set({ sel: ['a'] });
+  event('run', { state: 'started', flow: 'A', at: '' }); event('steps', { events: [{ kind: 'paused', step: 'u' }], vars: {} }); await new Promise(r => setTimeout(r, 5));
+  expect(get().sub).toBe('Sub'); expect(get().sel).toEqual([]);
+  set({ sel: ['a'] }); expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps: [{ action: 'x' }], elements: [] }))).toBe(true);
+  expect(get().doc!.flow.subflows[1].steps).toHaveLength(2);
+});

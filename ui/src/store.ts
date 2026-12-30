@@ -286,8 +286,8 @@ export function paste(text: string): boolean {
   place(steps, get().sel, fresh);
   return true;
 }
-function place(steps: Step[], after: string[], elements: UiElement[] = [], variables: FlowVar[] = []) {
-  const items = steps.map(copyOf), { sub } = get();
+function place(steps: Step[], chosen: string[], elements: UiElement[] = [], variables: FlowVar[] = []) {
+  const items = steps.map(copyOf), { sub } = get(), after = chosen.filter(i => find(stepsOf(get()), i));
   change(d => ({
     elements: elements.length ? [...d.elements, ...elements] : d.elements,
     flow: { ...d.flow, variables: variables.length ? [...d.flow.variables, ...variables] : d.flow.variables, subflows: d.flow.subflows.map(x => {
@@ -431,7 +431,7 @@ on('steps', (d: { events: LogLine[]; vars: Record<string, Preview> }) => {
     else if (run && e.kind === 'paused') {
       run = { ...run, state: 'paused', current: e.step ?? run.current };
       const at = s.doc?.flow.name === run.flow && s.doc.flow.subflows.find(x => find(x.steps, run!.current!));
-      if (at) queueMicrotask(() => { set({ sub: at.name }); open([run!.current!]); reveal(run!.current!); });
+      if (at) queueMicrotask(() => { set(x => ({ sub: at.name, sel: x.sub === at.name ? x.sel : [] })); open([run!.current!]); reveal(run!.current!); });
     } else if (run && e.kind === 'resumed') run = { ...run, state: 'running' };
   }
   set(run && run.flow !== shown ? { run } : { run, times, vars: { ...s.vars, ...d.vars }, log: log.length ? [...s.log, ...log].slice(-2000) : s.log });
