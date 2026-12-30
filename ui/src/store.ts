@@ -263,11 +263,14 @@ export function pack(ids = get().sel) {
   return { ablaufpilot: 1, steps, elements: doc.elements.filter(e => used.has(e.name)) };
 }
 export function paste(text: string): boolean {
-  let d: { ablaufpilot?: number; steps?: Step[]; elements?: UiElement[] };
+  let d: { ablaufpilot?: number; steps?: unknown; elements?: unknown };
   try { d = JSON.parse(text); } catch { return false; }
-  if (d?.ablaufpilot !== 1 || !Array.isArray(d.steps)) return false;
-  const own = get().doc?.elements ?? [], came = d.elements ?? [], names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
-  let { steps } = d;
+  // The text may be written by hand: what makes no sense is refused, what is missing is added.
+  const sound = (l: any): l is any[] => Array.isArray(l) && l.every(x => typeof x?.action === 'string' && (x.children === undefined || sound(x.children)));
+  const tidy = (l: any[]): Step[] => l.map(x => ({ ...x, params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, String(v ?? '')])), ...(x.children && { children: tidy(x.children) }) }));
+  if (d?.ablaufpilot !== 1 || !sound(d.steps)) return false;
+  const own = get().doc?.elements ?? [], came = (Array.isArray(d.elements) ? d.elements : []).filter((e): e is UiElement => typeof e?.name === 'string' && typeof e.selector === 'string'), names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
+  let steps = tidy(d.steps);
   for (const e of came) {
     const same = own.find(x => x.kind === e.kind && x.selector === e.selector), taken = own.some(x => x.name.toLowerCase() === e.name.toLowerCase());
     const name = same?.name ?? (taken ? freeName(e.name, names) : e.name);
