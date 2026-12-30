@@ -57,7 +57,7 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
     public async Task ToolsAreDescribedAndTheGuideIsTrue()
     {
         var tools = await _c.ListToolsAsync();
-        Assert.Equal(["check_flow", "delete_flow", "describe_actions", "edit_flow", "get_flow", "guide", "list_flows", "list_triggers", "run_flow", "run_status", "save_flow", "search_actions", "set_trigger", "stop_run"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["check_flow", "delete_flow", "describe_actions", "edit_flow", "get_flow", "guide", "inspect_windows", "list_flows", "list_triggers", "run_flow", "run_status", "save_element", "save_flow", "search_actions", "set_trigger", "stop_run"], tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.Description.Length > 40));
         Assert.Contains("additionalProperties", tools.First(t => t.Name == "save_flow").JsonSchema.GetRawText());
         var guide = await Ok("guide", new { });
@@ -65,6 +65,29 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         foreach (Match m in Regex.Matches(guide, @"\b([a-z]+)\.([a-zA-Z]+)\b")) if (groups.Contains(m.Groups[1].Value) && m.Value is not "a.txt") Assert.NotNull(Lab.Reg.Find(m.Value));
         Assert.Contains("pdf.text", await Ok("search_actions", new { query = "read text from a PDF" }));
         Assert.Contains("required", await Ok("describe_actions", new { ids = new[] { "file.read" } }));
+    }
+
+    [Fact]
+    public async Task StoresElementsAndKeepsWindowTitlesPrivate()
+    {
+        await Ok("save_flow", new { name = "Fenster", steps = new object[] { new { action = "flow.log", @params = new { text = "x" } } } });
+        Assert.Contains("finds nothing right now", await Ok("save_element", new { flow = "Fenster", name = "Save button", selector = "Window[process=\"no-such-program\"] >> Button[name=\"Save\"]" }));
+        await Ok("save_element", new { flow = "Fenster", name = "save button", selector = "#send", kind = "web" });
+        Assert.Equal("#send", Assert.Single(Host.Store.LoadElements("Fenster")).Selector);
+        await Bad("save_element", new { flow = "Fenster", name = "x", selector = "Window[" });
+        await Bad("save_element", new { flow = "Fenster", name = "50%", selector = "#a", kind = "web" });
+        var open = AblaufPilot.Actions.Look.Windows();
+        var list = await Ok("inspect_windows", new { });
+        Assert.All(open.Where(w => !w.Title.Contains(w.Process, StringComparison.OrdinalIgnoreCase) && w.Title.Length > 12), w => Assert.DoesNotContain(w.Title, list));
+        await Bad("inspect_windows", new { window = "no-such-program" });
+    }
+
+    [Fact]
+    public void EveryElementOfAWindowGetsItsOwnSelector()
+    {
+        var l = AblaufPilot.Actions.Selector.For("Window[process=\"p\"]", [("Button", "Save", "", ""), ("Button", "Save", "", ""), ("Edit", "", "name", ""), ("Edit", "", "", ""), ("Edit", "", "1234567", ""), ("Button", "Say \"hi\"", "", "")]);
+        Assert.Equal(["Button[name=\"Save\"][index=0]", "Button[name=\"Save\"][index=1]", "Edit[id=\"name\"]", "Edit[index=1]", "Edit[index=2]", "Button[name=\"Say \\\"hi\\\"\"]"], l.Select(e => e.Selector.Split(" >> ")[1]));
+        Assert.All(l, e => AblaufPilot.Actions.Selector.Parse(e.Selector));
     }
 
     [Fact]

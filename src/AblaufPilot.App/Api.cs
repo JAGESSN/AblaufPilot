@@ -21,7 +21,7 @@ public sealed class Api : IAgentDesk, IDisposable
     IReadOnlyList<TriggerInfo> IAgentDesk.Triggers => Triggers.List();
     Task IAgentDesk.SetTrigger(Trigger t, Action check) => _ui(() => { lock (Host.Writing) { check(); Triggers.Set(t); } _send("triggers", new { }); return null; });
     public Approvals Approvals { get; } = new();
-    public bool AgentConnected => _agents.Connected;
+    public bool AgentConnected => _agents.Guests > 0;
     void IAgentDesk.Changed(string flow, string by) => _send("flow.changed", new { name = flow, by });
     void IAgentDesk.Removed(string flow) => _send("flow.removed", new { name = flow });
     public void Dispose() { _agents.Dispose(); Triggers.Dispose(); }
@@ -87,7 +87,14 @@ public sealed class Api : IAgentDesk, IDisposable
 
         Approvals.Changed += () => _send("agent.requests", new { list = Approvals.Open });
         On("agent.requests", _ => Approvals.Open);
-        Do("agent.answer", a => Approvals.Answer(S(a, "id"), S(a, "answer")));
+        Do("agent.answer", a =>
+        {
+            // A flow can click, also on our own button.
+            if (S(a, "answer") != "no" && Runs.Busy) throw new FlowException(L.T("Bitte erst den laufenden Flow beenden.", "Please finish the running flow first."));
+            Approvals.Answer(S(a, "id"), S(a, "answer"));
+        });
+        On("agent.info", _ => new { exe = Environment.ProcessPath, connected = _agents!.Guests, approvals = Approvals.All });
+        On("agent.forget", a => { Approvals.Forget(S(a, "hash")); return Approvals.All; });
 
         // Picking and recording: the window steps aside and comes back with the result.
         _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") == "web" ? await Recorder.PickWeb(S(a, "url")) : await Picker.Desktop()); };

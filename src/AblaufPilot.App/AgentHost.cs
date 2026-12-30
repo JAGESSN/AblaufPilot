@@ -24,7 +24,7 @@ public sealed class AgentHost : IDisposable
     readonly CancellationTokenSource _end = new();
     readonly Func<AgentTools> _tools;
     int _guests;
-    public bool Connected => _guests > 0;
+    public int Guests => _guests;
 
     /// <param name="tools">makes the tools for one connection</param>
     public AgentHost(Func<AgentTools> tools) { _tools = tools; _ = Task.Run(Listen); }

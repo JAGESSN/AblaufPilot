@@ -13,6 +13,7 @@ Automatisiert Abläufe unter Windows: Programme, Webseiten, Excel, Dateien und m
 - **Schnell per Tastatur.** `Strg+K` findet jede Aktion und jeden Befehl, `Strg+Z` nimmt alles zurück.
 - **Excel-Dateien ohne Excel.** Nur Makros brauchen ein installiertes Excel.
 - **Assistent, wenn du willst.** Er schlägt Flows vor und erklärt Fehler, mit einem lokalen Modell über Ollama oder mit Claude und eigenem Schlüssel. Ab Werk ist er aus. Vorschläge laufen nie von allein.
+- **KI-Agenten können mitarbeiten.** Claude Code, Codex, Hermes und andere bauen, prüfen und starten Flows über MCP. Vor jedem Start fragt AblaufPilot dich.
 - **Deutsch und Englisch**, hell und dunkel.
 
 ![Befehlspalette im dunklen Design auf Englisch](docs/bilder/palette-dark.png)
@@ -38,6 +39,16 @@ AblaufPilot run "Rechnungen" --input Grenze=200
 ```
 
 Der Rückgabewert ist 0 bei Erfolg.
+
+## KI-Agenten anbinden
+
+Unter Einstellungen → Agenten den Zugriff einschalten und die fertige Einrichtung kopieren. Für Claude Code sieht sie so aus:
+
+```
+claude mcp add --scope user ablaufpilot -- "C:\Pfad\zu\AblaufPilot.exe" mcp
+```
+
+Der Zugriff ist ab Werk aus. Agenten bauen frei, brauchen aber für jeden Start, jeden Auslöser und den Blick in ein Programmfenster deine Zustimmung. Was ein Agent liest, geht an seinen Anbieter. Ein Agent mit eigenem Zugriff auf die Kommandozeile kann `AblaufPilot run` auch direkt aufrufen.
 
 ## Selbst bauen
 

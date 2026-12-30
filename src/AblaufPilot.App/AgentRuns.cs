@@ -82,6 +82,8 @@ public sealed partial class AgentTools
         if (desk.Settings.Level == "free" || kind == "run" && !f.Dynamic && desk.Approvals.Remembered(key)) return true;
         // Secret inputs are named, but not shown.
         var shown = inputs.ToDictionary(i => i.Key, i => f.Flow.Variables.Any(v => v.Sensitive && v.Name.Equals(i.Key, StringComparison.OrdinalIgnoreCase)) ? Mask : i.Value);
+        // A running flow could press the button in our window.
+        if (desk.Runs.Busy) throw new FlowException("A flow is running, and questions to the user have to wait until it has finished. Try again then.");
         if (await desk.Approvals.Ask(new(j.Id, kind, who, f.Name, f.Notes(), f.Rest(), f.Calls, f.Dynamic, shown, trigger, kind == "run" && !f.Dynamic), key, j.Stop.Token)) return true;
         j.Text = "The user did not agree. Do not try again unless they ask for it."; j.State = "declined";
         return false;
@@ -126,6 +128,64 @@ public sealed partial class AgentTools
         if (string.IsNullOrWhiteSpace(job)) return Task.FromResult(Say((desk.Runs.Busy ? "A flow is running now.\n" : "No flow is running.\n") + string.Join("\n", History.All().Take(15).Select(p => $"{p.At:yyyy-MM-dd HH:mm:ss} {p.Flow}: {p.State} ({p.Reason.TrimStart('@')}){(p.Error is null ? "" : ", " + p.Error)}{(p.ErrorStep is null ? "" : ", step " + p.ErrorStep)}"))));
         return _jobs.TryGetValue(job, out var j) ? Wait(j, wait, ct) : throw new FlowException("There is no job '" + job + "' in this session.");
     });
+
+    [McpServerTool(Name = "inspect_windows", Title = "Look at windows", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Finds what can be clicked or filled in on the screen. Without 'window': the open windows. With 'window': its elements with type, name and a selector for ui.* and window.* actions. The user may have to agree. Contents of text fields are not returned. Not for web pages: browser.* actions need CSS selectors.")]
+    public Task<CallToolResult> InspectWindows(McpServer server, [Description("Name of the program, or a selector from the list of windows")] string? window = null, [Description("Only elements whose name, id or type contains this")] string? find = null, [Description("Number of elements, up to 300")] int limit = 100, CancellationToken ct = default) => Later(async () =>
+    {
+        var open = await Task.Run(Look.Windows, ct);
+        bool May(string process) => desk.Settings.Level == "free" || _looked.ContainsKey(process) || desk.Approvals.Remembered("look:" + process);
+        // Titles can hold the subject of a mail or the name of a page, so they need the same consent as the contents.
+        string Names(IEnumerable<Look.Win> l) => string.Join("\n", l.GroupBy(w => w.Process, StringComparer.OrdinalIgnoreCase).SelectMany(g => May(g.Key) ? g.Select(w => g.Key + " | " + w.Title + " | " + w.Selector) : [g.Key + " | " + g.Count() + " open, title hidden until the user agrees"]));
+        if (string.IsNullOrWhiteSpace(window)) return Say(open.Count == 0 ? "No windows are open." : "Program | window\n" + Names(open) + "\nPass the name of a program as 'window' to see its elements.");
+        var hits = open.Where(w => w.Selector == window).ToList();
+        if (hits.Count == 0) hits = [.. open.Where(w => w.Process.Equals(window, StringComparison.OrdinalIgnoreCase))];
+        if (hits.Count == 0) hits = [.. open.Where(w => w.Process.Contains(window, StringComparison.OrdinalIgnoreCase) || May(w.Process) && w.Title.Contains(window, StringComparison.OrdinalIgnoreCase))];
+        if (hits.Count == 0 || hits.Count > 1 && (May(hits[0].Process) || hits.Any(w => !w.Process.Equals(hits[0].Process, StringComparison.OrdinalIgnoreCase)))) throw new FlowException((hits.Count == 0 ? "No open window fits '" + window + "'. Open windows:" : "Several windows fit. Pass one of these selectors:") + "\n" + Names(hits.Count == 0 ? open : hits));
+        var win = hits[0];
+        var who = Who(server);
+        // What stands in a window goes to the provider of the agent, so each program is asked for once.
+        if (!May(win.Process))
+        {
+            var j = Begin("Look at", win.Process, async j =>
+            {
+                if (desk.Runs.Busy) throw new FlowException("A flow is running, and questions to the user have to wait until it has finished. Try again then.");
+                if (await desk.Approvals.Ask(new(j.Id, "look", who, win.Process, [], [], [], false, new() { [L.T("Fenster", "Window")] = string.Join(", ", hits.Select(w => w.Title)) }, null, true), "look:" + win.Process, j.Stop.Token)) { _looked[win.Process] = true; j.Text = "The user agreed. Call inspect_windows again."; j.State = "done"; }
+                else { j.Text = "The user did not agree. Do not try again unless they ask for it."; j.State = "declined"; }
+            });
+            var r = await Wait(j, MaxWait - 5, ct);
+            if (j.State != "done") return r;
+            if (hits.Count > 1) return Say("The user agreed. Several windows are open, pass one of these selectors:\n" + Names(hits));
+        }
+        var l = await Task.Run(() => AblaufPilot.Actions.Selector.Parse(win.Selector).FindAll() is [var e, ..] ? Look.Elements(e) : throw new FlowException("The window has just closed."), ct);
+        var fit = l.Where(e => string.IsNullOrWhiteSpace(find) ? e.Name.Length + e.Id.Length > 0 || e.Type is not ("Pane" or "Group" or "Custom" or "Image" or "Separator") : (e.Type + " " + e.Name + " " + e.Id).Contains(find, StringComparison.OrdinalIgnoreCase)).ToList();
+        limit = Math.Clamp(limit, 1, 300);
+        return Say(win.Title + ": " + fit.Count + " elements" + (fit.Count > limit ? ", the first " + limit + " (narrow down with 'find')" : "") + ". Use the selector as the element parameter, or store it under a readable name with save_element.\n" + string.Join("\n", fit.Take(limit).Select(e => e.Type + " | " + (e.Name.Length > 80 ? e.Name[..80] + "…" : e.Name).ReplaceLineEndings(" ") + " | " + e.Selector)));
+    });
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _looked = new(StringComparer.OrdinalIgnoreCase);
+
+    [McpServerTool(Name = "save_element", Title = "Store a UI element", Destructive = false, Idempotent = true, OpenWorld = false), Description("Stores an element of a window or web page under a readable name in a flow, or changes it. Steps then use the name, and the user can pick the element again when the program changes.")]
+    public Task<CallToolResult> SaveElement(McpServer server, [Description("Name of the flow")] string flow, [Description("Readable name, e.g. 'Save button'")] string name, [Description("For desktop: from inspect_windows, e.g. Window[process=\"notepad\"] >> Button[name=\"Save\"]. For web: a CSS selector.")] string selector, [Description("desktop or web")] string kind = "desktop", CancellationToken ct = default)
+    {
+        var note = "";
+        List<UiElement> l = [];
+        return Later(async () =>
+        {
+            name = name.Trim(); selector = selector.Trim();
+            if (name.Length == 0 || name.Contains('%')) throw new FlowException("The name must not be empty or contain %.");
+            if (kind is not ("desktop" or "web")) throw new FlowException("kind must be desktop or web.");
+            if (selector.Length == 0) throw new FlowException("The selector is missing.");
+            if (kind == "desktop")
+            {
+                var n = await Task.Run(() => AblaufPilot.Actions.Selector.Parse(selector).FindAll().Count, ct);
+                note = n switch { 0 => "\nThe selector finds nothing right now. That is fine if the window is closed.", 1 => "\nThe selector finds exactly one element.", _ => $"\nThe selector finds {n} elements; actions use the first." };
+            }
+            l = [.. Store.LoadElements(flow)];
+            if (l.Find(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } old) { old.Kind = kind; old.Selector = selector; } else l.Add(new() { Name = name, Kind = kind, Selector = selector });
+            var r = await Change(server, flow, Store.Fingerprint(flow), f => f ?? Store.Load(flow), ct, l);
+            if (note.Length > 0) r.Content.Add(new TextContentBlock { Text = note.Trim() });
+            return r;
+        });
+    }
 
     [McpServerTool(Name = "stop_run", Title = "Stop a run", Destructive = false, Idempotent = true, OpenWorld = false), Description("Stops a flow you started, or withdraws a question that is still waiting for the user.")]
     public Task<CallToolResult> StopRun([Description("Job id from run_flow")] string job, CancellationToken ct = default) => Later(() =>
@@ -184,7 +244,8 @@ public sealed partial class AgentTools
     /// Every change to stored flows goes through here. What a trigger starts on its own would run unseen, so such a change needs the user's yes like a start.
     /// </summary>
     /// <param name="make">the new flow from the stored one (null when there is none); null deletes it</param>
-    Task<CallToolResult> Change(McpServer server, string name, string? version, Func<Flow?, Flow?> make, CancellationToken ct) => Later(async () =>
+    /// <param name="elements">changed list of UI elements, null keeps them</param>
+    Task<CallToolResult> Change(McpServer server, string name, string? version, Func<Flow?, Flow?> make, CancellationToken ct, List<UiElement>? elements = null) => Later(async () =>
     {
         Flow? f;
         bool existed, ask;
@@ -194,18 +255,18 @@ public sealed partial class AgentTools
             if (existed) Guard(name, version);
             f = make(existed ? Store.Load(name) : null);
             ask = Triggered(name);
-            if (!ask) return Say(Write(name, f, existed, Who(server)));
+            if (!ask) return Say(Write(name, f, existed, Who(server), elements));
         }
         if (desk.Settings.Level == "build") throw new FlowException("A trigger starts this flow on its own, and the user does not allow agents to start anything. Ask them to pause the trigger first.");
         var who = Who(server);
         return await Wait(Begin(f is null ? "Deletion of" : "Change of", name, async j =>
         {
-            if (!await Agreed(j, f is null ? "delete" : "change", who, new Frozen(name, f))) return;
+            if (!await Agreed(j, f is null ? "delete" : "change", who, new Frozen(name, f, elements))) return;
             lock (Host.Writing)
             {
                 if (Store.Exists(name) != existed) throw new FlowException("The flow has changed since you read it. Call get_flow again, then repeat the change.");
                 if (existed) Guard(name, version);
-                j.Text = Write(name, f, existed, who); j.State = "done";
+                j.Text = Write(name, f, existed, who, elements); j.State = "done";
             }
         }), MaxWait - 5, ct);
     });

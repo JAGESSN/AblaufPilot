@@ -1,3 +1,4 @@
+import { AgentsPanel } from './Agents';
 import { CalendarClock, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { search } from './search';
@@ -82,10 +83,11 @@ export function SettingsPage() {
         <div className="field line"><label>{t('Sprache', 'Language')}</label><Segments label={t('Sprache', 'Language')} value={s.language} set={v => put({ language: v })} items={[['de', 'Deutsch'], ['en', 'English']]} /></div>
         <div className="field line"><label>{t('Design', 'Appearance')}</label><Segments label={t('Design', 'Appearance')} value={s.theme} set={v => put({ theme: v })} items={[['system', t('Wie Windows', 'Windows')], ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]]} /></div>
         <div className="field line"><label htmlFor="delay">{t('Pause zwischen Aktionen (ms)', 'Delay between actions (ms)')}</label><input id="delay" type="number" min={0} max={10000} step={50} value={s.stepDelayMs} onChange={e => put({ stepDelayMs: Math.max(0, Math.min(10000, +e.target.value || 0)) })} /></div>
-        <div className="field line"><label>{t('Beim Schließen im Infobereich weiterlaufen, wenn Auslöser aktiv sind', 'Keep running in the tray after closing while triggers are active')}</label><Toggle on={s.keepInTray} set={v => put({ keepInTray: v })} label={t('Im Infobereich weiterlaufen', 'Keep running in the tray')} /></div>
+        <div className="field line"><label>{t('Beim Schließen im Infobereich weiterlaufen, solange Auslöser aktiv oder Agenten verbunden sind', 'Keep running in the tray after closing while triggers are active or agents are connected')}</label><Toggle on={s.keepInTray} set={v => put({ keepInTray: v })} label={t('Im Infobereich weiterlaufen', 'Keep running in the tray')} /></div>
         <div className="field line"><label>{t('Mit Windows starten', 'Start with Windows')}</label><Toggle on={auto} set={on => void ask<boolean>('autostart', { on }).then(v => v !== undefined && setAuto(v))} label={t('Mit Windows starten', 'Start with Windows')} /></div>
       </section>
       <header className="tight"><h2>{t('Assistent', 'Assistant')}</h2></header><AiPanel />
+      <header className="tight"><h2>{t('Agenten', 'Agents')}</h2></header><AgentsPanel />
       <header className="tight"><h2>{t('Zugangsdaten', 'Credentials')}</h2><IconButton icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => popAt(e.currentTarget, <SecretForm done={setCreds} />, 280)} /></header>
       <section className="panel">{creds.map(c => <div className="card flat" key={c.name}><button type="button" className="open" onClick={e => popAt(e.currentTarget, <SecretForm name={c.name} user={c.user} done={setCreds} />, 280)}><span className="tile gray"><KeyRound /></span><span className="what"><b>{c.name}</b><span>{c.user}</span></span></button><IconButton icon={Trash2} label={t('Löschen', 'Delete')} onClick={e => menuAt(e.currentTarget, [{ label: t(`„${c.name}“ endgültig löschen`, `Delete "${c.name}" permanently`), icon: Trash2, bad: true, run: () => void ask<Cred[]>('credential.delete', { name: c.name }).then(l => l && setCreds(l)) }])} /></div>)}
         {!creds.length && <p className="none">{t('Kennwörter liegen verschlüsselt auf diesem Computer, nie im Flow.', 'Passwords are stored encrypted on this computer, never in a flow.')}</p>}</section>

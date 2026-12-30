@@ -170,12 +170,59 @@ public sealed class Selector
         return baseSel + $"[index={Math.Max(0, at)}]";
     }
 
+    /// <summary>The same choice as in Build, for all elements of a window at once and without asking Windows again.</summary>
+    internal static List<Look.Seen> For(string win, List<(string Type, string Name, string Id, string Class)> all)
+    {
+        var cond = all.Select(e =>
+        {
+            var id = Volatile.IsMatch(e.Id) ? "" : e.Id;
+            var name = e.Name.Length is > 0 and < 120 ? e.Name : "";
+            return new[] { id.Length > 0 ? "[id=" + Q(id) + "]" : "", name.Length > 0 ? "[name=" + Q(name) + "]" : "", id.Length > 0 && name.Length > 0 ? "[id=" + Q(id) + "][name=" + Q(name) + "]" : "", e.Class.Length > 0 && !Volatile.IsMatch(e.Class) ? "[class=" + Q(e.Class) + "]" : "" }.Select(x => x.Length > 0 ? e.Type + x : "").ToArray();
+        }).ToList();
+        var count = cond.SelectMany(x => x).Where(x => x.Length > 0).GroupBy(x => x, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        return [.. all.Select((e, i) =>
+        {
+            var bas = cond[i][1].Length > 0 ? cond[i][1] : e.Type;
+            // Without a name the index counts every element of the type.
+            var key = cond[i][1].Length > 0 ? bas : "*" + e.Type;
+            var n = seen[key] = seen.GetValueOrDefault(key, -1) + 1;
+            if (key[0] != '*') { var t = "*" + e.Type; seen[t] = seen.GetValueOrDefault(t, -1) + 1; }
+            return new Look.Seen(e.Type, e.Name, e.Id, win + " >> " + (cond[i].FirstOrDefault(x => x.Length > 0 && count[x] == 1) ?? bas + "[index=" + n + "]"));
+        })];
+    }
+
     public static string Describe(AutomationElement e)
     {
         var n = Get(e, "name").ReplaceLineEndings(" ").Trim();
         if (n.Length == 0) n = Get(e, "id");
         if (n.Length > 40) n = n[..40].Trim() + "…";
         return e.Properties.ControlType.ValueOrDefault + (n.Length > 0 ? " " + n : "");
+    }
+}
+
+/// <summary>What a program without eyes needs to know about a window: its elements, each with a selector that finds exactly that one.</summary>
+public static class Look
+{
+    public sealed record Win(string Process, string Title, string Selector);
+    public sealed record Seen(string Type, string Name, string Id, string Selector);
+
+    /// <summary>Visible windows, front to back, without our own.</summary>
+    public static List<Win> Windows() => [.. from h in Native.TopWindows() let e = Uia.From(h) where e is not null && e.Properties.ProcessId.ValueOrDefault != Environment.ProcessId
+        let title = e.Properties.Name.ValueOrDefault ?? "" where title.Length > 0 && e.Properties.ClassName.ValueOrDefault is not ("Progman" or "Shell_TrayWnd") select new Win(Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), title, Selector.Build(e))];
+
+    /// <summary>The elements in the order UI Automation returns them, the same order the selector's index counts in.</summary>
+    public static List<Seen> Elements(AutomationElement window)
+    {
+        var win = Selector.Build(window);
+        List<(string Type, string Name, string Id, string Class)> all;
+        var p = Uia.Automation.PropertyLibrary.Element;
+        // One call for everything; asking each element on its own takes seconds in large windows.
+        var cr = new FlaUI.Core.CacheRequest { TreeScope = TreeScope.Element };
+        foreach (var x in new[] { p.Name, p.AutomationId, p.ClassName, p.ControlType }) cr.Add(x);
+        using (cr.Activate())
+            all = [.. window.FindAllDescendants().Select(e => (e.Properties.ControlType.ValueOrDefault.ToString(), e.Properties.Name.ValueOrDefault ?? "", e.Properties.AutomationId.ValueOrDefault ?? "", e.Properties.ClassName.ValueOrDefault ?? ""))];
+        return Selector.For(win, all);
     }
 }
 

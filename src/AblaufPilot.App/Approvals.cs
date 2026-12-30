@@ -14,6 +14,7 @@ public sealed class Frozen : IRunHost
     readonly Dictionary<string, List<UiElement>> _elements = new(StringComparer.OrdinalIgnoreCase);
     readonly Host _host = new();
     readonly Flow? _changed;
+    readonly List<UiElement>? _with;
 
     public string Name { get; }
     /// <summary>A step works out the name of the called flow only while running, so any flow could be meant.</summary>
@@ -21,9 +22,10 @@ public sealed class Frozen : IRunHost
     public string Hash { get; }
 
     /// <param name="changed">content that is not saved yet, instead of the stored flow of that name</param>
-    public Frozen(string name, Flow? changed = null)
+    /// <param name="elements">the same for its UI elements</param>
+    public Frozen(string name, Flow? changed = null, List<UiElement>? elements = null)
     {
-        Name = name; _changed = changed;
+        Name = name; _changed = changed; _with = elements;
         Add(name);
         if (Dynamic) foreach (var f in Host.Store.List().Select(x => x.Name).ToList()) Add(f);
         var b = new StringBuilder(name.ToLowerInvariant());
@@ -38,7 +40,7 @@ public sealed class Frozen : IRunHost
         catch (Exception e) when (e is FlowException or IOException) { }
         _flows[name] = f;
         if (f is null) return;
-        _elements[name] = [.. Host.Store.LoadElements(name)];
+        _elements[name] = [.. f == _changed && _with is not null ? _with : Host.Store.LoadElements(name)];
         foreach (var s in Steps(f))
             foreach (var p in Host.Actions.Find(s.Action)?.Params ?? [])
                 if (p.Type == "flow" && s.Params.GetValueOrDefault(p.Name) is { Length: > 0 } v)
@@ -71,7 +73,7 @@ public sealed class Frozen : IRunHost
 /// <summary>Questions of agents that only the user may answer, and the answers that hold for good.</summary>
 public sealed class Approvals
 {
-    /// <summary>Kind: run | trigger | change | delete</summary>
+    /// <summary>Kind: run | trigger | change | delete | look</summary>
     public sealed record Request(string Id, string Kind, string Agent, string Flow, List<Frozen.Note> Notes, List<string> Rest, IEnumerable<string> Calls, bool Dynamic, Dictionary<string, string> Inputs, Trigger? Trigger, bool CanRemember);
     public sealed record Kept(string Flow, string Hash, string Agent, DateTime At);
     const string FileName = "approvals.json";

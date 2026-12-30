@@ -84,6 +84,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
 
         ## UI elements and web pages
         Prefer actions that work without the screen (file.*, excel.*, pdf.*, http.*) over clicking. For windows use ui.* and window.*, for web pages browser.*. An element parameter takes the name of a stored UI element or a selector.
+        Never guess selectors for windows: open the program, call inspect_windows to see its elements, then save_element. Web pages need CSS selectors, taken from the HTML of the page; Playwright forms such as button:text-is("Send") work too.
 
         ## Working method
         1. search_actions with a few words per task, then describe_actions for the ones you use.
@@ -274,12 +275,13 @@ public sealed partial class AgentTools(IAgentDesk desk)
         if (version != now) throw new FlowException("The flow has changed since you read it. Call get_flow again, then repeat the change.");
         if (desk.Editing(name)) throw new FlowException("The user is editing this flow right now. Wait a few seconds, call get_flow again, then repeat the change.");
     }
-    string Write(string name, Flow? f, bool existed, string by)
+    string Write(string name, Flow? f, bool existed, string by, List<UiElement>? elements = null)
     {
         if (f is null) { Host.Recycle(name); desk.Removed(name); return "'" + name + "' is in the recycle bin."; }
         foreach (var g in f.Subflows.SelectMany(s => Every(s.Steps)).GroupBy(s => s.Id)) foreach (var s in g.Skip(1)) s.Id = Step.NewId();
         if (existed) Store.Backup(f.Name, by);
         Store.Save(f);
+        if (elements is not null) Store.SaveElements(f.Name, elements);
         desk.Changed(f.Name, by);
         return "Saved '" + f.Name + "', version " + Store.Fingerprint(f.Name) + ".\n" + string.Join("\n", f.Subflows.Select(s => s.Name + ": " + string.Join(", ", FlatFlow.Flatten(s.Steps).Select((x, i) => "#" + (i + 1) + " " + new string('>', x.Depth) + x.Action + " (" + x.Id + ")")))) + "\n" + Problems(f);
     }
