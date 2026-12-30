@@ -26,5 +26,10 @@ public sealed class RegressionTests : IDisposable
         var f = F(S("loop.count", "from=1", "to=3").With(S("if.if", "left=1", "right=1").With(inner, S("loop.exit")), S("var.set", "name=Falsch", "value=1")), S("var.set", "name=E", "value=1"));
         var r = await _l.Try(f, new() { StartAt = inner.Id }); Assert.True(r.Ok, r.Error); Assert.Equal("1", _l["E"]); Assert.False(_l.Vars.ContainsKey("Falsch"));
     }
+    [Fact] public async Task Start_right_at_an_else_branch()
+    {
+        var e = S("if.else").With(S("var.set", "name=A", "value=2"));
+        var r = await _l.Try(F(S("if.if", "left=1", "right=1").With(S("var.set", "name=A", "value=1")), e), new() { StartAt = e.Id }); Assert.True(r.Ok, r.Error); Assert.Equal("2", _l["A"]);
+    }
     // ----
 }

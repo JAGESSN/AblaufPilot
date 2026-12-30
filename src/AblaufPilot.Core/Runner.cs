@@ -176,6 +176,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 else i++;
                 chain = true; // skip Else branches that belong to the block we started in
             }
+            else chain = false; // starting right at an Else means that branch is wanted
         }
         for (; i < steps.Count; i++)
         {
