@@ -140,13 +140,13 @@ static class FileActions
         {
             var f = c.Path("file");
             if (!MayWrite(c, f)) return;
-            try { await File.WriteAllBytesAsync(f, Convert.FromBase64String(c.Text("base64")), c.Ct); } catch (FormatException e) { throw new FlowException(L.T("Der Text ist kein gültiges Base64.", "The text is not valid Base64."), e); }
+            try { await File.WriteAllBytesAsync(c.Target("file"), Convert.FromBase64String(c.Text("base64")), c.Ct); } catch (FormatException e) { throw new FlowException(L.T("Der Text ist kein gültiges Base64.", "The text is not valid Base64."), e); }
         });
         g.Add("toBinary", "Datei als Binärdaten lesen", "Convert file to binary data").P("file", "file", "Datei", "File", true).Out("BinaryData", "Binärdaten", "Binary data").Do(async c => c.Out("BinaryData", await File.ReadAllBytesAsync(c.Path("file"), c.Ct)));
         g.Add("fromBinary", "Binärdaten in Datei schreiben", "Convert binary data to file").Text("data", "Binärdaten", "Binary data", true).P("file", "save", "Datei", "File", true).IfExists().Do(async c =>
         {
             var f = c.Path("file");
-            if (MayWrite(c, f)) await File.WriteAllBytesAsync(f, c.Value("data") as byte[] ?? throw new FlowException(L.T("Es werden Binärdaten erwartet.", "Binary data is expected.")), c.Ct);
+            if (MayWrite(c, f)) await File.WriteAllBytesAsync(c.Target("file"), c.Value("data") as byte[] ?? throw new FlowException(L.T("Es werden Binärdaten erwartet.", "Binary data is expected.")), c.Ct);
         });
 
         g = r.Group("folder", "Ordner", "Folders", "folder");

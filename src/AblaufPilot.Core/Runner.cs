@@ -429,6 +429,13 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
         if (s.Length == 0) throw new FlowException(Lbl(p) + L.T("Der Pfad fehlt.", "The path is missing."));
         return System.IO.Path.GetFullPath(s, runner.Host.FlowDir(runner.Flow.Name));
     }
+    /// <summary>A file that is about to be written; its folder is created when missing.</summary>
+    public string Target(string p)
+    {
+        var f = Path(p);
+        if (System.IO.Path.GetDirectoryName(f) is { } d) Directory.CreateDirectory(d);
+        return f;
+    }
     public T Handle<T>(string p) where T : class => Value(p) as T
         ?? throw new FlowException(Lbl(p) + L.T("Hier wird die Ausgabe der passenden Start- oder Öffnen-Aktion erwartet, z. B. %Browser%.", "Expects the output of the matching launch or open action, e.g. %Browser%."));
     public void Out(string name, object? v)

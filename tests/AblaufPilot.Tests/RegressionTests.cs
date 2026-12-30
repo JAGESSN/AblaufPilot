@@ -144,5 +144,11 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("file.write", "file=a.txt", "text=5 € „ja“ ü", "newline=false", "encoding=ansi"), S("file.read", "file=a.txt")); Assert.Equal(0x80, File.ReadAllBytes(_l.At("a.txt"))[2]); Assert.Equal("5 € „ja“ ü", _l["FileContents"]);
     }
+    [Fact] public async Task Missing_target_folders_are_created()
+    {
+        await _l.Ok(S("file.write", "file=a.txt", "text=x"), S("crypto.encryptFile", "file=a.txt", "target=n1\\a.bin", "password=x"), S("crypto.decryptFile", "file=n1\\a.bin", "target=n2\\a.txt", "password=x"), S("xml.write", "xml=<a/>", "file=n3\\a.xml"),
+            S("file.fromBase64", "base64=YQ==", "file=n4\\a.bin"), S("file.toBinary", "file=a.txt"), S("file.fromBinary", "data=%BinaryData%", "file=n5\\a.bin"));
+        Assert.Equal(6, Directory.GetFiles(_l.Dir, "a.*", SearchOption.AllDirectories).Length);
+    }
     // ----
 }
