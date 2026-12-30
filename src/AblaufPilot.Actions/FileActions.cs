@@ -127,6 +127,7 @@ static class FileActions
             var f = c.Path("file"); var app = c.Text("mode") == "append" && File.Exists(f);
             var t = Csv.Write(c.Table("table"), Csv.Sep(c), c.Bool("header") && !app);
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+            if (app && !EndsLine(f)) t = Environment.NewLine + t;
             if (app) await File.AppendAllTextAsync(f, t, c.Enc(), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
         });
         g.Add("info", "Datei-Informationen lesen", "Get file info").P("file", "file", "Datei", "File", true).Out("File", "Datei", "File").Find("größe datum pfad teil part").Do(c => c.Out("File", new FileItem(c.Path("file"))));
@@ -223,6 +224,15 @@ static class FileActions
             c.Out("ZipFile", new FileItem(z));
         });
         g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c => ZipFile.ExtractToDirectoryAsync(c.Path("archive"), c.Path("target"), c.Bool("overwrite"), c.Ct));
+    }
+
+    static bool EndsLine(string f)
+    {
+        using var s = File.OpenRead(f);
+        if (s.Length == 0) return true;
+        s.Position = Math.Max(0, s.Length - 2);
+        int a = s.ReadByte(), b = s.ReadByte(); // UTF-16 ends with 0A 00
+        return b is '\n' or '\r' || b <= 0 && a is '\n' or '\r';
     }
 
     /// <summary>The line break at the very end closes the last line, it does not start another one.</summary>

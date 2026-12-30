@@ -163,5 +163,9 @@ public sealed class RegressionTests : IDisposable
     }
     [Theory] [InlineData("", "[]")] [InlineData("a", "[\"a\"]")] [InlineData("a\r\nb\r\n", "[\"a\",\"b\"]")] [InlineData("a\n\n\n", "[\"a\",\"\",\"\"]")]
     public async Task Reading_lines_keeps_exactly_the_lines(string text, string want) { File.WriteAllText(_l.At("a.txt"), text); await _l.Ok(S("file.read", "file=a.txt", "as=list")); Assert.Equal(want, J("FileContents")); }
+    [Theory] [InlineData("a;b\r\n1;2")] [InlineData("a;b\r\n1;2\r\n")] public async Task Csv_append_starts_a_new_line(string before)
+    {
+        File.WriteAllText(_l.At("a.csv"), before); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[3,4]}%", "file=a.csv", "mode=append")); Assert.Equal(["a;b", "1;2", "3;4"], File.ReadAllLines(_l.At("a.csv")));
+    }
     // ----
 }
