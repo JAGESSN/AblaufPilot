@@ -79,9 +79,7 @@ export async function openFlow(name: string, fresh = false) {
 export async function closeFlow(view: View = 'flows') { if (!(await left())) return; await refreshFlows(); set({ view, doc: null, drawer: null }); }
 export async function createFlow() {
   const names = new Set(get().flows.map(f => f.name.toLowerCase()));
-  const base = t('Neuer Flow', 'New flow');
-  let name = base;
-  for (let i = 2; names.has(name.toLowerCase()); i++) name = base + ' ' + i;
+  const name = freeName(t('Neuer Flow', 'New flow'), names);
   const flows = await ask<FlowInfo[]>('flow.create', { name });
   if (flows) { set({ flows }); await openFlow(name, true); }
 }
@@ -268,8 +266,16 @@ export function paste(text: string): boolean {
   let d: { ablaufpilot?: number; steps?: Step[]; elements?: UiElement[] };
   try { d = JSON.parse(text); } catch { return false; }
   if (d?.ablaufpilot !== 1 || !Array.isArray(d.steps)) return false;
-  const known = new Set(get().doc?.elements.map(e => e.name));
-  place(d.steps, get().sel, (d.elements ?? []).filter(e => !known.has(e.name)));
+  const own = get().doc?.elements ?? [], came = d.elements ?? [], names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
+  let { steps } = d;
+  for (const e of came) {
+    const same = own.find(x => x.kind === e.kind && x.selector === e.selector), taken = own.some(x => x.name.toLowerCase() === e.name.toLowerCase());
+    const name = same?.name ?? (taken ? freeName(e.name, names) : e.name);
+    names.add(name.toLowerCase());
+    if (!same) fresh.push({ ...e, id: newId(), name });
+    if (name !== e.name) steps = swap(steps, 'element', e.name, name);
+  }
+  place(steps, get().sel, fresh);
   return true;
 }
 function place(steps: Step[], after: string[], elements: UiElement[] = [], variables: FlowVar[] = []) {
@@ -306,25 +312,30 @@ export async function pickElement(kind: 'desktop' | 'web', url = '', replace?: s
   if (replace) { change(x => ({ ...x, elements: x.elements.map(y => (y.id === replace ? { ...y, kind: e.kind, selector: e.selector } : y)) })); return undefined; }
   const same = d.elements.find(x => x.selector === e.selector && x.kind === e.kind);
   if (same) return same.name;
-  const base = e.name.replaceAll('%', '').trim() || 'Element', names = new Set(d.elements.map(x => x.name.toLowerCase()));
-  let name = base;
-  for (let i = 2; names.has(name.toLowerCase()); i++) name = base + ' ' + i;
+  const base = e.name.replaceAll('%', '').trim() || 'Element', name = freeName(base, new Set(d.elements.map(x => x.name.toLowerCase())));
   change(x => ({ ...x, elements: [...x.elements, { ...e, name }] }));
   return name;
 }
 
 // ---- names used in several places
-/** Renames a subflow or element everywhere it is chosen as a parameter. */
-export function renameUses(type: 'subflow' | 'element', from: string, to: string, d: Doc): Doc {
+/** taken: in small letters */
+function freeName(base: string, taken: Set<string>) {
+  let name = base;
+  for (let i = 2; taken.has(name.toLowerCase()); i++) name = base + ' ' + i;
+  return name;
+}
+/** Puts another subflow or element wherever the old one is chosen as a parameter. */
+function swap(steps: Step[], type: 'subflow' | 'element', from: string, to: string): Step[] {
   const { defs } = get();
   const go = (l: Step[]): Step[] => l.map(s => {
-    const hit = (defs[s.action]?.params ?? []).filter(p => p.type === type && s.params[p.name] === from);
+    const hit = (defs[s.action]?.params ?? []).filter(p => p.type === type && s.params[p.name]?.toLowerCase() === from.toLowerCase());
     const err = type === 'subflow' && s.onError?.mode === 'subflow' && s.onError.target === from;
     if (!hit.length && !err && !s.children) return s;
     return { ...s, params: hit.length ? { ...s.params, ...Object.fromEntries(hit.map(p => [p.name, to])) } : s.params, ...(err && { onError: { ...s.onError!, target: to } }), ...(s.children && { children: go(s.children) }) };
   });
-  return { ...d, flow: { ...d.flow, subflows: d.flow.subflows.map(x => ({ ...x, steps: go(x.steps) })) } };
+  return go(steps);
 }
+export const renameUses = (type: 'subflow' | 'element', from: string, to: string, d: Doc): Doc => ({ ...d, flow: { ...d.flow, subflows: d.flow.subflows.map(x => ({ ...x, steps: swap(x.steps, type, from, to) })) } });
 export function addSubflow() {
   const names = new Set(get().doc!.flow.subflows.map(x => x.name));
   let i = 1;

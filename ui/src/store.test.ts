@@ -126,3 +126,12 @@ test('a copy goes behind the last selected step, whatever was clicked first', as
   set({ sel: ['b', 'a'] }); S.duplicateSteps();
   expect(ids().split(' ').map(i => (i.length > 1 ? '+' : i)).join(' ')).toBe('a b + + c');
 });
+
+test('pasted steps bring their own element, even when the name is taken', async () => {
+  file('A', [s('a')], [el('Knopf', 'old')]); await S.openFlow('A');
+  expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps: [s('n', 'x', { el: 'knopf' })], elements: [el('Knopf', 'new')] }))).toBe(true);
+  const [old, fresh] = get().doc!.elements;
+  expect([old.selector, fresh.selector]).toEqual(['old', 'new']); expect(fresh.name).not.toBe('Knopf'); expect(main()[1].params.el).toBe(fresh.name); expect(fresh.id).not.toBe('Knopfnew');
+  S.paste(JSON.stringify({ ablaufpilot: 1, steps: [s('n', 'x', { el: 'Knopf' })], elements: [el('Knopf', 'old')] }));
+  expect(get().doc!.elements).toHaveLength(2); expect(main()[2].params.el).toBe('Knopf');
+});
