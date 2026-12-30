@@ -113,6 +113,17 @@ sealed class Tracker : IDisposable
             }
         });
     }
+    /// <summary>The element that gets the keys, null in AblaufPilot itself.</summary>
+    public static Hit? Focused()
+    {
+        try
+        {
+            var e = Uia.Automation.FocusedElement();
+            return e is null || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId ? null
+                : new(e, e.BoundingRectangle, Selector.Build(e), Selector.Describe(e), e.Properties.ControlType.ValueOrDefault.ToString(), e.Properties.IsPassword.ValueOrDefault);
+        }
+        catch (Exception) { return null; } // foreign programs answer with all sorts of errors
+    }
     /// <summary>The element at a point, null over AblaufPilot itself.</summary>
     public Hit? At(int x, int y)
     {

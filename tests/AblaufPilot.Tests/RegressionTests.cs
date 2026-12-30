@@ -365,5 +365,14 @@ public sealed class RegressionTests : IDisposable
         f.Variables.Add(new() { Name = "Start", Default = "10" }); var r = await _l.Try(f);
         Assert.True(r.Ok, r.Error); Assert.Equal(("3", "15", "0071"), (_l["N"], _l["M"], _l["Q"]));
     }
+    [Fact] public void Text_typed_after_tab_or_a_shortcut_is_recorded()
+    {
+        Tracker.Hit H(string n, bool secret = false) => new(null!, default, n, n, "Edit", secret);
+        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "alt", ["K"] = "" }; Tracker.Hit? focus = null; var take = new Take([]);
+        var t = new Typing(take, h => text[h.Name], () => focus);
+        t.Enter(H("A")); text["A"] = "eins"; focus = H("B"); t.Tab();
+        t.Key("A", "{Ctrl+A}"); text["B"] = "neu"; focus = H("K", true); t.Tab(); focus = null; t.Tab(); t.Leave();
+        Assert.Equal(["ui.setText A eins", "keys.send  ", "ui.setText B neu", "flow.comment  Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "ui.setText K "], Seen(take));
+    }
     // ----
 }
