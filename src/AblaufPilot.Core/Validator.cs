@@ -73,6 +73,11 @@ public static class Validator
                         if (p.Type == "element" && !elementNames.Contains(v) && v.IndexOfAny(['[', '#', '.', '=', '/', '>']) < 0)
                             Add("warn", p.Name, $"Kein UI-Element heißt „{v}“. Es wird als Selektor verwendet.", $"No UI element is named \"{v}\". It is used as a selector.");
                     }
+                    if (s.Action == "flow.onError" && Get("target") is { Length: > 0 } aim && !aim.Contains('%'))
+                    {
+                        if (Get("then") == "goto" && !labels.Contains(aim)) Add("error", "target", $"Sprungmarke „{aim}“ gibt es nicht.", $"Label \"{aim}\" does not exist.");
+                        if (Get("then") == "subflow" && flow.Subflows.All(x => !x.Name.Equals(aim, StringComparison.OrdinalIgnoreCase))) Add("error", "target", $"Subflow „{aim}“ gibt es nicht.", $"Subflow \"{aim}\" does not exist.");
+                    }
                     if (s.OnError is { Mode: "goto" } g && !labels.Contains(g.Target ?? "")) Add("error", null, "Fehlerbehandlung: Die Sprungmarke gibt es nicht.", "Error handling: the label does not exist.");
                     if (s.OnError is { Mode: "subflow" } h && flow.Subflows.All(x => x.Name != h.Target)) Add("error", null, "Fehlerbehandlung: Den Subflow gibt es nicht.", "Error handling: the subflow does not exist.");
                     if (s.Children is { } c) Walk(c, inLoop || d.Shape == Shape.Loop, d.Shape);

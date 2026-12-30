@@ -102,5 +102,7 @@ public sealed class RegressionTests : IDisposable
     {
         Assert.NotNull(Expr.Check(t, [])); Assert.Throws<FlowException>(() => Expr.Eval(t, (string _, out object? v) => { v = null; return false; }));
     }
+    [Theory] [InlineData("goto")] [InlineData("subflow")] public void Error_block_needs_an_existing_target(string then)
+        => Assert.Contains(Validator.Check(Reg, F(S("flow.onError", "then=" + then, "target=weg").With(S("flow.log", "text=a"))), []), i => i.Param == "target");
     // ----
 }
