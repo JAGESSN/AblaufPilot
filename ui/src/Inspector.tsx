@@ -42,11 +42,11 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
   const doc = useStore(x => x.doc)!, flows = useStore(x => x.flows), id = 'f-' + s.id + p.name;
   const value = s.params[p.name] ?? p.default;
   // Fixed choices can become an expression, for example to take the value from a variable.
-  const fixed = p.type === 'bool' || p.type === 'enum', [expr, setExpr] = useState(fixed && value.includes('%'));
+  const fixed = p.type === 'bool' || p.type === 'enum', [forced, setForced] = useState(false), expr = fixed && (forced || value.includes('%'));
   const [secrets, setSecrets] = useState<string[]>([]);
   useEffect(() => { if (p.type === 'credential') void ask<{ name: string }[]>('credentials').then(r => setSecrets(r?.map(x => x.name) ?? [])); }, [p.type]);
   const put = (v: string) => editStep(s.id, x => { const params = { ...x.params, [p.name]: v }; if (v === p.default) delete params[p.name]; return { ...x, params }; }, p.name);
-  const label = <>{tx(p.label)}{p.required && !fixed ? null : fixed && <button type="button" className={'expr' + (expr ? ' on' : '')} title={t('Wert aus Variable', 'Value from variable')} aria-label={t('Wert aus Variable', 'Value from variable')} aria-pressed={expr} onClick={() => { if (expr) put(p.default); setExpr(!expr); }}><Percent /></button>}</>;
+  const label = <>{tx(p.label)}{p.required && !fixed ? null : fixed && <button type="button" className={'expr' + (expr ? ' on' : '')} title={t('Wert aus Variable', 'Value from variable')} aria-label={t('Wert aus Variable', 'Value from variable')} aria-pressed={expr} onClick={() => { if (expr) put(p.default); setForced(!expr); }}><Percent /></button>}</>;
   if (p.type === 'bool' && !expr) return <div className={'field line' + (error ? ' bad' : '')}><label>{label}</label><Toggle on={value === 'true'} set={v => put(String(v))} label={tx(p.label)} /></div>;
   if (p.type === 'enum' && !expr) return <Field label={label} error={error} id={id}><div className="input select"><select id={id} value={value} onChange={e => put(e.target.value)}>{p.options!.map(o => <option key={o.value} value={o.value}>{t(o.de, o.en)}</option>)}</select><ChevronDown /></div></Field>;
   const list = p.type === 'subflow' ? doc.flow.subflows.map(x => x.name).filter(n => n !== 'Main') : p.type === 'flow' ? flows.map(f => f.name).filter(n => n !== doc.flow.name)
@@ -57,7 +57,7 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
   const pick = aim && <button type="button" className="mini" title={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} aria-label={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} onClick={e => void aim(e)}><Crosshair /></button>;
   const browse = ['file', 'folder', 'save', 'image'].includes(p.type) && <button type="button" className="mini" title={t('Auswählen', 'Browse')} aria-label={t('Auswählen', 'Browse')} onClick={async () => { const f = await ask<string | null>('pickPath', { type: p.type }); if (f) put(f.replaceAll('%', '%%')); }}><FolderOpen /></button>;
   return <Field tour={'param-' + p.name} label={label} error={error} id={id} hint={p.type === 'element' ? t('Name eines UI-Elements oder Selektor', 'Name of a UI element or a selector') : p.type === 'key' ? t('Sondertasten in Klammern, z. B. {Ctrl}c', 'Special keys in braces, e.g. {Ctrl}c') : undefined}>
-    <Text id={id} value={value} set={put} rows={p.type === 'multiline' ? 3 : p.type === 'code' ? 8 : undefined} mono={p.type === 'code'} list={list} right={<>{pick}{browse}</>} /></Field>;
+    <Text id={id} value={value} set={v => { if (fixed) setForced(true); put(v); }} rows={p.type === 'multiline' ? 3 : p.type === 'code' ? 8 : undefined} mono={p.type === 'code'} list={list} right={<>{pick}{browse}</>} /></Field>;
 }
 
 const NEVER: ErrorPolicy = { retries: 0, retryDelay: 2, mode: 'stop' };
