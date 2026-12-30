@@ -150,3 +150,10 @@ test('names are the same whether large or small letters', async () => {
   expect(S.pack(['a'])!.elements).toHaveLength(1);
   S.addSubflow(); expect(get().sub).toBe('Subflow2');
 });
+
+test('the keys for running leave the run of another flow alone', async () => {
+  file('A', [s('a')]); await S.openFlow('A');
+  event('run', { state: 'started', flow: 'B', at: '' });
+  await S.playPause(); await S.stepOnce(); expect(sent.filter(x => x[0].startsWith('run.'))).toEqual([]);
+  event('run', { state: 'finished', flow: 'B', ok: true, ms: 1, at: '' });
+});

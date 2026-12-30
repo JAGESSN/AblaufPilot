@@ -391,9 +391,10 @@ export async function start(o: { step?: boolean; startAt?: string } = {}, name =
 export function playPause() {
   const { run } = get();
   if (!run) return start();
+  if (run.flow !== get().doc?.flow.name) return;
   return ask(run.state === 'paused' ? 'run.resume' : 'run.pause');
 }
-export const stepOnce = () => (get().run ? ask('run.step') : start({ step: true }));
+export const stepOnce = () => { const { run, doc } = get(); return !run ? start({ step: true }) : run.flow === doc?.flow.name ? ask('run.step') : undefined; };
 export const stop = () => get().run && ask('run.stop');
 
 on('notice', d => toast(d.text, d.bad));
