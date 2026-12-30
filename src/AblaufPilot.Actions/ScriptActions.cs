@@ -12,7 +12,7 @@ public sealed class CmdRef : IProps, IAsyncDisposable
     readonly AnonymousPipeServerStream _keys = new(PipeDirection.Out), _screen = new(PipeDirection.In), _out = new(PipeDirection.In, HandleInheritability.Inheritable);
     bool _done;
     readonly StringBuilder _buf = new();
-    readonly StringBuilder _all = new();
+    readonly StringBuilder _new = new(); // since the last write
     public string Kind => L.T("CMD-Sitzung", "CMD session");
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
     public CmdRef(string dir)
@@ -27,16 +27,18 @@ public sealed class CmdRef : IProps, IAsyncDisposable
     async Task Pump(StreamReader r)
     {
         var b = new char[4096];
-        try { for (int n; (n = await r.ReadAsync(b)) > 0;) lock (_buf) { _buf.Append(b, 0, n); _all.Append(b, 0, n); if (_all.Length > 1_000_000) _all.Remove(0, 500_000); } }
+        try { for (int n; (n = await r.ReadAsync(b)) > 0;) lock (_buf) { _buf.Append(b, 0, n); _new.Append(b, 0, n); if (_new.Length > 1_000_000) _new.Remove(0, 500_000); } }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
     public void Write(string s)
     {
         if (_p.HasExited) throw new FlowException(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
+        lock (_buf) _new.Clear(); // before sending, so that a quick answer is not lost
         _keys.Write(Encoding.UTF8.GetBytes(s.ReplaceLineEndings("\r"))); _keys.Flush();
     }
     public string Read() { lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
-    public bool Seen(string t) { lock (_buf) return _all.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
+    /// <summary>Whether the text came since the last write. The command itself never appears, the console shows it elsewhere.</summary>
+    public bool Seen(string t) { lock (_buf) return _new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
     public async ValueTask DisposeAsync()
     {
         if (_done) return;
