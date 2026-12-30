@@ -8,7 +8,7 @@ public sealed class Runs(Action<string, object> send)
     readonly Dictionary<string, object?> _vars = [];
     CancellationTokenSource? _cts;
     DebugGate? _gate;
-    bool _scheduled;
+    bool _scheduled, _over;
     Task _last = Task.CompletedTask;
 
     public bool Busy { get { lock (_l) return _cts is not null; } }
@@ -29,7 +29,7 @@ public sealed class Runs(Action<string, object> send)
         var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
         lock (_l)
         {
-            if (_cts is not null) return null;
+            if (_cts is not null || _over) return null;
             _cts = cts; _gate = new();
         }
         Runner r;
@@ -61,6 +61,7 @@ public sealed class Runs(Action<string, object> send)
     /// <summary>Before the program ends: stops the run and gives it time to close its browsers and to write the history.</summary>
     public void Finish(TimeSpan patience)
     {
+        lock (_l) _over = true;
         Stop();
         try { _last.Wait(patience); } catch (AggregateException) { }
     }

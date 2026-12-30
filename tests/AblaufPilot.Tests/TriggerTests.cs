@@ -138,5 +138,14 @@ public sealed class TriggerTests : IDisposable
         Assert.Contains("F12", Assert.Throws<FlowException>(() => Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = "Ctrl+Shift+F12" })).Message);
         Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = "Ctrl+Alt+F12" });
     }
+    [Fact] public Task Nothing_new_starts_while_quitting()
+    {
+        Save("Lang", S("flow.wait", "seconds=60")); Save("A", S("flow.log", "text=x"));
+        return Desk(async (r, _) =>
+        {
+            r.Start("Lang", new()); Drop("a.txt"); await Task.Delay(900);
+            r.Finish(TimeSpan.FromSeconds(8)); Assert.False(await Until(() => Ran("A") > 0, 1.5));
+        }, Watch("A"));
+    }
     // ----
 }
