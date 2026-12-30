@@ -171,9 +171,15 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             i = start[0];
             if (start.Count > 1 && steps[i].Children is { } inner)
             {
-                var sig = await RunList(inner, sub, start[1..]);
+                var def = registry.Find(steps[i].Action);
+                var sig = def?.Shape switch
+                {
+                    Shape.Switch => await StartCase(inner[start[1]], sub, start[2..]),
+                    Shape.OnError => await RunGuarded(new Ctx(this, steps[i], def), inner, sub, start[1..]),
+                    _ => await RunList(inner, sub, start[1..]),
+                };
                 if (sig == Sig.Goto && FindLabel(steps) is var at and >= 0) i = at;
-                else if (sig is Sig.Break or Sig.Continue && registry.Find(steps[i].Action)?.Shape == Shape.Loop) i++;
+                else if (sig is Sig.Break or Sig.Continue && def?.Shape == Shape.Loop) i++;
                 else if (sig != Sig.None) return sig;
                 else i++;
                 chain = true; // skip Else branches that belong to the block we started in
@@ -310,18 +316,25 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             if (d?.Shape == Shape.Default) { fallback ??= k; continue; }
             if (d?.Shape != Shape.Case) continue;
             var kc = new Ctx(this, k, d);
-            if (Conditions.Test(value, kc.Text("op"), kc.Value("value"), kc.Bool("ignoreCase"))) return await Enter(k);
+            if (Conditions.Test(value, kc.Text("op"), kc.Value("value"), kc.Bool("ignoreCase"))) return await RunCase(k, sub);
         }
-        return fallback is null ? Sig.None : await Enter(fallback);
+        return fallback is null ? Sig.None : await RunCase(fallback, sub);
+    }
 
-        async Task<Sig> Enter(Step k)
-        {
-            await Halt(k, sub);
-            Emit(new(RunEventKind.Step, k.Id, Subflow: sub.Name));
-            var sig = await RunList(k.Children ?? [], sub, null);
-            Emit(new(RunEventKind.StepDone, k.Id));
-            return sig;
-        }
+    async Task<Sig> RunCase(Step k, Subflow sub)
+    {
+        await Halt(k, sub);
+        Emit(new(RunEventKind.Step, k.Id, Subflow: sub.Name));
+        var sig = await RunList(k.Children ?? [], sub, null);
+        Emit(new(RunEventKind.StepDone, k.Id));
+        return sig;
+    }
+
+    /// <summary>Starts at a case or inside it. The cases beside it stay out, as in a normal run.</summary>
+    async Task<Sig> StartCase(Step k, Subflow sub, List<int> start)
+    {
+        if (start.Count > 0) return await RunList(k.Children ?? [], sub, start);
+        return k.Disabled != true && registry.Find(k.Action)?.Shape is Shape.Case or Shape.Default ? await RunCase(k, sub) : Sig.None;
     }
 
     async Task<Sig> RunLoop(Ctx c, List<Step> kids, Subflow sub)
@@ -362,14 +375,14 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         }
     }
 
-    async Task<Sig> RunGuarded(Ctx c, List<Step> kids, Subflow sub)
+    async Task<Sig> RunGuarded(Ctx c, List<Step> kids, Subflow sub, List<int>? start = null)
     {
         var retries = c.Int("retries");
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                var sig = await RunList(kids, sub, null);
+                var sig = await RunList(kids, sub, attempt == 0 ? start : null); // a retry runs the whole block
                 c.Out("ErrorMessage", ""); // else the message of an earlier attempt would look like a failure
                 return sig;
             }
