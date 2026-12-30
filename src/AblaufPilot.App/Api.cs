@@ -48,6 +48,8 @@ public sealed class Api : IAgentDesk, IDisposable
         On("home.adopt", _ => { lock (Host.Writing) if (Home.Earlier is { } old) store.Adopt(old); return Flows(); });
         Do("home.open", _ => { using var _p = Process.Start("explorer.exe", "\"" + Home.Data + "\""); });
         Do("licences", _ => { using var _p = Process.Start("explorer.exe", "\"" + Path.Combine(AppContext.BaseDirectory, "lizenzen") + "\""); });
+        On("manual", _ => Manual.Chapters(L.Lang));
+        On("manual.find", a => Manual.Find(L.Lang, S(a, "text"), 20).Select(h => new Hit(h.Chapter.Id, h.Section.Slug, h.Section.Title, h.Chapter.Title)).ToList());
         Follow();
         On("flows", _ => Flows());
         On("flow.load", a => new { flow = store.Load(S(a, "name")), elements = store.LoadElements(S(a, "name")) });

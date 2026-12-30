@@ -1,7 +1,8 @@
-import { AppWindow, ArrowLeft, Check, Circle, CircleAlert, Command, Globe, Pause, Play, Plus, Redo2, ScrollText, Sparkles, Square, StepForward, TriangleAlert, Undo2, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, Check, Circle, CircleAlert, CircleHelp, Command, Globe, Pause, Play, Plus, Redo2, ScrollText, Sparkles, Square, StepForward, TriangleAlert, Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { explain } from './Assistant';
+import { openHelp } from './Help';
 import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { Steps } from './Steps';
@@ -41,7 +42,7 @@ function Bar() {
         <IconButton className="rec" icon={Circle} label={t('Aufzeichnen', 'Record')} disabled={!!run} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('Windows-Programm', 'Windows app'), icon: AppWindow, run: () => void record('desktop') }, { label: t('Webseite', 'Web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void record('web', url)} />, 300) }]); }} />
       </div>
       <div className="rhs"><IconButton icon={Undo2} label={t('Rückgängig', 'Undo')} keys={t('Strg+Z', 'Ctrl+Z')} disabled={!past.length} onClick={undo} /><IconButton icon={Redo2} label={t('Wiederholen', 'Redo')} keys={t('Strg+Y', 'Ctrl+Y')} disabled={!future.length} onClick={redo} />
-        <IconButton icon={Command} label={t('Befehle', 'Commands')} keys={t('Strg+K', 'Ctrl+K')} onClick={() => set({ palette: true })} /></div>
+        <IconButton icon={Command} label={t('Befehle', 'Commands')} keys={t('Strg+K', 'Ctrl+K')} onClick={() => set({ palette: true })} /><IconButton icon={CircleHelp} label={t('Hilfe', 'Help')} keys="F1" onClick={() => void openHelp()} /></div>
     </header>
   );
 }

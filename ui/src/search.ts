@@ -14,6 +14,8 @@ export function search<T>(query: string, items: T[], title: (i: T) => string, ex
       if (!s) { n = -1; break; }
       n += s;
     }
+    // "drucken" also finds "drücken", but behind the exact spelling.
+    if (n > 0 && !words.every(w => (title(i) + ' ' + extra(i)).toLowerCase().includes(w))) n /= 2;
     if (n >= 0) hits.push({ i, n: n - a.length / 100 });
   }
   return hits.sort((x, y) => y.n - x.n).map(h => h.i);

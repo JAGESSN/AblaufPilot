@@ -1,0 +1,58 @@
+using System.Text.RegularExpressions;
+using AblaufPilot.App;
+
+namespace AblaufPilot.Tests;
+
+public class ManualTests
+{
+    static string Docs([System.Runtime.CompilerServices.CallerFilePath] string me = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(me)!, "../../docs/handbuch"));
+
+    [Theory, InlineData("de"), InlineData("en")]
+    public void EveryLinkAndPictureLeadsSomewhere(string lang)
+    {
+        var all = Manual.Chapters(lang);
+        Assert.True(all.Count >= 3);
+        var bad = new List<string>();
+        foreach (var c in all)
+            foreach (var s in c.Sections)
+                foreach (Match m in Regex.Matches(s.Text, @"\]\(([^)]+)\)"))
+                {
+                    var (to, at) = m.Groups[1].Value.Split('#') is [var a, var b] ? (a, b) : (m.Groups[1].Value, "");
+                    if (to.EndsWith(".png")) { if (!File.Exists(Path.Combine(Docs(), lang, to))) bad.Add($"{c.Id}: {to}"); continue; }
+                    var goal = to == "" ? c : all.Find(x => x.Id + ".md" == to);
+                    if (goal is null || at != "" && goal.Sections.All(x => x.Slug != at)) bad.Add($"{c.Id} / {s.Title}: {m.Groups[1].Value}");
+                }
+        Assert.Empty(bad);
+    }
+
+    /// <summary>The copy for GitHub is written here when an action changed; then the second run is green.</summary>
+    [Theory, InlineData("de"), InlineData("en")]
+    public void TheReferenceInTheRepositoryIsCurrent(string lang)
+    {
+        var file = Path.Combine(Docs(), lang, Manual.Reference + ".md");
+        var now = Manual.WriteReference(Host.Actions, lang);
+        if (File.Exists(file) && File.ReadAllText(file).ReplaceLineEndings("\n") == now) return;
+        File.WriteAllText(file, now);
+        Assert.Fail($"{file} war veraltet und ist neu geschrieben. Bitte noch einmal testen.");
+    }
+
+    [Theory, InlineData("de"), InlineData("en")]
+    public void EveryActionHasItsOwnPlace(string lang)
+    {
+        var s = Manual.Chapters(lang)[^1].Sections;
+        Assert.Equal(Host.Actions.Actions.Keys.Order(), s.Where(x => x.Action is not null).Select(x => x.Action!).Order());
+        Assert.All(s.Where(x => x.Action is not null), x => Assert.Contains("`" + x.Action + "`", x.Text));
+        Assert.Equal(s.Count, s.Select(x => x.Slug).Distinct().Count());
+    }
+
+    [Fact]
+    public void HeadingsInsideCodeAreText()
+    {
+        var c = Manual.Split("x", "# A\n\n## B, c & D!\n```\n# no\n```\n## B, c & D!\n");
+        Assert.Equal(["a", "b-c--d", "b-c--d-1"], c.Sections.Select(s => s.Slug));
+        Assert.Contains("# no", c.Sections[1].Text);
+    }
+
+    [Theory, InlineData("Wie drucke ich das Handbuch?", "Hilfe finden"), InlineData("Welche Taste hält den Flow an?", "Flow ausführen")]
+    public void AQuestionFindsItsSection(string q, string title) => Assert.Contains(Manual.Find("de", q, 5), h => h.Section.Title == title);
+}

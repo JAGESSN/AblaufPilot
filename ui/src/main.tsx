@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Designer, spring } from './Designer';
 import { DragLayer } from './drag';
+import { Help, helpKey, helpKeys, helpOpen, Paper, useHelpOpen } from './Help';
 import { Home, SettingsPage, Shell } from './Home';
 import { Palette } from './Palette';
 import { createFlow, dismiss, duplicateSteps, init, pack, paste, playPause, redo, deleteSteps, start, stepOnce, stop, t, toggleBreak, toggleSteps, undo, useStore } from './store';
@@ -16,6 +17,8 @@ const typing = (e: Event) => { const x = e.target as HTMLElement; return !!x.clo
 function keys(e: KeyboardEvent) {
   const s = useStore.getState(), k = e.key.toLowerCase(), mod = e.ctrlKey && !e.altKey, d = !!s.doc;
   const go = (f: () => unknown) => { e.preventDefault(); f(); };
+  if (helpOpen()) return helpKeys(e);
+  if (e.key === 'F1') return go(helpKey);
   if (mod && k === 'k') return go(() => useStore.setState({ palette: !s.palette }));
   if (s.palette) return;
   if (mod && k === 'n') return go(createFlow);
@@ -33,7 +36,7 @@ function keys(e: KeyboardEvent) {
   if (mod && k === 'a') return go(() => { const ids = [...document.querySelectorAll<HTMLElement>('#steps [data-row=step]')].map(x => x.dataset.step!); useStore.setState({ sel: ids }); });
 }
 function clip(e: ClipboardEvent) {
-  if (typing(e) || !useStore.getState().doc || (e.type !== 'paste' && !getSelection()?.isCollapsed)) return;
+  if (typing(e) || helpOpen() || !useStore.getState().doc || (e.type !== 'paste' && !getSelection()?.isCollapsed)) return;
   if (e.type === 'paste') { if (paste(e.clipboardData?.getData('text') ?? '')) e.preventDefault(); return; }
   const p = pack();
   if (!p) return;
@@ -47,7 +50,7 @@ function Toasts() {
   return <div className="toasts" role="status">{<AnimatePresence>{toasts.map(x => <motion.div layout={!calm} key={x.id} className={'toast' + (x.bad ? ' bad' : '')} initial={away} animate={{ opacity: 1, y: 0, scale: 1 }} exit={away} transition={spring}><span>{x.text}</span>{x.action && <button type="button" className="link" onClick={() => { x.action!.run(); dismiss(x.id); }}>{x.action.label}</button>}<button type="button" className="icon" aria-label={t('Schließen', 'Close')} onClick={() => dismiss(x.id)}><X /></button></motion.div>)}</AnimatePresence>}</div>;
 }
 function App() {
-  const { ready, view, settings } = useStore();
+  const { ready, view, settings } = useStore(), help = useHelpOpen();
   useEffect(() => { document.documentElement.lang = settings.language; }, [settings.language]);
   useEffect(() => {
     window.addEventListener('keydown', keys); for (const n of ['copy', 'cut', 'paste'] as const) document.addEventListener(n, clip);
@@ -55,7 +58,7 @@ function App() {
     return () => { window.removeEventListener('keydown', keys); for (const n of ['copy', 'cut', 'paste'] as const) document.removeEventListener(n, clip); window.removeEventListener('dragover', no); window.removeEventListener('drop', no); };
   }, []);
   if (!ready) return null;
-  return <MotionConfig reducedMotion="user" key={settings.language}>{view === 'designer' ? <Designer /> : <Shell>{view === 'settings' ? <SettingsPage /> : view === 'triggers' ? <TriggersPage /> : view === 'history' ? <HistoryPage /> : <Home />}</Shell>}<Palette /><DragLayer /><PopLayer /><Toasts /><Requests /></MotionConfig>;
+  return <MotionConfig reducedMotion="user" key={settings.language}><div className="stage" inert={help}>{view === 'designer' ? <Designer /> : <Shell>{view === 'settings' ? <SettingsPage /> : view === 'triggers' ? <TriggersPage /> : view === 'history' ? <HistoryPage /> : <Home />}</Shell>}</div><Help /><Paper /><Palette /><DragLayer /><PopLayer /><Toasts /><Requests /></MotionConfig>;
 }
 const el = document.getElementById('root')!;
 init().then(() => createRoot(el).render(<App />), e => { el.textContent = String(e.message ?? e); });

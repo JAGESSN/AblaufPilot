@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { openHelp, printHelp } from './Help';
 import { search } from './search';
 import { addAction, addSubflow, closeFlow, createFlow, deleteSteps, duplicateSteps, goTo, openFlow, playPause, record, redo, setSettings, start, stepOnce, stop, t, toggleBreak, toggleSteps, tx, undo, useStore } from './store';
 import { all } from './tree';
@@ -29,6 +30,7 @@ function Box() {
       r.push(...s.list.map(d => ({ id: 'a' + d.id, title: tx(d.name), extra: `${d.name.de} ${d.name.en} ${d.keywords} ${tx(d.about)} ${Object.values(s.groups.find(g => g.id === d.group)!.name).join(' ')}`, kind: tx(s.groups.find(g => g.id === d.group)!.name), icon: <ActionIcon def={d} small />, run: () => addAction(d.id) })));
       if (q.trim()) for (const sub of s.doc.flow.subflows) for (const x of all(sub.steps)) { const d = s.defs[x.action], v = Object.values(x.params).join(' '); if (v) r.push({ id: 's' + x.id, title: v.slice(0, 80), extra: d ? tx(d.name) : '', kind: t('Im Flow', 'In this flow'), icon: <ActionIcon def={d} small />, run: () => goTo(sub.name, x.id) }); }
     }
+    r.push(c(t('Hilfe öffnen', 'Open help'), () => void openHelp(), 'F1', 'handbuch anleitung manual'), c(t('Handbuch drucken', 'Print the manual'), () => void printHelp('manual'), undefined, 'hilfe help'));
     r.push(c(t('Neuer Flow', 'New flow'), () => void createFlow(), t('Strg+N', 'Ctrl+N')), c(t('Einstellungen', 'Settings'), () => void closeFlow().then(() => set({ view: 'settings' }))), c(t('Auslöser', 'Triggers'), () => void closeFlow().then(() => set({ view: 'triggers' })), undefined, 'zeitplan schedule'), c(t('Verlauf', 'History'), () => void closeFlow().then(() => set({ view: 'history' }))));
     r.push(c(t('Helles Design', 'Light appearance'), () => void setSettings({ theme: 'light' })), c(t('Dunkles Design', 'Dark appearance'), () => void setSettings({ theme: 'dark' })), c(t('Design wie Windows', 'Appearance like Windows'), () => void setSettings({ theme: 'system' })), c(t('Switch to English', 'Auf Deutsch umstellen'), () => void setSettings({ language: t('en', 'de') as 'de' }), undefined, 'sprache language'));
     r.push(...s.flows.filter(f => f.name !== s.doc?.flow.name).map(f => ({ id: 'f' + f.name, title: f.name, extra: f.description, kind: 'Flow', run: () => void openFlow(f.name) })));

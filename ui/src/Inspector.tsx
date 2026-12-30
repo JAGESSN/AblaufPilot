@@ -1,10 +1,11 @@
-import { AppWindow, Braces, ChevronDown, Crosshair, FolderOpen, Globe, PencilLine, Percent, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { AppWindow, Braces, ChevronDown, CircleHelp, Crosshair, FolderOpen, Globe, PencilLine, Percent, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Assistant } from './Assistant';
 import { WebStart } from './Designer';
 import { change, editStep, pickElement, renameUses, ask, stepsOf, t, toast, toggleSteps, tx, useStore, variableNames, editFlow } from './store';
 import { all, find, isActive, newId } from './tree';
 import type { ErrorPolicy, FlowVar, ParamDef, Preview, Step, UiElement } from './types';
+import { openHelp } from './Help';
 import { ActionIcon, closePop, IconButton, menuAt, popAt, Toggle } from './ui';
 
 const set = useStore.setState;
@@ -87,7 +88,7 @@ function StepPanel() {
   const free = mine.filter(i => !i.param);
   return (
     <div className="form" key={s.id}>
-      <header><ActionIcon def={d} /><h3>{d ? tx(d.name) : s.action}</h3></header>
+      <header><ActionIcon def={d} /><h3 className="grow">{d ? tx(d.name) : s.action}</h3>{d && <IconButton icon={CircleHelp} label={t('Hilfe zu dieser Aktion', 'Help on this action')} keys="F1" onClick={() => void openHelp(d.id)} />}</header>
       {d && <p className="about">{tx(d.about)}</p>}
       {free.map((i, n) => <p key={n} className="err box">{i.message}</p>)}
       {s.disabled && <p className="note">{t('Deaktiviert, wird übersprungen.', 'Disabled, will be skipped.')} <button type="button" className="link" onClick={() => toggleSteps([s.id])}>{t('Aktivieren', 'Enable')}</button></p>}

@@ -31,6 +31,8 @@
     <PackageReference Include="Cronos" Version="0.13.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <None Include="../../THIRD-PARTY-NOTICES.txt" Link="lizenzen/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../docs/handbuch/de/*.md" Exclude="../../docs/handbuch/de/aktionen.md" LogicalName="handbuch/de/%(Filename).md" />
+    <EmbeddedResource Include="../../docs/handbuch/en/*.md" Exclude="../../docs/handbuch/en/aktionen.md" LogicalName="handbuch/en/%(Filename).md" />
     <None Include="../../ui/dist/**" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The EXE brings the .NET runtime along, so its licences come too. -->
