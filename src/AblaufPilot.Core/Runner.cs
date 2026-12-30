@@ -151,10 +151,11 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
     async Task<Sig> RunSubflow(string name)
     {
-        if (++_depth > 200) throw new FlowException(L.T("Subflows rufen sich endlos gegenseitig auf.", "Subflows call each other endlessly."));
-        var sub = FindSub(name);
-        var sig = await RunList(sub.Steps, sub, null);
-        _depth--;
+        if (_depth >= 200) throw new FlowException(L.T("Subflows rufen sich endlos gegenseitig auf.", "Subflows call each other endlessly."));
+        _depth++;
+        Sig sig;
+        try { var sub = FindSub(name); sig = await RunList(sub.Steps, sub, null); }
+        finally { _depth--; }
         if (sig == Sig.Goto) throw new FlowException(L.T($"Sprungmarke „{_label}“ gibt es in „{name}“ nicht.", $"Label \"{_label}\" does not exist in \"{name}\"."));
         return sig == Sig.Stop ? Sig.Stop : Sig.None;
     }
