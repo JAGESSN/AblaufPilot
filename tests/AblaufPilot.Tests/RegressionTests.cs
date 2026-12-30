@@ -117,5 +117,10 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("list.common", "first=%[1, 2]%", "second=%['1.0', '2']%"), S("list.subtract", "first=%[1, 2, 3]%", "second=%['1.0', '3']%")); Assert.Equal("[1,2]|[2]", J("IntersectionList") + "|" + J("ListDifference"));
     }
+    [Fact] public async Task Join_matches_numbers_written_differently()
+    {
+        await _l.Ok(S("var.set", "name=A", "value=%{^['K'], ['1.50'], [2], ['x']}%"), S("var.set", "name=B", "value=%{^['K','V'], [1.5, 'a'], ['2', 'b'], ['y', 'c']}%"), S("table.join", "first=%A%", "second=%B%", "firstKey=K", "secondKey=K", "mode=full"));
+        Assert.Equal("a,b,,c", string.Join(",", ((Table)_l.Vars["JoinedTable"]!).Rows.Select(x => Val.ToText(x[2]))));
+    }
     // ----
 }

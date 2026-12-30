@@ -204,16 +204,16 @@ static class VariableActions
         var mode = c.Text("mode");
         var res = new Table(a.Columns);
         foreach (var n in b.Columns) res.AddColumn(res.UniqueName(n));
-        var right = b.Rows.ToLookup(x => Val.ToText(x[kb]));
-        var used = new HashSet<string>();
+        var right = b.Rows.ToLookup(x => x[kb], Same);
+        var used = new HashSet<object?>(Same);
         foreach (var x in a.Rows)
         {
-            var key = Val.ToText(x[ka]);
+            var key = x[ka];
             used.Add(key);
             foreach (var y in right[key]) res.Rows.Add([.. x, .. y]);
             if (mode != "inner" && !right.Contains(key)) res.Rows.Add([.. x, .. Enumerable.Repeat<object?>("", b.Columns.Count)]);
         }
-        if (mode == "full") foreach (var y in b.Rows.Where(y => !used.Contains(Val.ToText(y[kb])))) res.Rows.Add([.. Enumerable.Repeat<object?>("", a.Columns.Count), .. y]);
+        if (mode == "full") foreach (var y in b.Rows.Where(y => !used.Contains(y[kb]))) res.Rows.Add([.. Enumerable.Repeat<object?>("", a.Columns.Count), .. y]);
         c.Out("JoinedTable", res);
     }
 }
