@@ -63,13 +63,24 @@ public sealed class FlowStore(string root)
 {
     public string Root { get; } = root;
 
-    public static string DefaultHome => Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? h
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AblaufPilot");
-
     public static void CheckName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name != name.Trim() || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new FlowException(L.T($"„{name}“ ist kein gültiger Name. Nicht erlaubt sind \\ / : * ? \" < > |", $"\"{name}\" is not a valid name. Not allowed: \\ / : * ? \" < > |"));
+    }
+
+    /// <summary>Copies the flows of another folder that are missing here. The originals stay.</summary>
+    public int Adopt(string from)
+    {
+        var n = 0;
+        foreach (var f in new FlowStore(from).List().Where(f => !Directory.Exists(Dir(f.Name))))
+        {
+            string src = Path.Combine(from, f.Name), tmp = Path.Combine(Root, ".neu-" + Guid.NewGuid().ToString("N"));
+            foreach (var x in Directory.GetFiles(src, "*", SearchOption.AllDirectories)) { var t = Path.Combine(tmp, Path.GetRelativePath(src, x)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(x, t); }
+            Directory.Move(tmp, Dir(f.Name));
+            n++;
+        }
+        return n;
     }
 
     public string Dir(string name) { CheckName(name); return Path.Combine(Root, name); }

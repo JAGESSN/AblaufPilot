@@ -36,13 +36,14 @@ function Card({ f }: { f: FlowInfo }) {
   );
 }
 export function Home() {
-  const flows = useStore(s => s.flows), [q, setQ] = useState('');
+  const flows = useStore(s => s.flows), home = useStore(s => s.home), [q, setQ] = useState('');
   const hits = useMemo(() => search(q, flows, f => f.name, f => f.description), [q, flows]);
   return (
     <div className="page"><header className="hero"><h1>Flows</h1><div className="search"><Search /><input value={q} placeholder={t('Flow suchen', 'Search flows')} aria-label={t('Flow suchen', 'Search flows')} spellCheck={false} onChange={e => setQ(e.target.value)} /></div>
       <button type="button" className="primary" onClick={() => void createFlow()}><Plus />{t('Neuer Flow', 'New flow')}</button></header>
       {hits.map(f => <Card key={f.name} f={f} />)}
-      {!flows.length && <div className="blank"><h2>{t('Noch kein Flow', 'No flows yet')}</h2><p>{t('Ein Flow erledigt wiederkehrende Klicks, Eingaben und Dateien für dich.', 'A flow takes care of repeated clicks, input and files for you.')}</p></div>}
+      {!flows.length && <div className="blank"><h2>{t('Noch kein Flow', 'No flows yet')}</h2><p>{t('Ein Flow erledigt wiederkehrende Klicks, Eingaben und Dateien für dich.', 'A flow takes care of repeated clicks, input and files for you.')}</p>
+        {home.earlier > 0 && <button type="button" className="second" onClick={() => void ask<FlowInfo[]>('home.adopt').then(flows => flows && set({ flows }))}><CopyPlus />{t(`${home.earlier} ${home.earlier === 1 ? 'Flow' : 'Flows'} von diesem Computer übernehmen`, `Copy ${home.earlier} ${home.earlier === 1 ? 'flow' : 'flows'} from this computer`)}</button>}</div>}
       {!!flows.length && !hits.length && <p className="none">{t('Kein Flow passt zur Suche.', 'No flow matches.')}</p>}</div>
   );
 }
@@ -92,7 +93,7 @@ function AiPanel() {
   </section>;
 }
 export function SettingsPage() {
-  const s = useStore(x => x.settings), version = useStore(x => x.version), [creds, setCreds] = useState<Cred[]>([]), [auto, setAuto] = useState(false);
+  const s = useStore(x => x.settings), home = useStore(x => x.home), version = useStore(x => x.version), [creds, setCreds] = useState<Cred[]>([]), [auto, setAuto] = useState(false);
   useEffect(() => { void ask<boolean>('autostart').then(v => setAuto(!!v)); }, []);
   useEffect(() => { void ask<Cred[]>('credentials').then(l => l && setCreds(l)); }, []);
   const put = (p: Partial<Settings>) => void setSettings(p);
@@ -104,13 +105,14 @@ export function SettingsPage() {
         <div className="field line"><label htmlFor="delay">{t('Pause zwischen Aktionen (ms)', 'Delay between actions (ms)')}</label><input id="delay" type="number" min={0} max={10000} step={50} value={s.stepDelayMs} onChange={e => put({ stepDelayMs: Math.max(0, Math.min(10000, +e.target.value || 0)) })} /></div>
         <div className="field line"><label>{t('Beim Schließen im Infobereich weiterlaufen, solange Auslöser aktiv oder Agenten verbunden sind', 'Keep running in the tray after closing while triggers are active or agents are connected')}</label><Toggle on={s.keepInTray} set={v => put({ keepInTray: v })} label={t('Im Infobereich weiterlaufen', 'Keep running in the tray')} /></div>
         <div className="field line"><label>{t('Mit Windows starten', 'Start with Windows')}</label><Toggle on={auto} set={on => void ask<boolean>('autostart', { on }).then(v => v !== undefined && setAuto(v))} label={t('Mit Windows starten', 'Start with Windows')} /></div>
+        <div className="field line"><label><span>{t('Deine Daten', 'Your data')}<small className="dim">{home.data}{home.portable && t(' (wandert mit der EXE mit)', ' (moves along with the EXE)')}</small></span></label><button type="button" className="second" onClick={() => void ask('home.open')}>{t('Öffnen', 'Open')}</button></div>
       </section>
       <header className="tight"><h2>{t('Assistent', 'Assistant')}</h2></header><AiPanel />
       <header className="tight"><h2>{t('Agenten', 'Agents')}</h2></header><AgentsPanel />
       <header className="tight"><h2>{t('Zugangsdaten', 'Credentials')}</h2><IconButton icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => popAt(e.currentTarget, <SecretForm done={setCreds} />, 280)} /></header>
       <section className="panel">{creds.map(c => <div className="card flat" key={c.name}><button type="button" className="open" onClick={e => popAt(e.currentTarget, <SecretForm name={c.name} user={c.user} done={setCreds} />, 280)}><span className="tile gray"><KeyRound /></span><span className="what"><b>{c.name}</b><span>{c.user}</span></span></button><IconButton icon={Trash2} label={t('Löschen', 'Delete')} onClick={e => menuAt(e.currentTarget, [{ label: t(`„${c.name}“ endgültig löschen`, `Delete "${c.name}" permanently`), icon: Trash2, bad: true, run: () => void ask<Cred[]>('credential.delete', { name: c.name }).then(l => l && setCreds(l)) }])} /></div>)}
         {!creds.length && <p className="none">{t('Kennwörter liegen verschlüsselt auf diesem Computer, nie im Flow.', 'Passwords are stored encrypted on this computer, never in a flow.')}</p>}</section>
-      <p className="hint center">AblaufPilot {version}</p></div>
+      <p className="hint center">AblaufPilot {version} · <button type="button" className="link" onClick={() => void ask('licences')}>{t('Lizenzhinweise', 'Licence notices')}</button></p></div>
   );
 }
 export function Shell({ children }: { children: React.ReactNode }) {

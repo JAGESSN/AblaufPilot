@@ -36,7 +36,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         return roots.Select(r => Path.Combine(r, rel)).FirstOrDefault(File.Exists) ?? throw new FlowException(L.T($"{name} ist nicht installiert.", $"{name} is not installed."));
     }
 
-    static string Profile(string kind) => Path.Combine(Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AblaufPilot"), "browser", kind);
+    static string Profile(string kind) => Path.Combine(Home.Data, "browser", kind);
 
     static async Task<IBrowser?> TryConnect(string profile)
     {

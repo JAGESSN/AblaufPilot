@@ -41,7 +41,7 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         _ = AgentHost.Serve(server, server, new AgentTools(this), _end.Token);
         _c = await McpClient.CreateAsync(new StreamClientTransport(client, client), new() { ClientInfo = new() { Name = "Probe-Agent", Version = "1" } });
     }
-    public async Task DisposeAsync() { await _c.DisposeAsync(); _end.Cancel(); File.Delete(Paths.In("approvals.json")); if (Directory.Exists(Paths.Flows)) Directory.Delete(Paths.Flows, true); }
+    public async Task DisposeAsync() { await _c.DisposeAsync(); _end.Cancel(); File.Delete(Paths.In("approvals.json")); if (Directory.Exists(Home.Flows)) Directory.Delete(Home.Flows, true); }
 
     async Task<(string Text, bool Error)> Call(string tool, object args)
     {

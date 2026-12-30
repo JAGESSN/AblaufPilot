@@ -9,6 +9,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+  <!-- One EXE that brings everything along, see tools/build-portable.ps1. Trimming is not possible with WPF. -->
+  <PropertyGroup Condition="'$(Portable)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Portable)' == 'true'"><AssemblyMetadata Include="Portable" Value="true" /></ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <Using Remove="System.Windows.Forms" />
@@ -21,7 +30,14 @@
     <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Cronos" Version="0.13.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
-    <None Include="../../THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="lizenzen/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../ui/dist/**" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The EXE brings the .NET runtime along, so its licences come too. -->
+  <Target Name="RuntimeLicences" BeforeTargets="ComputeResolvedFilesToPublishList" Condition="'$(Portable)' == 'true'">
+    <ItemGroup>
+      <RuntimeLicence Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE*;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES*" Pack="%(ResolvedRuntimePack.FrameworkName)" Condition="'%(ResolvedRuntimePack.FrameworkName)' != 'Microsoft.AspNetCore.App'" />
+      <ResolvedFileToPublish Include="@(RuntimeLicence)" RelativePath="lizenzen/%(RuntimeLicence.Pack)-%(Filename).txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

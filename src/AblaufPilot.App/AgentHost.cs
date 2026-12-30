@@ -90,7 +90,7 @@ static class AgentRelay
     {
         var exe = Environment.ProcessPath!;
         // Some agents end everything they started when they close. Started by the desktop, AblaufPilot stays and can finish a running flow.
-        if (Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is null or "")
+        if (!Home.Given)
             try
             {
                 dynamic windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new("9BA05972-F6A8-11CF-A442-00A0C90A8F39"))!)!;

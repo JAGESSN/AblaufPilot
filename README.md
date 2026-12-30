@@ -8,7 +8,8 @@ Automatisiert Abläufe unter Windows: Programme, Webseiten, Excel, Dateien und m
 
 ## Was anders ist
 
-- **Ohne Konto und ohne Cloud.** Flows sind lesbare JSON-Dateien in `%USERPROFILE%\AblaufPilot\Flows`.
+- **Ohne Konto und ohne Cloud.** Flows sind lesbare JSON-Dateien neben dem Programm.
+- **Eine einzige EXE.** Ohne Installation und ohne Administratorrechte. Deine Daten liegen daneben und ziehen mit um.
 - **Zeitpläne und Auslöser sind dabei.** Nach Uhrzeit, bei neuen Dateien, per Tastenkürzel oder beim Start.
 - **Schnell per Tastatur.** `Strg+K` findet jede Aktion und jeden Befehl, `Strg+Z` nimmt alles zurück.
 - **Excel-Dateien ohne Excel.** Nur Makros brauchen ein installiertes Excel.
@@ -20,14 +21,24 @@ Automatisiert Abläufe unter Windows: Programme, Webseiten, Excel, Dateien und m
 
 ## Installieren
 
-Ein fertiges Paket gibt es noch nicht, bitte [selbst bauen](#selbst-bauen).
+Ein fertiges Paket gibt es noch nicht. Mit einem Aufruf entsteht die portable EXE:
 
-Du brauchst Windows 10 (2004) oder neuer, 64 Bit, und die WebView2-Laufzeit; bei Windows 11 ist sie dabei.
+```
+powershell -ExecutionPolicy Bypass -File tools/build-portable.ps1
+```
+
+Danach liegt `artifacts/portable/AblaufPilot.exe` bereit, rund 125 MB groß. Kopier sie, wohin du willst, und starte sie. Zum Bauen brauchst du das .NET SDK 10 und Node.js 24, zum Ausführen nur Windows 10 (2004) oder neuer, 64 Bit, und die WebView2-Laufzeit; bei Windows 11 ist sie dabei.
+
+- Neben der EXE entsteht der Ordner `AblaufPilot-Daten` mit Flows, Einstellungen und Browserprofil. Darf AblaufPilot dort nicht schreiben, nutzt es dein Benutzerprofil und sagt das.
+- Der erste Start dauert ein paar Sekunden, weil sich die EXE in den Temp-Ordner entpackt (rund 310 MB).
+- Zugangsdaten sind an dein Windows-Konto gebunden. Auf einem anderen PC gibst du sie neu ein.
+- Die EXE ist nicht signiert. Windows SmartScreen oder Firmenregeln können deshalb nachfragen oder sie blockieren.
+
 ## Gut zu wissen
 
 - Zeitpläne, Datei-Auslöser und Tastenkürzel wirken, solange AblaufPilot läuft, auch im Infobereich der Taskleiste.
 - Flows, die Fenster bedienen, brauchen eine angemeldete und entsperrte Sitzung.
-- Kennwörter liegen mit Windows verschlüsselt im Benutzerprofil, nie im Flow.
+- Kennwörter liegen mit Windows für dein Konto verschlüsselt, nie im Flow.
 - Browser-Aktionen nutzen das installierte Edge oder Chrome mit eigenem Profil.
 - Mit Claude gehen deine Beschreibung und der betroffene Teil des Flows an Anthropic. AblaufPilot zeigt den Text vorher an.
 

@@ -43,7 +43,12 @@ public sealed class Api : IAgentDesk, IDisposable
         _ai = new(() => Settings.Ai, s => send("ai.stage", new { stage = s }));
         var store = Host.Store;
 
-        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names });
+        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names,
+            home = new { data = Home.Data, flows = Home.Flows, portable = Home.Portable, stuck = Home.Stuck, earlier = Home.Earlier is { } old && !store.List().Any() ? new FlowStore(old).List().Count() : 0 } });
+        On("home.adopt", _ => { lock (Host.Writing) if (Home.Earlier is { } old) store.Adopt(old); return Flows(); });
+        Do("home.open", _ => { using var _p = Process.Start("explorer.exe", "\"" + Home.Data + "\""); });
+        Do("licences", _ => { using var _p = Process.Start("explorer.exe", "\"" + Path.Combine(AppContext.BaseDirectory, "lizenzen") + "\""); });
+        Follow();
         On("flows", _ => Flows());
         On("flow.load", a => new { flow = store.Load(S(a, "name")), elements = store.LoadElements(S(a, "name")) });
         On("flow.create", a =>
@@ -152,6 +157,13 @@ public sealed class Api : IAgentDesk, IDisposable
     {
         get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("AblaufPilot") is not null; }
         set { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey); if (value) k.SetValue("AblaufPilot", "\"" + Environment.ProcessPath + "\" --tray"); else k.DeleteValue("AblaufPilot", false); }
+    }
+    /// <summary>A portable EXE may have been moved since the autostart was set. Another copy that still exists keeps its entry.</summary>
+    static void Follow()
+    {
+        if (Home.Given) return;
+        using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
+        if (k?.GetValue("AblaufPilot") is string v && v.StartsWith('"') && !File.Exists(v.Split('"')[1])) Autostart = true;
     }
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 

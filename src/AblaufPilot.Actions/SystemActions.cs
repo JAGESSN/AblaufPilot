@@ -55,7 +55,9 @@ static class SystemActions
             var psi = new ProcessStartInfo(app, c.Text("args")) { UseShellExecute = true, WorkingDirectory = c.Text("folder").Length > 0 ? c.Path("folder") : "", WindowStyle = c.Text("style") switch { "max" => ProcessWindowStyle.Maximized, "min" => ProcessWindowStyle.Minimized, "hidden" => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal } };
             if (c.Bool("admin")) psi.Verb = "runas";
             Process? p;
-            try { p = Process.Start(psi); } catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + e.Message, e); }
+            try { p = Process.Start(psi); }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { throw new FlowException(L.T($"Windows durfte „{app}“ nicht als Administrator starten, die Nachfrage wurde abgelehnt.", $"Windows was not allowed to start \"{app}\" as administrator, the prompt was declined."), e); }
+            catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + e.Message, e); }
             using (p)
             {
                 c.Out("AppProcessId", (double)(p?.Id ?? 0)); c.Out("Window", ""); c.Out("AppExitCode", "");

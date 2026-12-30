@@ -11,7 +11,7 @@ export type View = 'flows' | 'triggers' | 'history' | 'designer' | 'settings';
 export type Side = 'step' | 'vars' | 'elements' | 'ai';
 
 interface State {
-  ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[];
+  ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[]; home: { data: string; flows: string; portable: boolean; stuck: boolean; earlier: number };
   settings: Settings; flows: FlowInfo[]; view: View;
   doc: Doc | null; past: Doc[]; future: Doc[]; sub: string; sel: string[]; closed: Set<string>; issues: Issue[]; saving: boolean;
   breaks: Set<string>; run: Run | null; result: Result | null; times: Record<string, number>; log: LogLine[]; vars: Record<string, Preview>;
@@ -20,7 +20,7 @@ interface State {
   requests: AgentRequest[]; triggers: number;
 }
 export const useStore = create<State>(() => ({
-  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, flows: [], view: 'flows',
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], home: { data: '', flows: '', portable: false, stuck: false, earlier: 0 }, settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, flows: [], view: 'flows',
   doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
   breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [], requests: [], triggers: 0,
 }));
@@ -48,7 +48,8 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 // ---- start
 export async function init() {
   const d = await call<any>('init');
-  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions });
+  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home });
+  if (d.home.stuck) toast(t(`Neben der EXE darf AblaufPilot nicht schreiben. Deine Daten liegen deshalb in ${d.home.data}.`, `AblaufPilot may not write next to the EXE. Your data is therefore in ${d.home.data}.`));
   const requests = await ask<AgentRequest[]>('agent.requests');
   if (requests) set({ requests });
 }

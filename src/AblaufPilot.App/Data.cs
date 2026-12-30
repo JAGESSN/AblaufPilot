@@ -5,12 +5,10 @@ using System.Text.Json.Serialization;
 
 namespace AblaufPilot.App;
 
-/// <summary>Everything stays on this computer: flows in the user folder, settings and secrets in AppData.</summary>
+/// <summary>Everything stays on this computer. Where exactly, decides Home.</summary>
 public static class Paths
 {
-    static string? Test => Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? h : null;
-    public static string Data { get; } = Test ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AblaufPilot");
-    public static string Flows { get; } = Path.Combine(FlowStore.DefaultHome, "Flows");
+    public static string Data => Home.Data;
     public static string In(string f) => Path.Combine(Data, f);
 
     public static readonly JsonSerializerOptions Json = new(Val.Json) { WriteIndented = false, Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
@@ -59,7 +57,7 @@ public static class Secrets
 
 public sealed class Host : IRunHost
 {
-    public static readonly FlowStore Store = new(Paths.Flows);
+    public static readonly FlowStore Store = new(Home.Flows);
     public static readonly Registry Actions = Catalog.Create();
     /// <summary>The page and connected agents write the same files.</summary>
     public static readonly Lock Writing = new();
