@@ -146,7 +146,8 @@ public sealed partial class FlowStore(string root)
     {
         if (!Exists(name)) throw new FlowException(L.T($"Flow „{name}“ gibt es nicht.", $"Flow \"{name}\" does not exist."));
         var f = Parse(File.ReadAllText(FileOf(name)));
-        f.Name = name;
+        // Windows ignores the case. The open designer compares names, so it needs the real one.
+        f.Name = new DirectoryInfo(Root).GetDirectories(name).FirstOrDefault()?.Name ?? name;
         return f;
     }
 

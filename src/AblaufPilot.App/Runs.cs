@@ -33,7 +33,7 @@ public sealed class Runs(Action<string, object> send)
             _cts = cts; _gate = new();
         }
         Runner r;
-        try { r = new(Host.Actions, host.LoadFlow(name), host, o) { Gate = _gate }; }
+        try { var f = host.LoadFlow(name); if (f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) name = f.Name; r = new(Host.Actions, f, host, o) { Gate = _gate }; }
         catch { Done(); throw; }
         r.Event += Collect;
         if (watch is not null) r.Event += watch;

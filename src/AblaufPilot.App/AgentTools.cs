@@ -281,7 +281,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
     }
     string Write(string name, Flow? f, bool existed, string by, List<UiElement>? elements = null)
     {
-        if (f is null) { Host.Recycle(name); desk.Removed(name); return "'" + name + "' is in the recycle bin."; }
+        if (f is null) { name = Store.Load(name).Name; Host.Recycle(name); desk.Removed(name); return "'" + name + "' is in the recycle bin."; }
         foreach (var g in f.Subflows.SelectMany(s => Every(s.Steps)).GroupBy(s => s.Id)) foreach (var s in g.Skip(1)) s.Id = Step.NewId();
         if (existed) Store.Backup(f.Name, by);
         Store.Save(f);

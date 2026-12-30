@@ -324,5 +324,10 @@ public sealed class RegressionTests : IDisposable
         var set = S("var.set", "name=A", "value=1"); set.Disabled = true;
         Assert.Contains(Validator.Check(Lab.Reg, F([set, S("flow.log", "text=%A%")]), []), i => i.Message.Contains("„A“"));
     }
+    [Fact] public void A_flow_keeps_its_own_spelling()
+    {
+        var st = new FlowStore(_l.Dir); var f = F(S("flow.log", "text=x")); f.Name = "Rechnung"; st.Save(f);
+        Assert.Equal("Rechnung", st.Load("rechnung").Name);
+    }
     // ----
 }
