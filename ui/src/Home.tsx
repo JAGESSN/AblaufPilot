@@ -72,7 +72,8 @@ function ModelAdvice({ models, reload }: { models: string[]; reload: () => void 
   const ai = useStore(x => x.settings.ai), [a, setA] = useState<{ model: string; size: number; vram: number } | null>(null), pct = usePull(s => s.pct), setPct = (pct: number | null) => usePull.setState({ pct });
   useEffect(() => { void ask<typeof a>('ai.advice').then(v => v && setA(v)); }, []);
   if (!a) return null;
-  const use = () => void setSettings({ ai: { ...ai, model: a.model, stepwise: true } });
+  // A download takes minutes, so the settings are read when it is done and not when it began.
+  const use = () => { const now = useStore.getState().settings.ai; if (now.provider === 'ollama') void setSettings({ ai: { ...now, model: a.model, stepwise: true } }); };
   const gb = a.size.toLocaleString(t('de', 'en'));
   if (pct !== null) return <div className="field line"><label role="status">{t('Lädt ', 'Loading ')}{a.model} · {pct} %</label><button type="button" className="second" onClick={() => void call('ai.stopPull')}>{t('Anhalten', 'Pause')}</button></div>;
   if (models.includes(a.model)) return ai.model === a.model ? null : <div className="field line"><label>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}</label><button type="button" className="second" onClick={use}>{t('Verwenden', 'Use')}</button></div>;
