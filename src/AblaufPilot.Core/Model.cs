@@ -59,7 +59,7 @@ public sealed class UiElement
 }
 
 /// <summary>Flows are plain folders: flow.json, elements.json and images next to them.</summary>
-public sealed class FlowStore(string root)
+public sealed partial class FlowStore(string root)
 {
     public string Root { get; } = root;
 
@@ -67,7 +67,10 @@ public sealed class FlowStore(string root)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name != name.Trim() || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new FlowException(L.T($"„{name}“ ist kein gültiger Name. Nicht erlaubt sind \\ / : * ? \" < > |", $"\"{name}\" is not a valid name. Not allowed: \\ / : * ? \" < > |"));
+        if (Reserved().IsMatch(name)) throw new FlowException(L.T($"„{name}“ ist in Windows ein reservierter Name. Bitte einen anderen wählen.", $"\"{name}\" is a reserved name in Windows. Please choose another one."));
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])\s*(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)] private static partial System.Text.RegularExpressions.Regex Reserved();
 
     /// <summary>Copies the flows of another folder that are missing here. The originals stay.</summary>
     public int Adopt(string from)

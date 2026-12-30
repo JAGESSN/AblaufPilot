@@ -74,5 +74,7 @@ public sealed class RegressionTests : IDisposable
         var s = new FlowStore(_l.Dir); s.Save(new() { Name = "A" }); File.WriteAllText(_l.At("A/elements.json"), "{");
         Assert.Contains("elements.json", Assert.Throws<FlowException>(() => s.LoadElements("A")).Message);
     }
+    [Theory] [InlineData("CON")] [InlineData("nul")] [InlineData("COM1")] [InlineData("aux.x")] public void Reserved_names_are_refused(string n) => Assert.Throws<FlowException>(() => FlowStore.CheckName(n));
+    [Theory] [InlineData("Konto")] [InlineData("COM10")] [InlineData("Con Bericht")] [InlineData("Auxilium.x")] public void Similar_names_are_fine(string n) => FlowStore.CheckName(n);
     // ----
 }
