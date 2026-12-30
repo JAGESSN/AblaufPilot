@@ -15,5 +15,10 @@ public sealed class RegressionTests : IDisposable
         f.Subflows.Add(new() { Name = "T", Steps = [S("flow.throw", "message=x")] }); f.Subflows.Add(new() { Name = "Gut", Steps = [S("var.set", "name=R", "value=1")] });
         var r = await _l.Try(f); Assert.True(r.Ok, r.Error);
     }
+    [Fact] public async Task Ignored_error_in_a_condition_skips_all_branches()
+    {
+        var r = await _l.Try(S("if.if", "left=%Fehlt%", "right=1").Err("continue").With(S("var.set", "name=A", "value=1")), S("if.else").With(S("var.set", "name=A", "value=2")), S("var.set", "name=B", "value=3"));
+        Assert.True(r.Ok, r.Error); Assert.Equal("3", _l["B"]); Assert.False(_l.Vars.ContainsKey("A"));
+    }
     // ----
 }

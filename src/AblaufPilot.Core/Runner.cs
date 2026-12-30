@@ -243,6 +243,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                     continue;
                 }
                 Emit(new(RunEventKind.StepDone, s.Id, LastError, "error"));
+                if (def.Shape is Shape.If or Shape.ElseIf or Shape.Else) setChain(true); // undecided, so no other branch runs either
                 switch (p?.Mode)
                 {
                     case "continue": Emit(new(RunEventKind.Log, s.Id, L.T("Fehler übergangen: ", "Error ignored: ") + LastError, "warn")); return Sig.None;
