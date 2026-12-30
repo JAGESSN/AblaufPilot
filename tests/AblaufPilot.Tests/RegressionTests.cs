@@ -81,5 +81,9 @@ public sealed class RegressionTests : IDisposable
         await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => { for (var n = 0; n < 50; n++) FlowStore.WriteAtomic(_l.At("x.json"), "a" + i); })));
         Assert.Single(Directory.GetFiles(_l.Dir));
     }
+    [Fact] public async Task Csv_separator_inside_quotes_is_text()
+    {
+        await _l.Ok(S("table.fromCsv", "csv=\"a;b;c\",\"d\"\n1,2")); Assert.Equal(["a;b;c", "d"], ((Table)_l.Vars["DataTable"]!).Columns);
+    }
     // ----
 }
