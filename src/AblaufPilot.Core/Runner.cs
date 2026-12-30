@@ -31,12 +31,15 @@ public sealed class DebugGate
 {
     readonly Lock _l = new();
     TaskCompletionSource? _wait;
-    bool _pauseNext;
+    bool _pauseNext, _step, _later; // _step: the next pause comes from a single step, _later: it waits until a called flow has ended
     public bool IsPaused { get { lock (_l) return _wait is not null; } }
-    public void Pause() { lock (_l) _pauseNext = true; }
+    public void Pause() { lock (_l) { _pauseNext = true; _step = false; } }
     public void Resume() => Release(false);
     public void StepOnce() => Release(true);
-    void Release(bool pauseNext) { TaskCompletionSource? w; lock (_l) { _pauseNext = pauseNext; w = _wait; _wait = null; } w?.TrySetResult(); }
+    void Release(bool pauseNext) { TaskCompletionSource? w; lock (_l) { _pauseNext = _step = pauseNext; _later &= pauseNext; w = _wait; _wait = null; } w?.TrySetResult(); }
+    /// <summary>A single step goes over a called flow. A pause the user asked for stops inside it.</summary>
+    internal bool StepOver() { lock (_l) { if (!_pauseNext || !_step) return false; _pauseNext = false; return _later = true; } }
+    internal void StepOverDone() { lock (_l) { if (!_later) return; _later = false; _pauseNext = _step = true; } }
     internal Task? Enter(bool breakpoint)
     {
         lock (_l)
@@ -60,6 +63,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     string? _label;
     string? _stopError;
     int _depth;
+    (string Id, string Subflow) _at; // the step that runs now
     CancellationToken _ct;
 
     public event Action<RunEvent>? Event;
@@ -234,6 +238,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     {
         _ct.ThrowIfCancellationRequested();
         await Halt(s, sub);
+        _at = (s.Id, sub.Name);
         Emit(new(RunEventKind.Step, s.Id, Subflow: sub.Name));
         if (options.StepDelayMs > 0) await Task.Delay(options.StepDelayMs, _ct);
 
@@ -401,9 +406,16 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     public async Task<RunResult> RunChild(string name, Dictionary<string, object?> inputs)
     {
         if (FlowDepth >= 20) throw new FlowException(L.T("Flows rufen sich endlos gegenseitig auf.", "Flows call each other endlessly."));
-        var child = new Runner(registry, host.LoadFlow(name), host, new() { Inputs = inputs }) { FlowDepth = FlowDepth + 1 };
-        child.Event += e => { if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{name}] {e.Text}" }); };
-        return await child.RunAsync(_ct);
+        var child = new Runner(registry, host.LoadFlow(name), host, new() { Inputs = inputs, StepDelayMs = options.StepDelayMs }) { FlowDepth = FlowDepth + 1, Gate = Gate };
+        child.Event += e =>
+        {
+            if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{name}] {e.Text}" });
+            // The called flow is not on screen, the step that calls it is.
+            else if (e.Kind is RunEventKind.Paused or RunEventKind.Resumed) Emit(e with { StepId = _at.Id, Subflow = _at.Subflow });
+        };
+        var over = Gate.StepOver();
+        try { return await child.RunAsync(_ct); }
+        finally { if (over) Gate.StepOverDone(); }
     }
 }
 

@@ -47,4 +47,38 @@ public sealed class KernFixTests : IDisposable
         var bad = S("flow.throw", "message=x"); var r = await _l.Try(S("if.switch", "value=a").With(S("if.case", "value=a").With(bad))); Assert.Equal(("x", bad.Id), (r.Error, r.ErrorStep));
     }
     [Fact] public async Task A_case_outside_a_switch_is_still_refused() => Assert.Contains("Fallunterscheidung", await _l.Fails(S("if.case", "value=a")));
+    // ---- called flows
+    List<string?> Paused() { lock (_l.Events) return [.. _l.Events.Where(e => e.Kind == RunEventKind.Paused).Select(e => e.StepId + "@" + e.Subflow)]; }
+    static async Task Until(Func<bool> ok) { for (var i = 0; !ok(); i++) { Assert.True(i < 500, "timeout"); await Task.Delay(10); } }
+    (Flow, Step Call, Step Next) Caller(params Step[] child)
+    {
+        _l.Flows["Kind"] = F(child); Step call = S("flow.runFlow", "flow=Kind"), next = S("var.set", "name=E", "value=1");
+        var f = F(S("flow.runSubflow", "subflow=Teil")); f.Subflows.Add(new() { Name = "Teil", Steps = [call, next] }); return (f, call, next);
+    }
+    bool Logged(string s) { lock (_l.Events) return _l.Events.Any(e => e.Text == "[Kind] " + s); }
+    [Fact] public async Task Pause_stops_inside_a_called_flow()
+    {
+        var (f, call, _) = Caller(S("flow.log", "text=a"), S("flow.wait", "seconds=0.3"), S("flow.log", "text=b"), S("flow.log", "text=c")); var gate = new DebugGate();
+        var t = _l.Try(f, gate: gate); await Until(() => Logged("a")); gate.Pause(); await Until(() => gate.IsPaused);
+        Assert.False(Logged("b")); Assert.Equal([call.Id + "@Teil"], Paused());
+        gate.StepOnce(); await Until(() => Paused().Count == 2); Assert.True(Logged("b")); Assert.False(Logged("c")); Assert.Equal(call.Id + "@Teil", Paused()[1]);
+        gate.Resume(); Assert.True((await t).Ok); Assert.Equal(2, Paused().Count); lock (_l.Events) Assert.Contains(_l.Events, e => e.Kind == RunEventKind.Resumed && e.StepId == call.Id && e.Subflow == "Teil");
+    }
+    [Fact] public async Task Single_step_goes_over_a_called_flow()
+    {
+        var (f, call, next) = Caller(S("flow.log", "text=a"), S("flow.log", "text=b")); var gate = new DebugGate();
+        var t = _l.Try(f, new() { Breakpoints = [call.Id] }, gate: gate); await Until(() => gate.IsPaused); gate.StepOnce(); await Until(() => Paused().Count == 2);
+        Assert.True(Logged("b")); Assert.Equal([call.Id + "@Teil", next.Id + "@Teil"], Paused()); gate.Resume(); Assert.True((await t).Ok);
+    }
+    [Fact] public async Task Resume_in_a_called_flow_ends_the_single_step()
+    {
+        var (f, call, _) = Caller(S("flow.log", "text=a"), S("flow.wait", "seconds=0.3"), S("flow.log", "text=b")); var gate = new DebugGate();
+        var t = _l.Try(f, new() { Breakpoints = [call.Id] }, gate: gate); await Until(() => gate.IsPaused); gate.StepOnce(); await Until(() => Logged("a")); gate.Pause(); await Until(() => Paused().Count == 2);
+        gate.Resume(); Assert.True((await t).Ok); Assert.Equal(2, Paused().Count);
+    }
+    [Fact] public async Task Step_delay_applies_in_a_called_flow()
+    {
+        var (f, _, _) = Caller([.. Enumerable.Range(0, 5).Select(_ => S("flow.log", "text=a"))]);
+        var r = await _l.Try(f, new() { StepDelayMs = 100 }); Assert.True(r.Ok, r.Error); Assert.True(r.Duration.TotalMilliseconds > 700, r.Duration.ToString());
+    }
 }
