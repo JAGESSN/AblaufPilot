@@ -350,7 +350,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                     var sig = await Body();
                     if (sig == Sig.Break) return Sig.None;
                     if (sig is not (Sig.None or Sig.Continue)) return sig;
-                    if (kids.Count == 0) await Task.Delay(10, _ct);
+                    if (kids.All(k => k.Disabled == true || registry.Find(k.Action)?.Shape == Shape.Comment)) await Task.Delay(10, _ct);
                 }
                 return Sig.None;
         }

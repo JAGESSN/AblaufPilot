@@ -205,5 +205,10 @@ public sealed class RegressionTests : IDisposable
         var p = new[] { Val.Preview(l), Val.Preview(t), Val.Preview(o) }; var before = System.Text.Json.JsonSerializer.Serialize(p);
         l.Add(2d); t.AddRow([2d]); t.AddColumn("b"); o["b"] = 2d; Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(p));
     }
+    [Fact] public async Task Loop_without_active_steps_takes_breaks()
+    {
+        var k = S("flow.log", "text=x"); k.Disabled = true; using var c = new CancellationTokenSource(400);
+        var before = Environment.CpuUsage.TotalTime; await _l.Try(F(S("loop.while", "left=1", "right=1").With(k)), ct: c.Token); Assert.True((Environment.CpuUsage.TotalTime - before).TotalMilliseconds < 5000);
+    }
     // ----
 }
