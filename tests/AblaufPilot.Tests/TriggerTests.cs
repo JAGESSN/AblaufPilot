@@ -115,5 +115,11 @@ public sealed class TriggerTests : IDisposable
         File.WriteAllText(Directory.GetFiles(Path.Combine(Host.Store.Dir("A"), ".versionen")).Order().First(), "{}");
         Assert.Equal("zwei", Assert.Single(Host.Store.Versions("A")).By);
     }
+    [Fact] public void Settings_with_gaps_fall_back_to_the_defaults()
+    {
+        File.WriteAllText(Paths.In("settings.json"), "{\"ai\":null,\"agents\":null,\"language\":null,\"theme\":null}");
+        try { var s = Paths.Read<Settings>("settings.json"); Assert.Equal(("de", "system", "off", "ask"), (s.Language, s.Theme, s.Ai.Provider, s.Agents.Level)); }
+        finally { File.Delete(Paths.In("settings.json")); }
+    }
     // ----
 }

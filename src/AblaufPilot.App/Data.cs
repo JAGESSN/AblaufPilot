@@ -22,12 +22,12 @@ public static class Paths
 
 public sealed class Settings
 {
-    public string Language { get; set; } = "de";
-    public string Theme { get; set; } = "system"; // system | light | dark
+    public string Language { get; set => field = value ?? "de"; } = "de";
+    public string Theme { get; set => field = value ?? "system"; } = "system"; // system | light | dark
     public int StepDelayMs { get; set; }
     public bool KeepInTray { get; set; } = true; // closing the window keeps triggers alive
-    public AiSettings Ai { get; set; } = new();
-    public AgentSettings Agents { get; set; } = new();
+    public AiSettings Ai { get; set => field = value ?? new(); } = new();
+    public AgentSettings Agents { get; set => field = value ?? new(); } = new();
 }
 
 /// <summary>Encrypted with the Windows account (DPAPI), so the file is useless elsewhere.</summary>
