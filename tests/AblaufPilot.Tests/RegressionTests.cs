@@ -161,5 +161,7 @@ public sealed class RegressionTests : IDisposable
     {
         File.WriteAllText(_l.At("a.pdf"), "x"); await _l.Ok(S("file.rename", "files=a.pdf", "mode=name", "text=" + text)); Assert.Equal(want, string.Join(",", Directory.GetFiles(_l.Dir).Select(Path.GetFileName)));
     }
+    [Theory] [InlineData("", "[]")] [InlineData("a", "[\"a\"]")] [InlineData("a\r\nb\r\n", "[\"a\",\"b\"]")] [InlineData("a\n\n\n", "[\"a\",\"\",\"\"]")]
+    public async Task Reading_lines_keeps_exactly_the_lines(string text, string want) { File.WriteAllText(_l.At("a.txt"), text); await _l.Ok(S("file.read", "file=a.txt", "as=list")); Assert.Equal(want, J("FileContents")); }
     // ----
 }

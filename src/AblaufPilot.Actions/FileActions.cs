@@ -113,7 +113,7 @@ static class FileActions
         g.Add("read", "Text aus Datei lesen", "Read text from file").P("file", "file", "Datei", "File", true).Enum("as", "Als", "Store as", "text|Ein Text|Single text", "list|Liste (je Zeile)|List (per line)").EncOption("auto|Automatisch|Automatic").Out("FileContents", "Inhalt", "Contents").Do(async c =>
         {
             var t = await ReadText(c, c.Path("file"));
-            c.Out("FileContents", c.Text("as") == "list" ? t.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').ToList() : t);
+            c.Out("FileContents", c.Text("as") == "list" ? Lines(t) : t);
         });
         g.Add("write", "Text in Datei schreiben", "Write text to file").P("file", "save", "Datei", "File", true).Multi("text", "Text", "Text").Bool("newline", "Zeilenumbruch anhängen", "Append new line", true).Enum("mode", "Wenn vorhanden", "If file exists", "overwrite|Überschreiben|Overwrite", "append|Anhängen|Append").EncOption().Do(async c =>
         {
@@ -223,6 +223,14 @@ static class FileActions
             c.Out("ZipFile", new FileItem(z));
         });
         g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c => ZipFile.ExtractToDirectoryAsync(c.Path("archive"), c.Path("target"), c.Bool("overwrite"), c.Ct));
+    }
+
+    /// <summary>The line break at the very end closes the last line, it does not start another one.</summary>
+    static List<object?> Lines(string t)
+    {
+        t = t.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (t.EndsWith('\n')) t = t[..^1]; else if (t.Length == 0) return [];
+        return t.Split('\n').ToList<object?>();
     }
 
     static async Task<string> ReadText(Ctx c, string f)
