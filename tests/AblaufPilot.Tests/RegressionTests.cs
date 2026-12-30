@@ -85,5 +85,9 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("table.fromCsv", "csv=\"a;b;c\",\"d\"\n1,2")); Assert.Equal(["a;b;c", "d"], ((Table)_l.Vars["DataTable"]!).Columns);
     }
+    [Fact] public async Task Csv_with_one_column_keeps_empty_values()
+    {
+        await _l.Ok(S("var.set", "name=T", "value=%{^['a'],['x'],[''],['y']}%"), S("table.toText", "table=%T%"), S("table.fromCsv", "csv=%CsvText%")); Assert.Equal(3, ((Table)_l.Vars["DataTable"]!).Rows.Count);
+    }
     // ----
 }

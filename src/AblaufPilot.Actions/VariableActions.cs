@@ -277,7 +277,7 @@ static class Csv
     public static string Write(Table t, char sep, bool header)
     {
         if (sep == '\0') sep = ';';
-        string Q(string v) => v.IndexOfAny([sep, '"', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
+        string Q(string v) => v.Length == 0 && t.Columns.Count == 1 ? "\"\"" : v.IndexOfAny([sep, '"', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
         var sb = new StringBuilder();
         if (header) sb.AppendJoin(sep, t.Columns.Select(Q)).AppendLine();
         foreach (var r in t.Rows) sb.AppendJoin(sep, r.Select(x => Q(Val.ToText(x)))).AppendLine();
