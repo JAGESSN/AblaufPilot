@@ -99,7 +99,7 @@ static class TextActions
             var z = c.Text("zone");
             DateTime d;
             try { d = z.Length == 0 ? DateTime.Now : TimeZoneInfo.ConvertTime(DateTime.Now, TimeZoneInfo.FindSystemTimeZoneById(z)); }
-            catch (TimeZoneNotFoundException e) { throw new FlowException(L.T($"Zeitzone „{z}“ gibt es nicht. Beispiel: Europe/Berlin", $"Time zone \"{z}\" does not exist. Example: Europe/Berlin"), e); }
+            catch (Exception e) when (e is not FlowException) { throw new FlowException(L.T($"Zeitzone „{z}“ gibt es nicht. Beispiel: Europe/Berlin", $"Time zone \"{z}\" does not exist. Example: Europe/Berlin"), e); }
             c.Out("CurrentDateTime", c.Text("part") == "date" ? d.Date : d);
         });
         string[] units = ["days|Tage|Days", "seconds|Sekunden|Seconds", "minutes|Minuten|Minutes", "hours|Stunden|Hours", "months|Monate|Months", "years|Jahre|Years"];

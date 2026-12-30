@@ -283,5 +283,6 @@ public sealed class RegressionTests : IDisposable
         Environment.SetEnvironmentVariable("AP_TESTDIR", _l.At("a.pdf")); await _l.Ok(S("pdf.merge", "files=\"" + _l.At("a.pdf") + "\"\n" + "%%AP_TESTDIR%%", "target=b.pdf")); Assert.True(File.Exists(_l.At("b.pdf")));
     }
     [Theory] [InlineData("3,5", 3.5)] [InlineData("3.5", 3.5)] [InlineData("1.234,5", 1234.5)] [InlineData("1.234.567", 1234567)] [InlineData("-7", -7)] public void Typed_numbers_follow_the_language(string s, double n) => Assert.Equal(n, Val.Typed(s));
+    [Fact] public async Task Broken_time_zone_names_are_explained() { foreach (var z in new[] { "\\", "Nirgendwo" }) { var r = await _l.Try(F([S("date.now", "zone=" + z)])); Assert.Contains("Zeitzone", r.Error); } }
     // ----
 }

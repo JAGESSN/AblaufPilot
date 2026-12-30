@@ -47,9 +47,9 @@ public sealed class Runs(Action<string, object> send)
             {
                 try
                 {
-                Flush();
-                History.Add(new(name, at, res?.Duration.TotalMilliseconds ?? 0, res is { Ok: true } ? "ok" : res is { Cancelled: true } ? "stopped" : "failed", res?.Error, res?.ErrorStep, reason));
-                send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0, at = Clock() });
+                    Flush();
+                    History.Add(new(name, at, res?.Duration.TotalMilliseconds ?? 0, res is { Ok: true } ? "ok" : res is { Cancelled: true } ? "stopped" : "failed", res?.Error, res?.ErrorStep, reason));
+                    send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0, at = Clock() });
                 }
                 finally { Done(); Changed?.Invoke(false); }
             }
