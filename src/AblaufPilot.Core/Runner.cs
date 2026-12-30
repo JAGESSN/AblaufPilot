@@ -426,12 +426,15 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public Step Step => step;
     public CancellationToken Ct => runner.Ct;
 
+    // Here an empty value makes sense. Only a field that was left empty is a mistake.
+    static readonly HashSet<string> MayBeEmpty = ["if.switch.value", "loop.foreach.list", "flow.log.text", "json.write.value", "list.merge.first", "list.merge.second", "list.common.first", "list.common.second", "list.subtract.first", "list.subtract.second", "text.join.list", "dialog.message.text", "keys.send.keys"];
+
     public string Template(string p) => step.Params.TryGetValue(p, out var t) ? t : def.Params.FirstOrDefault(x => x.Name == p)?.Default ?? "";
     public object? Value(string p)
     {
         var v = runner.Eval(Template(p));
         var d = def.Params.FirstOrDefault(x => x.Name == p);
-        if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template))
+        if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && MayBeEmpty.Contains(def.Id + "." + p)))
             throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
         return v;
     }

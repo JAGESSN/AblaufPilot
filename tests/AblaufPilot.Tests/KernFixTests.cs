@@ -96,4 +96,19 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("var.set", "name=T", "value=%{^['D'],[today()],['']}%"), S("table.filter", "table=T", "column=D", "op=" + op, "value=%today()%"));
         Assert.Equal(op is "le" or "ge" ? 1 : 0, ((Table)_l.Vars["FilteredTable"]!).Rows.Count);
     }
+    // ---- required fields
+    [Theory] [InlineData("if.switch", "value")] [InlineData("loop.foreach", "list")] [InlineData("flow.log", "text")] [InlineData("json.write", "value")] [InlineData("list.merge", "first")] [InlineData("list.merge", "second")] [InlineData("list.common", "first")] [InlineData("list.common", "second")]
+    [InlineData("list.subtract", "first")] [InlineData("list.subtract", "second")] [InlineData("text.join", "list")] [InlineData("dialog.message", "text")] [InlineData("keys.send", "keys")]
+    public void A_filled_in_field_may_turn_out_empty(string action, string p)
+    {
+        var r = new Runner(Reg, F(), _l, new()); r.Set("Leer", ""); var def = Reg.Find(action)!;
+        Assert.Equal("", new Ctx(r, S(action, p + "=%Leer%"), def).Value(p)); Assert.Throws<FlowException>(() => new Ctx(r, S(action, p + "="), def).Value(p));
+        Assert.Contains(Validator.Check(Reg, F(S(action, p + "=")), []), i => i.Param == p);
+    }
+    [Fact] public async Task Other_required_fields_still_need_a_value() => Assert.Contains("fehlt", await _l.Fails(S("var.set", "name=Leer", "value="), S("text.fromDate", "date=%Leer%")));
+    [Fact] public async Task Empty_text_runs_through()
+    {
+        await _l.Ok(S("var.set", "name=Leer", "value="), S("loop.foreach", "list=%Leer%").With(S("flow.throw", "message=x")), S("flow.log", "text=%Leer%"), S("if.switch", "value=%Leer%").With(S("if.case", "op=empty").With(S("var.set", "name=E", "value=1"))), S("list.merge", "first=%Leer%", "second=%[1]%"));
+        Assert.Equal("1", _l["E"]); Assert.Equal("1", _l["OutputList"]);
+    }
 }
