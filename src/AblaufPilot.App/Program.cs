@@ -48,7 +48,7 @@ static class Program
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
         Flow flow;
-        try { flow = Host.Store.Load(a[1]); } catch (FlowException e) { Console.Error.WriteLine(e.Message); return 2; }
+        try { flow = Host.Store.Load(a[1]); } catch (Exception e) { Console.Error.WriteLine(Runner.Describe(e)); return 2; }
         var r = new Runner(Host.Actions, flow, new Host(), new() { Inputs = inputs });
         if (!quiet) r.Event += e => { if (e.Kind == RunEventKind.Log) Console.WriteLine($"{DateTime.Now:HH:mm:ss} {e.Level,-5} {e.Text}"); };
         var at = DateTime.Now;
