@@ -35,6 +35,20 @@ static class SystemActions
         using var p = Process.Start(psi);
     }
 
+    /// <summary>How long a WAV file plays. Windows plays it in the background, because a waiting call could not be stopped.</summary>
+    static TimeSpan Length(string wav)
+    {
+        using var r = new BinaryReader(File.OpenRead(wav)); var s = r.BaseStream; s.Position = 12; double rate = 0;
+        while (s.Position + 8 <= s.Length)
+        {
+            var id = new string(r.ReadChars(4)); long n = r.ReadUInt32(), at = s.Position;
+            if (id == "fmt ") { s.Position += 8; rate = r.ReadUInt32(); }
+            if (id == "data") return TimeSpan.FromSeconds(rate > 0 ? Math.Min(n, s.Length - at) / rate + 0.1 : 0);
+            s.Position = at + n + n % 2;
+        }
+        return default;
+    }
+
     static EnvironmentVariableTarget Scope(Ctx c) => c.Text("scope") switch { "machine" => EnvironmentVariableTarget.Machine, "process" => EnvironmentVariableTarget.Process, _ => EnvironmentVariableTarget.User };
     static void SetEnv(Ctx c, string? v)
     {
@@ -137,7 +151,8 @@ static class SystemActions
                 case "file":
                     var f = c.Path("file");
                     using (var p = new System.Media.SoundPlayer(f))
-                        try { await Task.Run(p.PlaySync, c.Ct); } catch (Exception e) when (e is InvalidOperationException or FileNotFoundException) { throw new FlowException(L.T("Die WAV-Datei kann nicht abgespielt werden.", "The WAV file cannot be played."), e); }
+                        try { p.Load(); p.Play(); await Task.Delay(Length(f), c.Ct); } catch (Exception e) when (e is InvalidOperationException or IOException) { throw new FlowException(L.T("Die WAV-Datei kann nicht abgespielt werden.", "The WAV file cannot be played."), e); }
+                        finally { p.Stop(); }
                     break;
                 case "warning": System.Media.SystemSounds.Exclamation.Play(); break;
                 case "error": System.Media.SystemSounds.Hand.Play(); break;

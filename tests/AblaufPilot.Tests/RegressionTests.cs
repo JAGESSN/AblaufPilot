@@ -249,5 +249,11 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("browser.launch", "headless=true", "url=about:blank"), S("browser.newTab", "url=http://127.0.0.1:1/").Err("continue"), S("var.set", "name=N", "value=%Browser.TabCount%")); Assert.Equal("1", _l["N"]);
     }
+    [Fact] public async Task Stopping_also_stops_the_sound()
+    {
+        var pcm = new byte[8000 * 8]; Array.Fill(pcm, (byte)128);
+        using (var w = new BinaryWriter(File.Create(_l.At("s.wav")))) { w.Write("RIFF"u8); w.Write(36 + pcm.Length); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(8000); w.Write(8000); w.Write((short)1); w.Write((short)8); w.Write("data"u8); w.Write(pcm.Length); w.Write(pcm); }
+        using var c = new CancellationTokenSource(500); var t = DateTime.Now; await _l.Try(F(S("workstation.sound", "what=file", "file=s.wav")), ct: c.Token); Assert.True((DateTime.Now - t).TotalSeconds < 4, "played on");
+    }
     // ----
 }
