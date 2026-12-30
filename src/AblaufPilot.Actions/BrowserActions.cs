@@ -266,7 +266,7 @@ static class BrowserActions
         var page = Page(c);
         var sel = Sel(c);
         var fields = c.Text("fields").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).Where(x => x.Length == 2)
-            .Select(x => new Dictionary<string, object> { ["name"] = x[0].Trim(), ["sel"] = x[1].Split('@')[0].Trim(), ["attr"] = x[1].Contains('@') ? x[1].Split('@')[1].Trim() : "" }).ToArray();
+            .Select(x => (Name: x[0].Trim(), M: System.Text.RegularExpressions.Regex.Match(x[1], @"^(.*?)(?:@\s*([\w:.-]+)\s*)?$"))).Select(x => new Dictionary<string, object> { ["name"] = x.Name, ["sel"] = x.M.Groups[1].Value.Trim(), ["attr"] = x.M.Groups[2].Value }).ToArray();
         var next = c.Text("next");
         var res = new Table(fields.Select(f => (string)f["name"]));
         var plain = new List<object?>();

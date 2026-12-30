@@ -239,5 +239,11 @@ public sealed class RegressionTests : IDisposable
             Assert.False((await _l.Try(x)).Ok); Assert.True((DateTime.Now - t).TotalSeconds < 6, "waited too long");
         }
     }
+    [Fact] public async Task Web_columns_may_contain_an_at_sign_in_the_selector()
+    {
+        File.WriteAllText(_l.At("s.html"), "<ul><li><a data-m='a@b' href='x1'>Eins</a></li><li><a data-m='a@b' href='x2'>Zwei</a></li></ul>");
+        await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.extract", "element=css=li", "fields=N=a[data-m=\"a@b\"]\nH=a[data-m=\"a@b\"]@href"));
+        Assert.Equal("[{\"N\":\"Eins\",\"H\":\"x1\"},{\"N\":\"Zwei\",\"H\":\"x2\"}]", J("DataFromWebPage"));
+    }
     // ----
 }
