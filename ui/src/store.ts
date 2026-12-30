@@ -244,9 +244,12 @@ export function nudge(dir: -1 | 1) {
   const { sel } = get();
   if (!sel.length) return;
   edit(l => {
-    const ids = branches(sel), f = find(l, sel[0])!;
+    const f = find(l, sel[0])!, all = branches(sel), ids = new Set(f.siblings.map(s => s.id).filter(i => all.has(i)));
     const at = f.siblings.map((s, i) => (ids.has(s.id) ? i : -1)).filter(i => i >= 0);
     const sh = (i: number) => shapeOf(f.siblings[i]?.action ?? ''), last = at.at(-1)!;
+    // Branches without their If move among themselves only, never together with other steps.
+    const lone = (i: number) => { if (!isBranch(sh(i))) return false; while (isBranch(sh(i))) i--; return !ids.has(f.siblings[i]?.id); };
+    if (at.some(lone) && !(at.every(lone) && last - at[0] === at.length - 1)) return l;
     let i = dir < 0 ? at[0] - 1 : last + 2;
     if (i < 0 || i > f.siblings.length) return l;
     // A branch changes places with its neighbour branch only, everything else jumps over the whole If.

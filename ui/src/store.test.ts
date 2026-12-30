@@ -171,3 +171,9 @@ test('switching an If off takes its branches along', async () => {
   file('A', IF); await S.openFlow('A'); set({ sel: ['i'] }); S.toggleSteps();
   expect(main().map(x => !!x.disabled)).toEqual([false, true, true, false]); S.toggleSteps(); expect(main().some(x => x.disabled)).toBe(false);
 });
+
+test('moving a mixed selection never takes an Else away from its If', async () => {
+  file('A', [s('a'), s('i', 'if'), s('k', 'elseIf'), s('e', 'else'), s('z'), s('y')]); await S.openFlow('A'); const was = ids();
+  for (const sel of [['e', 'z', 'a'], ['a', 'e'], ['z', 'k']]) for (const d of [-1, 1] as const) { set({ sel }); S.nudge(d); expect(ids()).toBe(was); }
+  set({ sel: ['z', 'y'] }); S.nudge(-1); expect(ids()).toBe('a z y i k e');
+});
