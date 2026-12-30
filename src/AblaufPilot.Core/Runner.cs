@@ -366,7 +366,12 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         var retries = c.Int("retries");
         for (var attempt = 0; ; attempt++)
         {
-            try { return await RunList(kids, sub, null); }
+            try
+            {
+                var sig = await RunList(kids, sub, null);
+                c.Out("ErrorMessage", ""); // else the message of an earlier attempt would look like a failure
+                return sig;
+            }
             catch (OperationCanceledException) when (_ct.IsCancellationRequested) { throw; }
             catch (Exception e)
             {

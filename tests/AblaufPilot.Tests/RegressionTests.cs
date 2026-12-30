@@ -354,5 +354,10 @@ public sealed class RegressionTests : IDisposable
             await c.CloseAsync();
         }
     }
+    [Fact] public async Task A_block_that_works_in_the_end_reports_no_error()
+    {
+        await _l.Ok(S("var.set", "name=N", "value=%0%"), S("flow.onError", "retries=1", "delay=0", "then=continue").With(S("var.set", "name=N", "value=%N + 1%"), S("if.if", "left=%N%", "op=lt", "right=2").With(S("flow.throw", "message=weg"))));
+        Assert.Equal("2", _l["N"]); Assert.Equal("", _l["ErrorMessage"]);
+    }
     // ----
 }
