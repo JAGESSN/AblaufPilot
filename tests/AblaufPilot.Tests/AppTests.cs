@@ -35,7 +35,7 @@ public class AppTests
     [Fact]
     public void ARequestCanBeShownBeforeItIsSent()
     {
-        var m = new Ai(() => new() { Provider = "ollama", Model = "x", Url = "http://localhost:11434" }).Prepare("flow", "Zeig eine Meldung", null, [], null, null);
+        var m = new Ai(() => new() { Provider = "ollama", Model = "x", Url = "http://localhost:11434" }).Prepare("Zeig eine Meldung", null, []);
         var json = JsonSerializer.Serialize(m, Paths.Json);
         Assert.Contains("Zeig eine Meldung", json); Assert.DoesNotContain("\"task\"", json);
         Assert.False(m.External);
@@ -84,7 +84,7 @@ public class AppTests
             """{"steps":[{"action":"file.if","params":{"file":"C:\\a.txt"},"steps":[{"action":"file.move","params":{"source":"C:\\a.txt","target":"D:\\x"}},{"action":"loop.next","params":{}}],"else":[{"action":"dialog.message","params":{"text":"Fehlt, %CurrentDateTime%"}}]}],"text":"Ok"}"""]);
         var stages = new List<string>();
         var a = await AiFlow.Small((s, t, f, _) => { asked.Add((t[^1].Text, f.ToJsonString())); return Task.FromResult(answers.Dequeue()); },
-            "Wenn C:\\a.txt existiert, verschiebe sie nach D:\\x, sonst zeig eine Meldung", "", [], [], [], stages.Add, default);
+            "Wenn C:\\a.txt existiert, verschiebe sie nach D:\\x, sonst zeig eine Meldung", "", [], [], stages.Add, default);
         Assert.Equal(["plan", "build", "repair"], stages);
         Assert.Contains("no condition has", asked[2].Text); Assert.Contains("%Fil.Name%", asked[2].Text);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(asked[2].Text, "is never set|wird nirgends gesetzt"));
@@ -95,6 +95,38 @@ public class AppTests
         string Exists(bool over) => AiFlow.TightSchema([Lab.Reg.Find("file.move")!], false, over).ToJsonString();
         Assert.DoesNotContain("overwrite", Exists(false)); Assert.Contains("overwrite", Exists(true));
         Assert.True(asked.Sum(x => x.Text.Length) < 24000); // fits into a small context
+    }
+
+    [Fact]
+    public async Task AnswersComeFromTheManualOrNotAtAll()
+    {
+        L.Lang = "de";
+        var q = AiHelp.Ask("Wie lege ich einen Zeitplan an?", [], "", null);
+        Assert.Contains(q.Sections, s => s.Section.Slug == "ausloeser-anlegen" || s.Section.Title == "Auslöser anlegen");
+        Assert.InRange(q.User.Length, 500, 16000);
+        var at = q.Sections.FindIndex(s => s.Section.Title == "Auslöser anlegen") + 1;
+        Task<AiReply> Say(string quote, string answer, int n) => AiHelp.Answer((_, _, _, _) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new { quote, sections = new[] { n }, answer })), q, default);
+        // The number is wrong, the quote is right: the quoted section leads.
+        var r = await Say("Füll die Angaben aus und klick auf **Sichern**.", "1. Klick auf Auslöser. 2. Wähl den Flow.", at == 1 ? 2 : 1);
+        Assert.True(r.Found); Assert.Equal("Auslöser anlegen", r.Places[0].Title); Assert.Equal(2, r.Text.Split('\n').Length);
+        Assert.False((await Say("Zeitpläne gibt es nur im Premium-Abo mit Kreditkarte.", "Kauf das Abo.", at)).Found);
+        Assert.False((await Say("", "Das geht bestimmt irgendwie.", at)).Found);
+
+        // A short follow-up is searched together with the question before it.
+        var next = AiHelp.Ask("Und nachts?", [new("Wie lege ich einen Zeitplan an?", "Unter Auslöser.")], "", null);
+        Assert.Contains(next.Sections, s => s.Chapter.Id == q.Sections[at - 1].Chapter.Id); Assert.Contains("Unter Auslöser.", next.User);
+        Assert.Contains(AiHelp.Ask("Was macht das hier?", [], "", "file.read").Sections, s => s.Section.Action == "file.read");
+    }
+
+    [Fact]
+    public async Task AFailedStepIsExplainedWithItsSettingsButWithoutValuesOfVariables()
+    {
+        L.Lang = "de";
+        var q = AiHelp.Explain(new() { Id = "a", Action = "file.read", Params = new() { ["file"] = "%Ordner%\\x.txt" } }, "Datei nicht gefunden: C:\\x.txt", "gestern ging es noch");
+        Assert.Contains("%Ordner%", q.User); Assert.Contains("gestern ging es noch", q.User); Assert.Equal("file.read", q.Sections[0].Section.Action);
+        var r = await AiHelp.Answer((_, _, f, _) => { Assert.DoesNotContain("quote", f.ToJsonString()); return Task.FromResult("""{"sections":[1],"answer":"Die Datei fehlt."}"""); }, q, default);
+        Assert.True(r.Found); Assert.Single(r.Places);
+        Assert.NotEmpty(AiHelp.Explain(null, "Zeitüberschreitung", "").User);
     }
 
     [Fact]

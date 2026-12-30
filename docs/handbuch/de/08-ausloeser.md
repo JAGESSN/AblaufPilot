@@ -16,6 +16,8 @@ Der Schalter in der Liste setzt einen Auslöser aus, ohne ihn zu löschen.
 
 ## Zeitplan
 
+Klick links auf **Auslöser**, dann auf **Neuer Auslöser**, und wähl den Flow und **Zeitplan**. Der Flow läuft dann so, wie du es einstellst:
+
 Zu einer Uhrzeit an bestimmten Tagen, in einem festen Abstand von Minuten oder als Cron-Ausdruck. Darunter stehen die nächsten Läufe, so siehst du sofort, ob es stimmt.
 
 Ein Cron-Ausdruck hat fünf Felder: Minute, Stunde, Tag, Monat, Wochentag.
@@ -40,7 +42,7 @@ Mit **Auch bei Änderungen** startet der Flow auch, wenn sich eine vorhandene Da
 
 ## Taste
 
-Eine Tastenkombination startet den Flow in jedem Programm, zum Beispiel `Strg+Alt+R`. Nötig sind Strg, Alt oder Win und eine weitere Taste. Benutzt schon ein anderes Programm die Kombination, zeigt AblaufPilot das an.
+Mit einer Tastenkombination kannst du den Flow starten, egal welches Programm gerade vorn ist, zum Beispiel `Strg+Alt+R`. Nötig sind Strg, Alt oder Win und eine weitere Taste. Benutzt schon ein anderes Programm die Kombination, zeigt AblaufPilot das an.
 
 ## Start
 

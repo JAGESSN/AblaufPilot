@@ -16,6 +16,8 @@ The switch in the list turns a trigger off without deleting it.
 
 ## Schedule
 
+Click **Triggers** on the left, then **New trigger**, and choose the flow and **Schedule**. The flow then runs the way you set it:
+
 At a time on certain days, at a fixed interval of minutes, or as a cron expression. The next runs are shown below, so you see at once whether it is right.
 
 A cron expression has five fields: minute, hour, day, month, weekday.
@@ -40,7 +42,7 @@ With **Also on changes** the flow also starts when an existing file changes.
 
 ## Key
 
-A key combination starts the flow from any program, for example `Ctrl+Alt+R`. It needs Ctrl, Alt or Win and one more key. If another program already uses the combination, AblaufPilot tells you.
+You can start the flow with a keyboard shortcut, whatever program is in front, for example `Ctrl+Alt+R`. It needs Ctrl, Alt or Win and one more key. If another program already uses the shortcut, AblaufPilot tells you.
 
 ## Start
 

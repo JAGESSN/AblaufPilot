@@ -22,9 +22,11 @@ public sealed class AiSettings
 public sealed record AiMessage(string Id, string System, string User, string Target, bool External)
 {
     [System.Text.Json.Serialization.JsonIgnore] public AiTask Task { get; init; } = null!;
+    /// <summary>Set for a question about the program instead of a wish for a flow.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public AiQuestion? Question { get; init; }
 }
 /// <summary>The same request in parts, for the way with several short questions.</summary>
-public sealed record AiTask(string Wish, string Facts, IReadOnlyList<UiElement> Elements, IReadOnlyList<string> Known, IReadOnlyList<string> Use);
+public sealed record AiTask(string Wish, string Facts, IReadOnlyList<UiElement> Elements, IReadOnlyList<string> Known);
 /// <summary>A proposal. Nothing of it runs or lands in the flow until the user inserts it.</summary>
 public sealed record AiAnswer(string Text, List<FlowVar> Variables, List<Step> Steps, List<string> Notes, bool Risky);
 
@@ -90,40 +92,44 @@ public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
     Uri Address(string path) => Uri.TryCreate(settings().Url.TrimEnd('/') + path, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? new(settings().Url.TrimEnd('/') + path)
         : throw new FlowException(L.T("Die Adresse des KI-Dienstes ist ungültig.", "The address of the AI service is not valid."));
 
-    /// <summary>Builds exactly what will be sent, so it can be shown first.</summary>
-    public AiMessage Prepare(string kind, string wish, Flow? flow, List<UiElement> elements, string? stepId, string? error)
+    AiSettings Usable()
     {
         var s = settings();
         if (s.Provider == "off") throw new FlowException(L.T("Der Assistent ist ausgeschaltet. Du kannst ihn in den Einstellungen einschalten.", "The assistant is turned off. You can turn it on in the settings."));
         if (s.Provider == "ollama" && s.Model.Length == 0) throw new FlowException(L.T("Bitte in den Einstellungen ein Modell wählen.", "Please choose a model in the settings."));
-        string ask = wish.Trim(), facts = "";
-        List<string> use = [];
-        if (kind == "error")
-        {
-            ask = "A step of my flow failed. Explain the likely cause in a few sentences and how to fix it. Return replacement steps only when they really help.";
-            var f = new StringBuilder();
-            var st = flow?.Subflows.SelectMany(x => AiFlow.All(x.Steps)).FirstOrDefault(x => x.Id == stepId);
-            if (st is not null)
-            {
-                use.Add(st.Action);
-                f.Append("Action: ").AppendLine(st.Action);
-                // As written in the flow, so variables appear by name and never with their value.
-                foreach (var p in st.Params) f.Append("  ").Append(p.Key).Append(" = ").AppendLine(p.Value);
-            }
-            f.Append("Error message: ").AppendLine(error);
-            if (wish.Length > 0) f.Append("My remark: ").AppendLine(wish);
-            facts = f.ToString();
-        }
+        return s;
+    }
+    AiMessage Ready(AiSettings s, string system, string user) => new(Step.NewId(), system, user, s.Provider == "claude" ? "Anthropic (Claude, " + (s.Model.Length > 0 ? s.Model : Claude) + ")" : s.Model + ", " + Address("").Host, s.Provider == "claude" || !Address("").IsLoopback);
+    /// <summary>A question about the program, together with the sections of the manual that may answer it.</summary>
+    public AiMessage PrepareQuestion(string question, IReadOnlyList<AiPast> past, string where, string? action)
+    {
+        var s = Usable();
+        var q = AiHelp.Ask(question, past, where, action);
+        return _ready = Ready(s, q.System, q.User) with { Question = q };
+    }
+
+    public AiMessage PrepareError(Flow? flow, string stepId, string error, string remark)
+    {
+        var s = Usable();
+        var q = AiHelp.Explain(flow?.Subflows.SelectMany(x => AiFlow.All(x.Steps)).FirstOrDefault(x => x.Id == stepId), error, remark);
+        return _ready = Ready(s, q.System, q.User) with { Question = q };
+    }
+
+    /// <summary>Builds exactly what will be sent, so it can be shown first.</summary>
+    public AiMessage Prepare(string wish, Flow? flow, List<UiElement> elements)
+    {
+        var s = Usable();
+        var facts = "";
         var vars = flow is null ? [] : flow.Variables.Select(v => v.Name).Concat(flow.Subflows.SelectMany(x => AiFlow.All(x.Steps)).SelectMany(x => Host.Actions.Find(x.Action) is not { } d ? [] : d.Outputs.Select(o => x.Outputs?.GetValueOrDefault(o.Name) ?? o.Name).Concat(d.Params.Where(p => p.Type == "variable").Select(p => x.Params.GetValueOrDefault(p.Name, ""))))).Select(n => n.Trim().Trim('%')).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (vars.Count > 0) facts += "Variables that exist: " + string.Join(", ", vars) + "\n";
         if (elements.Count > 0) facts += "UI elements that exist: " + string.Join(", ", elements.Select(e => e.Name + " (" + e.Kind + ")")) + "\n";
-        var claude = s.Provider == "claude";
         var small = s is { Provider: "ollama", Stepwise: true };
-        return _ready = new(Step.NewId(), small ? AiFlow.SmallSystem : AiFlow.WideSystem, (ask + "\n" + facts).Trim(), claude ? "Anthropic (Claude, " + (s.Model.Length > 0 ? s.Model : Claude) + ")" : s.Model + ", " + Address("").Host, claude || !Address("").IsLoopback) { Task = new(ask, facts.Trim(), elements, vars, use) };
+        return _ready = Ready(s, small ? AiFlow.SmallSystem : AiFlow.WideSystem, (wish.Trim() + "\n" + facts).Trim()) with { Task = new(wish.Trim(), facts.Trim(), elements, vars) };
     }
 
     public void Cancel() => _cts?.Cancel();
-    public async Task<AiAnswer?> Send(string id)
+    /// <returns>AiReply for a question, AiAnswer for a wish, null when cancelled</returns>
+    public async Task<object?> Send(string id)
     {
         if (_ready is not { } m || m.Id != id) throw new FlowException(L.T("Die Anfrage ist veraltet. Bitte noch einmal senden.", "The request is outdated. Please send it again."));
         _cts?.Cancel();
@@ -132,8 +138,9 @@ public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
         try
         {
             var go = stage ?? (_ => { });
+            if (m.Question is { } q) return await AiHelp.Answer(s.Provider == "claude" ? AskClaude : (sys, t, f, c) => AskOllama(sys, t, f, 8192, c), q, cts.Token);
             var a = s is { Provider: "ollama", Stepwise: true }
-                ? await AiFlow.Small((sys, t, f, c) => AskOllama(sys, t, f, 8192, c), m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, m.Task.Use, go, cts.Token)
+                ? await AiFlow.Small((sys, t, f, c) => AskOllama(sys, t, f, 8192, c), m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, go, cts.Token)
                 : await AiFlow.Wide(s.Provider == "claude" ? AskClaude : (sys, t, f, c) => AskOllama(sys, t, f, 32768, c), m.User, m.Task.Elements, m.Task.Known, go, cts.Token);
             // Small models like to repeat the wish instead of saying something about it.
             return a.Steps.Count > 0 && (a.Text.Trim().Length == 0 || m.Task.Wish.Contains(a.Text.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) ? a with { Text = L.T("Das ist mein Vorschlag. Sieh ihn kurz durch, bevor du ihn einfügst.", "This is my proposal. Have a quick look before you insert it.") } : a;

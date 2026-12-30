@@ -18,6 +18,8 @@ If the PC already has flows from another installation, the empty overview page o
 
 ## Moving
 
+This is how you move AblaufPilot with all flows to another folder, a USB stick or another PC:
+
 1. Quit AblaufPilot with **Quit** at its icon in the tray.
 2. Copy the EXE and the folder `AblaufPilot-Daten` to the new place.
 3. On another PC, enter the credentials again.

@@ -1,12 +1,13 @@
 import { call, on } from './bridge';
 import { AgentsPanel } from './Agents';
-import { CalendarClock, CircleHelp, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Square, Trash2, Workflow } from 'lucide-react';
+import { CalendarClock, CircleHelp, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { search } from './search';
 import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, toast, useStore } from './store';
 import type { FlowInfo, Settings } from './types';
 import { Field } from './Inspector';
+import { AssistantPanel, openAssistant } from './Assistant';
 import { openHelp } from './Help';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
 
@@ -119,5 +120,5 @@ export function SettingsPage() {
 export function Shell({ children }: { children: React.ReactNode }) {
   const view = useStore(s => s.view);
   const nav = (id: typeof view, I: typeof Workflow, text: string) => <button type="button" aria-current={view === id ? 'page' : undefined} onClick={() => set({ view: id })}><I />{text}</button>;
-  return <div className="shell"><nav>{nav('flows', Workflow, 'Flows')}{nav('triggers', CalendarClock, t('Auslöser', 'Triggers'))}{nav('history', History, t('Verlauf', 'History'))}{nav('settings', Settings2, t('Einstellungen', 'Settings'))}<span className="grow" /><button type="button" title="F1" onClick={() => void openHelp()}><CircleHelp />{t('Hilfe', 'Help')}</button></nav><div className="content">{children}</div></div>;
+  return <div className="shell"><nav>{nav('flows', Workflow, 'Flows')}{nav('triggers', CalendarClock, t('Auslöser', 'Triggers'))}{nav('history', History, t('Verlauf', 'History'))}{nav('settings', Settings2, t('Einstellungen', 'Settings'))}<span className="grow" /><button type="button" title={t('Strg+I', 'Ctrl+I')} onClick={() => openAssistant()}><Sparkles />{t('Assistent', 'Assistant')}</button><button type="button" title="F1" onClick={() => void openHelp()}><CircleHelp />{t('Hilfe', 'Help')}</button></nav><div className="content">{children}</div><AssistantPanel /></div>;
 }

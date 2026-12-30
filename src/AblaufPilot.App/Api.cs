@@ -116,8 +116,10 @@ public sealed class Api : IAgentDesk, IDisposable
             return f;
         });
 
-        On("ai.prepare", a => _ai.Prepare(S(a, "kind"), S(a, "wish"), a.TryGetProperty("flow", out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<Flow>(Paths.Json) : null,
-            a.TryGetProperty("elements", out var e) && e.ValueKind == JsonValueKind.Array ? e.Deserialize<List<UiElement>>(Paths.Json)! : [], S(a, "step"), S(a, "error")));
+        static Flow? Doc(JsonElement a) => a.TryGetProperty("flow", out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<Flow>(Paths.Json) : null;
+        On("ai.prepare", a => _ai.Prepare(S(a, "wish"), Doc(a), a.TryGetProperty("elements", out var e) && e.ValueKind == JsonValueKind.Array ? e.Deserialize<List<UiElement>>(Paths.Json)! : []));
+        On("ai.explain", a => _ai.PrepareError(Doc(a), S(a, "step"), S(a, "error"), S(a, "wish")));
+        On("ai.question", a => _ai.PrepareQuestion(S(a, "text"), a.TryGetProperty("past", out var p) && p.ValueKind == JsonValueKind.Array ? p.Deserialize<List<AiPast>>(Paths.Json)! : [], S(a, "where"), S(a, "action") is { Length: > 0 } id ? id : null));
         _m["ai.send"] = async a => await _ai.Send(S(a, "id"));
         Do("ai.cancel", _ => _ai.Cancel());
         _m["ai.models"] = async _ => await _ai.Models();

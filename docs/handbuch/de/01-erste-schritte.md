@@ -19,7 +19,7 @@ Speichern musst du nicht. Jede Änderung ist sofort gesichert, und `Strg+Z` nimm
 
 - **Links** stehen alle Aktionen, nach Gruppen sortiert und mit Suche.
 - **In der Mitte** ist dein Flow. Aktionen lassen sich ziehen, kopieren und verschachteln.
-- **Rechts** stellst du die gewählte Aktion ein. Dort findest du auch Variablen, UI-Elemente und den Assistenten.
+- **Rechts** stellst du die gewählte Aktion ein. Dort findest du auch Variablen, UI-Elemente und den [Assistenten](09-assistent.md), der auch Fragen beantwortet.
 - **Unten** zeigt AblaufPilot den Zustand, das Protokoll und Hinweise auf Fehler.
 
 ## Hilfe finden

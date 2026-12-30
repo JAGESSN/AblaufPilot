@@ -19,7 +19,7 @@ You don't have to save. Every change is stored at once, and `Ctrl+Z` takes it ba
 
 - **On the left** are all actions, sorted into groups and searchable.
 - **In the middle** is your flow. You can drag, copy and nest actions.
-- **On the right** you set up the selected action. Variables, UI elements and the assistant are there too.
+- **On the right** you set up the selected action. Variables, UI elements and the [assistant](09-assistant.md), which also answers questions, are there too.
 - **At the bottom** AblaufPilot shows the state, the log and issues.
 
 ## Finding help

@@ -6,11 +6,11 @@ import { create } from 'zustand';
 import { blocks, inline, plainText } from './markdown';
 import { search } from './search';
 import { ask, t, toast, useStore } from './store';
+import type { Hit } from './types';
 import { IconButton, menuAt } from './ui';
 
 interface Section { slug: string; level: number; title: string; text: string; action?: string }
 interface Chapter { id: string; title: string; sections: Section[] }
-interface Hit { chapter: string; slug: string; title: string; in: string }
 interface Place { chapter: string; slug: string }
 type Extent = 'chapter' | 'manual' | 'all';
 const REFERENCE = 'aktionen';
@@ -92,23 +92,26 @@ export function Paper() {
 // ---- reading
 const place = (from: string, to: string): Place | null => { if (/^[a-z]+:/i.test(to)) return null; const [f, slug = ''] = to.split('#'); return { chapter: f ? f.replace(/\.md$/, '') : from, slug }; };
 type Link = (to: string, text: ReactNode, key: number) => ReactNode;
+export function Blocks({ text, link }: { text: string; link: Link }) {
+  const x = (s: string) => inline(s, link);
+  return <>{blocks(text).map((b, n) => {
+    switch (b.k) {
+      case 'code': return <pre key={n}>{b.text}</pre>;
+      case 'img': return <img key={n} src={picture(b.src)} alt={b.alt} />;
+      case 'note': return <p key={n} className="notice">{x(b.text)}</p>;
+      case 'table': return <table key={n}><thead><tr>{b.head.map((h, j) => <th key={j}>{x(h)}</th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((d, m) => <td key={m}>{x(d)}</td>)}</tr>)}</tbody></table>;
+      case 'ul': return <ul key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ul>;
+      case 'ol': return <ol key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ol>;
+      default: return <p key={n}>{x(b.text)}</p>;
+    }
+  })}</>;
+}
 /** Only the printed pages carry ids: a second set on screen would catch their links and page numbers. */
 const Body = memo(function Body({ chapter: c, link, ids }: { chapter: Chapter; link: Link; ids?: boolean }) {
-  const x = (s: string) => inline(s, link);
   return <>{c.sections.map((s, i) => {
     const H = ('h' + s.level) as 'h2';
     return <section key={s.slug} id={ids ? (i ? c.id + '/' + s.slug : c.id) : undefined} data-slug={s.slug} data-level={s.level}><H>{s.title}</H>
-      {blocks(s.text).map((b, n) => {
-        switch (b.k) {
-          case 'code': return <pre key={n}>{b.text}</pre>;
-          case 'img': return <img key={n} src={picture(b.src)} alt={b.alt} />;
-          case 'note': return <p key={n} className="notice">{x(b.text)}</p>;
-          case 'table': return <table key={n}><thead><tr>{b.head.map((h, j) => <th key={j}>{x(h)}</th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((d, m) => <td key={m}>{x(d)}</td>)}</tr>)}</tbody></table>;
-          case 'ul': return <ul key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ul>;
-          case 'ol': return <ol key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ol>;
-          default: return <p key={n}>{x(b.text)}</p>;
-        }
-      })}</section>;
+      <Blocks text={s.text} link={link} /></section>;
   })}</>;
 });
 

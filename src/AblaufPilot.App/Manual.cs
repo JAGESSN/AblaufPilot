@@ -42,7 +42,22 @@ public static class Manual
         lock (_index)
             if (!_index.TryGetValue(lang, out x!))
                 _index[lang] = x = new(Chapters(lang).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0).Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (s.Text, 1) }))));
-        return [.. x.Find(query, max).Select(h => h.Item)];
+        return [.. x.Find(Widen(query), max).Select(h => h.Item)];
+    }
+    // People ask with other words than the manual uses.
+    static readonly HashSet<string> Filler = [.. "mein meinen meiner meinem diese dieser dieses diesen diesem macht mache machen machst kann per passiert etwas irgendwas gibt geht warum weshalb welche welcher welches welchen einfach mehr this that these those does did has have get got make makes happens happen something there why any was were".Split(' ')];
+    static readonly (string Said, string Meant)[] Same =
+    [
+        ("anleitung doku dokumentation documentation instructions", "handbuch hilfe manual help"), ("passwort passworter passwords password logins login", "kennworter zugangsdaten credentials"),
+        ("speichert gespeichert speicherort abgelegt", "liegen datenordner"), ("stored saved stores saves", "data folder"), ("rechner computer laptop", "pc"), ("aufnehmen nehme aufnahme mitschneiden", "aufzeichnen"),
+        ("admin adminrechte admins", "administratorrechte administrator"), ("breakpoint breakpoints", "f9 trying"), ("website site homepage", "web page"), ("wiederholen wiederhole repeat again", "schleife loop each jeden"),
+        ("mail mails email emails outlook", "e-mail"), ("findet finden", "gefunden"), ("find finds", "found"), ("feuern feuert ausgelost", "ausloser"), ("tastenkombination tastenkurzel hotkey shortcut", "taste auslöser key trigger"), ("drucke drucken ausdrucken gedruckt print printing", "druckt strg+p prints ctrl+p handbuch manual"), ("absturz abgesturzt fehlgeschlagen crashed failed", "fehler errors"), ("zuruckholen wiederherstellen restore", "versionen versions"),
+    ];
+    static string Widen(string query)
+    {
+        var w = TextIndex<int>.Words(query).Where(x => !Filler.Contains(x)).ToList();
+        if (w.Count == 0) return query;
+        return string.Join(" ", w.Concat(Same.Where(s => s.Said.Split(' ').Any(w.Contains)).Select(s => s.Meant)));
     }
 
     public static Chapter Split(string id, string md)

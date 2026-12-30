@@ -186,7 +186,7 @@ export function Inspector() {
   return (
     <aside className="side right">
       <div className="tabs" role="tablist">{tab('step', t('Aktion', 'Action'))}{tab('vars', t('Variablen', 'Variables'))}{tab('elements', t('Elemente', 'Elements'))}<button type="button" role="tab" className="ai" aria-selected={side === 'ai'} aria-label={t('Assistent', 'Assistant')} title={t('Assistent', 'Assistant')} onClick={() => set({ side: 'ai' })}><Sparkles /></button></div>
-      <div className="scroll" role="tabpanel">{side === 'step' ? <StepPanel /> : side === 'vars' ? <VarsPanel /> : side === 'elements' ? <ElementsPanel /> : <Assistant />}</div>
+      {side === 'ai' ? <Assistant /> : <div className="scroll" role="tabpanel">{side === 'step' ? <StepPanel /> : side === 'vars' ? <VarsPanel /> : <ElementsPanel />}</div>}
     </aside>
   );
 }

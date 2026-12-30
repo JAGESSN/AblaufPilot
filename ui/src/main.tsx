@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { assistantKey } from './Assistant';
 import { Designer, spring } from './Designer';
 import { DragLayer } from './drag';
 import { Help, helpKey, helpKeys, helpOpen, Paper, useHelpOpen } from './Help';
@@ -21,6 +22,7 @@ function keys(e: KeyboardEvent) {
   if (e.key === 'F1') return go(helpKey);
   if (mod && k === 'k') return go(() => useStore.setState({ palette: !s.palette }));
   if (s.palette) return;
+  if (mod && k === 'i') return go(assistantKey);
   if (mod && k === 'n') return go(createFlow);
   if (e.key === 'F5' && d) return go(() => (e.shiftKey ? stop() : e.altKey ? s.sel[0] && start({ startAt: s.sel[0] }) : playPause()));
   if (e.key === 'F5' || (mod && (k === 'r' || k === 'p' || k === 'f'))) return go(() => k === 'f' && (document.querySelector<HTMLInputElement>('.search input'))?.focus());

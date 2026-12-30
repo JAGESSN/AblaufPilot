@@ -7,8 +7,9 @@ using System.Text.Json.Nodes;
 // Measures how well a local model builds flows.
 //   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b small|wide [out.json] [filter]
 //   dotnet run --project tests/AblaufPilot.AiEval -- pick "wish" "step; step"   shows which actions would be offered
+//   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b questions [out.json]   asks about the manual; "search -" shows only what is looked up
 // valid: the flow passes every check. right: valid, and it contains the needed actions and values.
-if (args is ["pick", var pickWish, var pickPlan]) { Console.WriteLine(string.Join(" ", AiFlow.Pick(pickWish, pickPlan.Split("; "), []).Select(a => a.Id))); return; }
+if (args is ["pick", var pickWish, var pickPlan]) { Console.WriteLine(string.Join(" ", AiFlow.Pick(pickWish, pickPlan.Split("; ")).Select(a => a.Id))); return; }
 if (args.Length < 2) { Console.WriteLine("model small|wide [out.json] [filter]"); return; }
 var (model, way) = (args[0], args[1]);
 var http = new HttpClient { Timeout = TimeSpan.FromMinutes(12) };
@@ -19,7 +20,7 @@ async Task<string> Ask(string system, IReadOnlyList<AiTurn> turns, JsonObject sc
     var r = await http.PostAsJsonAsync("http://localhost:11434/api/chat", new
     {
         model, stream = false, format = schema, think = false, keep_alive = "10m",
-        options = new { num_ctx = way == "small" ? 8192 : 32768, temperature = 0.2, num_predict = 4000, seed = 7 },
+        options = new { num_ctx = way != "wide" ? 8192 : 32768, temperature = 0.2, num_predict = 4000, seed = 7 },
         messages = turns.Select(t => new { role = t.Role, content = t.Text }).Prepend(new { role = "system", content = system }),
     }, ct);
     var t = await r.Content.ReadAsStringAsync(ct);
@@ -31,6 +32,7 @@ async Task<string> Ask(string system, IReadOnlyList<AiTurn> turns, JsonObject sc
     return c;
 }
 
+if (way == "questions" || model == "search") { await Questions.Run(Ask, model, args.Length > 2 && args[2].EndsWith(".json") ? args[2] : null, show, args.Contains("fresh")); return; }
 L.Lang = "de";
 var results = new JsonArray();
 int valid = 0, right = 0, n = 0; var time = new List<double>();
@@ -42,7 +44,7 @@ foreach (var (task, i) in Tasks.All.Select((t, i) => (t, i + 1)).Where(x => filt
     AiAnswer? a = null; var problem = "";
     try
     {
-        a = way == "small" ? await AiFlow.Small(Ask, task.Wish, "", [], [], [], _ => { }, default) : await AiFlow.Wide(Ask, task.Wish, [], [], _ => { }, default);
+        a = way == "small" ? await AiFlow.Small(Ask, task.Wish, "", [], [], _ => { }, default) : await AiFlow.Wide(Ask, task.Wish, [], [], _ => { }, default);
     }
     catch (Exception e) { problem = e.Message; }
     var flat = a is null ? [] : FlatFlow.Flatten(a.Steps);

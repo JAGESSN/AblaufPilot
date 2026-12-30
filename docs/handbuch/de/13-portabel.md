@@ -18,6 +18,8 @@ Gibt es auf dem PC schon Flows aus einer anderen Installation, bietet die leere 
 
 ## Umziehen
 
+So kommt AblaufPilot mit allen Flows in einen anderen Ordner, auf einen Stick oder auf einen anderen PC:
+
 1. Beende AblaufPilot über das Symbol im Infobereich mit **Beenden**.
 2. Kopier die EXE und den Ordner `AblaufPilot-Daten` an den neuen Ort.
 3. Gib auf einem anderen PC die Zugangsdaten neu ein.

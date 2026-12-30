@@ -18,6 +18,8 @@ export interface TriggerInfo { trigger: Trigger; next?: string; problem?: string
 export interface AgentRequest { id: string; kind: 'run' | 'trigger' | 'change' | 'delete' | 'look'; agent: string; flow: string; notes: { action: string; text: string; risky: boolean; flow?: string }[]; rest: string[]; calls: string[]; dynamic: boolean; inputs: Record<string, string>; trigger?: Trigger; canRemember: boolean }
 export interface PastRun { flow: string; at: string; ms: number; state: 'ok' | 'failed' | 'stopped' | 'missed'; error?: string; errorStep?: string; reason: string }
 export interface AiMessage { id: string; system: string; user: string; target: string; external: boolean }
+export interface Hit { chapter: string; slug: string; title: string; in: string }
+export interface AiReply { found: boolean; text: string; places: Hit[] }
 export interface AiAnswer { text: string; variables: FlowVar[]; steps: Step[]; notes: string[]; risky: boolean }
 export interface Preview { type: string; text: string; columns?: string[]; rows?: string[][]; total?: number }
 export interface LogLine { kind: string; step?: string; text?: string; level: string; ms: number; subflow?: string; at: string }

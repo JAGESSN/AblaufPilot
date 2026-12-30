@@ -79,7 +79,7 @@ public static class AiFlow
         - {Values.Trim()}
         - Take file paths, names and texts exactly as the user wrote them.
         - Do only what was asked, with as few steps as possible. Never write a password.
-        - "text" is one short sentence for the user in {Tongue}.
+        - "text" is one short sentence for the user in {Tongue}: what the flow will do.
         """;
 
     // What a name alone does not tell. Only for actions where models went wrong.
@@ -155,9 +155,8 @@ public static class AiFlow
     }
 
     /// <param name="wish">what the user wants, in their words</param>
-    /// <param name="facts">what is known besides: existing variables, elements, a failed step</param>
-    /// <param name="use">actions that are needed in any case</param>
-    public static async Task<AiAnswer> Small(AiChat chat, string wish, string facts, IReadOnlyList<UiElement> elements, IReadOnlyList<string> known, IEnumerable<string> use, Action<string> stage, CancellationToken ct)
+    /// <param name="facts">what is known besides: existing variables and elements</param>
+    public static async Task<AiAnswer> Small(AiChat chat, string wish, string facts, IReadOnlyList<UiElement> elements, IReadOnlyList<string> known, Action<string> stage, CancellationToken ct)
     {
         stage("plan");
         var plan = new List<string>();
@@ -168,7 +167,7 @@ public static class AiFlow
             plan = JsonNode.Parse(p)?["steps"]?.AsArray().Select(x => x?.GetValue<string>() ?? "").Where(x => x.Length > 0).ToList() ?? [];
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { /* the search with the wish alone still finds most */ }
-        var pick = Pick(wish, plan, use);
+        var pick = Pick(wish, plan);
         stage("build");
         var ex = ByWish.Value.Find(wish + " " + string.Join(" ", plan), 2).Select(x => x.Item).ToList();
         if (ex.Count == 0) ex = [Examples[0]];
@@ -212,11 +211,11 @@ public static class AiFlow
     }
 
     /// <summary>The best actions of every part, taken in turns, so a long wish does not crowd out its last part.</summary>
-    public static List<ActionDef> Pick(string wish, IReadOnlyList<string> plan, IEnumerable<string> use)
+    public static List<ActionDef> Pick(string wish, IReadOnlyList<string> plan)
     {
         var r = new List<ActionDef>();
         void Add(ActionDef? a) { if (a is not null && !Hidden.Contains(a.Shape) && r.Count < MostActions && !r.Contains(a)) r.Add(a); }
-        foreach (var id in use.Concat(Basics).Concat(ByPath(wish))) Add(Host.Actions.Find(id));
+        foreach (var id in Basics.Concat(ByPath(wish))) Add(Host.Actions.Find(id));
         var parts = plan.Select(p => Host.Actions.Search(p, 5)).Append(Host.Actions.Search(wish, 8)).ToList();
         for (var i = 0; i < 8; i++) foreach (var l in parts) if (i < l.Count) Partners(l[i]);
         return r;

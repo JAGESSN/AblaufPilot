@@ -1,6 +1,8 @@
 # Assistent
 
-Beschreib in einem Satz, was passieren soll, und der Assistent baut die Schritte dafür. Er ist ab Werk aus und lässt sich ganz auf deinem PC betreiben.
+Der Assistent beantwortet Fragen zum Programm und baut Flows aus einer Beschreibung. Du öffnest ihn auf jeder Seite links unten mit **Assistent** oder mit `Strg+I`. Im Designer sitzt er rechts hinter dem Funkeln-Symbol.
+
+Die KI darin ist ab Werk aus und lässt sich ganz auf deinem PC betreiben. Ohne sie zeigt dir dasselbe Feld die passenden Stellen im Handbuch.
 
 ## Einrichten auf diesem PC
 
@@ -21,9 +23,19 @@ Claude ist ein KI-Dienst von Anthropic und versteht auch lange, verwickelte Wün
 
 Den Schlüssel speichert AblaufPilot verschlüsselt.
 
+## Fragen stellen
+
+Schreib deine Frage und drück die Eingabetaste, zum Beispiel „Wie lege ich einen Zeitplan an?“. Du kannst nachfragen, und im Designer weiß der Assistent, welche Aktion gewählt ist.
+
+![Eine Antwort mit der Stelle im Handbuch](../../bilder/frage.png)
+
+Er antwortet nur aus diesem Handbuch. Unter der Antwort steht die Stelle, ein Klick öffnet sie. Findet er nichts Passendes, sagt er das, statt zu raten.
+
+Unten im Feld siehst du, ob er deinen Text als **Frage** oder als **Flow bauen** versteht. Ein Klick darauf stellt es um. Das Gespräch endet, wenn du AblaufPilot beendest.
+
 ## Einen Flow beschreiben
 
-Der Assistent sitzt im Designer rechts hinter dem Funkeln-Symbol. Schreib, was passieren soll, und drück die Eingabetaste.
+Schreib in dasselbe Feld, was passieren soll.
 
 Gut funktionieren Wünsche, die Ort, Sache und Ziel nennen:
 
@@ -36,11 +48,20 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 ![Ein Vorschlag des Assistenten](../../bilder/assistent.png)
 
-**Einfügen** setzt die Schritte in den Flow. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
+**Einfügen** setzt die Schritte in den Flow. Ist keiner offen, legt der Assistent einen neuen an. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
 
 ## Wie gut ist er?
 
-Gemessen mit 46 Aufgaben auf einem Laptop mit 6 GB Grafikspeicher. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen. Ob auch jeder Wert darin stimmt, wurde nicht gemessen. 30 der Aufgaben kannten wir beim Entwickeln, 16 waren neu.
+**Fragen:** Gemessen mit 60 Fragen auf einem Laptop mit 6 GB Grafikspeicher, 13 davon ohne Antwort im Handbuch. „Richtig“ heißt: Er nennt die richtige Stelle. Den Wortlaut jeder Antwort haben wir nicht bewertet. An diesen Fragen haben wir Suche und Handbuch verbessert, neue Fragen treffen also etwas seltener: Bei 14 Fragen, die beim ersten Durchgang neu waren, lagen die Modelle 11- und 12-mal richtig.
+
+| Modell | Richtig | Gibt zu, dass nichts dazu dasteht | Dauer meist |
+| --- | --- | --- | --- |
+| `gemma4:e2b` | 42 von 47 | 13 von 13 | 1 Sekunde |
+| `gemma4:e4b` | 47 von 47 | 13 von 13 | 2 Sekunden |
+
+Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Antwort mit der richtigen Stelle kann ungenau sein. Wenn es darauf ankommt, lies dort nach.
+
+**Flows:** Gemessen mit 46 Aufgaben auf einem Laptop mit 6 GB Grafikspeicher. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen. Ob auch jeder Wert darin stimmt, wurde nicht gemessen. 30 der Aufgaben kannten wir beim Entwickeln, 16 waren neu.
 
 | Modell | Gültig | Richtig | Dauer meist |
 | --- | --- | --- | --- |
@@ -55,4 +76,4 @@ Diese Einstellung ist an und macht kleine Modelle erst brauchbar: AblaufPilot st
 
 ## Fehler erklären lassen
 
-Bricht ein Flow ab, steht unten **Erklären**. Der Assistent bekommt die Meldung und die betroffene Aktion und nennt Ursache und Lösung.
+Bricht ein Flow ab, steht unten **Erklären**. Der Assistent bekommt die Meldung und die Einstellungen der betroffenen Aktion und nennt Ursache und Lösung. Hier nutzt er auch, was das Modell über Windows weiß, denn nicht jede Ursache steht im Handbuch.

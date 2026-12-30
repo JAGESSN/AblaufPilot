@@ -8,6 +8,7 @@ Fast alles geht ohne Maus. Die meisten Tasten stehen auch in den Menüs und Hinw
 | --- | --- |
 | `F1` | Hilfe öffnen oder schließen |
 | `Strg+K` | Befehle öffnen |
+| `Strg+I` | Assistenten öffnen oder schließen |
 | `Strg+N` | Neuer Flow |
 | `Strg+F` | In die Suche springen |
 | `Esc` | Fenster oder Menü schließen |
