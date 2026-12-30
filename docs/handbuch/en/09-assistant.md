@@ -36,7 +36,7 @@ The assistant splits the request, builds the steps and checks them. Then you see
 
 ![A proposal from the assistant](../../bilder/assistent-en.png)
 
-**Insert** puts the steps into the flow. `Ctrl+Z` takes them back. The assistant never starts anything by itself.
+**Insert** puts the steps into the flow. `Ctrl+Z` takes them back. The assistant never starts anything by itself. It only lets local models overwrite existing files or delete for good if your request says so.
 
 ## How good is it?
 

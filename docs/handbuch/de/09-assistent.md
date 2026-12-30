@@ -36,7 +36,7 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 ![Ein Vorschlag des Assistenten](../../bilder/assistent.png)
 
-**Einfügen** setzt die Schritte in den Flow. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst.
+**Einfügen** setzt die Schritte in den Flow. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
 
 ## Wie gut ist er?
 

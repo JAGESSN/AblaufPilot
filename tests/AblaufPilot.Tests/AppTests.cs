@@ -55,6 +55,25 @@ public class AppTests
     }
 
     [Fact]
+    public void ARenamedFileIsFollowed()
+    {
+        var (a, wrong) = AiFlow.Read("""
+            {"steps":[{"action":"folder.files","params":{"folder":"C:\\x"}},{"action":"date.now","params":{}},{"action":"loop.foreach","params":{"list":"%Files%"},"steps":[
+              {"action":"var.set","params":{"name":"Neu","value":"%CurrentDateTime%.fromDate(yyyy-MM-dd)"}},
+              {"action":"var.set","params":{"name":"Name","value":"%Neu%_%CurrentItem.Name"}},
+              {"action":"file.rename","params":{"files":"%CurrentItem%","text":"%Name%"}},
+              {"action":"pdf.text","params":{"file":"%CurrentItem%"}},
+              {"action":"file.move","params":{"source":"%CurrentItem%","target":"C:\\y"}},
+              {"action":"file.delete","params":{"files":"%CurrentItem%"}}]}],"text":"Ok"}
+            """, [], [], true);
+        Assert.Empty(wrong);
+        var s = a.Steps[2].Children!;
+        Assert.Equal("%format(CurrentDateTime, 'yyyy-MM-dd')%", s[0].Params["value"]);
+        Assert.Equal("%Neu%_%CurrentItem.Name%", s[1].Params["value"]);
+        Assert.Equal(["%RenamedFiles[0]%", "%RenamedFiles%", "%MovedFiles%"], [s[3].Params["file"], s[4].Params["source"], s[5].Params["files"]]);
+    }
+
+    [Fact]
     public async Task ASmallModelIsLedAndCorrected()
     {
         var asked = new List<(string Text, string Schema)>();
@@ -73,6 +92,8 @@ public class AppTests
         Assert.Equal(["date.now", "file.if", "if.else"], a.Steps.Select(s => s.Action));
         Assert.Equal("file.move", Assert.Single(a.Steps[1].Children!).Action);
         Assert.DoesNotContain("permanent", asked[1].Schema);
+        string Exists(bool over) => AiFlow.TightSchema([Lab.Reg.Find("file.move")!], false, over).ToJsonString();
+        Assert.DoesNotContain("overwrite", Exists(false)); Assert.Contains("overwrite", Exists(true));
         Assert.True(asked.Sum(x => x.Text.Length) < 24000); // fits into a small context
     }
 

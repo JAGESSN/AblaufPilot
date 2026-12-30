@@ -31,12 +31,12 @@ public static class AiFlow
         ("steps", Arr(Obj(("action", Str), ("depth", new JsonObject { ["type"] = "integer" }), ("params", Arr(Obj(("name", Str), ("value", Str)))), ("outputs", Arr(Obj(("name", Str), ("value", Str))))))));
 
     /// <summary>For small models: only the chosen actions, each with exactly its own parameters and values. Steps lie inside each other, so nothing can end up on a wrong level.</summary>
-    public static JsonObject TightSchema(IEnumerable<ActionDef> actions, bool forever = false)
+    public static JsonObject TightSchema(IEnumerable<ActionDef> actions, bool forever = false, bool over = false)
     {
         var step = new JsonObject { ["anyOf"] = new JsonArray([.. actions.Select(a =>
         {
             var must = a.Params.Where(p => p.Required && p.When is null && (p.Default.Length == 0 || p.Type == "variable")).Select(p => (JsonNode)p.Name).ToArray();
-            var o = Obj(("action", OneOf([a.Id])), ("params", new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(a.Params.Select(p => KeyValuePair.Create(p.Name, (JsonNode?)(p.Type switch { "enum" => OneOf(p.Options!.Select(o => o.Value).Where(v => forever || v != "permanent")), "bool" => OneOf(["true", "false"]), _ => Str })))), ["required"] = new JsonArray(must), ["additionalProperties"] = false }));
+            var o = Obj(("action", OneOf([a.Id])), ("params", new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(a.Params.Select(p => KeyValuePair.Create(p.Name, (JsonNode?)(p.Type switch { "enum" => OneOf(p.Options!.Select(o => o.Value).Where(v => (forever || v != "permanent") && (over || p.Name != "exists" || v != "overwrite"))), "bool" => OneOf(["true", "false"]), _ => Str })))), ["required"] = new JsonArray(must), ["additionalProperties"] = false }));
             var p = (JsonObject)o["properties"]!;
             if (a.Outputs.Count > 0) p["outputs"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(a.Outputs.Select(x => KeyValuePair.Create(x.Name, (JsonNode?)Str))), ["additionalProperties"] = false };
             if (Holds(a)) { p["steps"] = Arr(Ref, 15); ((JsonArray)o["required"]!).Add("steps"); }
@@ -179,10 +179,11 @@ public static class AiFlow
         user.AppendLine().AppendLine("Now build this.").Append("Request: ").AppendLine(wish);
         if (facts.Length > 0) user.AppendLine(facts);
         if (plan.Count > 1) user.Append("Possible order: ").AppendLine(string.Join("; ", plan));
-        // Deleting for good only when the wish says so, the recycle bin otherwise.
+        // Deleting for good and overwriting only when the wish says so.
         var first = true;
         var forever = Regex.IsMatch(wish, "endgültig|dauerhaft|unwiderruflich|permanent|for good", RegexOptions.IgnoreCase);
-        return await Repair(chat, SmallSystem, user.ToString().Trim(), () => TightSchema(pick, forever), t =>
+        var over = Regex.IsMatch(wish, "überschr[ei]|ersetz|overwrit|replac", RegexOptions.IgnoreCase);
+        return await Repair(chat, SmallSystem, user.ToString().Trim(), () => TightSchema(pick, forever, over), t =>
         {
             var r = Read(t, elements, known, true);
             r.Wrong.AddRange(Forgotten(wish, r.Answer.Steps));
@@ -306,13 +307,25 @@ public static class AiFlow
                 v = Regex.Replace(v, @"%(\w+)%((?:\.\w+|\[[^\]%]+\])+)%", "%$1$2%"); // %Item%.Name%
                 v = Regex.Replace(v, @"%(\w+)%\.(Name|NameWithoutExtension|Extension|Size|Directory|LastModified|Count)\b", "%$1.$2%");
                 v = Regex.Replace(v, @"^%(\.\w+)%$", "$1");                            // %.jpg%
+                v = Regex.Replace(v, @"%(\w+)%?\.(?:fromDate|format|ToString)\(['""]?([^'"")%]+)['""]?\)%?", "%format($1, '$2')%"); // %Now.format(yyyy-MM-dd)%
                 v = Regex.Replace(v, @"^%[^%]+$", "$0%");                               // %Item
+                if (v.Count(c => c == '%') % 2 == 1) v = Regex.Replace(v, @"%\w+(\.\w+)*$", "$0%"); // %Date%_%Item.Name
                 v = Regex.Replace(v, @"^[:>=~]+ ?(\d+)$", "$1");                       // :1, >10
                 // %A% + %B% would be put together as text, a calculation is meant.
                 if (k is "value" or "left" or "right" && s.Action is "var.set" or "if.if" or "loop.while" && Regex.IsMatch(v, @"^(%[^%]+%|\d+(\.\d+)?)( [-+*/] (%[^%]+%|\d+(\.\d+)?))+$") && v.Contains('%')) v = "%" + v.Replace("%", "") + "%";
                 // An empty text instead of leaving the parameter out.
                 if (v.Length == 0 && Host.Actions.Find(s.Action)?.Params.Find(p => p.Name == k) is { Required: true, Default.Length: > 0 }) s.Params.Remove(k); else s.Params[k] = v;
             }
+        }
+        // A renamed or moved file is no longer where it was, but the steps after it still ask for it there.
+        for (var i = 0; i < l.Count; i++)
+        {
+            var (from, result) = l[i].Action switch { "file.rename" => ("files", "RenamedFiles"), "file.move" => ("source", "MovedFiles"), _ => ("", "") };
+            if (from.Length == 0 || l[i].Params?.GetValueOrDefault(from) is not { } old || !Regex.IsMatch(old, @"^%\w+%$")) continue;
+            var now = l[i].Outputs?.GetValueOrDefault(result)?.Trim('%', ' ') is { Length: > 0 } own ? own : result;
+            for (var j = i + 1; j < l.Count && l[j].Depth >= l[i].Depth && Host.Actions.Find(l[j].Action)?.Shape is not (Shape.Else or Shape.ElseIf); j++)
+                foreach (var p in Host.Actions.Find(l[j].Action)?.Params.Where(p => p.Type == "file") ?? [])
+                    if (l[j].Params?.GetValueOrDefault(p.Name) == old) l[j].Params![p.Name] = l[j].Action.StartsWith("file.") && p.Name is "files" or "source" ? "%" + now + "%" : "%" + now + "[0]%";
         }
         // The same step again and again is a model running in circles.
         string Key(FlatStep s) => s.Depth + s.Action + JsonSerializer.Serialize(s.Params, Json);
