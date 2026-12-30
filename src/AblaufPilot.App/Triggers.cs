@@ -160,7 +160,8 @@ public sealed class Triggers : IDisposable
         var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
         void Hit(string path) { if (!_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(path)) Queue(t, Path.GetFileName(path), path); else _waiting.TryRemove(t.Id + path, out byte _); }); }
         w.Created += (_, e) => Hit(e.FullPath);
-        w.Renamed += (_, e) => Hit(e.FullPath);
+        // Windows also reports files that only fitted under their old name.
+        w.Renamed += (_, e) => { if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath))) Hit(e.FullPath); };
         if (t.Changed) w.Changed += (_, e) => Hit(e.FullPath);
         w.Error += (_, e) => { lock (_l) _problems[t.Id] = e.GetException().Message; _tell(t.Flow + ": " + e.GetException().Message, true); };
         w.EnableRaisingEvents = true;
