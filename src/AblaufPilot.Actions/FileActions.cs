@@ -210,9 +210,11 @@ static class FileActions
         {
             var z = c.Path("archive"); var lv = Enum.Parse<CompressionLevel>(c.Text("level")); var dir = c.Runner.Host.FlowDir(c.Runner.Flow.Name);
             var items = new List<(string File, string Entry)>();
+            var empty = new List<string>();
             foreach (var item in c.List("files"))
             {
                 var p = Path.GetFullPath(Val.ToText(item).Trim().Trim('"'), dir);
+                if (Directory.Exists(p)) empty.AddRange(Directory.GetDirectories(p, "*", SearchOption.AllDirectories).Prepend(p).Where(d => !Directory.EnumerateFileSystemEntries(d).Any()).Select(d => (Path.GetFileName(p) + "/" + (d == p ? "" : Path.GetRelativePath(p, d).Replace('\\', '/') + "/"))));
                 if (Directory.Exists(p)) items.AddRange(Directory.GetFiles(p, "*", SearchOption.AllDirectories).Select(f => (f, Path.Combine(Path.GetFileName(p), Path.GetRelativePath(p, f)).Replace('\\', '/'))));
                 else if (Path.GetFileName(p).Contains('*')) items.AddRange(Directory.GetFiles(Path.GetDirectoryName(p)!, Path.GetFileName(p)).Select(f => (f, Path.GetFileName(f))));
                 else if (File.Exists(p)) items.Add((p, Path.GetFileName(p)));
@@ -227,7 +229,10 @@ static class FileActions
             }
             Directory.CreateDirectory(Path.GetDirectoryName(z)!);
             using (var a = new ZipArchive(File.Create(z), ZipArchiveMode.Create))
+            {
+                foreach (var d in empty.Distinct(StringComparer.OrdinalIgnoreCase)) a.CreateEntry(d);
                 foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase))) { c.Ct.ThrowIfCancellationRequested(); a.CreateEntryFromFile(f, Free(e), lv); }
+            }
             c.Out("ZipFile", new FileItem(z));
         });
         g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c => ZipFile.ExtractToDirectoryAsync(c.Path("archive"), c.Path("target"), c.Bool("overwrite"), c.Ct));
