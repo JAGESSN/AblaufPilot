@@ -82,12 +82,10 @@ public sealed class Ai(Func<AiSettings> settings)
         Parameter values are text. Variables and calculations go between percent signs: %Name%, %Count + 1%, %List[0]%, %Row['Column']%, %upper(Name)%. A literal percent sign is %%. Functions: {string.Join(", ", Functions.Names)}.
         Never put passwords into a flow. Do not invent UI elements: if a needed element does not exist, use a clear name for it and say in "text" that it has to be picked. Prefer actions that do not delete anything. If something is unclear, choose the simplest reading and mention it in "text".
 
-        Actions, as id (name): parameters -> outputs. * marks required, = shows the default, | separates allowed values, [x=y] means only used then.
+        Actions, as id (name): parameters -> outputs. {FlatFlow.LineLegend}
         {Catalogue.Value}
         """;
-    static readonly Lazy<string> Catalogue = new(() => string.Join("\n", Host.Actions.Actions.Values.Select(a => a.Id + " (" + a.Name.En + ")"
-        + (a.Params.Count > 0 ? ": " + string.Join(", ", a.Params.Select(p => p.Name + (p.Type == "enum" ? "=" + string.Join("|", p.Options!.Select(o => o.Value)) : p.Type == "bool" ? "=" + p.Default + "|" + (p.Default == "true" ? "false" : "true") : (p.Required ? "*" : "") + (p.Default.Length > 0 ? "=" + p.Default : "")) + (p.When is null ? "" : "[" + p.When + "]"))) : "")
-        + (a.Outputs.Count > 0 ? " -> " + string.Join(", ", a.Outputs.Select(o => o.Name)) : ""))));
+    static readonly Lazy<string> Catalogue = new(() => string.Join("\n", Host.Actions.Actions.Values.Select(FlatFlow.Line)));
 
     static object Obj(params (string Name, object Type)[] p) => new Dictionary<string, object> { ["type"] = "object", ["properties"] = p.ToDictionary(x => x.Name, x => x.Type), ["required"] = p.Select(x => x.Name).ToArray(), ["additionalProperties"] = false };
     static object Arr(object item) => new { type = "array", items = item };
@@ -152,10 +150,8 @@ public sealed class Ai(Func<AiSettings> settings)
         return r.Content.Select(c => c.TryPickText(out var t) ? t.Text : null).LastOrDefault(t => t is not null) ?? "";
     }
 
-    sealed record Pair(string Name, string? Value);
-    sealed record RawStep(string Action, int Depth, List<Pair>? Params, List<Pair>? Outputs);
     sealed record RawVar(string Name, string? Default);
-    sealed record Raw(string? Text, List<RawVar>? Variables, List<RawStep>? Steps);
+    sealed record Raw(string? Text, List<RawVar>? Variables, List<FlatStep>? Steps);
 
     /// <summary>A model can be wrong about anything, so only known actions, parameters and values pass.</summary>
     public static AiAnswer Read(string json)
@@ -163,34 +159,10 @@ public sealed class Ai(Func<AiSettings> settings)
         Raw raw;
         try { raw = JsonSerializer.Deserialize<Raw>(json, Paths.Json) ?? throw new JsonException(); }
         catch (JsonException e) { throw new FlowException(L.T("Die Antwort des Modells war nicht lesbar. Bitte noch einmal versuchen.", "The model's answer was not readable. Please try again."), e); }
-        var notes = new List<string>();
-        var root = new List<Step>();
-        var open = new Stack<(int Depth, List<Step> Kids)>();
-        var risky = false;
-        foreach (var r in raw.Steps ?? [])
-        {
-            var def = Host.Actions.Find(r.Action ?? "");
-            var st = new Step { Action = def?.Id ?? "flow.comment" };
-            if (def is null) { st.Params["text"] = L.T("Hier fehlt eine Aktion: ", "An action is missing here: ") + (r.Action ?? "").Replace("%", "%%"); notes.Add(L.T($"Die Aktion „{r.Action}“ gibt es nicht.", $"The action \"{r.Action}\" does not exist.")); }
-            else
-            {
-                risky |= def.Risky;
-                foreach (var p in r.Params ?? [])
-                {
-                    var d = def.Params.Find(x => x.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase));
-                    var v = p.Value ?? "";
-                    var ok = d is not null && (v.Contains('%') || d.Type switch { "enum" => d.Options!.Any(o => o.Value == v), "bool" => v is "true" or "false", _ => true });
-                    if (!ok) notes.Add(L.T($"{def.Name.De}: „{p.Name} = {v}“ passt nicht und wurde weggelassen.", $"{def.Name.En}: \"{p.Name} = {v}\" does not fit and was left out."));
-                    else if (v != d!.Default) st.Params[d.Name] = v;
-                }
-                foreach (var o in r.Outputs ?? [])
-                    if (def.Outputs.Find(x => x.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)) is { } d && o.Value?.Trim('%') is { Length: > 0 } v && v != d.Name) (st.Outputs ??= [])[d.Name] = v;
-            }
-            while (open.Count > 0 && open.Peek().Depth >= r.Depth) open.Pop();
-            (open.Count > 0 ? open.Peek().Kids : root).Add(st);
-            if (def?.Shape is not (null or Shape.Step or Shape.Label or Shape.Comment)) open.Push((r.Depth, st.Children = []));
-        }
+        var flaws = new List<Flaw>();
+        var steps = FlatFlow.Build(Host.Actions, raw.Steps ?? [], flaws, true);
         var vars = (raw.Variables ?? []).Where(v => !string.IsNullOrWhiteSpace(v.Name)).Select(v => new FlowVar { Name = v.Name.Trim('%', ' '), Default = v.Default ?? "" }).ToList();
-        return new(raw.Text ?? "", vars, root, notes, risky);
+        string Name(Flaw f) => Host.Actions.Find(f.Action) is { } a ? L.T(a.Name.De, a.Name.En) : f.Action;
+        return new(raw.Text ?? "", vars, steps, [.. flaws.Select(f => Name(f) + (f.Param is null ? "" : " (" + f.Param + ")") + ": " + f.Message)], All(steps).Any(s => Host.Actions.Find(s.Action)!.Risky));
     }
 }
