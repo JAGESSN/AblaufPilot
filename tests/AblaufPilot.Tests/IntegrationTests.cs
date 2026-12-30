@@ -107,6 +107,15 @@ public sealed class IntegrationTests : IDisposable
         Assert.Contains("4711", _l["OcrText"]);
     }
 
+    [Fact]
+    public void VanishedElementsAreNoError()
+    {
+        // FlaUI wraps the error Windows reports when a window closes during the search.
+        Assert.True(Uia.Gone(new FlaUI.Core.Exceptions.ElementNotAvailableException()));
+        Assert.Null(Uia.From(0x7FFFFFF0));
+        Assert.Equal(false, WindowRef.From(0x7FFFFFF0).Props["Exists"]);
+    }
+
     [Fact, Trait("Needs", "Desktop")]
     public async Task UiAutomationDrivesAWindow()
     {

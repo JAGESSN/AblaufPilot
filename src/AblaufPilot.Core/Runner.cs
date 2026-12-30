@@ -132,6 +132,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         FlowException => e.Message,
         AggregateException { InnerException: { } i } => Describe(i),
         TimeoutException => L.T("Zeitüberschreitung: ", "Timed out: ") + e.Message,
+        _ when e.GetType().Name == "ElementNotAvailableException" => L.T("Das UI-Element ist nicht mehr vorhanden.", "The UI element no longer exists."),
         // Windows sometimes reports an error without any text.
         _ => e.Message.Length > 0 ? e.Message : $"{e.GetType().Name} 0x{e.HResult:X8}",
     };

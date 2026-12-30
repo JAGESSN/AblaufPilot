@@ -77,7 +77,7 @@ public sealed class Selector
                 return c.Op switch { "*=" => v.Contains(c.Value, ic), "^=" => v.StartsWith(c.Value, ic), "$=" => v.EndsWith(c.Value, ic), "~=" => Regex.IsMatch(v, c.Value, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)), _ => v.Equals(c.Value, ic) };
             });
         }
-        catch (Exception x) when (x is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException) { return false; }
+        catch (Exception x) when (Uia.Gone(x)) { return false; }
     }
 
     static IEnumerable<AutomationElement> Candidates(AutomationElement root, Level l)
@@ -96,7 +96,7 @@ public sealed class Selector
         foreach (var r in roots)
         {
             try { res.AddRange(Candidates(r, l).Where(e => Match(e, l))); }
-            catch (System.Runtime.InteropServices.COMException) { /* the element vanished while searching */ }
+            catch (Exception x) when (Uia.Gone(x)) { /* the element vanished while searching */ }
         }
         return l.Index >= 0 ? (l.Index < res.Count ? [res[l.Index]] : []) : res;
     }
@@ -208,8 +208,18 @@ public static class Look
     public sealed record Seen(string Type, string Name, string Id, string Selector);
 
     /// <summary>Visible windows, front to back, without our own.</summary>
-    public static List<Win> Windows() => [.. from h in Native.TopWindows() let e = Uia.From(h) where e is not null && e.Properties.ProcessId.ValueOrDefault != Environment.ProcessId
-        let title = e.Properties.Name.ValueOrDefault ?? "" where title.Length > 0 && e.Properties.ClassName.ValueOrDefault is not ("Progman" or "Shell_TrayWnd") select new Win(Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), title, Selector.Build(e))];
+    public static List<Win> Windows()
+    {
+        var res = new List<Win>();
+        foreach (var h in Native.TopWindows())
+            try
+            {
+                if (Uia.From(h) is not { } e || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId || e.Properties.ClassName.ValueOrDefault is "Progman" or "Shell_TrayWnd") continue;
+                if (e.Properties.Name.ValueOrDefault is { Length: > 0 } title) res.Add(new(Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), title, Selector.Build(e)));
+            }
+            catch (Exception x) when (Uia.Gone(x)) { /* closed while we were looking */ }
+        return res;
+    }
 
     /// <summary>The elements in the order UI Automation returns them, the same order the selector's index counts in.</summary>
     public static List<Seen> Elements(AutomationElement window)
@@ -231,7 +241,9 @@ public static class Uia
     static readonly Lazy<UIA3Automation> Lazy = new(() => new() { ConnectionTimeout = TimeSpan.FromSeconds(5), TransactionTimeout = TimeSpan.FromSeconds(10) });
     public static UIA3Automation Automation => Lazy.Value;
     /// <summary>Null when the window has just closed.</summary>
-    public static AutomationElement? From(nint h) { try { return Automation.FromHandle(h); } catch (Exception x) when (x is System.Runtime.InteropServices.COMException or TimeoutException) { return null; } }
+    public static AutomationElement? From(nint h) { try { return Automation.FromHandle(h); } catch (Exception x) when (Gone(x)) { return null; } }
+    /// <summary>The window or element vanished, or its program does not answer.</summary>
+    public static bool Gone(Exception x) => x is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.FlaUIException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException;
     public static AutomationElement Desktop => Automation.GetDesktop();
 }
 
@@ -246,10 +258,15 @@ public sealed class WindowRef(nint handle) : IProps
     {
         get
         {
-            if (!Native.IsWindow(handle)) return new Obj { ["Exists"] = false };
-            var e = Element; var r = e.BoundingRectangle;
+            if (Uia.From(handle) is not { } e) return new Obj { ["Exists"] = false };
+            Rectangle r;
+            try { r = e.BoundingRectangle; } catch (Exception x) when (Uia.Gone(x)) { return new Obj { ["Exists"] = false }; }
             return new Obj { ["Exists"] = true, ["Title"] = e.Properties.Name.ValueOrDefault ?? "", ["Process"] = Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), ["Handle"] = (double)handle, ["X"] = (double)r.X, ["Y"] = (double)r.Y, ["Width"] = (double)r.Width, ["Height"] = (double)r.Height };
         }
     }
-    public override string ToString() => Native.IsWindow(handle) ? Element.Properties.Name.ValueOrDefault ?? "" : L.T("(geschlossen)", "(closed)");
+    public override string ToString()
+    {
+        try { if (Uia.From(handle) is { } e) return e.Properties.Name.ValueOrDefault ?? ""; } catch (Exception x) when (Uia.Gone(x)) { }
+        return L.T("(geschlossen)", "(closed)");
+    }
 }

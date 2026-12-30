@@ -73,7 +73,7 @@ static class Recorder
         take.Changed += n => bar.Dispatcher.BeginInvoke(() => bar.Text = L.T($"Aufnahme läuft · {n} {(n == 1 ? "Aktion" : "Aktionen")}", $"Recording · {n} {(n == 1 ? "action" : "actions")}"));
         // One worker keeps the order of what happened.
         var work = System.Threading.Channels.Channel.CreateUnbounded<Action>();
-        var worker = Task.Run(async () => { await foreach (var a in work.Reader.ReadAllAsync()) try { a(); } catch (Exception e) when (e is COMException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException) { /* the element is gone, nothing to record */ } });
+        var worker = Task.Run(async () => { await foreach (var a in work.Reader.ReadAllAsync()) try { a(); } catch (Exception e) when (Uia.Gone(e)) { /* the element is gone, nothing to record */ } });
 
         (Tracker.Hit Hit, string Before)? field = null;
         static string Value(Tracker.Hit h) => h.Secret ? "" : h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "";

@@ -13,7 +13,7 @@ static class UiActions
     static List<AutomationElement> FindAll(Ctx c, string p, bool window)
     {
         var v = c.Value(p);
-        if (v is WindowRef w) return Native.IsWindow(w.Handle) ? [w.Element] : [];
+        if (v is WindowRef w) return Uia.From(w.Handle) is { } known ? [known] : [];
         var name = Val.ToText(v);
         var e = c.Runner.Element(name);
         if (e.Kind == "web") throw new FlowException(L.T($"„{name}“ ist ein Web-Element. Dafür die Browser-Aktionen verwenden.", $"\"{name}\" is a web element. Use the browser actions for it."));
@@ -58,7 +58,7 @@ static class UiActions
     }
     static Point Center(AutomationElement e)
     {
-        try { if (e.Patterns.ScrollItem.IsSupported && e.Properties.IsOffscreen.ValueOrDefault) e.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (Exception x) when (x is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
+        try { if (e.Patterns.ScrollItem.IsSupported && e.Properties.IsOffscreen.ValueOrDefault) e.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (Exception x) when (Uia.Gone(x) || x is InvalidOperationException) { }
         if (e.TryGetClickablePoint(out var p)) return p;
         var r = e.BoundingRectangle;
         if (r.IsEmpty) throw new FlowException(L.T("Das Element ist nicht sichtbar.", "The element is not visible."));
@@ -90,7 +90,7 @@ static class UiActions
         static bool WinState(Ctx c)
         {
             var l = FindAll(c, "window", true);
-            return c.Text("state") switch { "closed" => l.Count == 0, "focused" => l.Any(x => x.Properties.NativeWindowHandle.ValueOrDefault == Native.GetForegroundWindow()), _ => l.Count > 0 };
+            return c.Text("state") switch { "closed" => l.Count == 0, "focused" => Native.GetForegroundWindow() is var front && l.Any(x => { try { return x.Properties.NativeWindowHandle.ValueOrDefault == front; } catch (Exception e) when (Uia.Gone(e)) { return false; } }), _ => l.Count > 0 };
         }
         g.Add("if", "Wenn Fenster", "If window", Shape.If).Win().Enum("state", "Prüfen", "Check", states).If(WinState);
         g.Add("wait", "Auf Fenster warten", "Wait for window").Win().Enum("state", "Bis es", "Until it", states).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(WinState(c)), c.Num("timeout"), 300));
@@ -206,6 +206,10 @@ static class UiActions
         static bool Has(Ctx c)
         {
             var l = FindAll(c, "element", false);
+            try { return Now(c, l); } catch (Exception x) when (Uia.Gone(x)) { return c.Text("state") == "missing"; }
+        }
+        static bool Now(Ctx c, List<AutomationElement> l)
+        {
             return c.Text("state") switch { "missing" => l.Count == 0, "enabled" => l.Any(x => x.IsEnabled), "text" => l.Any(x => TextOf(x).Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase)), _ => l.Count > 0 };
         }
         string[] st = ["exists|Vorhanden ist|Exists", "missing|Nicht vorhanden ist|Does not exist", "enabled|Aktiviert ist|Is enabled", "text|Text enthält|Contains text"];
