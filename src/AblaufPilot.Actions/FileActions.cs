@@ -97,7 +97,8 @@ static class FileActions
                     string b = Path.GetFileNameWithoutExtension(f), e = Path.GetExtension(f), t = c.Text("text");
                     var name = c.Text("mode") switch
                     {
-                        "name" => (n > 1 ? Path.GetFileNameWithoutExtension(t) + "_" + n : Path.GetFileNameWithoutExtension(t)) + (Path.HasExtension(t) ? Path.GetExtension(t) : e),
+                        // Only something that looks like an extension replaces the old one, not the year in "Bericht 30.12.2026".
+                        "name" => System.Text.RegularExpressions.Regex.Match(t, @"\.(7z|[A-Za-z][A-Za-z0-9]{0,4})$") is { Success: true } x ? t[..x.Index] + (n > 1 ? "_" + n : "") + x.Value : t + (n > 1 ? "_" + n : "") + e,
                         "prefix" => t + b + e, "suffix" => b + t + e, "replace" => b.Replace(t, c.Text("with")) + e, "extension" => b + "." + t.TrimStart('.'),
                         "date" => b + "_" + DateTime.Now.ToString(c.Text("format")) + e, _ => b + "_" + n + e,
                     };

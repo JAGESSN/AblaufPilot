@@ -156,5 +156,10 @@ public sealed class RegressionTests : IDisposable
         File.WriteAllText(_l.At("a.xml"), $"<?xml version=\"1.0\" encoding=\"{says}\"?><a>ü</a>", Encoding.GetEncoding(page));
         await _l.Ok(S("xml.read", "file=a.xml"), S("xml.getValue", "xml=%XmlDocument%", "xpath=/a")); Assert.Equal("ü", _l["XmlElementValue"]);
     }
+    [Theory] [InlineData("Bericht 30.12.2026", "Bericht 30.12.2026.pdf")] [InlineData("Neu", "Neu.pdf")] [InlineData("Neu.txt", "Neu.txt")] [InlineData("Dr. Meier", "Dr. Meier.pdf")]
+    public async Task Renaming_keeps_the_extension(string text, string want)
+    {
+        File.WriteAllText(_l.At("a.pdf"), "x"); await _l.Ok(S("file.rename", "files=a.pdf", "mode=name", "text=" + text)); Assert.Equal(want, string.Join(",", Directory.GetFiles(_l.Dir).Select(Path.GetFileName)));
+    }
     // ----
 }
