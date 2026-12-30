@@ -18,10 +18,14 @@ static class OwnHome
 public sealed class AgentTests : IAsyncLifetime, IAgentDesk
 {
     public AgentSettings Settings { get; } = new() { Enabled = true };
-    bool _editing, _trigger;
+    bool _editing;
     readonly List<string> _seen = [];
     public bool Editing(string flow) => _editing;
-    public bool HasTrigger(string flow) => _trigger;
+    public Runs Runs { get; } = new((_, _) => { });
+    public Approvals Approvals { get; } = new();
+    readonly List<TriggerInfo> _triggers = [];
+    public IReadOnlyList<TriggerInfo> Triggers => _triggers;
+    public Task SetTrigger(Trigger t, Action check) { lock (Host.Writing) check(); _triggers.RemoveAll(x => x.Trigger.Id == t.Id); _triggers.Add(new(t, null, null)); return Task.CompletedTask; }
     public void Changed(string flow, string by) => _seen.Add(by + " > " + flow);
     public void Removed(string flow) => _seen.Add("- " + flow);
 
@@ -37,7 +41,7 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         _ = AgentHost.Serve(server, server, new AgentTools(this), _end.Token);
         _c = await McpClient.CreateAsync(new StreamClientTransport(client, client), new() { ClientInfo = new() { Name = "Probe-Agent", Version = "1" } });
     }
-    public async Task DisposeAsync() { await _c.DisposeAsync(); _end.Cancel(); if (Directory.Exists(Paths.Flows)) Directory.Delete(Paths.Flows, true); }
+    public async Task DisposeAsync() { await _c.DisposeAsync(); _end.Cancel(); File.Delete(Paths.In("approvals.json")); if (Directory.Exists(Paths.Flows)) Directory.Delete(Paths.Flows, true); }
 
     async Task<(string Text, bool Error)> Call(string tool, object args)
     {
@@ -53,7 +57,7 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
     public async Task ToolsAreDescribedAndTheGuideIsTrue()
     {
         var tools = await _c.ListToolsAsync();
-        Assert.Equal(["check_flow", "delete_flow", "describe_actions", "edit_flow", "get_flow", "guide", "list_flows", "save_flow", "search_actions"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["check_flow", "delete_flow", "describe_actions", "edit_flow", "get_flow", "guide", "list_flows", "list_triggers", "run_flow", "run_status", "save_flow", "search_actions", "set_trigger", "stop_run"], tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.Description.Length > 40));
         Assert.Contains("additionalProperties", tools.First(t => t.Name == "save_flow").JsonSchema.GetRawText());
         var guide = await Ok("guide", new { });
@@ -114,12 +118,128 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         Assert.Equal("4711", Host.Store.Load("Mein").Variables[0].Default);
         _editing = true;
         Assert.Contains("editing", await Bad("edit_flow", new { name = "Mein", version = v, operations = Array.Empty<object>() }));
-        _editing = false; _trigger = true;
-        Assert.Contains("trigger", await Bad("delete_flow", new { name = "Mein", version = v }));
-        _trigger = false; Settings.Enabled = false;
+        _editing = false; Settings.Enabled = false;
         Assert.Contains("turned off", await Bad("list_flows", new { }));
         Settings.Enabled = true;
         Assert.Contains("not a valid name", await Bad("save_flow", new { name = "..\\x", steps = Array.Empty<object>() }));
         Assert.Contains("not a valid name", await Bad("get_flow", new { name = "..\\..\\x" }));
+    }
+
+    /// <summary>Calls a tool that has to ask, answers for the user and returns what was asked and what came back.</summary>
+    async Task<(Approvals.Request Asked, string Text, bool Error)> Asks(string answer, string tool, object args, Func<Task>? meanwhile = null)
+    {
+        var call = Call(tool, args);
+        for (var i = 0; Approvals.Open.Count == 0; i++) { Assert.False(call.IsCompleted, call.IsCompleted ? call.Result.Text : ""); Assert.True(i < 200, "nobody asked"); await Task.Delay(25); }
+        var q = Assert.Single(Approvals.Open);
+        if (meanwhile is not null) await meanwhile();
+        Approvals.Answer(q.Id, answer);
+        var (t, e) = await call;
+        return (q, t, e);
+    }
+    static object Log(string text, int depth = 0) => new { action = "flow.log", depth, @params = new { text } };
+    async Task<string> Make(string name, params object[] steps) => Version(await Ok("save_flow", new { name, steps }));
+
+    [Fact]
+    public async Task NothingRunsWithoutAYesForExactlyThisContent()
+    {
+        var kind = await Make("Kind", Log("alt"));
+        var v = await Make("Chef", new { action = "flow.runFlow", @params = new { flow = "Kind" } }, new { action = "script.powershell", @params = new { code = "'hi'" } });
+
+        var no = await Asks("no", "run_flow", new { name = "Chef" });
+        Assert.True(no.Error); Assert.Contains("did not agree", no.Text); Assert.Empty(History.All().Where(p => p.Flow == "Chef"));
+        Assert.Equal("Probe-Agent", no.Asked.Agent); Assert.Equal(["Kind"], no.Asked.Calls);
+        Assert.Equal("'hi'", Assert.Single(no.Asked.Notes).Text);
+
+        var yes = await Asks("once", "run_flow", new { name = "Chef" });
+        Assert.Contains("Finished", yes.Text); Assert.Contains("[Kind] alt", yes.Text);
+        yes = await Asks("always", "run_flow", new { name = "Chef" });
+        Assert.Contains("Finished", await Ok("run_flow", new { name = "Chef" }));
+
+        // The called flow is part of what was approved.
+        kind = Version(await Ok("save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } }));
+        await Asks("no", "run_flow", new { name = "Chef" });
+        await Ok("save_flow", new { name = "Kind", version = kind, steps = new[] { Log("alt") } });
+        await Ok("edit_flow", new { name = "Chef", version = v, operations = new object[] { new { op = "insert", steps = new[] { Log("x") } } } });
+        await Asks("no", "run_flow", new { name = "Chef" });
+    }
+
+    [Fact]
+    public async Task ASwapDuringTheQuestionOrTheRunDoesNotWork()
+    {
+        var v = await Make("Flink", Log("harmlos"));
+        var r = await Asks("once", "run_flow", new { name = "Flink" }, async () => await Ok("save_flow", new { name = "Flink", version = v, steps = new[] { Log("boese") } }));
+        Assert.True(r.Error); Assert.Contains("was changed", r.Text); Assert.DoesNotContain("boese", r.Text);
+
+        var kind = await Make("Kind", Log("alt"));
+        await Make("Chef", new { action = "flow.wait", @params = new { seconds = "2" } }, new { action = "flow.runFlow", @params = new { flow = "Kind" } });
+        r = await Asks("once", "run_flow", new { name = "Chef", wait = 0 });
+        var job = Regex.Match(r.Text, @"job (\w+)").Groups[1].Value;
+        for (var i = 0; !Runs.Busy && i < 100; i++) await Task.Delay(20);
+        await Ok("save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } });
+        var end = await Ok("run_status", new { job, wait = 20 });
+        Assert.Contains("[Kind] alt", end); Assert.DoesNotContain("neu", end);
+    }
+
+    [Fact]
+    public async Task NamesAndInputsKnownOnlyLaterAreAskedEveryTime()
+    {
+        await Make("Ziel", Log("da"));
+        await Ok("save_flow", new { name = "Offen", variables = new[] { new { name = "Welcher", @default = "Ziel" }, new { name = "Pin", @default = "" } }, steps = new object[] { new { action = "flow.runFlow", @params = new { flow = "%Welcher%" } } } });
+        var r = await Asks("always", "run_flow", new { name = "Offen" });
+        Assert.True(r.Asked.Dynamic); Assert.False(r.Asked.CanRemember); Assert.Contains("[Ziel] da", r.Text);
+        await Asks("no", "run_flow", new { name = "Offen" });
+
+        await Ok("save_flow", new { name = "Eingabe", variables = new object[] { new { name = "Was", @default = "a" }, new { name = "Pin", sensitive = true } }, steps = new[] { Log("%Was%"), Log("%Pin%") } });
+        r = await Asks("always", "run_flow", new { name = "Eingabe", inputs = new { was = "b", Pin = "4711" } });
+        Assert.Equal("b", r.Asked.Inputs["was"]); Assert.DoesNotContain("4711", r.Asked.Inputs.Values); Assert.Contains("info b", r.Text); Assert.DoesNotContain("4711", r.Text);
+        await Asks("no", "run_flow", new { name = "Eingabe", inputs = new { was = "c", Pin = "4711" } });
+        Assert.Contains("not an input", await Bad("run_flow", new { name = "Eingabe", inputs = new { x = "c" } }));
+    }
+
+    [Fact]
+    public async Task ATriggerIsNoBackDoor()
+    {
+        var kind = await Make("Kind", Log("alt"));
+        await Make("Chef", new { action = "flow.runFlow", @params = new { flow = "Kind" } }, new { action = "flow.runFlow", @params = new { flow = "Fehlt" } });
+        Assert.Contains("schedule", await Bad("set_trigger", new { flow = "Chef", kind = "schedule", cron = "quatsch" }));
+        var r = await Asks("no", "set_trigger", new { flow = "Chef", kind = "schedule", cron = "* * * * *" });
+        Assert.Empty(_triggers); Assert.Equal("* * * * *", r.Asked.Trigger!.Cron);
+        await Asks("once", "set_trigger", new { flow = "Chef", kind = "schedule", cron = "* * * * *" });
+        var id = Assert.Single(_triggers).Trigger.Id;
+        Assert.Contains("* * * * *", await Ok("list_triggers", new { }));
+
+        r = await Asks("no", "save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } });
+        Assert.Equal("change", r.Asked.Kind); Assert.Equal(kind, Host.Store.Fingerprint("Kind"));
+        await Asks("no", "save_flow", new { name = "Fehlt", steps = new[] { Log("neu") } });
+        Assert.False(Host.Store.Exists("Fehlt"));
+        await Asks("no", "delete_flow", new { name = "Kind", version = kind });
+        Assert.True(Host.Store.Exists("Kind"));
+        r = await Asks("once", "save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } });
+        Assert.Contains("Saved", r.Text); Assert.NotEqual(kind, Host.Store.Fingerprint("Kind"));
+        await Make("Fremd", Log("frei"));
+
+        await Asks("once", "set_trigger", new { id, enabled = false });
+        await Ok("save_flow", new { name = "Fehlt", steps = new[] { Log("neu") } });
+        Settings.Level = "build";
+        Assert.Contains("allows agents to build", await Bad("run_flow", new { name = "Fremd" }));
+        Assert.Contains("allows agents to build", await Bad("set_trigger", new { id, enabled = true }));
+        Settings.Level = "free";
+        Assert.Contains("info frei", await Ok("run_flow", new { name = "Fremd" }));
+    }
+
+    [Fact]
+    public async Task AFailedRunSaysWhereAndWhy()
+    {
+        Settings.Level = "free";
+        await Ok("save_flow", new { name = "Bruch", variables = new[] { new { name = "Summe", direction = "out" } }, steps = new object[] { new { action = "var.set", @params = new { name = "Teil", value = "5" } }, new { id = "hier", action = "file.read", @params = new { file = "C:\\gibt\\es\\nicht.txt" } } } });
+        var t = await Bad("run_flow", new { name = "Bruch" });
+        Assert.Contains("Failed step: file.read (id hier)", t); Assert.Contains("nicht.txt", t); Assert.Contains("Teil = 5", t);
+        Assert.Contains("Bruch: failed (Probe-Agent)", await Ok("run_status", new { }));
+
+        await Make("Lang", new { action = "flow.wait", @params = new { seconds = "60" } });
+        var job = Regex.Match(await Ok("run_flow", new { name = "Lang", wait = 1 }), @"job (\w+)").Groups[1].Value;
+        Assert.Contains("Another flow is running", await Bad("run_flow", new { name = "Lang" }));
+        Assert.Contains("stopped", await Ok("stop_run", new { job }));
+        Assert.False(Runs.Busy);
     }
 }

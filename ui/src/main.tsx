@@ -8,6 +8,7 @@ import { Home, SettingsPage, Shell } from './Home';
 import { Palette } from './Palette';
 import { createFlow, dismiss, duplicateSteps, init, pack, paste, playPause, redo, deleteSteps, start, stepOnce, stop, t, toggleBreak, toggleSteps, undo, useStore } from './store';
 import { HistoryPage, TriggersPage } from './Triggers';
+import { Requests } from './Requests';
 import { PopLayer } from './ui';
 import './style.css';
 
@@ -54,7 +55,7 @@ function App() {
     return () => { window.removeEventListener('keydown', keys); for (const n of ['copy', 'cut', 'paste'] as const) document.removeEventListener(n, clip); window.removeEventListener('dragover', no); window.removeEventListener('drop', no); };
   }, []);
   if (!ready) return null;
-  return <MotionConfig reducedMotion="user" key={settings.language}>{view === 'designer' ? <Designer /> : <Shell>{view === 'settings' ? <SettingsPage /> : view === 'triggers' ? <TriggersPage /> : view === 'history' ? <HistoryPage /> : <Home />}</Shell>}<Palette /><DragLayer /><PopLayer /><Toasts /></MotionConfig>;
+  return <MotionConfig reducedMotion="user" key={settings.language}>{view === 'designer' ? <Designer /> : <Shell>{view === 'settings' ? <SettingsPage /> : view === 'triggers' ? <TriggersPage /> : view === 'history' ? <HistoryPage /> : <Home />}</Shell>}<Palette /><DragLayer /><PopLayer /><Toasts /><Requests /></MotionConfig>;
 }
 const el = document.getElementById('root')!;
 init().then(() => createRoot(el).render(<App />), e => { el.textContent = String(e.message ?? e); });

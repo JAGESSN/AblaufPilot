@@ -16,16 +16,20 @@ public interface IAgentDesk
     AgentSettings Settings { get; }
     /// <summary>The user is typing in this flow right now.</summary>
     bool Editing(string flow);
-    bool HasTrigger(string flow);
+    Runs Runs { get; }
+    Approvals Approvals { get; }
+    IReadOnlyList<TriggerInfo> Triggers { get; }
+    /// <param name="check">runs right before, while nobody else can change flows</param>
+    Task SetTrigger(Trigger t, Action check);
     void Changed(string flow, string by);
     void Removed(string flow);
 }
 
 /// <summary>The tools agents see. Descriptions and results are written for language models: short, exact, and every error says what to do next.</summary>
-public sealed class AgentTools(IAgentDesk desk)
+public sealed partial class AgentTools(IAgentDesk desk)
 {
-    public const string Instructions = "AblaufPilot automates Windows desktops: files, Excel, PDF, browser, any window. Call 'guide' once before building a flow. Typical order: search_actions, describe_actions, save_flow, fix the reported problems with edit_flow. Never guess action ids or parameter names.";
-    static readonly JsonSerializerOptions Json = new(Paths.Json) { TypeInfoResolver = new DefaultJsonTypeInfoResolver(), Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    public const string Instructions = "AblaufPilot automates Windows desktops: files, Excel, PDF, browser, any window. Call 'guide' once before building a flow. Typical order: search_actions, describe_actions, save_flow, fix the reported problems with edit_flow, run_flow to test it. Never guess action ids or parameter names.";
+    static readonly JsonSerializerOptions Json = new(Paths.Json) { TypeInfoResolver = new DefaultJsonTypeInfoResolver(), Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new LooseMap() } };
     static FlowStore Store => Host.Store;
     const string Mask = "•••";
 
@@ -37,9 +41,10 @@ public sealed class AgentTools(IAgentDesk desk)
     }));
 
     static CallToolResult Say(string text, bool error = false) => new() { Content = [new TextContentBlock { Text = text }], IsError = error };
+    static string Off => L.T("Der Zugriff für Agenten ist ausgeschaltet. Bitte den Menschen, ihn in AblaufPilot unter Einstellungen → Agenten einzuschalten.", "Access for agents is turned off. Ask the user to turn it on in AblaufPilot under Settings → Agents.");
     CallToolResult Do(Func<string> f)
     {
-        if (!desk.Settings.Enabled) return Say(L.T("Der Zugriff für Agenten ist ausgeschaltet. Bitte den Menschen, ihn in AblaufPilot unter Einstellungen → Agenten einzuschalten.", "Access for agents is turned off. Ask the user to turn it on in AblaufPilot under Settings → Agents."), true);
+        if (!desk.Settings.Enabled) return Say(Off, true);
         try { return Say(f()); }
         catch (Exception e) { return Say(Runner.Describe(e), true); }
     }
@@ -51,7 +56,7 @@ public sealed class AgentTools(IAgentDesk desk)
         # AblaufPilot flows
 
         A flow has subflows; "Main" runs first. A subflow is a flat list of steps in order:
-        {"action": "file.read", "depth": 0, "params": {"path": "C:\\a.txt"}, "outputs": {"FileContents": "Text"}}
+        {"action": "file.read", "depth": 0, "params": {"file": "C:\\a.txt"}, "outputs": {"FileContents": "Text"}}
         - action: exact id from search_actions.
         - depth: nesting level, 0 is the top. Steps inside a loop, condition, case, region or error block have the depth of that step plus one.
         - params: values are always text. Leave out parameters that keep their default.
@@ -84,7 +89,8 @@ public sealed class AgentTools(IAgentDesk desk)
         1. search_actions with a few words per task, then describe_actions for the ones you use.
         2. save_flow. It rejects unknown actions and parameters and lists remaining problems.
         3. Change existing flows with edit_flow rather than sending everything again. The user can undo and go back to earlier versions.
-        4. Tell the user in one or two sentences what the flow does and what they have to set up.
+        4. run_flow tests it. The user usually has to agree first; the result names the failed step and the log. Before a test, tell the user what will happen to their files or programs.
+        5. Tell the user in one or two sentences what the flow does and what they have to set up.
         """);
 
     static string Head(ActionDef a) => a.Id + " | " + L.T(a.Name.De, a.Name.En) + (a.Risky ? " | RISKY: deletes or ends something" : "");
@@ -115,7 +121,7 @@ public sealed class AgentTools(IAgentDesk desk)
     public CallToolResult ListFlows() => Do(() =>
     {
         var l = Store.List().OrderBy(f => f.Name).ToList();
-        return l.Count == 0 ? "There are no flows yet." : string.Join("\n", l.Select(f => JsonSerializer.Serialize(new { name = f.Name, description = f.Description, steps = f.Steps, modified = f.Modified.ToString("yyyy-MM-dd HH:mm"), trigger = desk.HasTrigger(f.Name) }, Json)));
+        return l.Count == 0 ? "There are no flows yet." : string.Join("\n", l.Select(f => JsonSerializer.Serialize(new { name = f.Name, description = f.Description, steps = f.Steps, modified = f.Modified.ToString("yyyy-MM-dd HH:mm"), trigger = Triggered(f.Name) }, Json)));
     });
 
     [McpServerTool(Name = "get_flow", Title = "Read a flow", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("The whole flow: version, inputs and outputs, subflows with their steps, UI elements and current problems.")]
@@ -150,10 +156,9 @@ public sealed class AgentTools(IAgentDesk desk)
     public sealed record NewVariable(string Name, [property: Description("in, out or inout")] string Direction = "in", string Default = "", string Description = "", [property: Description("Hides the value in logs")] bool Sensitive = false);
 
     [McpServerTool(Name = "save_flow", Title = "Create or replace a flow", Destructive = false, OpenWorld = false), Description("Creates a flow, or replaces an existing one completely. Unknown actions or parameters are rejected and nothing is saved. Returns the new version and remaining problems.")]
-    public CallToolResult SaveFlow(McpServer server, [Description("Name of the flow, as the user should see it")] string name, [Description("Steps of the subflow 'Main'")] FlatStep[]? steps = null, [Description("Only for flows with several subflows, instead of 'steps'")] NewSubflow[]? subflows = null,
-        [Description("One sentence on what the flow does")] string? description = null, [Description("Inputs and outputs. Leave out to keep the existing ones.")] NewVariable[]? variables = null, [Description("Needed when the flow exists: the version from get_flow")] string? version = null) => Do(() =>
+    public Task<CallToolResult> SaveFlow(McpServer server, [Description("Name of the flow, as the user should see it")] string name, [Description("Steps of the subflow 'Main'")] FlatStep[]? steps = null, [Description("Only for flows with several subflows, instead of 'steps'")] NewSubflow[]? subflows = null,
+        [Description("One sentence on what the flow does")] string? description = null, [Description("Inputs and outputs. Leave out to keep the existing ones.")] NewVariable[]? variables = null, [Description("Needed when the flow exists: the version from get_flow")] string? version = null, CancellationToken ct = default) => Change(server, name = name.Trim(), version, old =>
     {
-        name = name.Trim();
         FlowStore.CheckName(name);
         if (steps is null == subflows is null) throw new FlowException("Give either 'steps' or 'subflows'.");
         var flaws = new List<string>();
@@ -161,18 +166,15 @@ public sealed class AgentTools(IAgentDesk desk)
         if (subs.All(s => s.Name != "Main")) flaws.Add("The subflow 'Main' is missing.");
         if (subs.GroupBy(s => s.Name.ToLowerInvariant()).Any(g => g.Count() > 1)) flaws.Add("Two subflows have the same name.");
         Reject(flaws);
-        lock (Host.Writing)
+        return new()
         {
-            var old = Store.Exists(name) ? Store.Load(name) : null;
-            if (old is not null) Guard(name, version);
-            var f = new Flow { Name = name, Description = description ?? old?.Description ?? "", Subflows = subs, Variables = variables is null ? old?.Variables ?? [] : [.. variables.Select(v => new FlowVar
+            Name = name, Description = description ?? old?.Description ?? "", Subflows = subs, Variables = variables is null ? old?.Variables ?? [] : [.. variables.Select(v => new FlowVar
             {
                 Name = v.Name.Trim('%', ' '), Direction = v.Direction is "in" or "out" or "inout" ? v.Direction : throw new FlowException("direction must be in, out or inout."), Description = v.Description, Sensitive = v.Sensitive,
                 Default = v.Default == Mask ? old?.Variables.Find(x => x.Name == v.Name)?.Default ?? "" : v.Default,
-            })] };
-            return Write(f, old is not null, server);
-        }
-    });
+            })],
+        };
+    }, ct);
 
     public sealed record Edit([property: Description("insert, replace, remove, move, or set (changes only the given params, outputs, disabled or onError of one step)")] string Op,
         [property: Description("Id of the step to change, or the step next to which to insert")] string? Step = null, [property: Description("For insert and move: after (default), before, inside (at the end of a container), start or end (of the subflow)")] string? Where = null,
@@ -181,21 +183,17 @@ public sealed class AgentTools(IAgentDesk desk)
         [property: System.Text.Json.Serialization.JsonConverter(typeof(LooseMap)), Description("For set")] OrderedDictionary<string, string>? Outputs = null, [property: Description("For set")] bool? Disabled = null, [property: Description("For set. Mode 'stop' without retries removes it.")] ErrorPolicy? OnError = null);
 
     [McpServerTool(Name = "edit_flow", Title = "Change steps of a flow", Destructive = false, OpenWorld = false), Description("Changes single steps of one subflow. All operations are applied in order, or none if one does not fit. Container steps take their content along; an 'if' takes its else branches along when removed or moved.")]
-    public CallToolResult EditFlow(McpServer server, [Description("Name of the flow")] string name, [Description("Version from get_flow or from the last change")] string version, Edit[] operations, [Description("Created when it does not exist")] string subflow = "Main") => Do(() =>
+    public Task<CallToolResult> EditFlow(McpServer server, [Description("Name of the flow")] string name, [Description("Version from get_flow or from the last change")] string version, Edit[] operations, [Description("Created when it does not exist")] string subflow = "Main", CancellationToken ct = default) => Change(server, name, version, old =>
     {
-        lock (Host.Writing)
-        {
-            var f = Store.Load(name);
-            Guard(name, version);
-            var sub = f.Subflows.Find(s => s.Name.Equals(subflow, StringComparison.OrdinalIgnoreCase));
-            if (sub is null) f.Subflows.Add(sub = new() { Name = subflow.Trim() });
-            var flaws = new List<string>();
-            var n = 0;
-            foreach (var o in operations) Apply(sub, o, "Operation " + ++n, flaws);
-            Reject(flaws);
-            return Write(f, true, server);
-        }
-    });
+        var f = old ?? Store.Load(name);
+        var sub = f.Subflows.Find(s => s.Name.Equals(subflow, StringComparison.OrdinalIgnoreCase));
+        if (sub is null) f.Subflows.Add(sub = new() { Name = subflow.Trim() });
+        var flaws = new List<string>();
+        var n = 0;
+        foreach (var o in operations) Apply(sub, o, "Operation " + ++n, flaws);
+        Reject(flaws);
+        return f;
+    }, ct);
 
     static List<Step>? ListOf(List<Step> l, string? id, out int at)
     {
@@ -257,12 +255,7 @@ public sealed class AgentTools(IAgentDesk desk)
     }
 
     [McpServerTool(Name = "delete_flow", Title = "Delete a flow", Destructive = true, OpenWorld = false), Description("Moves a flow to the Windows recycle bin. Only when the user asked for it.")]
-    public CallToolResult DeleteFlow([Description("Name of the flow")] string name, [Description("Version from get_flow")] string version) => Do(() =>
-    {
-        lock (Host.Writing) { Guard(name, version); Host.Recycle(name); }
-        desk.Removed(name);
-        return "'" + name + "' is in the recycle bin.";
-    });
+    public Task<CallToolResult> DeleteFlow(McpServer server, [Description("Name of the flow")] string name, [Description("Version from get_flow")] string version, CancellationToken ct = default) => Change(server, name, version, old => old is null ? Store.Load(name) : null, ct);
 
     static List<Step> Build(FlatStep[] steps, List<string> flaws, string where)
     {
@@ -280,14 +273,14 @@ public sealed class AgentTools(IAgentDesk desk)
         if (string.IsNullOrEmpty(version)) throw new FlowException("The flow '" + name + "' already exists. Read it with get_flow and pass its version, or choose another name.");
         if (version != now) throw new FlowException("The flow has changed since you read it. Call get_flow again, then repeat the change.");
         if (desk.Editing(name)) throw new FlowException("The user is editing this flow right now. Wait a few seconds, call get_flow again, then repeat the change.");
-        if (desk.HasTrigger(name)) throw new FlowException("An active trigger starts this flow, so changes would run unseen. Ask the user to pause the trigger first.");
     }
-    string Write(Flow f, bool existed, McpServer server)
+    string Write(string name, Flow? f, bool existed, string by)
     {
+        if (f is null) { Host.Recycle(name); desk.Removed(name); return "'" + name + "' is in the recycle bin."; }
         foreach (var g in f.Subflows.SelectMany(s => Every(s.Steps)).GroupBy(s => s.Id)) foreach (var s in g.Skip(1)) s.Id = Step.NewId();
-        if (existed) Store.Backup(f.Name, Who(server));
+        if (existed) Store.Backup(f.Name, by);
         Store.Save(f);
-        desk.Changed(f.Name, Who(server));
+        desk.Changed(f.Name, by);
         return "Saved '" + f.Name + "', version " + Store.Fingerprint(f.Name) + ".\n" + string.Join("\n", f.Subflows.Select(s => s.Name + ": " + string.Join(", ", FlatFlow.Flatten(s.Steps).Select((x, i) => "#" + (i + 1) + " " + new string('>', x.Depth) + x.Action + " (" + x.Id + ")")))) + "\n" + Problems(f);
     }
 }

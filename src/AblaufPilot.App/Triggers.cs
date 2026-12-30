@@ -17,8 +17,9 @@ public sealed class Trigger
     public string Hotkey { get; set; } = "";
 }
 
-/// <summary>One line per finished run, newest 500 are kept.</summary>
-/// <summary>Reason: "@manual", "@cli", "@hotkey", "@start", "@schedule" or the name of the file that triggered the run.</summary>
+public sealed record TriggerInfo(Trigger Trigger, DateTimeOffset? Next, string? Problem);
+
+/// <summary>One line per finished run, newest 500 are kept. Reason: "@manual", "@cli", "@hotkey", "@start", "@schedule", the file that triggered the run or the agent that started it.</summary>
 public sealed record Past(string Flow, DateTime At, double Ms, string State, string? Error, string? ErrorStep, string Reason);
 public static class History
 {
@@ -84,11 +85,9 @@ public sealed class Triggers : IDisposable
 
     public bool Any { get { lock (_l) return _all.Any(t => t.Enabled && t.Kind != "start"); } }
 
-    public bool Active(string flow) { lock (_l) return _all.Any(t => t.Enabled && t.Flow.Equals(flow, StringComparison.OrdinalIgnoreCase)); }
-
-    public object List()
+    public List<TriggerInfo> List()
     {
-        lock (_l) return _all.Select(t => new { trigger = t, next = t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : (DateTimeOffset?)null, problem = _problems.GetValueOrDefault(t.Id) }).ToList();
+        lock (_l) return _all.Select(t => new TriggerInfo(t, t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : null, _problems.GetValueOrDefault(t.Id))).ToList();
     }
 
     static CronExpression Cron(string s)
@@ -110,10 +109,7 @@ public sealed class Triggers : IDisposable
     /// <summary>Must run on the window thread, hotkeys belong to it.</summary>
     public void Set(Trigger t)
     {
-        if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
-        if (t.Kind == "schedule") Cron(t.Cron);
-        if (t.Kind == "hotkey") Hotkey(t.Hotkey);
-        if (t.Kind == "file" && !Directory.Exists(t.Folder)) throw new FlowException(L.T($"Den Ordner „{t.Folder}“ gibt es nicht.", $"The folder \"{t.Folder}\" does not exist."));
+        Check(t);
         // The flow gets the file as an input, so it needs a place for it.
         if (t.Kind == "file" && Host.Store.Load(t.Flow) is var f && !f.Variables.Any(v => v.Name.Equals("TriggerFile", StringComparison.OrdinalIgnoreCase)))
         {
@@ -122,6 +118,13 @@ public sealed class Triggers : IDisposable
         }
         lock (_l) { var i = _all.FindIndex(x => x.Id == t.Id); if (i < 0) _all.Add(t); else _all[i] = t; }
         Save();
+    }
+    public static void Check(Trigger t)
+    {
+        if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
+        if (t.Kind == "schedule") Cron(t.Cron);
+        if (t.Kind == "hotkey") Hotkey(t.Hotkey);
+        if (t.Kind == "file" && !Directory.Exists(t.Folder)) throw new FlowException(L.T($"Den Ordner „{t.Folder}“ gibt es nicht.", $"The folder \"{t.Folder}\" does not exist."));
     }
     public void Remove(string id) { lock (_l) _all.RemoveAll(t => t.Id == id); Save(); }
     public void Renamed(string from, string to) { lock (_l) foreach (var t in _all.Where(t => t.Flow.Equals(from, StringComparison.OrdinalIgnoreCase))) t.Flow = to; Save(); }

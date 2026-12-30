@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
 import { all, copyOf, find, insert, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
-import type { ActionDef, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
+import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
 export interface Run { flow: string; state: 'running' | 'paused'; current?: string }
@@ -16,11 +16,13 @@ interface State {
   doc: Doc | null; past: Doc[]; future: Doc[]; sub: string; sel: string[]; closed: Set<string>; issues: Issue[]; saving: boolean;
   breaks: Set<string>; run: Run | null; result: Result | null; times: Record<string, number>; log: LogLine[]; vars: Record<string, Preview>;
   side: Side; drawer: 'log' | 'issues' | null; palette: boolean; fresh: boolean; toasts: Toast[];
+  /** Questions of agents, and a counter that grows when triggers changed outside the page. */
+  requests: AgentRequest[]; triggers: number;
 }
 export const useStore = create<State>(() => ({
-  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, ai: { provider: 'off', url: '', model: '' } }, flows: [], view: 'flows',
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '' } }, flows: [], view: 'flows',
   doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
-  breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [],
+  breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [], requests: [], triggers: 0,
 }));
 const get = useStore.getState, set = useStore.setState;
 
@@ -47,7 +49,11 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 export async function init() {
   const d = await call<any>('init');
   set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions });
+  const requests = await ask<AgentRequest[]>('agent.requests');
+  if (requests) set({ requests });
 }
+on('agent.requests', (d: { list: AgentRequest[] }) => set({ requests: d.list }));
+on('triggers', () => set(s => ({ triggers: s.triggers + 1 })));
 export async function setSettings(p: Partial<Settings>) {
   const settings = { ...get().settings, ...p };
   set({ settings });

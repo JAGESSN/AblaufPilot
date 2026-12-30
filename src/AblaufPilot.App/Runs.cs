@@ -20,25 +20,29 @@ public sealed class Runs(Action<string, object> send)
         if (TryStart(name, o, "@manual") is null) throw new FlowException(L.T("Es läuft bereits ein Flow.", "A flow is already running."));
     }
     /// <summary>Null when another flow is running, otherwise a task that ends with the run.</summary>
-    public Task? TryStart(string name, RunOptions o, string reason)
+    /// <param name="host">where the flow comes from, usually the store</param>
+    /// <param name="watch">sees every event of this run</param>
+    public Task<RunResult>? TryStart(string name, RunOptions o, string reason, IRunHost? host = null, Action<RunEvent>? watch = null, CancellationToken stop = default)
     {
-        var cts = new CancellationTokenSource();
+        host ??= new Host();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
         lock (_l)
         {
             if (_cts is not null) return null;
             _cts = cts; _gate = new();
         }
         Runner r;
-        try { r = new(Host.Actions, Host.Store.Load(name), new Host(), o) { Gate = _gate }; }
+        try { r = new(Host.Actions, host.LoadFlow(name), host, o) { Gate = _gate }; }
         catch { Done(); throw; }
         r.Event += Collect;
+        if (watch is not null) r.Event += watch;
         var at = DateTime.Now;
         send("run", new { state = "started", flow = name });
         Changed?.Invoke(true);
         return Task.Run(async () =>
         {
             RunResult? res = null;
-            try { res = await r.RunAsync(cts.Token); }
+            try { return res = await r.RunAsync(cts.Token); }
             finally
             {
                 Flush(); Done(); Changed?.Invoke(false);

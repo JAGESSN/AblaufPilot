@@ -29,13 +29,14 @@ public sealed class MainWindow : Window
         _tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); _tray.Text = "AblaufPilot"; _tray.Visible = true;
         _tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Front(); };
         Menu();
+        _api.Approvals.Changed += () => Dispatcher.BeginInvoke(Attention);
         Closing += (_, e) =>
         {
-            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any) return;
+            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any && !_api.AgentConnected) return;
             e.Cancel = true; Hide();
             if (_told) return;
             _told = true;
-            _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, damit deine Auslöser funktionieren.", "Keeps running in the tray so your triggers work."), System.Windows.Forms.ToolTipIcon.Info);
+            _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, für deine Auslöser und verbundene Agenten.", "Keeps running in the tray, for your triggers and connected agents."), System.Windows.Forms.ToolTipIcon.Info);
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += Changed;
         Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _api.Runs.Stop(); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
@@ -54,9 +55,38 @@ public sealed class MainWindow : Window
     }
     public void Front()
     {
+        ShowActivated = true;
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+    }
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
+    (bool Hidden, nint Before)? _asked;
+    /// <summary>
+    /// An agent asks: the window comes up without taking the keyboard, so nobody says yes by typing elsewhere. Afterwards everything is as before,
+    /// because the flow may need the windows that were there.
+    /// </summary>
+    void Attention()
+    {
+        var open = _api.Approvals.Open;
+        if (open.Count > 0 && _asked is null)
+        {
+            var me = new WindowInteropHelper(this).Handle;
+            if (IsActive) return;
+            _asked = (!IsVisible || WindowState == WindowState.Minimized, GetForegroundWindow() is var h && h != me ? h : 0);
+            ShowActivated = false;
+            Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Topmost = true; Topmost = false;
+            _tray.ShowBalloonTip(8000, "AblaufPilot", L.T($"{open[0].Agent} bittet um Freigabe.", $"{open[0].Agent} asks for approval."), System.Windows.Forms.ToolTipIcon.Info);
+        }
+        else if (open.Count == 0 && _asked is { } a)
+        {
+            _asked = null;
+            if (a.Hidden) Hide();
+            if (a.Before != 0) SetForegroundWindow(a.Before);
+        }
     }
     async Task<object?> Aside(Func<Task<object?>> work)
     {

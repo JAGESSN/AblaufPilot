@@ -9,6 +9,8 @@ public sealed class AgentSettings
 {
     /// <summary>Off until the user turns it on.</summary>
     public bool Enabled { get; set; }
+    /// <summary>build: never start anything | ask: only with the user's yes | free</summary>
+    public string Level { get; set; } = "ask";
 }
 
 /// <summary>
@@ -21,6 +23,8 @@ public sealed class AgentHost : IDisposable
     public static string PipeName => "AblaufPilot-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Paths.Data.ToLowerInvariant())))[..16];
     readonly CancellationTokenSource _end = new();
     readonly Func<AgentTools> _tools;
+    int _guests;
+    public bool Connected => _guests > 0;
 
     /// <param name="tools">makes the tools for one connection</param>
     public AgentHost(Func<AgentTools> tools) { _tools = tools; _ = Task.Run(Listen); }
@@ -33,7 +37,12 @@ public sealed class AgentHost : IDisposable
             var p = new NamedPipeServerStream(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try { await p.WaitForConnectionAsync(_end.Token); }
             catch (Exception e) when (e is OperationCanceledException or IOException) { await p.DisposeAsync(); continue; }
-            _ = Task.Run(async () => { await using (p) try { await Serve(p, p, _tools(), _end.Token); } catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { } });
+            _ = Task.Run(async () => 
+            {
+                Interlocked.Increment(ref _guests);
+                await using (p) try { await Serve(p, p, _tools(), _end.Token); } catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
+                Interlocked.Decrement(ref _guests);
+            });
         }
     }
 
@@ -46,7 +55,7 @@ public sealed class AgentHost : IDisposable
         };
         await using var t = new StreamServerTransport(input, output, "ablaufpilot");
         await using var s = McpServer.Create(t, o);
-        await s.RunAsync(ct);
+        try { await s.RunAsync(ct); } finally { tools.Leave(); }
     }
 
     public void Dispose() => _end.Cancel();

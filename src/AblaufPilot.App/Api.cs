@@ -18,7 +18,10 @@ public sealed class Api : IAgentDesk, IDisposable
 
     AgentSettings IAgentDesk.Settings => Settings.Agents;
     bool IAgentDesk.Editing(string flow) => _editing.TryGetValue(flow, out var at) && DateTime.Now - at < TimeSpan.FromSeconds(10);
-    public bool HasTrigger(string flow) => Triggers.Active(flow);
+    IReadOnlyList<TriggerInfo> IAgentDesk.Triggers => Triggers.List();
+    Task IAgentDesk.SetTrigger(Trigger t, Action check) => _ui(() => { lock (Host.Writing) { check(); Triggers.Set(t); } _send("triggers", new { }); return null; });
+    public Approvals Approvals { get; } = new();
+    public bool AgentConnected => _agents.Connected;
     void IAgentDesk.Changed(string flow, string by) => _send("flow.changed", new { name = flow, by });
     void IAgentDesk.Removed(string flow) => _send("flow.removed", new { name = flow });
     public void Dispose() { _agents.Dispose(); Triggers.Dispose(); }
@@ -81,6 +84,10 @@ public sealed class Api : IAgentDesk, IDisposable
         On("trigger.delete", a => { Triggers.Remove(S(a, "id")); return Triggers.List(); });
         On("cron.next", a => Triggers.Upcoming(S(a, "cron"), 3));
         On("history", _ => History.All());
+
+        Approvals.Changed += () => _send("agent.requests", new { list = Approvals.Open });
+        On("agent.requests", _ => Approvals.Open);
+        Do("agent.answer", a => Approvals.Answer(S(a, "id"), S(a, "answer")));
 
         // Picking and recording: the window steps aside and comes back with the result.
         _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") == "web" ? await Recorder.PickWeb(S(a, "url")) : await Picker.Desktop()); };

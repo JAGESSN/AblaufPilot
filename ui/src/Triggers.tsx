@@ -14,7 +14,7 @@ const days = () => t('So Mo Di Mi Do Fr Sa', 'Su Mo Tu We Th Fr Sa').split(' ');
 
 /** The simple schedules the form can show; everything else stays a cron expression. */
 
-function tell(x: Trigger): string {
+export function tell(x: Trigger): string {
   if (x.kind === 'start') return t('Beim Start von AblaufPilot', 'When AblaufPilot starts');
   if (x.kind === 'hotkey') return x.hotkey.replace('Ctrl', t('Strg', 'Ctrl')).replace('Shift', t('Umschalt', 'Shift'));
   if (x.kind === 'file') return (x.changed ? t('Neue oder geänderte Datei: ', 'New or changed file: ') : t('Neue Datei: ', 'New file: ')) + x.folder.replace(/\\$/, '') + '\\' + (x.pattern || '*');
@@ -71,8 +71,8 @@ function Form({ x: start, done }: { x: Trigger; done: (l: TriggerInfo[]) => void
 }
 
 export function TriggersPage() {
-  const [list, setList] = useState<TriggerInfo[] | null>(null), run = useStore(s => s.run);
-  useEffect(() => { void ask<TriggerInfo[]>('triggers').then(l => l && setList(l)); }, [run]);
+  const [list, setList] = useState<TriggerInfo[] | null>(null), run = useStore(s => s.run), stamp = useStore(s => s.triggers);
+  useEffect(() => { void ask<TriggerInfo[]>('triggers').then(l => l && setList(l)); }, [run, stamp]);
   const open = (at: HTMLElement, x?: Trigger) => popAt(at, <Form x={x ?? { id: newId(), flow: useStore.getState().flows[0]?.name ?? '', kind: 'schedule', enabled: true, cron: '0 8 * * 1,2,3,4,5', folder: '', pattern: '*.*', changed: false, hotkey: '' }} done={setList} />, 360);
   return (
     <div className="page narrow"><header className="hero"><h1>{t('Auslöser', 'Triggers')}</h1><button type="button" className="primary" onClick={e => open(e.currentTarget)}><Plus />{t('Neuer Auslöser', 'New trigger')}</button></header>
