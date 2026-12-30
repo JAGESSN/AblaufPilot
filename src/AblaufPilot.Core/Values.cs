@@ -349,10 +349,10 @@ public static partial class Val
         const int maxRows = 200;
         return v switch
         {
-            Table t => new { type = TypeName(v), text = $"{t.Rows.Count} × {t.Columns.Count}", columns = t.Columns, rows = t.Rows.Take(maxRows).Select(r => r.Select(c => Short(c, 200))), total = t.Rows.Count },
-            List<object?> l => new { type = TypeName(v), text = L.T($"{l.Count} Einträge", $"{l.Count} items"), rows = l.Take(maxRows).Select(c => new[] { Short(c, 500) }), total = l.Count },
-            TableRow r => new { type = TypeName(v), text = Short(v, 200), columns = r.Table.Columns, rows = new[] { r.Cells.Select(c => Short(c, 200)) }, total = 1 },
-            Obj o => new { type = TypeName(v), text = L.T($"{o.Count} Felder", $"{o.Count} fields"), rows = o.Take(maxRows).Select(k => new[] { k.Key, Short(k.Value, 500) }), total = o.Count },
+            Table t => new { type = TypeName(v), text = $"{t.Rows.Count} × {t.Columns.Count}", columns = t.Columns.ToArray(), rows = t.Rows.Take(maxRows).Select(r => r.Select(c => Short(c, 200)).ToArray()).ToArray(), total = t.Rows.Count },
+            List<object?> l => new { type = TypeName(v), text = L.T($"{l.Count} Einträge", $"{l.Count} items"), rows = l.Take(maxRows).Select(c => new[] { Short(c, 500) }).ToArray(), total = l.Count },
+            TableRow r => new { type = TypeName(v), text = Short(v, 200), columns = r.Table.Columns.ToArray(), rows = new[] { r.Cells.Select(c => Short(c, 200)).ToArray() }, total = 1 },
+            Obj o => new { type = TypeName(v), text = L.T($"{o.Count} Felder", $"{o.Count} fields"), rows = o.Take(maxRows).Select(k => new[] { k.Key, Short(k.Value, 500) }).ToArray(), total = o.Count },
             byte[] b => new { type = TypeName(v), text = $"{b.Length} Bytes" },
             _ => new { type = TypeName(v), text = ToText(v) is { Length: > 4000 } s ? s[..4000] + "…" : ToText(v) },
         };

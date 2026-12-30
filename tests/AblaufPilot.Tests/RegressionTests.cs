@@ -199,5 +199,11 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("excel.open", "mode=new"), S("excel.addSheet", "name=Zwei"), S("excel.save", "file=a.xlsx"), S("excel.close"), S("excel.open", "file=a.xlsx", "sheet=2"), S("excel.activeSheet")); Assert.Equal("Zwei", _l["SheetName"]);
     }
+    [Fact] public void Preview_is_a_snapshot()
+    {
+        var l = new List<object?> { 1d }; var t = new Table(["a"]); t.AddRow([1d]); var o = new Obj { ["a"] = 1d };
+        var p = new[] { Val.Preview(l), Val.Preview(t), Val.Preview(o) }; var before = System.Text.Json.JsonSerializer.Serialize(p);
+        l.Add(2d); t.AddRow([2d]); t.AddColumn("b"); o["b"] = 2d; Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(p));
+    }
     // ----
 }
