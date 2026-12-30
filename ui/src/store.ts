@@ -92,7 +92,8 @@ export async function renameFlow(from: string, to: string) {
   const flows = await ask<FlowInfo[]>('flow.rename', { name: from, to });
   if (!flows) return;
   const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
-  set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }) }));
+  set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }), ...(s.run?.flow === from && { run: { ...s.run, flow: to } }) }));
+  if (shown === from) shown = to;
   const breaks = localStorage.getItem('breaks:' + from);
   if (breaks) localStorage.setItem('breaks:' + to, breaks);
   localStorage.removeItem('breaks:' + from);
@@ -356,7 +357,10 @@ export const stop = () => get().run && ask('run.stop');
 
 on('notice', d => toast(d.text, d.bad));
 on('run', d => {
-  const s = get(), here = s.doc?.flow.name === d.flow;
+  const s = get();
+  // The run keeps the name it started with, although the flow may have a new one by now.
+  if (d.state !== 'started' && s.run) d = { ...d, flow: s.run.flow };
+  const here = s.doc?.flow.name === d.flow;
   // The log tells the whole story of a run: start, whatever it reports, and how it ended.
   const line = (text: string, level = 'info', step?: string): LogLine => ({ kind: 'log', text, level, step, ms: 0, at: d.at });
   if (d.state === 'started') {

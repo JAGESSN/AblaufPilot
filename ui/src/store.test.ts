@@ -62,3 +62,12 @@ test('opening the flow that runs keeps what it has said so far', async () => {
   event('steps', { events: [{ kind: 'log', text: 'zwei' }], vars: {} });
   expect(get().log.map(l => l.text)).toEqual(['Gestartet', 'eins', 'zwei']);
 });
+
+test('a flow renamed while it runs stays the running one', async () => {
+  file('A', [s('a')]); await S.openFlow('A');
+  event('run', { state: 'started', flow: 'A', at: '' });
+  await S.renameFlow('A', 'B');
+  expect(get().run!.flow).toBe('B');
+  event('run', { state: 'finished', flow: 'A', ok: true, ms: 1, at: '' });
+  expect(get().result!.ok).toBe(true); expect(get().toasts).toEqual([]);
+});
