@@ -308,5 +308,16 @@ public sealed class RegressionTests : IDisposable
         Assert.Contains("kein gültiger Bereich", r.Error);
     }
     [Fact] public async Task Row_zero_is_explained() { foreach (var a in new[] { "excel.insertRow", "excel.deleteRow" }) { var r = await _l.Try(F([S("excel.open", "mode=new"), S(a, "row=0")])); Assert.Contains("keine Zeile", r.Error); } }
+    [Fact] public async Task A_disabled_If_switches_its_Else_off_too()
+    {
+        Step yes = S("if.if", "left=1", "op=eq", "right=1").With(S("var.set", "name=A", "value=1")), no = S("if.if", "left=1", "op=eq", "right=2").With(S("var.set", "name=B", "value=1")), off = S("if.if", "left=1", "op=eq", "right=2").With(S("var.set", "name=C", "value=1"));
+        off.Disabled = true;
+        foreach (var first in new[] { yes, no })
+        {
+            var f = F([first, off, S("if.else").With(S("var.set", "name=D", "value=1"))]);
+            Assert.True((await _l.Try(f)).Ok); Assert.False(_l.Vars.ContainsKey("D"));
+            Assert.Empty(Validator.Check(Lab.Reg, f, []));
+        }
+    }
     // ----
 }

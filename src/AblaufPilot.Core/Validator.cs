@@ -48,7 +48,7 @@ public static class Validator
                 var chain = false;
                 foreach (var s in steps)
                 {
-                    if (s.Disabled == true) continue;
+                    if (s.Disabled == true) { if (reg.Find(s.Action)?.Shape == Shape.If) chain = true; continue; }
                     void Add(string level, string? p, string de, string en) => issues.Add(new(level, sub.Name, s.Id, p, L.T(de, en)));
                     var d = reg.Find(s.Action);
                     if (d is null) { Add("error", null, $"Unbekannte Aktion „{s.Action}“.", $"Unknown action \"{s.Action}\"."); chain = false; continue; }

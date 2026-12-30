@@ -166,3 +166,8 @@ test('closing the window saves what was typed last', async () => {
   event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: false }]));
   expect(get().toasts.at(-1)!.action).toBeTruthy(); get().toasts.at(-1)!.action!.run();
 });
+
+test('switching an If off takes its branches along', async () => {
+  file('A', IF); await S.openFlow('A'); set({ sel: ['i'] }); S.toggleSteps();
+  expect(main().map(x => !!x.disabled)).toEqual([false, true, true, false]); S.toggleSteps(); expect(main().some(x => x.disabled)).toBe(false);
+});

@@ -182,7 +182,12 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         for (; i < steps.Count; i++)
         {
             var s = steps[i];
-            if (s.Disabled == true) continue;
+            if (s.Disabled == true)
+            {
+                // Its branches are off with it. Otherwise they would belong to an If further up.
+                if (registry.Find(s.Action)?.Shape == Shape.If) chain = true;
+                continue;
+            }
             var def = registry.Find(s.Action) ?? throw Fail(s, L.T($"Unbekannte Aktion „{s.Action}“.", $"Unknown action \"{s.Action}\"."));
             if (def.Shape == Shape.Comment) continue;
             if (def.Shape is Shape.Else or Shape.ElseIf)

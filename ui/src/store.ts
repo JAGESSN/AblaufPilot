@@ -237,7 +237,7 @@ export function deleteSteps(ids = get().sel) {
 export function duplicateSteps(ids = get().sel) { const p = pack(ids); if (p) place(p.steps, ids); }
 export function toggleSteps(ids = get().sel) {
   const l = stepsOf(get()), off = !ids.every(i => find(l, i)?.step.disabled);
-  edit(x => ids.reduce((a, i) => update(a, i, s => { const { disabled: _, ...r } = s; return off ? { ...r, disabled: true } : r; }), x));
+  edit(x => [...branches(ids)].reduce((a, i) => update(a, i, s => { const { disabled: _, ...r } = s; return off ? { ...r, disabled: true } : r; }), x));
 }
 /** Up or down among the siblings, an If together with its branches. */
 export function nudge(dir: -1 | 1) {
