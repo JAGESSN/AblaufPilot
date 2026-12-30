@@ -171,7 +171,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             {
                 var sig = await RunList(inner, sub, start[1..]);
                 if (sig == Sig.Goto && FindLabel(steps) is var at and >= 0) i = at;
-                else if (sig is Sig.Break or Sig.Continue) i++;
+                else if (sig is Sig.Break or Sig.Continue && registry.Find(steps[i].Action)?.Shape == Shape.Loop) i++;
                 else if (sig != Sig.None) return sig;
                 else i++;
                 chain = true; // skip Else branches that belong to the block we started in
