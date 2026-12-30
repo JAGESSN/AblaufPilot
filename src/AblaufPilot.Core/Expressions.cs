@@ -255,7 +255,7 @@ public static class Expr
         object? Primary()
         {
             var t = Cur;
-            if (t.Type == T.Num) { _i++; return double.Parse(t.Text, CultureInfo.InvariantCulture); }
+            if (t.Type == T.Num) { _i++; return double.TryParse(t.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var num) ? num : throw Err($"„{t.Text}“ ist keine Zahl. Text und Datum gehören in Anführungszeichen", $"\"{t.Text}\" is not a number. Text and dates belong in quotes"); }
             if (t.Type == T.Str) { _i++; return t.Text; }
             if (Op("(")) { var v = Or(); Need(")"); return v; }
             if (Op("[")) return Items("]");

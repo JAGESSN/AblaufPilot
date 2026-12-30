@@ -98,5 +98,9 @@ public sealed class RegressionTests : IDisposable
         var v = new Dictionary<string, object?> { ["Leer"] = new List<object?>() }; Assert.Equal(want, Val.ToText(Expr.Eval(t, v.TryGetValue)));
     }
     [Fact] public void Unneeded_parts_are_still_checked() => Assert.NotNull(Expr.Check("%1 = 1 or gibtsnicht(1)%", []));
+    [Theory] [InlineData("%30.12.2026%")] [InlineData("%1.2.3%")] public void A_bare_date_is_reported_as_a_mistake(string t)
+    {
+        Assert.NotNull(Expr.Check(t, [])); Assert.Throws<FlowException>(() => Expr.Eval(t, (string _, out object? v) => { v = null; return false; }));
+    }
     // ----
 }
