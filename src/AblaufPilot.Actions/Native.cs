@@ -119,7 +119,7 @@ public static class Native
         if (name.Length is 2 or 3 && name[0] is 'F' or 'f' && int.TryParse(name[1..], out var f) && f is >= 1 and <= 24) return 0x6F + f;
         throw new FlowException(L.T($"Taste „{name}“ ist unbekannt. Beispiele: Enter, F5, Ctrl+Shift+S", $"Key \"{name}\" is unknown. Examples: Enter, F5, Ctrl+Shift+S"));
     }
-    public static int[] Combo(string s) => s.Split('+', StringSplitOptions.RemoveEmptyEntries).Select(Vk).ToArray();
+    public static int[] Combo(string s) => (s.Trim() is var t && (t == "+" || t.EndsWith("++")) ? t[..^1] + "Plus" : t).Split('+', StringSplitOptions.RemoveEmptyEntries).Select(Vk).ToArray();
     public static async Task Press(int[] keys, CancellationToken ct)
     {
         var down = new Stack<int>();
