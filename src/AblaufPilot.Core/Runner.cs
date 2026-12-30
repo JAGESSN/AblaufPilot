@@ -230,7 +230,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         Emit(new(RunEventKind.Resumed, s.Id));
     }
 
-    async Task<Sig> RunStep(Step s, ActionDef def, Subflow sub, Action<bool> setChain)
+    async Task<Sig> RunStep(Step s, ActionDef def, Subflow sub, Action<bool> setChain, bool inSwitch = false)
     {
         _ct.ThrowIfCancellationRequested();
         await Halt(s, sub);
@@ -242,7 +242,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         {
             try
             {
-                var sig = await Execute(s, def, sub, setChain);
+                var sig = await Execute(s, def, sub, setChain, inSwitch);
                 Emit(new(RunEventKind.StepDone, s.Id, Ms: System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds));
                 return sig;
             }
@@ -272,7 +272,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         }
     }
 
-    async Task<Sig> Execute(Step s, ActionDef def, Subflow sub, Action<bool> setChain)
+    async Task<Sig> Execute(Step s, ActionDef def, Subflow sub, Action<bool> setChain, bool inSwitch)
     {
         var c = new Ctx(this, s, def);
         var kids = s.Children ?? [];
@@ -289,6 +289,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             case Shape.Switch: return await RunSwitch(c, kids, sub);
             case Shape.Loop: return await RunLoop(c, kids, sub);
             case Shape.OnError: return await RunGuarded(c, kids, sub);
+            case Shape.Case or Shape.Default when inSwitch: return await RunList(kids, sub, null);
             case Shape.Case or Shape.Default: throw new FlowException(L.T("Diese Aktion gehört in eine Fallunterscheidung.", "This action belongs inside a switch."));
         }
         switch (s.Action)
@@ -321,14 +322,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         return fallback is null ? Sig.None : await RunCase(fallback, sub);
     }
 
-    async Task<Sig> RunCase(Step k, Subflow sub)
-    {
-        await Halt(k, sub);
-        Emit(new(RunEventKind.Step, k.Id, Subflow: sub.Name));
-        var sig = await RunList(k.Children ?? [], sub, null);
-        Emit(new(RunEventKind.StepDone, k.Id));
-        return sig;
-    }
+    Task<Sig> RunCase(Step k, Subflow sub) => RunStep(k, registry.Find(k.Action)!, sub, _ => { }, inSwitch: true);
 
     /// <summary>Starts at a case or inside it. The cases beside it stay out, as in a normal run.</summary>
     async Task<Sig> StartCase(Step k, Subflow sub, List<int> start)

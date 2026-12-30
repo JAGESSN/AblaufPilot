@@ -34,4 +34,17 @@ public sealed class KernFixTests : IDisposable
         var f = F(S("flow.onError", "retries=1", "delay=0", "then=stop").With(S("var.increase", "name=N"), check)); f.Variables = [new() { Name = "N", Default = "0" }];
         var r = await _l.Try(f, new() { StartAt = check.Id }); Assert.True(r.Ok, r.Error); Assert.Equal("1", _l["N"]);
     }
+    // ---- on error at a case
+    [Theory] [InlineData("if.case")] [InlineData("if.default")] public async Task On_error_works_at_a_case(string kind)
+    {
+        Step Case(params Step[] kids) => (kind == "if.case" ? S(kind, "value=a") : S(kind)).With(kids);
+        await _l.Ok(S("if.switch", "value=a").With(Case(S("flow.throw", "message=x")).Err("continue")), S("var.set", "name=E", "value=1")); Assert.Equal("1", _l["E"]);
+        await _l.Ok(S("if.switch", "value=a").With(Case(S("flow.throw", "message=x")).Err("goto", "Ende")), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=Ende")); Assert.False(_l.Vars.ContainsKey("Falsch"));
+        await _l.Ok(S("var.set", "name=N", "value=0"), S("if.switch", "value=a").With(Case(S("var.increase", "name=N"), S("if.if", "left=%N%", "op=lt", "right=2").With(S("flow.throw", "message=x"))).Err("stop", retries: 1))); Assert.Equal("2", _l["N"]);
+    }
+    [Fact] public async Task An_error_in_a_case_names_the_step_inside()
+    {
+        var bad = S("flow.throw", "message=x"); var r = await _l.Try(S("if.switch", "value=a").With(S("if.case", "value=a").With(bad))); Assert.Equal(("x", bad.Id), (r.Error, r.ErrorStep));
+    }
+    [Fact] public async Task A_case_outside_a_switch_is_still_refused() => Assert.Contains("Fallunterscheidung", await _l.Fails(S("if.case", "value=a")));
 }
