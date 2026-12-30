@@ -15,6 +15,7 @@ public static class Validator
         {
             foreach (var s in steps)
             {
+                if (s.Disabled == true) continue;
                 if (reg.Find(s.Action) is { } d)
                 {
                     foreach (var o in d.Outputs) known.Add(s.Outputs is { } so && so.TryGetValue(o.Name, out var n) ? n.Trim().Trim('%') : o.Name);

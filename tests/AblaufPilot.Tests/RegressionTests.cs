@@ -319,5 +319,10 @@ public sealed class RegressionTests : IDisposable
             Assert.Empty(Validator.Check(Lab.Reg, f, []));
         }
     }
+    [Fact] public void A_variable_set_only_by_a_disabled_action_is_reported()
+    {
+        var set = S("var.set", "name=A", "value=1"); set.Disabled = true;
+        Assert.Contains(Validator.Check(Lab.Reg, F([set, S("flow.log", "text=%A%")]), []), i => i.Message.Contains("„A“"));
+    }
     // ----
 }
