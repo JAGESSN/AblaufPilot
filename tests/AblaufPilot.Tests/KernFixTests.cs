@@ -141,4 +141,9 @@ public sealed class KernFixTests : IDisposable
     [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('30.12.2026', 'yyyy')%", "2026")] [InlineData("%format('3.5', 'dd.MM.')%", "03.05.")]
     public void Format_knows_numbers_from_dates(string t, string want) => Assert.Equal(want, Ev(t));
     [Fact] public void Format_keeps_a_secret_number_secret() => Assert.Equal("42,00", Bare(Ev("%format(N, '0.00')%", ("N", new SecretText("42")))));
+    // ---- IBAN
+    [Theory] [InlineData("Konto AT61 1904 3002 3457 3201 COBADEFF", "AT61 1904 3002 3457 3201")] [InlineData("AT611904300234573201 BIC COBADEFF", "AT611904300234573201")] [InlineData("DE89 3704 0044 0532 0130 00 BIC", "DE89 3704 0044 0532 0130 00")]
+    [InlineData("BE68 5390 0754 7034 AT61 1904 3002 3457 3201 DE89 3704 0044 0532 0130 00", "BE68 5390 0754 7034|AT61 1904 3002 3457 3201|DE89 3704 0044 0532 0130 00")] [InlineData("AT611904300234573201 BE68539007547034 DE89370400440532013000", "AT611904300234573201|BE68539007547034|DE89370400440532013000")]
+    [InlineData("GB29 NWBK 6016 1331 9268 19.", "GB29 NWBK 6016 1331 9268 19")] [InlineData("AT61 1904 3002 3457 3202", "AT61 1904 3002 3457 3202")] [InlineData("AT61 1904 3002 3457 3202 BE68 5390 0754 7034", "AT61 1904 3002 3457 3202|BE68 5390 0754 7034")] [InlineData("nichts", "")]
+    public async Task Ibans_are_found_exactly(string text, string want) { await _l.Ok(S("text.entities", "kind=iban", "text=" + text)); Assert.Equal(want, string.Join("|", ((List<object?>)_l.Vars["Entities"]!).Select(Val.ToText))); }
 }

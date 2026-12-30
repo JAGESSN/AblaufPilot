@@ -16,6 +16,47 @@ static class TextActions
     static CultureInfo Culture(Ctx c) => CultureInfo.GetCultureInfo(c.Text("culture") switch { "en" => "en-US", "inv" => "", _ => "de-DE" });
     static ActionDef Notation(this ActionDef a) => a.Enum("culture", "Schreibweise", "Notation", "de|Deutsch (1.234,56)|German (1.234,56)", "en|Englisch (1,234.56)|English (1,234.56)", "inv|Neutral (1234.56)|Neutral (1234.56)");
 
+    static readonly Regex Iban = new(@"\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){2,7}( ?[A-Z0-9]{1,4})?\b", RegexOptions.None, RxTime), IbanNext = new(@"\G [A-Z]{2}\d{2}", RegexOptions.None, RxTime);
+    /// <summary>The pattern runs on into the next word, so the check digits decide where an IBAN ends.</summary>
+    static List<string> Ibans(string t)
+    {
+        var l = new List<string>();
+        for (var m = Iban.Match(t); m.Success;)
+        {
+            var end = IbanEnd(t, m);
+            if (end == 0)
+            {
+                // Mistyped or something else. It must not swallow a good one behind it.
+                end = m.Index + m.Length;
+                var good = Iban.Match(t, m.Index + 1);
+                while (good.Success && good.Index < end && IbanEnd(t, good) == 0) good = Iban.Match(t, good.Index + 1);
+                if (good.Success && good.Index < end)
+                {
+                    if (Iban.Match(t[..good.Index].TrimEnd(), m.Index) is { Success: true } bad) l.Add(bad.Value);
+                    m = good;
+                    continue;
+                }
+            }
+            l.Add(t[m.Index..end]);
+            m = Iban.Match(t, end);
+        }
+        return l;
+    }
+    /// <summary>0 when no length is valid. One length in 97 fits by chance, so an end right before the next IBAN counts most, then the longest.</summary>
+    static int IbanEnd(string t, Match m)
+    {
+        var best = 0;
+        for (var e = m.Index + m.Length; e >= m.Index + 15; e--)
+        {
+            if (t[e - 1] == ' ' || e < t.Length && char.IsLetterOrDigit(t[e])) continue;
+            var s = t[m.Index..e].Replace(" ", "");
+            if (s.Length is < 15 or > 34 || (s[4..] + s[..4]).Aggregate(0, (r, x) => (x <= '9' ? r * 10 + x - '0' : r * 100 + x - 'A' + 10) % 97) != 1) continue;
+            if (IbanNext.IsMatch(t, e)) return e;
+            if (best == 0) best = e;
+        }
+        return best;
+    }
+
     static double Number(Ctx c)
     {
         var t = c.Text("text").Trim(); var f = Culture(c).NumberFormat;
@@ -103,9 +144,9 @@ static class TextActions
             var p = c.Text("kind") switch
             {
                 "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://[^\s<>""']+", "phone" => @"(?<![\w.])(\+\d{1,3}|0)[\d /()-]{5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
-                "iban" => @"\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){2,7}( ?[A-Z0-9]{1,4})?\b", _ => @"-?\d+([.,]\d+)*",
+                "iban" => "", _ => @"-?\d+([.,]\d+)*",
             };
-            c.Out("Entities", Regex.Matches(c.Text("text"), p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
+            c.Out("Entities", p.Length == 0 ? Ibans(c.Text("text")) : Regex.Matches(c.Text("text"), p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
         });
         T("html", "HTML oder URL kodieren/dekodieren", "Encode or decode HTML/URL").Enum("mode", "Umwandlung", "Conversion", "encode|HTML kodieren|Encode HTML", "decode|HTML dekodieren|Decode HTML", "urlEncode|URL kodieren|Encode URL", "urlDecode|URL dekodieren|Decode URL").Out("Result", "Text", "Text")
             .Do(c => { var t = c.Text("text"); c.Out("Result", c.Text("mode") switch { "encode" => WebUtility.HtmlEncode(t), "decode" => WebUtility.HtmlDecode(t), "urlEncode" => Uri.EscapeDataString(t), _ => Uri.UnescapeDataString(t) }); });
