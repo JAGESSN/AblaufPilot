@@ -31,5 +31,10 @@ public sealed class RegressionTests : IDisposable
         var e = S("if.else").With(S("var.set", "name=A", "value=2"));
         var r = await _l.Try(F(S("if.if", "left=1", "right=1").With(S("var.set", "name=A", "value=1")), e), new() { StartAt = e.Id }); Assert.True(r.Ok, r.Error); Assert.Equal("2", _l["A"]);
     }
+    [Fact] public async Task Outputs_with_the_same_name_do_not_swallow_the_end()
+    {
+        var f = F(S("var.set", "name=A", "value=1")); f.Variables = [new() { Name = "A", Direction = "out" }, new() { Name = "A", Direction = "out" }];
+        await _l.Try(f); Assert.Contains(_l.Events, e => e.Kind == RunEventKind.Finished);
+    }
     // ----
 }

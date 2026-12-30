@@ -121,7 +121,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             foreach (var r in Enumerable.Reverse(_resources))
                 try { await r.DisposeAsync(); } catch (Exception e) { Emit(new(RunEventKind.Log, Text: Describe(e), Level: "warn")); }
         }
-        var outs = flow.Variables.Where(v => v.Direction != "in").ToDictionary(v => v.Name, v => TryGet(v.Name, out var x) ? x : null);
+        var outs = flow.Variables.Where(v => v.Direction != "in").DistinctBy(v => v.Name).ToDictionary(v => v.Name, v => TryGet(v.Name, out var x) ? x : null);
         var res = new RunResult(error is null && !cancelled, cancelled, error, error is null ? null : LastErrorStep, outs, DateTime.UtcNow - t0);
         Emit(new(RunEventKind.Finished, StepId: res.ErrorStep, Text: error, Level: error is null ? "info" : "error", Ms: res.Duration.TotalMilliseconds));
         return res;
