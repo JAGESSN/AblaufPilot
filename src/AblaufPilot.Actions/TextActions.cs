@@ -16,6 +16,16 @@ static class TextActions
     static CultureInfo Culture(Ctx c) => CultureInfo.GetCultureInfo(c.Text("culture") switch { "en" => "en-US", "inv" => "", _ => "de-DE" });
     static ActionDef Notation(this ActionDef a) => a.Enum("culture", "Schreibweise", "Notation", "de|Deutsch (1.234,56)|German (1.234,56)", "en|Englisch (1,234.56)|English (1,234.56)", "inv|Neutral (1234.56)|Neutral (1234.56)");
 
+    static double Number(Ctx c)
+    {
+        var t = c.Text("text").Trim(); var f = Culture(c).NumberFormat;
+        // .NET skips thousands separators wherever they are, so 12.5 would become 125 in German.
+        var whole = Regex.Match(t, @"\d[\d.,]*").Value.Split(f.NumberDecimalSeparator)[0];
+        var grouped = !whole.Contains(f.NumberGroupSeparator) || Regex.IsMatch(whole, $@"^\d{{1,3}}({Regex.Escape(f.NumberGroupSeparator)}\d{{3}})+$");
+        return grouped && double.TryParse(t, NumberStyles.Any, f, out var d) ? d
+            : throw new FlowException(L.T($"„{Val.Short(c.Value("text"))}“ ist keine Zahl in der gewählten Schreibweise.", $"\"{Val.Short(c.Value("text"))}\" is not a number in the chosen notation."));
+    }
+
     public static void Register(Registry r)
     {
         var g = r.Group("text", "Text", "Text", "type");
@@ -46,8 +56,7 @@ static class TextActions
             var t = c.Text("text"); var ci = CultureInfo.CurrentCulture;
             c.Out("TextWithNewCase", c.Text("to") switch { "upper" => t.ToUpper(ci), "lower" => t.ToLower(ci), "title" => ci.TextInfo.ToTitleCase(t.ToLower(ci)), _ => Regex.Replace(t.ToLower(ci), @"(^|[.!?]\s+)(\p{L})", m => m.Value.ToUpper(ci)) });
         });
-        T("toNumber", "Text in Zahl umwandeln", "Convert text to number").Notation().Out("TextAsNumber", "Zahl", "Number").Do(c =>
-            c.Out("TextAsNumber", double.TryParse(c.Text("text").Trim(), NumberStyles.Any, Culture(c), out var d) ? d : throw new FlowException(L.T($"„{Val.Short(c.Value("text"))}“ ist keine Zahl.", $"\"{Val.Short(c.Value("text"))}\" is not a number."))));
+        T("toNumber", "Text in Zahl umwandeln", "Convert text to number").Notation().Out("TextAsNumber", "Zahl", "Number").Do(c => c.Out("TextAsNumber", c.Value("text") is double n ? n : Number(c)));
         g.Add("fromNumber", "Zahl in Text umwandeln", "Convert number to text").Num("number", "Zahl", "Number").Num("decimals", "Nachkommastellen", "Decimal places", "2").Bool("group", "Tausendertrennzeichen", "Thousands separator", true).Notation().Out("FormattedNumber", "Text", "Text")
             .Do(c => c.Out("FormattedNumber", c.Num("number").ToString((c.Bool("group") ? "N" : "F") + Math.Clamp(c.Int("decimals"), 0, 20), Culture(c))));
         T("toDate", "Text in Datum umwandeln", "Convert text to datetime").Text("format", "Format (leer = automatisch)", "Format (empty = automatic)").Out("TextAsDateTime", "Datum", "Datetime").Do(c =>

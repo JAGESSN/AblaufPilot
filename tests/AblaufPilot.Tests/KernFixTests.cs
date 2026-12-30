@@ -81,4 +81,9 @@ public sealed class KernFixTests : IDisposable
         var (f, _, _) = Caller([.. Enumerable.Range(0, 5).Select(_ => S("flow.log", "text=a"))]);
         var r = await _l.Try(f, new() { StepDelayMs = 100 }); Assert.True(r.Ok, r.Error); Assert.True(r.Duration.TotalMilliseconds > 700, r.Duration.ToString());
     }
+    // ---- text to number
+    [Theory] [InlineData("%12.5%", "de", 12.5)] [InlineData("1.234,56", "de", 1234.56)] [InlineData("€ 1.234,50", "de", 1234.5)] [InlineData("1.234.567", "de", 1234567)] [InlineData("-1234,5", "de", -1234.5)] [InlineData("1,234.56", "en", 1234.56)] [InlineData("12.5", "en", 12.5)] [InlineData("12.5", "inv", 12.5)]
+    public async Task Numbers_are_read_as_written(string text, string how, double want) { await _l.Ok(S("text.toNumber", "text=" + text, "culture=" + how)); Assert.Equal(want, _l.Vars["TextAsNumber"]); }
+    [Theory] [InlineData("12.5", "de")] [InlineData("1234.567", "de")] [InlineData("1.23.456", "de")] [InlineData("€ 12.5", "de")] [InlineData("12,5", "en")] [InlineData("abc", "de")]
+    public async Task Badly_grouped_digits_are_an_error(string text, string how) => Assert.Contains("ist keine Zahl", await _l.Fails(S("text.toNumber", "text=" + text, "culture=" + how)));
 }
