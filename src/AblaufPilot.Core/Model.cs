@@ -178,7 +178,7 @@ public sealed partial class FlowStore(string root)
     }
     static Saved? ReadVersion(string file)
     {
-        try { return JsonSerializer.Deserialize<Saved>(File.ReadAllText(file), Val.Json); }
+        try { return JsonSerializer.Deserialize<Saved>(File.ReadAllText(file), Val.Json) is { Flow.Subflows: not null, Elements: not null } s ? s : null; }
         catch (Exception e) when (e is JsonException or IOException) { return null; }
     }
     public List<Version> Versions(string name) => !Directory.Exists(VersionDir(name)) ? [] :

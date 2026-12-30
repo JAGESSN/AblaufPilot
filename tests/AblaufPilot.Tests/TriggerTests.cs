@@ -109,5 +109,11 @@ public sealed class TriggerTests : IDisposable
             Assert.False(r.Busy); Assert.Equal("stopped", History.All().Single().State);
         });
     }
+    [Fact] public void A_damaged_version_does_not_hide_the_others()
+    {
+        Save("A", S("flow.log", "text=x")); Host.Store.Backup("A", "eins"); Host.Store.Backup("A", "zwei");
+        File.WriteAllText(Directory.GetFiles(Path.Combine(Host.Store.Dir("A"), ".versionen")).Order().First(), "{}");
+        Assert.Equal("zwei", Assert.Single(Host.Store.Versions("A")).By);
+    }
     // ----
 }
