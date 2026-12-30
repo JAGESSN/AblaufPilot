@@ -210,5 +210,9 @@ public sealed class RegressionTests : IDisposable
         var k = S("flow.log", "text=x"); k.Disabled = true; using var c = new CancellationTokenSource(400);
         var before = Environment.CpuUsage.TotalTime; await _l.Try(F(S("loop.while", "left=1", "right=1").With(k)), ct: c.Token); Assert.True((Environment.CpuUsage.TotalTime - before).TotalMilliseconds < 5000);
     }
+    [Fact] public async Task Script_does_not_wait_for_programs_it_left_running()
+    {
+        var t = DateTime.Now; await _l.Ok(S("script.cmd", "code=start \"\" /b cmd /c \"ping -n 9 127.0.0.1 >nul\"\necho fertig")); Assert.True((DateTime.Now - t).TotalSeconds < 5, "waited"); Assert.Equal("fertig", _l["ScriptOutput"]);
+    }
     // ----
 }

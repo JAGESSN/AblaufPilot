@@ -54,17 +54,33 @@ static class ScriptActions
             psi.Environment["PYTHONUTF8"] = "1";
             using var p = Process.Start(psi)!;
             p.StandardInput.Close();
-            Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
+            StringBuilder o = new(), e = new();
+            var last = Stopwatch.GetTimestamp();
+            async Task Pump(StreamReader r, StringBuilder to)
+            {
+                var b = new char[4096];
+                try { for (int n; (n = await r.ReadAsync(b)) > 0;) lock (to) { to.Append(b, 0, n); Volatile.Write(ref last, Stopwatch.GetTimestamp()); } }
+                catch (Exception x) when (x is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { }
+            }
+            var pumps = Task.WhenAll(Pump(p.StandardOutput, o), Pump(p.StandardError, e));
             using var t = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
             if (c.Num("timeout") is > 0 and var s) t.CancelAfter(TimeSpan.FromSeconds(s));
-            try { await p.WaitForExitAsync(t.Token); }
+            try
+            {
+                while (!p.HasExited) await Task.WhenAny(p.WaitForExitAsync(t.Token), Task.Delay(Timeout.Infinite, t.Token)).Unwrap();
+                // A program the script left running keeps the output open. Once nothing more arrives, the script is done.
+                Volatile.Write(ref last, Stopwatch.GetTimestamp());
+                while (!pumps.IsCompleted && Stopwatch.GetElapsedTime(Volatile.Read(ref last)).TotalMilliseconds < 500) await Task.WhenAny(pumps, Task.Delay(50, t.Token)).Unwrap();
+            }
             catch (OperationCanceledException)
             {
                 try { p.Kill(true); } catch (InvalidOperationException) { }
                 c.Ct.ThrowIfCancellationRequested();
                 throw new FlowException(L.T("Das Skript hat zu lange gebraucht und wurde beendet.", "The script took too long and was stopped."));
             }
-            string so = (await o).ReplaceLineEndings("\n").TrimEnd('\n'), se = (await e).ReplaceLineEndings("\n").Trim();
+            string so, se;
+            lock (o) so = o.ToString().ReplaceLineEndings("\n").TrimEnd('\n');
+            lock (e) se = e.ToString().ReplaceLineEndings("\n").Trim();
             c.Out("ScriptOutput", so); c.Out("ScriptError", se); c.Out("ExitCode", (double)p.ExitCode);
             if (p.ExitCode != 0 && c.Bool("fail")) throw new FlowException(L.T($"Das Skript endete mit Code {p.ExitCode}. ", $"The script ended with code {p.ExitCode}. ") + Val.Short(se.Length > 0 ? se : so, 600));
         }
