@@ -187,5 +187,9 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=x", "cell=A1"), S("excel.write", "value=y", "cell=A3"), S("excel.write", "value=z", "cell=B1"), S("excel.read", "range=" + range));
         var t = (Table)_l.Vars["ExcelData"]!; Assert.Equal((rows, cols), (t.Rows.Count, t.Columns.Count));
     }
+    [Fact] public async Task Excel_replace_keeps_numbers()
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=%2025%", "cell=A1"), S("excel.find", "find=2025", "replace=true", "with=2026"), S("excel.read", "range=A1")); Assert.Equal(2026d, _l.Vars["ExcelData"]);
+    }
     // ----
 }

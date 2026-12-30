@@ -198,7 +198,7 @@ static class ExcelActions
                 var t = Val.ToText(Read(cell, false));
                 if (c.Bool("whole") ? !t.Equals(f, cmp) : !t.Contains(f, cmp)) continue;
                 hits.Add(cell.Address.ToString());
-                if (c.Bool("replace") && !cell.HasFormula) Put(cell, c.Bool("whole") ? c.Value("with") : t.Replace(f, c.Text("with"), cmp));
+                if (c.Bool("replace") && !cell.HasFormula) Put(cell, Val.Replaced(Read(cell, false), c.Bool("whole") ? c.Value("with") : t.Replace(f, c.Text("with"), cmp)));
             }
             c.Out("Cells", hits);
         });

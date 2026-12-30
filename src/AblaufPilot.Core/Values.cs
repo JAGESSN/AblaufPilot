@@ -238,6 +238,9 @@ public static partial class Val
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
     }
 
+    /// <summary>What takes the place of a value after find and replace: a number stays a number when it can.</summary>
+    public static object? Replaced(object? old, object? now) => old is double && now is string s && TryNum(s, out var n) ? n : now;
+
     /// <summary>An independent copy, so changing one variable never changes another.</summary>
     public static object? Copy(object? v)
     {
