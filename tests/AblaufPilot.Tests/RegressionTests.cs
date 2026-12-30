@@ -104,5 +104,9 @@ public sealed class RegressionTests : IDisposable
     }
     [Theory] [InlineData("goto")] [InlineData("subflow")] public void Error_block_needs_an_existing_target(string then)
         => Assert.Contains(Validator.Check(Reg, F(S("flow.onError", "then=" + then, "target=weg").With(S("flow.log", "text=a"))), []), i => i.Param == "target");
+    [Fact] public void Error_subflow_is_found_in_any_case()
+    {
+        var f = F(S("flow.log", "text=a").Err("subflow", "TEIL")); f.Subflows.Add(new() { Name = "Teil" }); Assert.Empty(Validator.Check(Reg, f, []));
+    }
     // ----
 }

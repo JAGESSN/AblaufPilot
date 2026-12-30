@@ -79,7 +79,7 @@ public static class Validator
                         if (Get("then") == "subflow" && flow.Subflows.All(x => !x.Name.Equals(aim, StringComparison.OrdinalIgnoreCase))) Add("error", "target", $"Subflow „{aim}“ gibt es nicht.", $"Subflow \"{aim}\" does not exist.");
                     }
                     if (s.OnError is { Mode: "goto" } g && !labels.Contains(g.Target ?? "")) Add("error", null, "Fehlerbehandlung: Die Sprungmarke gibt es nicht.", "Error handling: the label does not exist.");
-                    if (s.OnError is { Mode: "subflow" } h && flow.Subflows.All(x => x.Name != h.Target)) Add("error", null, "Fehlerbehandlung: Den Subflow gibt es nicht.", "Error handling: the subflow does not exist.");
+                    if (s.OnError is { Mode: "subflow" } h && flow.Subflows.All(x => !x.Name.Equals(h.Target, StringComparison.OrdinalIgnoreCase))) Add("error", null, "Fehlerbehandlung: Den Subflow gibt es nicht.", "Error handling: the subflow does not exist.");
                     if (s.Children is { } c) Walk(c, inLoop || d.Shape == Shape.Loop, d.Shape);
                 }
             }
