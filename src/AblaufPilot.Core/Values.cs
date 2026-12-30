@@ -238,6 +238,13 @@ public static partial class Val
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
     }
 
+    /// <summary>Equal values, as AreEqual sees them, share a hash: 1 and "1.0", a date and its text, True and "true".</summary>
+    public static int Hash(object? v)
+    {
+        var o = Order(v);
+        return o.Rank < 3 ? o.Num.GetHashCode() : bool.TryParse(o.Text, out var b) ? (b ? 1d : 0d).GetHashCode() : o.Text.ToUpperInvariant().GetHashCode();
+    }
+
     /// <summary>Order for sorting: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
     public static SortKey Order(object? v)
     {

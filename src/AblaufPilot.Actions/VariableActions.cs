@@ -11,8 +11,8 @@ static class VariableActions
     static Table TableVar(Ctx c) => Var<Table>(c, "table", "Tabelle", "table");
     /// <summary>Re-publishes a value that was changed in place, so the variables pane updates.</summary>
     static void Touch(Ctx c, string p, object v) => c.Runner.Set(Name(c, p), v);
-    static readonly IEqualityComparer<object?> Same = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b), v => Val.ToText(v).GetHashCode());
-    static readonly IEqualityComparer<object?> SameIc = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b, true), v => Val.ToText(v).ToUpperInvariant().GetHashCode());
+    static readonly IEqualityComparer<object?> Same = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b), Val.Hash);
+    static readonly IEqualityComparer<object?> SameIc = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b, true), Val.Hash);
 
     public static void Register(Registry r)
     {

@@ -113,5 +113,9 @@ public sealed class RegressionTests : IDisposable
         Assert.NotEmpty(Validator.Check(Reg, F(S("flow.goto", "label=X"), S("flow.region", "name=R").With(S("flow.label", "name=X"))), []));
         Assert.Empty(Validator.Check(Reg, F(S("flow.region", "name=R").With(S("if.if", "left=1", "right=1").With(S("flow.goto", "label=x"))), S("flow.label", "name=X")), []));
     }
+    [Fact] public async Task Equal_values_are_found_however_they_are_written()
+    {
+        await _l.Ok(S("list.common", "first=%[1, 2]%", "second=%['1.0', '2']%"), S("list.subtract", "first=%[1, 2, 3]%", "second=%['1.0', '3']%")); Assert.Equal("[1,2]|[2]", J("IntersectionList") + "|" + J("ListDifference"));
+    }
     // ----
 }
