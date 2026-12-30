@@ -214,5 +214,22 @@ public sealed class RegressionTests : IDisposable
     {
         var t = DateTime.Now; await _l.Ok(S("script.cmd", "code=start \"\" /b cmd /c \"ping -n 9 127.0.0.1 >nul\"\necho fertig")); Assert.True((DateTime.Now - t).TotalSeconds < 5, "waited"); Assert.Equal("fertig", _l["ScriptOutput"]);
     }
+    /// <summary>A web server for one answer, written byte by byte, so broken answers are possible too.</summary>
+    static (string Url, Task Done) Serve(string head, byte[] body, int holdMs = 0)
+    {
+        var s = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); s.Start(); var port = ((System.Net.IPEndPoint)s.LocalEndpoint).Port;
+        return ($"http://127.0.0.1:{port}/", Task.Run(async () =>
+        {
+            using var c = await s.AcceptTcpClientAsync(); s.Stop(); var n = c.GetStream(); await n.ReadAtLeastAsync(new byte[4096], 16);
+            await n.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\n" + head + "\r\n\r\n")); await n.WriteAsync(body); await n.FlushAsync(); await Task.Delay(holdMs);
+        }));
+    }
+    [Theory] [InlineData("utf8")] [InlineData("\"utf-8\"")] [InlineData("gibtsnicht")] public async Task Unusual_charset_names_are_no_error(string cs)
+    {
+        var (u, _) = Serve("Content-Type: text/plain; charset=" + cs, Encoding.UTF8.GetBytes("Grüße"));
+        await _l.Ok(S("http.request", "url=" + u)); Assert.Equal("Grüße", _l["WebServiceResponse"]);
+        (u, _) = Serve("Content-Type: text/plain; charset=" + cs, Encoding.UTF8.GetBytes("Grüße"));
+        await _l.Ok(S("http.download", "url=" + u, "to=text")); Assert.Equal("Grüße", _l["Downloaded"]);
+    }
     // ----
 }
