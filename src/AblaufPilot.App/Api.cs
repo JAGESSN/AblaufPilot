@@ -56,8 +56,11 @@ public sealed class Api : IAgentDesk, IDisposable
         On("flow.create", a =>
         {
             var n = S(a, "name").Trim();
-            if (Directory.Exists(store.Dir(n))) throw new FlowException(L.T($"„{n}“ gibt es schon.", $"\"{n}\" already exists."));
-            store.Save(new() { Name = n });
+            lock (Host.Writing)
+            {
+                if (Directory.Exists(store.Dir(n))) throw new FlowException(L.T($"„{n}“ gibt es schon.", $"\"{n}\" already exists."));
+                store.Save(new() { Name = n });
+            }
             return Flows();
         });
         On("flow.save", a =>
@@ -73,7 +76,7 @@ public sealed class Api : IAgentDesk, IDisposable
         On("flow.versions", a => store.Versions(S(a, "name")));
         On("flow.restore", a => { lock (Host.Writing) store.Restore(S(a, "name"), S(a, "id")); return true; });
         On("flow.check", a => Validator.Check(Host.Actions, a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!, a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!));
-        On("flow.rename", a => { store.Rename(S(a, "name"), S(a, "to").Trim()); Triggers.Renamed(S(a, "name"), S(a, "to").Trim()); return Flows(); });
+        On("flow.rename", a => { Host.Rename(S(a, "name"), S(a, "to").Trim()); Triggers.Renamed(S(a, "name"), S(a, "to").Trim()); return Flows(); });
         On("flow.duplicate", a =>
         {
             string from = S(a, "name"), to = from + L.T(" Kopie", " copy");

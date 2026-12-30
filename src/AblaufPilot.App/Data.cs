@@ -67,6 +67,23 @@ public sealed class Host : IRunHost
         if (!Store.Exists(flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(Store.Dir(flow), Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
     }
+    /// <summary>Flows that call this one keep working.</summary>
+    public static void Rename(string from, string to)
+    {
+        lock (Writing)
+        {
+            Store.Rename(from, to);
+            foreach (var n in Store.List().Select(x => x.Name).ToList())
+                try
+                {
+                    var f = Store.Load(n); var hit = false;
+                    void Walk(List<Step>? l) { foreach (var s in l ?? []) { foreach (var p in Actions.Find(s.Action)?.Params ?? []) if (p.Type == "flow" && s.Params.TryGetValue(p.Name, out var v) && v.Trim().Equals(from, StringComparison.OrdinalIgnoreCase)) { s.Params[p.Name] = to; hit = true; } Walk(s.Children); } }
+                    foreach (var s in f.Subflows) Walk(s.Steps);
+                    if (hit) Store.Save(f);
+                }
+                catch (Exception e) when (e is FlowException or IOException or UnauthorizedAccessException) { /* a damaged flow must not stop the others */ }
+        }
+    }
     public Flow LoadFlow(string name) => Store.Load(name);
     public IReadOnlyList<UiElement> LoadElements(string flow) => Store.LoadElements(flow);
     public string FlowDir(string flow) => Store.Dir(flow);

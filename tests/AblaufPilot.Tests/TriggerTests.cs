@@ -94,5 +94,10 @@ public sealed class TriggerTests : IDisposable
             Assert.Equal(0, h.Guests);
         }
     }
+    [Fact] public void Renaming_a_flow_also_renames_it_where_it_is_called()
+    {
+        Save("Kind", S("flow.log", "text=x")); Save("Chef", S("loop.count", "from=1", "to=1").With(S("flow.runFlow", "flow=kind"))); 
+        Host.Rename("Kind", "Neu"); Assert.Equal("Neu", Host.Store.Load("Chef").Subflows[0].Steps[0].Children![0].Params["flow"]);
+    }
     // ----
 }
