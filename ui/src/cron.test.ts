@@ -9,5 +9,5 @@ test('a schedule survives the way through the form', () => {
 });
 test('anything the form cannot show stays an expression', () => {
   expect(readCron('*/15 * * * *')).toEqual({ mode: 'every', n: 15 });
-  for (const c of ['0 8 1 * *', '99 8 * * *', '0 8-10 * * *', '']) expect(readCron(c)).toEqual({ mode: 'cron' });
+  for (const c of ['*/45 * * * *', '*/0 * * * *', '0 8 1 * *', '99 8 * * *', '0 8-10 * * *', '']) expect(readCron(c)).toEqual({ mode: 'cron' });
 });

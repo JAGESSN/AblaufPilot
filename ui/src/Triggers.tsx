@@ -7,7 +7,7 @@ import { ask, goTo, openFlow, t, useStore, secs } from './store';
 import { find, newId } from './tree';
 import type { PastRun, Trigger, TriggerInfo } from './types';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
-import { WEEK, readCron, writeCron } from './cron';
+import { EVERY, WEEK, readCron, writeCron } from './cron';
 
 const ICON = { schedule: CalendarClock, file: FileInput, hotkey: Keyboard, start: Power }, TONE = { schedule: 'violet', file: 'amber', hotkey: 'pink', start: 'green' };
 const days = () => t('So Mo Di Mi Do Fr Sa', 'Su Mo Tu We Th Fr Sa').split(' ');
@@ -39,7 +39,7 @@ function Schedule({ x, put }: { x: Trigger; put: (p: Partial<Trigger>) => void }
     {mode === 'time' && c.mode === 'time' && <>
       <Field label={t('Uhrzeit', 'Time')}><input type="time" required value={c.at} aria-label={t('Uhrzeit', 'Time')} onChange={e => e.target.value && put({ cron: writeCron(e.target.value, c.on) })} /></Field>
       <Field label={t('Tage', 'Days')}><div className="days">{WEEK.map(d => <button key={d} type="button" aria-pressed={c.on.includes(d)} onClick={() => { const on = c.on.includes(d) ? c.on.filter(y => y !== d) : [...c.on, d]; if (on.length) put({ cron: writeCron(c.at, on) }); }}>{days()[d]}</button>)}</div></Field></>}
-    {mode === 'every' && c.mode === 'every' && <Field label={t('Alle … Minuten', 'Every … minutes')}><input type="number" min={1} max={59} value={c.n} aria-label={t('Minuten', 'Minutes')} onChange={e => put({ cron: '*/' + Math.max(1, Math.min(59, +e.target.value || 1)) + ' * * * *' })} /></Field>}
+    {mode === 'every' && c.mode === 'every' && <Field label={t('Alle … Minuten', 'Every … minutes')}><div className="input select"><select value={c.n} aria-label={t('Minuten', 'Minutes')} onChange={e => put({ cron: '*/' + e.target.value + ' * * * *' })}>{EVERY.map(n => <option key={n}>{n}</option>)}</select><ChevronDown /></div></Field>}
     {mode === 'cron' && <Field label={t('Cron-Ausdruck', 'Cron expression')} error={bad} hint={t('Minute, Stunde, Tag, Monat, Wochentag', 'Minute, hour, day, month, weekday')}><input className="mono" value={x.cron} spellCheck={false} onChange={e => put({ cron: e.target.value })} /></Field>}
     {next.length > 0 && <p className="hint">{t('Nächste Läufe: ', 'Next runs: ')}{next.map(when).join(' · ')}</p>}
   </>;
