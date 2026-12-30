@@ -226,7 +226,7 @@ public sealed class Triggers : IDisposable
                     _waiting.TryRemove(t.Id + file, out byte _);
                     if (run is not null) await run;
                 }
-                catch (FlowException e) { _waiting.TryRemove(t.Id + file, out byte _); _tell(t.Flow + ": " + e.Message, true); }
+                catch (Exception e) when (e is not OperationCanceledException) { _waiting.TryRemove(t.Id + file, out byte _); _tell(t.Flow + ": " + Runner.Describe(e), true); }
             }
         }
         catch (OperationCanceledException) { }

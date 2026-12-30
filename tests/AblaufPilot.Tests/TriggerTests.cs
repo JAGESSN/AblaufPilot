@@ -67,5 +67,14 @@ public sealed class TriggerTests : IDisposable
             using (File.Open(Paths.In("history.json"), FileMode.Open, FileAccess.Read, FileShare.None)) Assert.True((await r.TryStart("A", new(), "@manual")!).Ok);
         });
     }
+    [Fact] public Task An_unreadable_flow_does_not_silence_the_triggers()
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk(async (_, _) =>
+        {
+            using (File.Open(Path.Combine(Host.Store.Dir("A"), "flow.json"), FileMode.Open, FileAccess.Read, FileShare.None)) { Drop("a.txt"); await Task.Delay(2000); }
+            Drop("b.txt"); Assert.True(await Until(() => Ran("A") > 0)); lock (_told) Assert.NotEmpty(_told);
+        }, Watch("A"));
+    }
     // ----
 }
