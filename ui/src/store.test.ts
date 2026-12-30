@@ -112,3 +112,11 @@ test('a branch moved with the keyboard stays with its If', async () => {
   S.nudge(1); expect(ids()).toBe('i 2 1 e f'); S.nudge(1); expect(ids()).toBe('i 2 1 e f');
   set({ sel: ['e'] }); S.nudge(1); S.nudge(-1); expect(ids()).toBe('i 2 1 e f');
 });
+
+test('nothing is dropped between an If and its Else', async () => {
+  file('A', IF); await S.openFlow('A');
+  S.moveSteps(['f'], { parent: null, index: 2 }); expect(ids()).toBe('a i(b) e(c) f');
+  S.moveSteps(['a'], { parent: null, index: 2 }); expect(ids()).toBe('i(b) e(c) a f');
+  S.addAction('x', { parent: null, index: 1 }); expect(main()[2].action).toBe('x');
+  S.addAction('elseIf', { parent: null, index: 1 }); expect(main()[1].action).toBe('elseIf');
+});

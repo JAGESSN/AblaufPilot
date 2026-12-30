@@ -1,7 +1,8 @@
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from 'motion/react';
 import { useEffect, useRef, type PointerEvent as RPointer } from 'react';
 import { create } from 'zustand';
-import type { Loc } from './tree';
+import { shapeOf, stepsOf, useStore } from './store';
+import { find, isBranch, type Loc } from './tree';
 
 /** What travels: existing steps or a new action. */
 export interface Load { ids?: string[]; action?: string; title: string; icon: React.ReactNode; count: number }
@@ -19,11 +20,11 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
   if (e.button !== 0) return;
   const el = e.currentTarget, id = e.pointerId, r = el.getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY, ox = Math.min(sx - r.left, 220), oy = sy - r.top;
-  let on: Load | null = null, dead = false, last = { x: sx, y: sy }, raf = 0;
+  let on: Load | null = null, branch = false, dead = false, last = { x: sx, y: sy }, raf = 0;
   const trail: { x: number; y: number; at: number }[] = [];
   el.setPointerCapture(id);
 
-  const aim = () => useDrag.setState({ line: locate(last.x, last.y) });
+  const aim = () => useDrag.setState({ line: locate(last.x, last.y, branch) });
   const scroll = () => {
     const box = document.getElementById('steps')?.getBoundingClientRect();
     const s = document.getElementById('steps');
@@ -41,6 +42,7 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
       if (Math.hypot(last.x - sx, last.y - sy) < SLOP) return;
       on = load();
       if (!on) { dead = true; return; }
+      branch = isBranch(shapeOf(on.action ?? find(stepsOf(useStore.getState()), on.ids![0])?.step.action ?? ''));
       useDrag.setState({ load: on });
       raf = requestAnimationFrame(scroll);
     }
@@ -68,8 +70,8 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
   window.addEventListener('keydown', key, true);
 }
 
-/** The gap nearest to the pointer. Rows tell their place in data attributes. */
-function locate(x: number, y: number): Line | null {
+/** The gap nearest to the pointer. Rows tell their place in data attributes. Only a branch fits between an If and its Else. */
+function locate(x: number, y: number, branch: boolean): Line | null {
   const box = document.getElementById('steps')?.getBoundingClientRect();
   if (!box || x < box.left - 20 || x > box.right + 20 || y < box.top || y > box.bottom) return null;
   const list = [...document.querySelectorAll<HTMLElement>('#steps [data-row]')];
@@ -81,7 +83,9 @@ function locate(x: number, y: number): Line | null {
   const line = (yy: number, loc: Loc, extra = 0, inside = false) => ({ x: left + extra, y: yy, w: r.right - left - extra - 12, loc, inside });
   const upper = y < r.top + r.height / 2;
   if (d.row === 'empty') return line(r.top + r.height / 2, { parent, index: 0 }, 0, true);
-  if (d.row === 'end') return upper ? line(r.top, { parent: d.step!, index: +d.kids! }, 24) : line(r.bottom, { parent, index: index + 1 });
+  const before = upper && d.branch && !branch ? list[lo - 1] : undefined;
+  if (before?.dataset.row === 'end') return line(r.top, { parent: before.dataset.step!, index: +before.dataset.kids! }, 24);
+  if (d.row === 'end') return upper || (!d.last && !branch) ? line(r.top, { parent: d.step!, index: +d.kids! }, 24) : line(r.bottom, { parent, index: index + 1 });
   if (upper) return line(r.top, { parent, index });
   return d.open ? line(r.bottom, { parent: d.step!, index: 0 }, 24) : line(r.bottom, { parent, index: index + 1 });
 }

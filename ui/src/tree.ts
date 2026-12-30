@@ -56,18 +56,28 @@ export function contains(steps: Step[], ids: Set<string>, id: string): boolean {
   return steps.some(s => (ids.has(s.id) && (s.id === id || !!find(s.children ?? [], id))) || contains(s.children ?? [], ids, id));
 }
 
+type ShapeOf = (action: string) => Shape | undefined;
+export const isBranch = (s?: Shape) => s === 'else' || s === 'elseIf';
+/** Nothing may stand between an If and its Else, so a place there moves behind the last branch. */
+export function fit(steps: Step[], loc: Loc, first: Step | undefined, shape: ShapeOf): Loc {
+  if (!first || !loc.index || isBranch(shape(first.action))) return loc;
+  const l = loc.parent === null ? steps : find(steps, loc.parent)?.step.children ?? [];
+  let index = loc.index;
+  while (isBranch(shape(l[index]?.action ?? ''))) index++;
+  return { ...loc, index };
+}
+
 /** Returns the same list when the target lies inside the moved steps. */
-export function move(steps: Step[], ids: Set<string>, loc: Loc): Step[] {
+export function move(steps: Step[], ids: Set<string>, loc: Loc, shape: ShapeOf = () => undefined): Step[] {
   if (loc.parent !== null && contains(steps, ids, loc.parent)) return steps;
   const mark: Step = { id: '~', action: '', params: {} };
   const [rest, moved] = remove(insert(steps, loc, [mark]), ids);
   const at = find(rest, '~')!.loc;
-  return insert(remove(rest, new Set(['~']))[0], at, moved);
+  const clean = remove(rest, new Set(['~']))[0];
+  return insert(clean, fit(clean, at, moved[0], shape), moved);
 }
 
 export const copyOf = (s: Step): Step => ({ ...s, id: newId(), ...(s.children && { children: s.children.map(copyOf) }) });
-
-export const isBranch = (s?: Shape) => s === 'else' || s === 'elseIf';
 
 /** "Else" belongs to its "If": whoever moves or deletes the If takes the branches along. */
 export function withBranches(steps: Step[], ids: Set<string>, shape: (action: string) => Shape | undefined): Set<string> {

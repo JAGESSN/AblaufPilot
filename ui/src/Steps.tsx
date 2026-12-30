@@ -2,7 +2,7 @@ import { ChevronRight, CirclePlay, ClipboardCopy, ClipboardPaste, CopyPlus, Eye,
 import { memo, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { press } from './drag';
 import { addAction, deleteSteps, duplicateSteps, edit, moveSteps, nudge, paste, reveal, secs, shapeOf, start, stepsOf, t, toast, toggleBreak, toggleSteps, tx, useStore } from './store';
-import { all, holds, insert, isActive, newId, rows, type Row } from './tree';
+import { all, holds, insert, isActive, isBranch, newId, rows, type Row } from './tree';
 import type { ActionDef, Step } from './types';
 import { ActionIcon, menuAt } from './ui';
 
@@ -46,7 +46,7 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
     else set({ sel: [s.id], side: 'step' });
   };
   return (
-    <div id={'s-' + s.id} className={cls} role="treeitem" aria-level={r.depth + 1} aria-selected={sel} aria-expanded={block ? !closed : undefined} data-row="step" data-tour="row" data-step={s.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-pad={40 + r.depth * 24} data-open={block && !closed ? 1 : undefined} style={{ '--d': r.depth } as React.CSSProperties}
+    <div id={'s-' + s.id} className={cls} role="treeitem" aria-level={r.depth + 1} aria-selected={sel} aria-expanded={block ? !closed : undefined} data-row="step" data-tour="row" data-step={s.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-pad={40 + r.depth * 24} data-open={block && !closed ? 1 : undefined} data-branch={isBranch(d?.shape) ? 1 : undefined} style={{ '--d': r.depth } as React.CSSProperties}
       onPointerDown={e => {
         if ((e.target as HTMLElement).closest('button')) return;
         const st = useStore.getState(), plain = !e.ctrlKey && !e.shiftKey, was = st.sel.includes(s.id);
@@ -126,7 +126,7 @@ export function Steps() {
     <div id="steps" className="steps" role="tree" aria-multiselectable aria-label={t('Ablauf', 'Steps')} aria-activedescendant={sel.at(-1) && 's-' + sel.at(-1)} tabIndex={0} onKeyDown={key} onPointerDown={e => { if (e.target === e.currentTarget && e.button === 0) set({ sel: [] }); }}>
       {list.map(r => r.kind === 'step' ? <StepRow key={r.step.id} r={r} sel={chosen.has(r.step.id)} lone={chosen.size === 1} />
         : r.kind === 'empty' ? <div key={r.step.id + 'e'} className="hole" data-row="empty" data-parent={r.step.id} data-index={0} data-pad={40 + r.depth * 24} style={{ '--d': r.depth } as React.CSSProperties}><span>{t('Aktionen hierher ziehen', 'Drag actions here')}</span></div>
-        : <div key={r.step.id + 'x'} className="end" data-row="end" data-step={r.step.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-kids={r.step.children?.length ?? 0} data-pad={40 + r.depth * 24} style={{ '--d': r.depth } as React.CSSProperties}>
+        : <div key={r.step.id + 'x'} className="end" data-row="end" data-step={r.step.id} data-parent={r.loc.parent ?? ''} data-index={r.loc.index} data-kids={r.step.children?.length ?? 0} data-last={r.last ? 1 : undefined} data-pad={40 + r.depth * 24} style={{ '--d': r.depth } as React.CSSProperties}>
           <i />{r.last && ['if', 'elseIf'].includes(shapeOf(r.step.action)!) && <button type="button" tabIndex={-1} onClick={() => branch(r, 'if.else')}><Plus />{t('Sonst', 'Else')}</button>}
           {shapeOf(r.step.action) === 'switch' && <button type="button" tabIndex={-1} onClick={() => addAction('if.case', { parent: r.step.id, index: r.step.children?.length ?? 0 })}><Plus />{t('Fall', 'Case')}</button>}
         </div>)}

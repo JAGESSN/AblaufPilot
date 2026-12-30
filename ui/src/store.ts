@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
-import { all, copyOf, find, insert, isBranch, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
+import { all, copyOf, find, fit, insert, isBranch, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
 import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
@@ -214,7 +214,7 @@ export function addAction(id: string, at?: Loc) {
   if (!def) return;
   const s: Step = { id: newId(), action: id, params: {} };
   if (def.shape === 'switch') s.children = [{ id: newId(), action: 'if.case', params: {} }];
-  edit(l => insert(l, at ?? placeFor(l, sel.at(-1), def, shapeOf), [s]));
+  edit(l => insert(l, at ? fit(l, at, s, shapeOf) : placeFor(l, sel.at(-1), def, shapeOf), [s]));
   set({ sel: [s.id], side: 'step' });
   open([s.id]);
 }
@@ -224,7 +224,7 @@ function open(ids: string[]) {
   if (closed.size !== s.closed.size) set({ closed });
 }
 const branches = (ids: string[]) => withBranches(stepsOf(get()), new Set(ids), shapeOf);
-export const moveSteps = (ids: string[], to: Loc) => edit(l => move(l, branches(ids), to));
+export const moveSteps = (ids: string[], to: Loc) => edit(l => move(l, branches(ids), to, shapeOf));
 export function deleteSteps(ids = get().sel) {
   if (!ids.length) return;
   const l = stepsOf(get()), gone = branches(ids), f = find(l, ids[0])!;
