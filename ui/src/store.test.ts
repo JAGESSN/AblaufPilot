@@ -196,3 +196,10 @@ test('a new action lands behind a selected switch, not inside it', async () => {
   file('A', [s('w', 'sw', {}, [s('c', 'cs')]), s('z')]); set({ defs: { x: { ...def('step'), id: 'x' }, sw: def('switch'), cs: def('case') } }); await S.openFlow('A');
   set({ sel: ['w'] }); S.addAction('x'); expect(main().map(x => x.action)).toEqual(['sw', 'x', 'x']); expect(main()[0].children).toHaveLength(1);
 });
+
+test('a hotkey is stored as the key that was pressed, whatever the layout', async () => {
+  const { hotkeyOf } = await import('./hotkey'), none = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+  // The German Z key: code KeyY, keyCode 90.
+  expect(hotkeyOf({ ...none, keyCode: 90, ctrlKey: true, altKey: true, code: 'KeyY' } as any)).toBe('Ctrl+Alt+Z');
+  expect(hotkeyOf({ ...none, keyCode: 122, shiftKey: true })).toBe('Shift+F11'); expect(hotkeyOf({ ...none, keyCode: 17, ctrlKey: true })).toBe(null);
+});

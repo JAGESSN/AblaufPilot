@@ -8,6 +8,7 @@ import { find, newId } from './tree';
 import type { PastRun, Trigger, TriggerInfo } from './types';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
 import { EVERY, WEEK, readCron, writeCron } from './cron';
+import { hotkeyOf } from './hotkey';
 
 const ICON = { schedule: CalendarClock, file: FileInput, hotkey: Keyboard, start: Power }, TONE = { schedule: 'violet', file: 'amber', hotkey: 'pink', start: 'green' };
 const days = () => t('So Mo Di Mi Do Fr Sa', 'Su Mo Tu We Th Fr Sa').split(' ');
@@ -44,14 +45,12 @@ function Schedule({ x, put }: { x: Trigger; put: (p: Partial<Trigger>) => void }
     {next.length > 0 && <p className="hint">{t('Nächste Läufe: ', 'Next runs: ')}{next.map(when).join(' · ')}</p>}
   </>;
 }
-const MODS = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'];
 function HotkeyBox({ value, put }: { value: string; put: (v: string) => void }) {
   return <Field label={t('Tastenkürzel', 'Hotkey')} hint={t('Feld anklicken und die Tasten drücken', 'Click the field and press the keys')}><input readOnly value={value.replace('Ctrl', t('Strg', 'Ctrl')).replace('Shift', t('Umschalt', 'Shift'))} placeholder={t('z. B. Strg+Alt+R', 'e.g. Ctrl+Alt+R')} aria-label={t('Tastenkürzel', 'Hotkey')} onKeyDown={e => {
     if (e.key === 'Tab' || e.key === 'Escape') return;
     e.preventDefault(); e.stopPropagation();
-    // The code names the key itself, so Alt and Shift do not change what is stored.
-    const k = /^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1] ?? (/^F\d+$/.test(e.code) ? e.code : null);
-    if (!MODS.includes(e.key) && k) put([e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+'));
+    const k = hotkeyOf(e);
+    if (k) put(k);
   }} /></Field>;
 }
 
