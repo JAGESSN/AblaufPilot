@@ -89,5 +89,14 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("var.set", "name=T", "value=%{^['a'],['x'],[''],['y']}%"), S("table.toText", "table=%T%"), S("table.fromCsv", "csv=%CsvText%")); Assert.Equal(3, ((Table)_l.Vars["DataTable"]!).Rows.Count);
     }
+    [Theory]
+    [InlineData("%Leer.Count > 0 and Leer[0] = 'a'%", "False")] [InlineData("%Leer.Count = 0 or Leer[0] = 'a'%", "True")]
+    [InlineData("%if(Leer.Count > 0, Leer[0], 'nix')%", "nix")] [InlineData("%if(Leer.Count = 0, if(1 = 2, Weg, 'b'), Weg)%", "b")]
+    [InlineData("%1 = 2 or 1 = 1 and 2 = 2%", "True")] [InlineData("%1 = 1 or Weg and Weg%", "True")]
+    public void Unneeded_parts_are_not_evaluated(string t, string want)
+    {
+        var v = new Dictionary<string, object?> { ["Leer"] = new List<object?>() }; Assert.Equal(want, Val.ToText(Expr.Eval(t, v.TryGetValue)));
+    }
+    [Fact] public void Unneeded_parts_are_still_checked() => Assert.NotNull(Expr.Check("%1 = 1 or gibtsnicht(1)%", []));
     // ----
 }

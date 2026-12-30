@@ -130,7 +130,9 @@ public static class Expr
         bool Word(string s) { if (Cur.Type == T.Id && Cur.Text.Equals(s, StringComparison.OrdinalIgnoreCase)) { _i++; return true; } return false; }
         void Need(string s) { if (!Op(s)) throw Err($"„{s}“ erwartet", $"expected \"{s}\""); }
 
-        bool Dry => _vars is null;
+        int _skip; // above 0: read over a part whose result does not matter
+        bool Dry => _vars is null || _skip > 0;
+        void Skip(Func<object?> part) { _skip++; try { part(); } finally { _skip--; } }
 
         public object? Run()
         {
@@ -144,14 +146,14 @@ public static class Expr
         {
             if (++_depth > 100) throw Err("zu tief verschachtelt", "nested too deeply");
             var a = And();
-            while (Word("or")) { var b = And(); if (!Dry) a = Val.ToBool(a) | Val.ToBool(b); }
+            while (Word("or")) { if (Dry) And(); else if (Val.ToBool(a)) { Skip(And); a = true; } else a = Val.ToBool(And()); }
             _depth--;
             return a;
         }
         object? And()
         {
             var a = Not();
-            while (Word("and")) { var b = Not(); if (!Dry) a = Val.ToBool(a) & Val.ToBool(b); }
+            while (Word("and")) { if (Dry) Not(); else if (!Val.ToBool(a)) { Skip(Not); a = false; } else a = Val.ToBool(Not()); }
             return a;
         }
         object? Not() { if (!Word("not")) return Cmp(); var v = Not(); return Dry ? v : !Val.ToBool(v); }
@@ -262,6 +264,14 @@ public static class Expr
             {
                 _i++;
                 switch (t.Text.ToLowerInvariant()) { case "true": return true; case "false": return false; case "null": return null; }
+                if (!Dry && t.Text.Equals("if", StringComparison.OrdinalIgnoreCase) && Op("("))
+                {
+                    var yes = Val.ToBool(Or()); object? res = null;
+                    Need(","); if (yes) res = Or(); else Skip(Or);
+                    Need(","); if (yes) Skip(Or); else res = Or();
+                    Need(")");
+                    return res;
+                }
                 if (Op("(")) { var args = Items(")"); return Dry ? CheckFn(t.Text) : Fn(t.Text, args); }
                 if (Dry) { Used?.Add(t.Text); return null; }
                 return _vars!(t.Text, out var val) ? val
