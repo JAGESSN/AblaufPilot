@@ -136,6 +136,61 @@ public sealed class KernFixTests : IDisposable
         var r = await _l.Try(f); Assert.Equal("4711", Bare(_l.Vars["TextAsNumber"])); Assert.Equal("2026-12-24", Bare(_l.Vars["TextAsDateTime"]));
         Assert.False(r.Ok); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
     }
+    // ---- sensitive variables
+    [Fact] public async Task A_sensitive_variable_stays_secret_when_the_flow_sets_it()
+    {
+        var f = F(S("var.set", "name=Pin", "value=4711"), S("var.set", "name=pin", "value=%Pin + 'x'%"), S("text.pad", "text=4711", "length=6").To("PaddedText", "Wort"), S("var.set", "name=Ja", "value=%1 = 1%"), S("var.set", "name=Tag", "value=%today()%"), S("var.set", "name=Liste", "value=%[1, 2]%"), S("var.set", "name=Offen", "value=5"));
+        f.Variables = [.. new[] { "Pin", "Wort", "Ja", "Tag", "Liste" }.Select(n => new FlowVar { Name = n, Direction = "out", Sensitive = true })];
+        var r = await _l.Try(f); Assert.True(r.Ok, r.Error); Assert.DoesNotContain(_l.Events, e => Val.ToText(e.Value).Contains("4711"));
+        Assert.Equal(("4711x", "004711", "True"), (Bare(r.Outputs["Pin"]), Bare(r.Outputs["Wort"]), Bare(r.Outputs["Ja"]))); Bare(r.Outputs["Tag"]); Assert.IsType<List<object?>>(r.Outputs["Liste"]); Assert.Equal(5d, _l.Vars["Offen"]);
+    }
+    [Theory] [InlineData("%N > 1000%")] [InlineData("%N < 5000%")] [InlineData("%N = 4711%")] [InlineData("%Ja%")] [InlineData("%Ja = true%")] [InlineData("%if(Ja, true, false)%")] [InlineData("%Tag < today()%")] [InlineData("%Tag = Tag2%")]
+    public async Task Sensitive_values_can_still_be_compared(string t)
+    {
+        var f = F(S("var.set", "name=N", "value=4711"), S("var.set", "name=Ja", "value=%1 = 1%"), S("date.add", "date=2020-01-01", "amount=0").To("ResultedDate", "Tag"), S("date.add", "date=2020-01-01", "amount=0").To("ResultedDate", "Tag2"), S("if.if", "left=" + t, "op=true").With(S("var.set", "name=E", "value=1")));
+        f.Variables = [.. new[] { "N", "Ja", "Tag" }.Select(n => new FlowVar { Name = n, Sensitive = true })];
+        var r = await _l.Try(f); Assert.True(r.Ok, r.Error); Assert.True(_l.Vars.ContainsKey("E"));
+    }
+    [Theory] [InlineData("%P < Tag%")] [InlineData("%not P%")] public void A_failed_comparison_does_not_reveal_the_secret(string t) =>
+        Assert.DoesNotContain("4711", Assert.Throws<FlowException>(() => Ev(t, ("P", new SecretText("x4711")), ("Tag", DateTime.Today))).Message);
+    // ---- calculating with sensitive values
+    static Flow Pins(params Step[] steps)
+    {
+        var f = F([S("var.set", "name=Pin", "value=4711"), S("var.set", "name=Kurz", "value=1.50"), S("var.set", "name=Wort", "value=4711x"), S("date.add", "date=2026-12-30", "amount=0").To("ResultedDate", "Tag"), .. steps]);
+        f.Variables = [.. new[] { "Pin", "Kurz", "Wort", "Tag" }.Select(n => new FlowVar { Name = n, Sensitive = true }), new() { Name = "Vorgabe", Default = "4711", Sensitive = true }]; return f;
+    }
+    async Task Hidden(string want, params Step[] steps)
+    {
+        var r = await _l.Try(Pins(steps)); Assert.True(r.Ok, r.Error); Assert.Equal(want, Bare(_l.Vars["E"])); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains(want));
+    }
+    [Theory] [InlineData("%Pin + 1%", "4712")] [InlineData("%1 + Pin%", "4712")] [InlineData("%Pin * 2%", "9422")] [InlineData("%Pin / 2%", "2355.5")] [InlineData("%Pin - 11%", "4700")] [InlineData("%-Pin%", "-4711")] [InlineData("%Pin mod 1000%", "711")] [InlineData("%(Pin + 1) * 2%", "9424")] [InlineData("%Kurz * 2000%", "3000")] [InlineData("%Vorgabe + 1%", "4712")]
+    [InlineData("%Wort + 1%", "4711x1")] [InlineData("%Pin + 'x'%", "4711x")] [InlineData("%round(Pin / 2)%", "2356")] [InlineData("%max(Pin, 1)%", "4711")] [InlineData("%number(Pin)%", "4711")] [InlineData("%Tag.Year%", "2026")] [InlineData("%Wort[0:3]%", "471")] [InlineData("%format(Tag, 'dd.MM.yy')%", "30.12.26")]
+    public async Task Sensitive_values_can_be_calculated_with(string t, string want) => await Hidden(want, S("var.set", "name=E", "value=" + t));
+    [Fact] public async Task Sensitive_numbers_work_in_actions()
+    {
+        await Hidden("4714", S("var.increase", "name=Pin", "by=3"), S("var.set", "name=E", "value=%Pin%"));
+        await Hidden("4712", S("var.set", "name=E", "value=1"), S("var.increase", "name=E", "by=%Pin%"));
+        await Hidden("4711", S("var.truncate", "value=%Pin%").To("TruncatedValue", "E"));
+        await Hidden("4711,00", S("text.fromNumber", "number=%Pin%", "group=false").To("FormattedNumber", "E"));
+        await Hidden("2026-12-31", S("date.add", "date=%Tag%", "amount=1").To("ResultedDate", "E"));
+        await Hidden("4712", S("text.toNumber", "text=%Wort[0:4]%").To("TextAsNumber", "Zahl"), S("var.set", "name=E", "value=%Zahl + 1%"));
+        await Hidden("4711", S("loop.count", "from=%Pin%", "to=%Pin%").With(S("var.set", "name=E", "value=%LoopIndex%")));
+    }
+    [Fact] public async Task Sensitive_numbers_find_and_sort()
+    {
+        var r = await _l.Try(Pins(S("var.set", "name=N", "value=1"), S("var.increase", "name=N", "by=-1"), S("var.set", "name=L", "value=%[Pin, 5, 9000]%"), S("list.sort", "list=L"), S("var.set", "name=E", "value=%['a','b'][Pin - 4710]%")));
+        Assert.True(r.Ok, r.Error); Assert.Equal([5d, 4711d, 9000d], ((List<object?>)_l.Vars["L"]!).Select(Val.Bare)); Assert.Equal("b", _l["E"]); Assert.Equal(0d, _l.Vars["N"]);
+    }
+    [Theory] [InlineData("list.remove", "list=L", "index=%Pin%")] [InlineData("flow.throw", "message=Wert %Pin%")] [InlineData("flow.stop", "result=error", "message=Wert %Pin%")] [InlineData("var.increase", "name=Wort")] [InlineData("var.set", "name=E", "value=%Wort * 2%")] [InlineData("var.set", "name=E", "value=%['a'][Pin]%")] [InlineData("date.add", "date=%Wort%")]
+    public async Task An_error_never_shows_a_sensitive_value(string action, params string[] ps)
+    {
+        var r = await _l.Try(Pins(S("var.set", "name=L", "value=%['a']%"), S(action, ps))); Assert.False(r.Ok); Assert.DoesNotContain("4711", r.Error); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
+    }
+    [Fact] public async Task A_short_secret_is_hidden_only_as_a_whole_word()
+    {
+        var f = F(S("var.set", "name=P", "value=7"), S("var.set", "name=L", "value=%['a']%"), S("list.remove", "list=L", "index=%P + 10%"), S("flow.log", "text=x")); f.Variables = [new() { Name = "P", Sensitive = true }];
+        Assert.Equal("Position •••••• gibt es nicht, die Liste hat 1 Einträge.", (await _l.Try(f)).Error);
+    }
     // ---- format
     [Theory] [InlineData("%format('3.5', '0.00')%", "3,50")] [InlineData("%format('3,5', '0.00')%", "3,50")] [InlineData("%format('1234.5', 'N1')%", "1.234,5")] [InlineData("%format('7', '000')%", "007")] [InlineData("%format(3.5, '0.00')%", "3,50")]
     [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('30.12.2026', 'yyyy')%", "2026")] [InlineData("%format('3.5', 'dd.MM.')%", "03.05.")]

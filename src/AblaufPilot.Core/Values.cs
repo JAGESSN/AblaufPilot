@@ -28,9 +28,11 @@ public sealed class Obj : OrderedDictionary<string, object?>
 }
 
 /// <summary>A secret is usable by actions but never shown in variables, logs or errors.</summary>
-public sealed class SecretText(string value)
+public sealed class SecretText(object value)
 {
-    public string Reveal() => value;
+    /// <summary>Text, number, yes/no or date, so that calculating with it still works.</summary>
+    public object Value => value;
+    public string Reveal() => Val.ToText(value);
     public override string ToString() => "••••••";
 }
 
@@ -69,14 +71,14 @@ public sealed class Table
     /// <summary>Accepts a column name or a zero-based index.</summary>
     public int ColumnIndex(object? key)
     {
-        if (key is double d)
+        if (Val.Open(key) is double d)
         {
             var i = (int)d;
             if (i >= 0 && i < Columns.Count) return i;
         }
         else
         {
-            var name = Val.ToText(key);
+            var name = Val.Raw(key);
             var i = Columns.FindIndex(c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (i >= 0) return i;
             if (int.TryParse(name, out i) && i >= 0 && i < Columns.Count) return i;
@@ -175,6 +177,7 @@ public static partial class Val
         {
             case double x: d = x; return true;
             case bool b: d = b ? 1 : 0; return true;
+            case SecretText x: return TryNum(x.Value, out d);
             case string s:
                 // "NaN" and "Infinity" are words here, and 1e999 is more than a number can hold.
                 if (double.TryParse(s.Trim(), NumberStyles.Float, Inv, out d) && double.IsFinite(d)) return true;
@@ -210,6 +213,7 @@ public static partial class Val
                 if (s is "true" or "1" or "ja" or "yes" or "wahr") return true;
                 if (s is "" or "false" or "0" or "nein" or "no" or "falsch") return false;
                 break;
+            case SecretText x: try { return ToBool(x.Reveal()); } catch (FlowException) { break; } // the message below shows dots
         }
         throw new FlowException(L.T($"„{Short(v)}“ ist weder Ja noch Nein.", $"\"{Short(v)}\" is neither true nor false."));
     }
@@ -217,6 +221,9 @@ public static partial class Val
     public static DateTime ToDate(object? v)
     {
         if (v is DateTime t) return t;
+        if (v is SecretText x)
+            try { return ToDate(x.Value); }
+            catch (FlowException) { throw new FlowException(L.T($"„{x}“ ist kein Datum.", $"\"{x}\" is not a date.")); }
         var s = ToText(v).Trim();
         if (DateTime.TryParse(s, Inv, DateTimeStyles.None, out var r) && !s.Contains('.')) return r;
         if (DateTime.TryParse(s, CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out r)) return r;
@@ -240,6 +247,7 @@ public static partial class Val
 
     public static bool AreEqual(object? a, object? b, bool ignoreCase = false)
     {
+        if (a is SecretText || b is SecretText) return AreEqual(Bare(a), Bare(b), ignoreCase);
         if (a is bool || b is bool) { try { return ToBool(a) == ToBool(b); } catch (FlowException) { return false; } }
         if ((a is double || b is double) && TryNum(a, out var x) && TryNum(b, out var y)) return x == y;
         if (a is DateTime || b is DateTime) { try { return ToDate(a) == ToDate(b); } catch (FlowException) { return false; } }
@@ -249,6 +257,9 @@ public static partial class Val
     /// <summary>Null when there is no order: an empty value is neither before nor after a number or a date.</summary>
     public static int? Compare(object? a, object? b)
     {
+        if (a is SecretText || b is SecretText)
+            try { return Compare(Bare(a), Bare(b)); }
+            catch (FlowException) { throw new FlowException(L.T("Der geheime Wert lässt sich nicht mit einem Datum vergleichen.", "The secret value cannot be compared with a date.")); }
         if (IsEmpty(a) != IsEmpty(b) && Order(IsEmpty(a) ? b : a).Rank is 1 or 2) return null;
         if (TryNum(a, out var x) && TryNum(b, out var y)) return x.CompareTo(y);
         if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
@@ -281,6 +292,7 @@ public static partial class Val
     /// <summary>Order for sorting: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
     public static SortKey Order(object? v)
     {
+        v = Open(v);
         if (v is DateTime d) return new(2, d.Ticks, "");
         if (IsEmpty(v)) return new(0, 0, "");
         if (TryNum(v, out var n)) return new(1, n, "");
@@ -299,9 +311,13 @@ public static partial class Val
 
     public static bool HasSecret(object? v) => v is SecretText || v is List<object?> l && l.Any(HasSecret);
     /// <summary>The value with its secrets revealed. Whatever is made from it has to go through Hide.</summary>
-    public static object? Bare(object? v) => v switch { SecretText s => s.Reveal(), List<object?> l => l.Select(Bare).ToList(), _ => v };
+    public static object? Bare(object? v) => v switch { SecretText s => s.Value, List<object?> l => l.Select(Bare).ToList(), _ => v };
     /// <summary>Makes texts secret, also those in a list. Yes/no and numbers stay plain.</summary>
-    public static object? Hide(object? v) => Norm(v) switch { string s => new SecretText(s), DateTime d => new SecretText(ToText(d)), List<object?> l => l.Select(Hide).ToList(), var x => x };
+    public static object? Hide(object? v) => Norm(v) switch { string s => new SecretText(s), DateTime d => new SecretText(d), List<object?> l => l.Select(Hide).ToList(), var x => x };
+    /// <summary>Like Bare, but leaves lists alone.</summary>
+    public static object? Open(object? v) => v is SecretText s ? s.Value : v;
+    /// <summary>A single value becomes secret, a number too. Lists, tables and objects stay as they are.</summary>
+    public static object? Seal(object? v) => Norm(v) is var n && n is string or double or bool or DateTime ? new SecretText(n) : n;
 
     public static bool IsEmpty(object? v) => v switch
     {

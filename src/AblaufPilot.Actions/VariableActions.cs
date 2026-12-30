@@ -41,7 +41,8 @@ static class VariableActions
     {
         var n = Name(c, "name");
         c.Runner.TryGet(n, out var v);
-        c.Runner.Set(n, Val.ToNum(v ?? 0d) + sign * c.Num("by"));
+        var sum = Val.ToNum(v ?? 0d) + sign * c.Num("by");
+        c.Runner.Set(n, v is SecretText || c.Value("by") is SecretText ? new SecretText(sum) : sum);
     }
 
     static void Random(Ctx c)

@@ -58,6 +58,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
     readonly Lock _varLock = new();
     readonly Dictionary<string, object?> _vars = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _sensitive = new(flow.Variables.Where(v => v.Sensitive).Select(v => v.Name.Trim().Trim('%')), StringComparer.OrdinalIgnoreCase);
     readonly List<IAsyncDisposable> _resources = [];
     IReadOnlyList<UiElement>? _elements;
     string? _label;
@@ -83,7 +84,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     {
         name = name.Trim().Trim('%');
         if (name.Length == 0) return;
-        v = Val.Norm(v);
+        v = _sensitive.Contains(name) ? Val.Seal(v) : Val.Norm(v);
         lock (_varLock) _vars[name] = v;
         Emit(new(RunEventKind.Variable, Text: name, Value: v));
     }
@@ -111,7 +112,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             {
                 var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Copy(Val.Norm(given)) : v.Default;
                 if (val is string t) val = Val.Literal(t);
-                Set(v.Name, v.Sensitive && val is not SecretText ? new SecretText(Val.ToText(val)) : val);
+                Set(v.Name, v.Sensitive && Val.Seal(val) is not SecretText ? new SecretText(Val.ToText(val)) : val);
             }
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
@@ -285,7 +286,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         {
             case Shape.If:
             case Shape.ElseIf:
-                if (!await def.Condition!(c)) { setChain(false); return Sig.None; }
+                if (!await c.Masked(() => def.Condition!(c))) { setChain(false); return Sig.None; }
                 setChain(true);
                 return await RunList(kids, sub, null);
             case Shape.Else: setChain(true); return await RunList(kids, sub, null);
@@ -305,10 +306,10 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             case "flow.goto": _label = c.Text("label"); return Sig.Goto;
             case "flow.runSubflow": return await RunSubflow(c.Text("subflow"));
             case "flow.stop":
-                if (c.Text("result") == "error") { _stopError = c.Text("message") is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
+                if (c.Text("result") == "error") { _stopError = Val.ToText(c.Value("message")) is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
                 return Sig.Stop;
         }
-        await def.Run!(c);
+        await c.Masked(async () => { await def.Run!(c); return true; });
         return Sig.None;
     }
 
@@ -425,7 +426,18 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public Runner Runner => runner;
     public Step Step => step;
     public CancellationToken Ct => runner.Ct;
-    bool _secret; // a parameter was secret
+    readonly HashSet<string> _secrets = []; // the parameters that were secret
+
+    void Note(object? v) { if (v is SecretText s) _secrets.Add(s.Reveal()); else if (v is List<object?> l) foreach (var x in l) Note(x); }
+    /// <summary>Short secrets only count as whole words, else every "1" in a message would turn into dots.</summary>
+    string Mask(string t) => _secrets.Where(s => s.Trim().Length > 0).OrderByDescending(s => s.Length).Aggregate(t, (r, s) =>
+        System.Text.RegularExpressions.Regex.Replace(r, s.Length > 3 ? System.Text.RegularExpressions.Regex.Escape(s) : $@"(?<![\p{{L}}\d]){System.Text.RegularExpressions.Regex.Escape(s)}(?![\p{{L}}\d])", "••••••"));
+    /// <summary>Messages of actions and of Windows may quote a parameter. A secret one must not show up.</summary>
+    internal async Task<T> Masked<T>(Func<Task<T>> run)
+    {
+        try { return await run(); }
+        catch (Exception e) when (e is not OperationCanceledException && Mask(Runner.Describe(e)) is var m && m != Runner.Describe(e)) { throw new FlowException(m); }
+    }
 
     // Here an empty value makes sense. Only a field that was left empty is a mistake.
     static readonly HashSet<string> MayBeEmpty = ["if.switch.value", "loop.foreach.list", "flow.log.text", "json.write.value", "list.merge.first", "list.merge.second", "list.common.first", "list.common.second", "list.subtract.first", "list.subtract.second", "text.join.list", "dialog.message.text", "keys.send.keys"];
@@ -434,7 +446,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public object? Value(string p)
     {
         var v = runner.Eval(Template(p));
-        _secret |= Val.HasSecret(v);
+        Note(v);
         var d = def.Params.FirstOrDefault(x => x.Name == p);
         if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && MayBeEmpty.Contains(def.Id + "." + p)))
             throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
@@ -476,9 +488,9 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secret && def.Group == "text" ? Val.Hide(v) : v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" ? Val.Hide(v) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
     }
-    public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, text, level));
+    public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, Mask(text), level));
 
     /// <summary>Polls until the condition holds. False when the time is up; 0 seconds waits forever.</summary>
     public async Task<bool> Until(Func<Task<bool>> cond, double seconds, int pollMs = 200)

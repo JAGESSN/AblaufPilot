@@ -185,29 +185,32 @@ public static class Expr
                 {
                     var b = Mul();
                     if (Dry) continue;
-                    a = a is double x && b is double y ? x + y
+                    a = Val.Open(a) is double x && Val.Open(b) is double y ? Sealed(x + y, a, b)
                         : a is List<object?> l ? l.Concat(b is List<object?> m ? m : [b]).ToList()
                         : a is SecretText || b is SecretText ? new SecretText(Val.Raw(a) + Val.Raw(b))
                         : Val.ToText(a) + Val.ToText(b);
                 }
-                else if (Op("-")) { var b = Mul(); if (!Dry) a = a is DateTime p && b is DateTime q ? (p - q).TotalDays : Val.ToNum(a) - Val.ToNum(b); }
+                else if (Op("-")) { var b = Mul(); if (!Dry) a = Sealed(Val.Open(a) is DateTime p && Val.Open(b) is DateTime q ? (p - q).TotalDays : Val.ToNum(a) - Val.ToNum(b), a, b); }
                 else return a;
             }
         }
+
+        /// <summary>What is calculated from a secret is secret again.</summary>
+        static object Sealed(double r, object? a, object? b) => a is SecretText || b is SecretText ? new SecretText(r) : r;
 
         object? Mul()
         {
             var a = Unary();
             while (true)
             {
-                if (Op("*")) { var b = Unary(); if (!Dry) a = Val.ToNum(a) * Val.ToNum(b); }
+                if (Op("*")) { var b = Unary(); if (!Dry) a = Sealed(Val.ToNum(a) * Val.ToNum(b), a, b); }
                 else if (Op("/"))
                 {
                     var b = Unary();
                     if (Dry) continue;
                     var d = Val.ToNum(b);
                     if (d == 0) throw Err("Division durch null", "division by zero");
-                    a = Val.ToNum(a) / d;
+                    a = Sealed(Val.ToNum(a) / d, a, b);
                 }
                 else if (Word("mod"))
                 {
@@ -215,7 +218,7 @@ public static class Expr
                     if (Dry) continue;
                     var d = Val.ToNum(b);
                     if (d == 0) throw Err("Division durch null", "division by zero");
-                    a = Val.ToNum(a) % d;
+                    a = Sealed(Val.ToNum(a) % d, a, b);
                 }
                 else return a;
             }
@@ -224,7 +227,7 @@ public static class Expr
         object? Unary()
         {
             if (++_depth > 100) throw Err("zu tief verschachtelt", "nested too deeply");
-            try { if (Op("-")) { var v = Unary(); return Dry ? v : -Val.ToNum(v); } return Postfix(); }
+            try { if (Op("-")) { var v = Unary(); return Dry ? v : Sealed(-Val.ToNum(v), v, null); } return Postfix(); }
             finally { _depth--; }
         }
 
@@ -319,7 +322,8 @@ public static class Expr
         {
             switch (v)
             {
-                case Obj o: return o.TryGetValue(Val.ToText(key), out var r) ? r : throw Err($"Feld „{Val.ToText(key)}“ fehlt", $"field \"{Val.ToText(key)}\" is missing");
+                case SecretText s: return Val.Seal(Index(s.Value, key));
+                case Obj o: return o.TryGetValue(Val.Raw(key), out var r) ? r : throw Err($"Feld „{Val.ToText(key)}“ fehlt", $"field \"{Val.ToText(key)}\" is missing");
                 case TableRow row: return row.Cells[row.Table.ColumnIndex(key)];
                 case Table t: return new TableRow(t, t.Rows[At(key, t.Rows.Count)]);
                 case List<object?> l: return l[At(key, l.Count)];
@@ -337,6 +341,7 @@ public static class Expr
 
         object? Slice(object? v, object? from, object? to)
         {
+            if (v is SecretText x) return Val.Seal(Slice(x.Value, from, to));
             var n = v switch { List<object?> l => l.Count, Table t => t.Rows.Count, string s => s.Length, _ => throw Err("Bereich nicht möglich", "slicing is not possible") };
             int Bound(object? b, int d) { if (b is null) return d; var i = (int)Val.ToNum(b); return Math.Clamp(i < 0 ? i + n : i, 0, n); }
             int a = Bound(from, 0), e = Math.Max(a, Bound(to, n));
@@ -350,6 +355,7 @@ public static class Expr
 
         object? Prop(object? v, string name)
         {
+            if (v is SecretText q) return Prop(q.Value, name) is var y && name.ToLowerInvariant() is "length" or "isempty" ? y : Val.Seal(y);
             if (v is Obj o) return Index(o, name);
             if (v is TableRow r && r.Table.Columns.Contains(name, StringComparer.OrdinalIgnoreCase)) return Index(r, name);
             if (v is IProps p) return p.Props.TryGetValue(name, out var x) ? Val.Norm(x)
@@ -388,14 +394,22 @@ public static class Functions
         "replace", "split", "join", "now", "today", "format", "if", "isEmpty", "number", "text", "match",
     };
 
-    /// <summary>Works on the real value of a secret. Texts made from it stay secret; as a number it stays refused.</summary>
+    /// <summary>Works on the real value of a secret, and what is made from it stays secret. Secret text is refused where a number belongs.</summary>
     public static object? Call(string name, List<object?> a)
     {
-        if (name is "if" or "number" or "round" or "floor" or "ceil" or "abs" or "min" or "max" || !a.Any(Val.HasSecret)) return Plain(name, a);
-        try { return Val.Hide(Plain(name, a.Select(Val.Bare).ToList())); }
+        if (name == "if" || !a.Any(Val.HasSecret)) return Plain(name, a);
+        var number = name is "number" or "round" or "floor" or "ceil" or "abs" or "min" or "max";
+        try
+        {
+            if (number && a.Any(SecretWord)) throw new FlowException("");
+            var v = Plain(name, a.Select(Val.Bare).ToList());
+            return number ? Val.Seal(v) : Val.Hide(v);
+        }
         // The original message may quote the secret.
         catch (Exception e) when (e is not ArgumentOutOfRangeException) { throw new FlowException(L.T($"„{name}“ ist mit diesem geheimen Wert nicht möglich.", $"\"{name}\" is not possible with this secret value.")); }
     }
+
+    static bool SecretWord(object? v) => v is SecretText { Value: string } || v is List<object?> l && l.Any(SecretWord);
 
     static object? Plain(string name, List<object?> a) => name switch
     {
