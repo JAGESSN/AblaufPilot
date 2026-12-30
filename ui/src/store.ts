@@ -276,13 +276,16 @@ export function paste(text: string): boolean {
   if (d?.ablaufpilot !== 1 || !sound(d.steps)) return false;
   const own = get().doc?.elements ?? [], came = (Array.isArray(d.elements) ? d.elements : []).filter((e): e is UiElement => typeof e?.name === 'string' && typeof e.selector === 'string'), names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
   let steps = tidy(d.steps);
+  // First to marks and then to the new names, so one renaming never catches the result of another.
+  const later: [string, string][] = [];
   for (const e of came) {
     const same = own.find(x => x.kind === e.kind && x.selector === e.selector), taken = own.some(x => x.name.toLowerCase() === e.name.toLowerCase());
     const name = same?.name ?? (taken ? freeName(e.name, names) : e.name);
     names.add(name.toLowerCase());
     if (!same) fresh.push({ ...e, id: newId(), name });
-    if (name !== e.name) steps = swap(steps, 'element', e.name, name);
+    if (name !== e.name) { const mark = '\0' + later.length; later.push([mark, name]); steps = swap(steps, 'element', e.name, mark); }
   }
+  for (const [mark, name] of later) steps = swap(steps, 'element', mark, name);
   place(steps, get().sel, fresh);
   return true;
 }

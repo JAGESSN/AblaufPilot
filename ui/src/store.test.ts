@@ -185,3 +185,9 @@ test('pasting works after a pause has switched to a subflow', async () => {
   set({ sel: ['a'] }); expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps: [{ action: 'x' }], elements: [] }))).toBe(true);
   expect(get().doc!.flow.subflows[1].steps).toHaveLength(2);
 });
+
+test('pasted steps with crossed element names keep their own elements', async () => {
+  file('B', [], [el('OK 2', 's1')]); await S.openFlow('B');
+  S.paste(JSON.stringify({ ablaufpilot: 1, steps: [s('1', 'x', { el: 'OK' }), s('2', 'x', { el: 'OK 2' })], elements: [el('OK', 's1'), el('OK 2', 's2')] }));
+  expect(main().map(x => get().doc!.elements.find(e => e.name === x.params.el)!.selector)).toEqual(['s1', 's2']);
+});
