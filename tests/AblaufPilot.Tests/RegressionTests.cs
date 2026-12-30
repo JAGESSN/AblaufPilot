@@ -181,5 +181,6 @@ public sealed class RegressionTests : IDisposable
         Directory.CreateDirectory(_l.At("x")); File.WriteAllText(_l.At("x/a.txt"), "a"); Environment.SetEnvironmentVariable("ABLAUF_TEST_DIR", _l.At("x"));
         await _l.Ok(S("zip.create", "files=x\\\n%%ABLAUF_TEST_DIR%%\\?.txt\n", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=r")); Assert.True(File.Exists(_l.At("r/x/a.txt"))); Assert.True(File.Exists(_l.At("r/a.txt")));
     }
+    [Fact] public async Task Empty_sheet_gives_an_empty_table() { await _l.Ok(S("excel.open", "mode=new"), S("excel.read")); Assert.Equal("[]", J("ExcelData")); }
     // ----
 }
