@@ -192,6 +192,9 @@ public static partial class Val
         return TryNum(s, out var n) && double.IsFinite(n) ? n : null;
     }
 
+    /// <summary>A typed-in value: "5" means the number, "007" or "1.50" would lose something and stay text.</summary>
+    public static object? Literal(string s) => TryNum(s, out var n) && NumText(n) == s ? n : s;
+
     public static double ToNum(object? v, string what = "") => TryNum(v, out var d) ? d
         : throw new FlowException(L.T($"{what}„{Short(v)}“ ist keine Zahl.", $"{what}\"{Short(v)}\" is not a number."));
 

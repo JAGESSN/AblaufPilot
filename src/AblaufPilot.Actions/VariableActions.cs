@@ -18,7 +18,7 @@ static class VariableActions
     {
         var g = r.Group("var", "Variablen", "Variables", "variable");
         g.Add("set", "Variable setzen", "Set variable").P("name", "variable", "Variable", "Variable", true, "NewVar").Multi("value", "Wert", "Value").Find("zuweisen assign")
-            .Do(c => c.Runner.Set(Name(c, "name"), Val.Copy(c.Value("value"))));
+            .Do(c => c.Runner.Set(Name(c, "name"), c.Template("value") is var t && !t.Contains('%') ? Val.Literal(t) : Val.Copy(c.Value("value"))));
         g.Add("increase", "Variable erhöhen", "Increase variable").P("name", "variable", "Variable", "Variable", true).Num("by", "Um", "By", "1").Do(c => Bump(c, 1));
         g.Add("decrease", "Variable verringern", "Decrease variable").P("name", "variable", "Variable", "Variable", true).Num("by", "Um", "By", "1").Do(c => Bump(c, -1));
         g.Add("truncate", "Zahl kürzen oder runden", "Truncate or round number").Num("value", "Zahl", "Number").Enum("mode", "Ergebnis", "Result", "integer|Ganzzahliger Teil|Integer part", "decimal|Nachkommateil|Decimal part", "round|Runden|Round")

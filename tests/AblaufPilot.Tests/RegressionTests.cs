@@ -359,5 +359,11 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("var.set", "name=N", "value=%0%"), S("flow.onError", "retries=1", "delay=0", "then=continue").With(S("var.set", "name=N", "value=%N + 1%"), S("if.if", "left=%N%", "op=lt", "right=2").With(S("flow.throw", "message=weg"))));
         Assert.Equal("2", _l["N"]); Assert.Equal("", _l["ErrorMessage"]);
     }
+    [Fact] public async Task A_number_that_was_typed_in_counts()
+    {
+        var f = F(S("var.set", "name=N", "value=0"), S("loop.count", "from=1", "to=3").With(S("var.set", "name=N", "value=%N + 1%")), S("var.set", "name=M", "value=%Start + 5%"), S("var.set", "name=P", "value=007"), S("var.set", "name=Q", "value=%P + '1'%"));
+        f.Variables.Add(new() { Name = "Start", Default = "10" }); var r = await _l.Try(f);
+        Assert.True(r.Ok, r.Error); Assert.Equal(("3", "15", "0071"), (_l["N"], _l["M"], _l["Q"]));
+    }
     // ----
 }

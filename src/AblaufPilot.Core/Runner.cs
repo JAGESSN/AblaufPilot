@@ -106,6 +106,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             foreach (var v in flow.Variables)
             {
                 var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Copy(Val.Norm(given)) : v.Default;
+                if (val is string t) val = Val.Literal(t);
                 Set(v.Name, v.Sensitive && val is not SecretText ? new SecretText(Val.ToText(val)) : val);
             }
             if (options.Step) Gate.Pause();
