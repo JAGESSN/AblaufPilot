@@ -302,5 +302,11 @@ public sealed class RegressionTests : IDisposable
         var twice = await _l.Try(F([S("excel.open", "mode=new"), S("excel.addSheet", "name=Zwei"), S("excel.renameSheet", "sheet=1", "name=zwei")]));
         Assert.Contains("gibt es schon", twice.Error);
     }
+    [Fact] public async Task Copying_cells_to_an_impossible_place_is_explained()
+    {
+        var r = await _l.Try(F([S("excel.open", "mode=new"), S("excel.write", "value=1", "cell=A1"), S("excel.copy", "range=A1", "target=hier")]));
+        Assert.Contains("kein gültiger Bereich", r.Error);
+    }
+    [Fact] public async Task Row_zero_is_explained() { foreach (var a in new[] { "excel.insertRow", "excel.deleteRow" }) { var r = await _l.Try(F([S("excel.open", "mode=new"), S(a, "row=0")])); Assert.Contains("keine Zeile", r.Error); } }
     // ----
 }

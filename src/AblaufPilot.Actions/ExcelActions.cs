@@ -81,6 +81,11 @@ static class ExcelActions
         var n = int.TryParse(t, out var i) ? i : t.Length is > 0 and <= 3 && t.All(char.IsAsciiLetter) ? XLHelper.GetColumnNumberFromLetter(t.ToUpperInvariant()) : 0;
         return n is >= 1 and <= 16384 ? n : throw new FlowException(L.T($"„{t}“ ist keine Spalte. Beispiele: A, 3", $"\"{t}\" is not a column. Examples: A, 3"));
     }
+    static int Row(Ctx c)
+    {
+        var n = c.Int("row");
+        return n is >= 1 and <= XLHelper.MaxRowNumber ? n : throw new FlowException(L.T($"{n} ist keine Zeile. Die erste Zeile ist 1.", $"{n} is not a row. The first row is 1."));
+    }
     static ActionDef Column(this ActionDef a) => a.Text("column", "Spalte (Buchstabe oder Nummer)", "Column (letter or number)", true, "A");
     static XLColor Color(string s)
     {
@@ -181,13 +186,15 @@ static class ExcelActions
             var act = s.Name == x.Sheet.Name; s.Delete(); if (act) x.Sheet = x.Book.Worksheets.First();
         });
 
-        g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { X(c).Sheet.Row(c.Int("row")).InsertRowsAbove(1); });
-        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => X(c).Sheet.Row(c.Int("row")).Delete());
+        g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { X(c).Sheet.Row(Row(c)).InsertRowsAbove(1); });
+        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => X(c).Sheet.Row(Row(c)).Delete());
         g.Add("insertColumn", "Spalte in Excel einfügen", "Insert column to Excel worksheet").E().Column().Do(c => { X(c).Sheet.Column(Col(c)).InsertColumnsBefore(1); });
         g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => X(c).Sheet.Column(Col(c)).Delete());
         g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { Rng(c).Delete(c.Text("shift") == "up" ? XLShiftDeletedCells.ShiftCellsUp : XLShiftDeletedCells.ShiftCellsLeft); });
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
-        g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; Rng(c).CopyTo(s.Cell(c.Text("target"))); });
+        g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
+            X(c).Sheet = s;
+            try { from.CopyTo(Rng(c, "target").FirstCell()); } finally { X(c).Sheet = act; } });
         g.Add("fill", "Zellen automatisch ausfüllen", "Auto fill cells").E().Text("source", "Ausgangszelle", "Source cell", true).RangeOption().Do(c =>
         {
             var s = Rng(c, "source").FirstCell(); var a = s.Address;
