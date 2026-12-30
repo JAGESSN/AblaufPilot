@@ -88,6 +88,7 @@ function StepPanel() {
   return (
     <div className="form" key={s.id}>
       <header><ActionIcon def={d} /><h3>{d ? tx(d.name) : s.action}</h3></header>
+      {d && <p className="about">{tx(d.about)}</p>}
       {free.map((i, n) => <p key={n} className="err box">{i.message}</p>)}
       {s.disabled && <p className="note">{t('Deaktiviert, wird übersprungen.', 'Disabled, will be skipped.')} <button type="button" className="link" onClick={() => toggleSteps([s.id])}>{t('Aktivieren', 'Enable')}</button></p>}
       {d?.params.filter(p => isActive(p, val)).map(p => <Param key={p.name} s={s} p={p} error={mine.find(i => i.param === p.name)?.message} />)}

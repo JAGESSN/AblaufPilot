@@ -24,6 +24,8 @@ public sealed class ActionDef
     public required string Id { get; init; }
     public required string Group { get; init; }
     public required Text2 Name { get; init; }
+    /// <summary>One or two sentences on what the action is for. Help, search, assistant and agents all use this text.</summary>
+    public Text2 About { get; set; } = new("", "");
     public Shape Shape { get; init; } = Shape.Step;
     public List<ParamDef> Params { get; } = [];
     public List<OutputDef> Outputs { get; } = [];
@@ -72,6 +74,14 @@ public sealed class Registry
     public Dictionary<string, ActionDef> Actions { get; } = [];
 
     public ActionDef? Find(string id) => Actions.GetValueOrDefault(id);
+
+    TextIndex<ActionDef>? _index;
+    /// <summary>Best matching actions for a word or a whole sentence, German or English.</summary>
+    public List<ActionDef> Search(string text, int max) => (_index ??= new(Actions.Values.Select(a =>
+    {
+        var g = Groups.Find(x => x.Id == a.Group)!.Name;
+        return (a, new (string, double)[] { (a.Name.De, 3), (a.Name.En, 3), (a.Keywords, 2.5), (g.De + " " + g.En, 2), (a.About.De + " " + a.About.En, 1.2), (string.Join(" ", a.Params.SelectMany(p => (p.Options ?? []).SelectMany(o => new[] { o.De, o.En }).Append(p.Label.De).Append(p.Label.En))), .6) });
+    }))).Find(text, max).Select(x => x.Item).ToList();
     public Group Group(string id, string de, string en, string icon)
     {
         Groups.Add(new(id, new(de, en), icon));

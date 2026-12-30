@@ -1,0 +1,294 @@
+# id | Deutsch | English: ein bis zwei Saetze je Aktion. Quelle fuer Hilfe, Suche, Assistent und Agenten.
+var.set | Legt einen Wert unter einem Namen ab, zum Beispiel Text, Zahl oder das Ergebnis einer Rechnung wie %Preis * 1.19%. | Stores a value under a name, such as text, a number or the result of a calculation like %Price * 1.19%.
+var.increase | Zählt zu einer Zahlenvariable etwas dazu, etwa für einen Zähler. | Adds an amount to a number variable, for example a counter.
+var.decrease | Zieht von einer Zahlenvariable etwas ab. | Subtracts an amount from a number variable.
+var.truncate | Rundet eine Zahl oder liefert nur den Teil vor oder nach dem Komma. | Rounds a number or returns only its integer or decimal part.
+var.random | Liefert eine Zufallszahl aus einem Bereich, bei einer Anzahl über 1 eine Liste. | Returns a random number from a range, or a list when the count is above 1.
+json.parse | Macht aus JSON-Text ein Objekt, dessen Felder du mit %JsonObject.Feld% liest. | Turns JSON text into an object whose fields you read with %JsonObject.Field%.
+json.write | Macht aus einem Objekt, einer Liste oder Tabelle wieder JSON-Text. | Turns an object, list or table back into JSON text.
+json.setField | Setzt oder ergänzt ein einzelnes Feld in einem Objekt. | Sets or adds a single field in an object.
+list.create | Legt eine Liste an, leer oder mit einem Eintrag je Zeile. | Creates a list, empty or with one item per line.
+list.add | Hängt einen Eintrag ans Ende einer Liste an. | Appends an item to the end of a list.
+list.remove | Entfernt einen Eintrag nach seiner Position oder nach seinem Wert. | Removes an item by its position or by its value.
+list.clear | Entfernt alle Einträge, die Liste selbst bleibt bestehen. | Removes all items but keeps the list itself.
+list.sort | Sortiert eine Liste, bei Objekten nach einem ihrer Felder. | Sorts a list, for objects by one of their fields.
+list.shuffle | Bringt die Einträge in eine zufällige Reihenfolge. | Puts the items in random order.
+list.reverse | Dreht die Reihenfolge der Einträge um. | Reverses the order of the items.
+list.distinct | Behält jeden Eintrag nur einmal. | Keeps each item only once.
+list.merge | Hängt zwei Listen zu einer neuen Liste aneinander. | Joins two lists into a new one.
+list.common | Liefert die Einträge, die in beiden Listen vorkommen. | Returns the items that occur in both lists.
+list.subtract | Liefert die Einträge der ersten Liste, die in der zweiten fehlen. | Returns the items of the first list that are missing from the second.
+table.create | Legt eine leere Tabelle mit den genannten Spalten an. | Creates an empty table with the given columns.
+table.addRow | Fügt eine Zeile am Ende oder an einer bestimmten Position ein. | Inserts a row at the end or at a given position.
+table.deleteRow | Entfernt eine Zeile aus der Tabelle. Die erste Zeile hat die Nummer 0. | Removes a row from the table. The first row is number 0.
+table.setCell | Ändert den Wert einer einzelnen Zelle. | Changes the value of a single cell.
+table.addColumn | Ergänzt eine Spalte und füllt sie auf Wunsch mit einem Startwert. | Adds a column and optionally fills it with an initial value.
+table.deleteColumn | Entfernt eine Spalte mit allen Werten aus der Tabelle. | Removes a column and all its values from the table.
+table.getColumn | Liefert alle Werte einer Spalte als Liste. | Returns all values of a column as a list.
+table.find | Sucht einen Text in allen Zellen und ersetzt ihn auf Wunsch. | Looks for text in all cells and optionally replaces it.
+table.filter | Liefert eine neue Tabelle mit den Zeilen, die eine Bedingung erfüllen. | Returns a new table with the rows that meet a condition.
+table.sort | Sortiert die Zeilen nach einer Spalte. | Sorts the rows by a column.
+table.deleteEmpty | Entfernt Zeilen, in denen alle Zellen leer sind. | Removes rows in which all cells are empty.
+table.deleteDuplicates | Behält von gleichen Zeilen nur die erste. | Keeps only the first of identical rows.
+table.clear | Entfernt alle Zeilen, die Spalten bleiben. | Removes all rows but keeps the columns.
+table.merge | Hängt die Zeilen zweier Tabellen aneinander. | Appends the rows of one table to another.
+table.join | Verbindet zwei Tabellen über eine gemeinsame Schlüsselspalte, etwa eine Kundennummer. | Combines two tables through a shared key column, such as a customer number.
+table.fromCsv | Liest CSV-Text, der schon in einer Variable steht. Für Dateien gibt es „CSV-Datei lesen“. | Reads CSV text that is already in a variable. For files use "Read from CSV file".
+table.toText | Macht aus einer Tabelle CSV-Text, etwa zum Weitergeben oder Anzeigen. | Turns a table into CSV text, for example to pass on or display.
+if.if | Führt die Schritte darin nur aus, wenn der Vergleich zutrifft. | Runs the steps inside only when the comparison is true.
+if.elseif | Prüft eine weitere Bedingung, wenn die vorherige nicht zutraf. Steht direkt nach „Wenn“. | Checks another condition when the previous one was false. Goes directly after "If".
+if.else | Führt die Schritte darin aus, wenn keine Bedingung davor zutraf. | Runs the steps inside when none of the conditions before was true.
+if.switch | Vergleicht einen Wert mit mehreren Fällen und führt den ersten passenden aus. | Compares a value with several cases and runs the first match.
+if.case | Ein Fall innerhalb der Fallunterscheidung mit eigener Bedingung. | One case inside a switch, with its own condition.
+if.default | Läuft in der Fallunterscheidung, wenn kein Fall gepasst hat. | Runs inside a switch when no case matched.
+loop.count | Wiederholt Schritte und zählt dabei von einem Startwert bis zu einem Endwert. | Repeats steps while counting from a start to an end value.
+loop.foreach | Wiederholt Schritte für jeden Eintrag einer Liste oder jede Zeile einer Tabelle, etwa für alle Dateien eines Ordners. | Repeats steps for each item of a list or each row of a table, such as all files in a folder.
+loop.while | Wiederholt Schritte, solange eine Bedingung zutrifft. | Repeats steps while a condition is true.
+loop.exit | Beendet die Schleife sofort und macht dahinter weiter. | Ends the loop at once and continues after it.
+loop.next | Überspringt den Rest dieses Durchlaufs und beginnt den nächsten. | Skips the rest of this pass and starts the next one.
+flow.wait | Hält den Flow für eine feste Zeit an. Besser ist meist eine Warte-Aktion, die auf ein Fenster, Element oder eine Datei achtet. | Pauses the flow for a fixed time. A wait action that watches a window, element or file is usually better.
+flow.comment | Eine Notiz im Flow. Sie wird nicht ausgeführt. | A note in the flow. It is not executed.
+flow.region | Fasst Schritte unter einem Namen zusammen, damit lange Flows übersichtlich bleiben. | Groups steps under a name so long flows stay readable.
+flow.runSubflow | Führt einen Subflow dieses Flows aus und macht danach hier weiter. | Runs a subflow of this flow and then continues here.
+flow.exitSubflow | Beendet den aktuellen Subflow und kehrt zum aufrufenden Schritt zurück. | Ends the current subflow and returns to the calling step.
+flow.runFlow | Startet einen anderen Flow, übergibt Eingaben und liest seine Ausgaben. | Starts another flow, passes inputs and reads its outputs.
+flow.label | Ein Ziel für „Gehe zu“ und für die Fehlerbehandlung. | A target for "Go to" and for error handling.
+flow.goto | Springt zu einer Sprungmarke im selben Subflow. | Jumps to a label in the same subflow.
+flow.onError | Fängt Fehler der Schritte darin ab, wiederholt sie auf Wunsch und entscheidet, wie es weitergeht. | Catches errors of the steps inside, optionally retries them and decides how to go on.
+flow.throw | Bricht mit einer eigenen Meldung ab, zum Beispiel wenn eine Prüfung fehlschlägt. | Fails with your own message, for example when a check does not pass.
+flow.lastError | Liefert die Meldung des zuletzt aufgetretenen Fehlers. | Returns the message of the most recent error.
+flow.stop | Beendet den ganzen Flow, erfolgreich oder mit Fehler. | Ends the whole flow, successfully or with an error.
+flow.log | Schreibt eine Zeile ins Laufprotokoll. | Writes a line to the run log.
+flow.credential | Liest Benutzername und Kennwort aus den gespeicherten Zugangsdaten. Das Kennwort bleibt in Anzeige und Protokoll verdeckt. | Reads user name and password from the stored credentials. The password stays hidden on screen and in the log.
+browser.launch | Startet Edge oder Chrome mit eigenem Profil und öffnet auf Wunsch eine Adresse. Damit beginnt fast jede Web-Automatisierung. | Starts Edge or Chrome with its own profile and optionally opens an address. Almost every web automation begins here.
+browser.attach | Verbindet sich mit einem Browser, den AblaufPilot schon gestartet hat, und wählt einen Tab. | Connects to a browser that AblaufPilot has already started and picks a tab.
+browser.goto | Öffnet eine Adresse im Tab, lädt neu oder blättert vor und zurück. | Opens an address in the tab, reloads it or goes back and forward.
+browser.newTab | Öffnet einen weiteren Tab im selben Browser. | Opens another tab in the same browser.
+browser.closeTab | Schließt nur diesen Tab. | Closes only this tab.
+browser.close | Schließt den Browser mit allen Tabs. | Closes the browser with all its tabs.
+browser.click | Klickt auf einen Link, Knopf oder ein anderes Element der Webseite. | Clicks a link, button or other element of the web page.
+browser.fill | Schreibt Text in ein Eingabefeld der Webseite, etwa Suche, Name oder Anmeldung. | Writes text into an input field of the web page, such as search, name or sign-in.
+browser.keys | Drückt eine Taste, während das Element den Fokus hat, etwa Enter zum Absenden. | Presses a key while the element has the focus, such as Enter to submit.
+browser.focus | Setzt den Eingabefokus auf ein Element der Webseite. | Moves the input focus to an element of the web page.
+browser.hover | Bewegt den Zeiger über ein Element, damit sich etwa ein Menü öffnet. | Moves the pointer over an element, for example to open a menu.
+browser.check | Setzt oder entfernt den Haken in einem Kontrollkästchen der Webseite. | Checks or unchecks a checkbox on the web page.
+browser.radio | Wählt ein Optionsfeld auf der Webseite aus. | Selects a radio button on the web page.
+browser.select | Wählt einen Eintrag in einer Auswahlliste der Webseite. | Selects an entry in a drop-down list on the web page.
+browser.upload | Übergibt eine Datei an ein Upload-Feld der Webseite. | Hands a file to an upload field of the web page.
+browser.download | Klickt auf einen Download-Link, wartet auf die Datei und speichert sie im Zielordner. | Clicks a download link, waits for the file and saves it in the target folder.
+browser.get | Liest Text, Feldwert, Attribut oder Zustand eines Elements der Webseite. | Reads text, field value, attribute or state of an element on the web page.
+browser.extract | Liest Tabellen und wiederkehrende Einträge einer Webseite in eine Datentabelle, auf Wunsch über mehrere Seiten. | Reads tables and repeating entries of a web page into a data table, optionally across several pages.
+browser.details | Liest Titel, Adresse, sichtbaren Text oder Quelltext der ganzen Seite. | Reads title, address, visible text or source of the whole page.
+browser.js | Führt eigenes JavaScript auf der Seite aus und liefert dessen Ergebnis. | Runs your own JavaScript on the page and returns its result.
+browser.screenshot | Speichert ein Bild der Seite, des sichtbaren Teils oder eines Elements. | Saves a picture of the page, its visible part or one element.
+browser.pdf | Speichert die Webseite als PDF-Datei. | Saves the web page as a PDF file.
+browser.if | Führt die Schritte darin aus, wenn die Seite ein Element oder einen Text zeigt oder nicht zeigt. | Runs the steps inside when the page does or does not show an element or text.
+browser.wait | Wartet, bis ein Element oder Text auf der Seite erscheint oder verschwindet. | Waits until an element or text appears on the page or disappears.
+window.get | Sucht ein geöffnetes Fenster und merkt es sich als Variable für weitere Schritte. | Finds an open window and stores it as a variable for further steps.
+window.active | Liefert das Fenster, das gerade im Vordergrund ist. | Returns the window that is currently in front.
+window.focus | Holt ein Fenster nach vorn, damit Tasten und Klicks dort ankommen. | Brings a window to the front so keys and clicks reach it.
+window.state | Maximiert, minimiert oder stellt ein Fenster wieder her. | Maximizes, minimizes or restores a window.
+window.visibility | Blendet ein Fenster aus oder wieder ein, ohne es zu schließen. | Hides a window or shows it again without closing it.
+window.move | Setzt die linke obere Ecke des Fensters an eine Bildschirmposition. | Places the top left corner of the window at a screen position.
+window.resize | Setzt Breite und Höhe des Fensters in Bildpunkten. | Sets the width and height of the window in pixels.
+window.close | Schließt ein Fenster wie ein Klick auf das X. Das Programm kann noch nach dem Speichern fragen. | Closes a window like a click on the X. The program may still ask whether to save.
+window.if | Führt die Schritte darin aus, wenn ein Fenster geöffnet, nicht geöffnet oder im Vordergrund ist. | Runs the steps inside when a window is open, not open or in front.
+window.wait | Wartet, bis ein Fenster erscheint, sich schließt oder nach vorn kommt. | Waits until a window appears, closes or comes to the front.
+ui.click | Klickt auf ein Element eines Programmfensters. „Auslösen ohne Maus“ lässt den Zeiger stehen. | Clicks an element of a program window. "Invoke without mouse" leaves the pointer alone.
+ui.press | Löst eine Schaltfläche in einem Programm aus, möglichst ohne den Mauszeiger zu bewegen. | Triggers a button in a program, if possible without moving the pointer.
+ui.setText | Schreibt Text in ein Eingabefeld eines Programms. | Writes text into an input field of a program.
+ui.focus | Setzt den Eingabefokus auf ein Element eines Programms. | Moves the input focus to an element of a program.
+ui.check | Setzt oder entfernt den Haken in einem Kontrollkästchen eines Programms. | Checks or unchecks a checkbox in a program.
+ui.radio | Wählt ein Optionsfeld in einem Programm aus. | Selects a radio button in a program.
+ui.select | Wählt einen Eintrag in einer Auswahlliste eines Programms. | Selects an entry in a drop-down list of a program.
+ui.tab | Wechselt in einem Programmfenster zu einer Registerkarte. | Switches to a tab inside a program window.
+ui.menu | Öffnet ein Menü des Fensters und wählt einen Eintrag nach seinem Pfad. | Opens a menu of the window and picks an entry by its path.
+ui.expand | Klappt einen Knoten in einer Baumansicht auf oder zu. | Expands or collapses a node in a tree view.
+ui.hover | Bewegt den Zeiger über ein Element, ohne zu klicken. | Moves the pointer over an element without clicking.
+ui.drag | Zieht ein Element auf ein anderes und lässt es dort los. | Drags one element onto another and drops it there.
+ui.get | Liest Text, Name, Zustand oder Position eines Elements in einem Programm. | Reads text, name, state or position of an element in a program.
+ui.selected | Liefert die Namen aller angehakten Kästchen und gewählten Optionen in einem Fenster. | Returns the names of all checked boxes and selected options in a window.
+ui.extract | Liest eine Tabelle oder Liste aus einem Programmfenster in eine Datentabelle. | Reads a table or list from a program window into a data table.
+ui.screenshot | Speichert ein Bild nur von diesem Element. | Saves a picture of just this element.
+ui.if | Führt die Schritte darin aus, wenn ein Element vorhanden, aktiviert ist oder einen Text enthält. | Runs the steps inside when an element exists, is enabled or contains a text.
+ui.wait | Wartet, bis ein Element erscheint, verschwindet, bedienbar ist oder einen Text zeigt. | Waits until an element appears, disappears, becomes usable or shows a text.
+mouse.click | Klickt an der aktuellen Stelle oder an festen Bildschirmkoordinaten. Zuverlässiger ist „UI-Element anklicken“. | Clicks at the current spot or at fixed screen coordinates. "Click UI element" is more reliable.
+mouse.move | Bewegt den Mauszeiger zu einer Position auf dem Bildschirm oder im Fenster. | Moves the mouse pointer to a position on the screen or in the window.
+mouse.position | Liefert die aktuelle Position des Mauszeigers. | Returns the current position of the mouse pointer.
+mouse.scroll | Dreht das Mausrad, um nach oben, unten oder zur Seite zu blättern. | Turns the mouse wheel to scroll up, down or sideways.
+mouse.drag | Drückt die linke Taste, zieht von einem Punkt zum anderen und lässt los. | Presses the left button, drags from one point to another and releases.
+mouse.toImage | Sucht ein Bild auf dem Bildschirm und bewegt die Maus dorthin, auf Wunsch mit Klick. Hilft, wenn es kein UI-Element gibt. | Finds a picture on the screen and moves the mouse there, optionally clicking. Helps when there is no UI element.
+mouse.toText | Sucht per Texterkennung ein Wort auf dem Bildschirm und bewegt die Maus dorthin. | Finds a word on the screen with text recognition and moves the mouse there.
+mouse.wait | Wartet, bis sich der Zeiger bewegt oder die Sanduhr erscheint oder verschwindet. | Waits until the pointer moves or the busy cursor appears or disappears.
+mouse.ifImage | Führt die Schritte darin aus, wenn ein Bild auf dem Bildschirm zu sehen ist oder nicht. | Runs the steps inside when a picture is or is not visible on the screen.
+mouse.waitImage | Wartet, bis ein Bild auf dem Bildschirm erscheint oder verschwindet. | Waits until a picture appears on the screen or disappears.
+keys.send | Tippt Text und Tastenkombinationen in das aktive Fenster. | Types text and key combinations into the active window.
+keys.press | Hält eine Taste gedrückt oder lässt sie los, etwa Shift während mehrerer Klicks. | Holds a key down or releases it, such as Shift during several clicks.
+keys.toggle | Schaltet Feststell-, Num- oder Rollen-Taste ein oder aus. | Turns Caps Lock, Num Lock or Scroll Lock on or off.
+keys.waitShortcut | Hält den Flow an, bis jemand eine bestimmte Tastenkombination drückt. | Pauses the flow until someone presses a certain key combination.
+keys.getLayout | Liefert die Kennung des aktuellen Tastaturlayouts. | Returns the ID of the current keyboard layout.
+keys.setLayout | Stellt das Tastaturlayout um, etwa auf Deutsch oder Englisch. | Switches the keyboard layout, for example to German or English.
+keys.block | Sperrt Maus und Tastatur, damit niemand den Flow stört, oder gibt sie frei. Windows verlangt dafür Administratorrechte. | Blocks mouse and keyboard so nobody disturbs the flow, or releases them. Windows requires administrator rights.
+excel.open | Öffnet eine Excel-Datei oder legt eine neue an, auch ohne installiertes Excel. Weitere Excel-Schritte arbeiten mit %Excel%. | Opens an Excel file or creates a new one, even without Excel installed. Further Excel steps work with %Excel%.
+excel.save | Speichert die Änderungen in derselben oder einer neuen Datei. | Saves the changes to the same or a new file.
+excel.close | Gibt die Mappe frei. Nicht gespeicherte Änderungen gehen verloren, außer „Vorher speichern“ ist an. | Releases the workbook. Unsaved changes are lost unless "Save first" is on.
+excel.read | Liest eine Zelle, einen Bereich oder das ganze benutzte Blatt. Ein Bereich wird zur Tabelle. | Reads a cell, a range or the whole used sheet. A range becomes a table.
+excel.write | Schreibt einen Wert, eine Liste, Tabelle oder Formel ab einer Zelle ins Blatt. | Writes a value, list, table or formula to the sheet, starting at a cell.
+excel.append | Schreibt eine Zeile oder Tabelle unter die letzte benutzte Zeile. | Writes a row or table below the last used row.
+excel.formula | Liest die Formel einer Zelle statt ihres Ergebnisses. | Reads the formula of a cell instead of its result.
+excel.free | Liefert die erste leere Zeile und Spalte hinter den vorhandenen Daten. | Returns the first empty row and column after the existing data.
+excel.freeInColumn | Liefert die erste leere Zeile in einer bestimmten Spalte. | Returns the first empty row in a certain column.
+excel.emptyCell | Liefert die erste leere Zelle in einem Bereich. | Returns the first empty cell in a range.
+excel.columnName | Macht aus einer Spaltennummer den Buchstaben, etwa 28 zu AB. | Turns a column number into its letters, such as 28 into AB.
+excel.used | Liefert den Bereich, in dem das Blatt Daten enthält, etwa A1:F200. | Returns the range that contains data, such as A1:F200.
+excel.tableRange | Liefert den Bereich einer benannten Excel-Tabelle. | Returns the range of a named Excel table.
+excel.sheets | Liefert die Namen aller Blätter als Liste. | Returns the names of all sheets as a list.
+excel.activeSheet | Liefert Name und Nummer des Blatts, mit dem gerade gearbeitet wird. | Returns name and number of the sheet currently in use.
+excel.setSheet | Wechselt das Blatt, auf das sich die folgenden Schritte beziehen. | Switches the sheet that the following steps refer to.
+excel.addSheet | Legt ein neues Blatt in der Mappe an. | Creates a new sheet in the workbook.
+excel.renameSheet | Gibt einem Blatt einen neuen Namen. | Gives a sheet a new name.
+excel.copySheet | Legt eine Kopie eines Blatts in derselben Mappe an. | Creates a copy of a sheet in the same workbook.
+excel.deleteSheet | Entfernt ein Blatt mit seinem Inhalt aus der Mappe. | Removes a sheet and its contents from the workbook.
+excel.insertRow | Fügt eine leere Zeile vor der angegebenen Zeile ein. | Inserts an empty row before the given row.
+excel.deleteRow | Entfernt eine ganze Zeile, die folgenden rücken nach. | Removes an entire row; the following rows move up.
+excel.insertColumn | Fügt eine leere Spalte vor der angegebenen Spalte ein. | Inserts an empty column before the given column.
+excel.deleteColumn | Entfernt eine ganze Spalte, die folgenden rücken nach. | Removes an entire column; the following columns move over.
+excel.deleteCells | Entfernt Zellen und schiebt die Nachbarzellen nach. Zum bloßen Leeren gibt es „Zellen in Excel leeren“. | Removes cells and shifts the neighbours. To only empty them use "Clear cells in Excel worksheet".
+excel.clear | Leert Inhalt, Formatierung oder beides, ohne Zellen zu verschieben. | Clears contents, formatting or both without moving cells.
+excel.copy | Kopiert einen Bereich an eine andere Stelle, auch auf ein anderes Blatt. | Copies a range to another place, also on another sheet.
+excel.fill | Überträgt eine Ausgangszelle auf einen Bereich, Formeln passen sich dabei an. | Extends a source cell over a range; formulas adapt.
+excel.find | Sucht einen Text im Blatt und ersetzt ihn auf Wunsch. | Looks for text in the sheet and optionally replaces it.
+excel.lookup | Sucht einen Wert in der ersten Spalte und liefert den Wert aus einer anderen Spalte derselben Zeile, wie SVERWEIS. | Looks up a value in the first column and returns the value from another column of that row, like VLOOKUP.
+excel.sort | Sortiert die Zeilen eines Bereichs nach einer Spalte. | Sorts the rows of a range by a column.
+excel.filter | Setzt einen Filter im Blatt, sodass nur passende Zeilen sichtbar bleiben. | Sets a filter in the sheet so only matching rows stay visible.
+excel.clearFilter | Hebt den Filter auf und zeigt wieder alle Zeilen. | Removes the filter and shows all rows again.
+excel.format | Setzt Füllfarbe, Schriftfarbe, Fettdruck und Zahlenformat. | Sets fill colour, font colour, bold and number format.
+excel.resize | Passt Spaltenbreite oder Zeilenhöhe an, automatisch oder auf ein festes Maß. | Adjusts column width or row height, automatically or to a fixed size.
+excel.macro | Führt ein Makro einer .xlsm-Datei aus. Nur hierfür muss Excel installiert sein. | Runs a macro of an .xlsm file. Only this action needs Excel to be installed.
+file.if | Führt die Schritte darin aus, wenn es eine Datei gibt oder nicht gibt. | Runs the steps inside when a file exists or does not exist.
+file.wait | Wartet, bis eine Datei erscheint oder verschwindet. | Waits until a file appears or disappears.
+file.copy | Kopiert eine oder mehrere Dateien in einen Ordner. Platzhalter wie *.pdf sind erlaubt. | Copies one or more files to a folder. Wildcards such as *.pdf are allowed.
+file.move | Verschiebt eine oder mehrere Dateien in einen anderen Ordner. | Moves one or more files to another folder.
+file.delete | Löscht Dateien, normalerweise in den Papierkorb. „Endgültig“ lässt sich nicht zurücknehmen. | Deletes files, normally to the recycle bin. "Permanently" cannot be undone.
+file.rename | Benennt Dateien um: neuer Name, Zusatz, Ersetzung, Datum, Nummer oder andere Endung. | Renames files: new name, prefix or suffix, replacement, date, number or another extension.
+file.read | Liest den Inhalt einer Textdatei, als ein Text oder Zeile für Zeile. | Reads the contents of a text file, as one text or line by line.
+file.write | Schreibt Text in eine Datei oder hängt ihn an. Fehlt sie, wird sie angelegt. | Writes text to a file or appends it. The file is created if missing.
+file.readCsv | Liest eine CSV-Datei in eine Tabelle und erkennt das Trennzeichen selbst. | Reads a CSV file into a table and detects the separator itself.
+file.writeCsv | Schreibt eine Tabelle als CSV-Datei, die auch Excel richtig öffnet. | Writes a table as a CSV file that Excel also opens correctly.
+file.info | Liefert Größe, Datum, Name und Pfadteile einer Datei. | Returns size, date, name and path parts of a file.
+file.pathPart | Zerlegt einen Pfad in Ordner, Dateiname und Endung, ohne dass es die Datei geben muss. | Splits a path into folder, file name and extension; the file does not have to exist.
+file.temp | Legt eine leere Datei mit eindeutigem Namen im temporären Ordner an. | Creates an empty file with a unique name in the temporary folder.
+file.toBase64 | Liest eine Datei als Base64-Text, etwa für einen Webdienst. | Reads a file as Base64 text, for example for a web service.
+file.fromBase64 | Speichert Base64-Text wieder als Datei. | Saves Base64 text as a file again.
+file.toBinary | Liest den rohen Inhalt einer Datei in eine Variable. | Reads the raw contents of a file into a variable.
+file.fromBinary | Schreibt rohe Daten aus einer Variable in eine Datei. | Writes raw data from a variable to a file.
+folder.if | Führt die Schritte darin aus, wenn es einen Ordner gibt oder nicht gibt. | Runs the steps inside when a folder exists or does not exist.
+folder.files | Liefert die Dateien eines Ordners als Liste, gefiltert und sortiert. Danach passt „Für jeden Eintrag“. | Returns the files of a folder as a list, filtered and sorted. "For each" fits well afterwards.
+folder.folders | Liefert die Unterordner eines Ordners als Liste. | Returns the subfolders of a folder as a list.
+folder.create | Legt einen neuen Ordner in einem vorhandenen an. | Creates a new folder inside an existing one.
+folder.delete | Löscht einen Ordner mit Inhalt, normalerweise in den Papierkorb. „Endgültig“ lässt sich nicht zurücknehmen. | Deletes a folder with its contents, normally to the recycle bin. "Permanently" cannot be undone.
+folder.empty | Löscht alles in einem Ordner endgültig, der Ordner selbst bleibt. | Permanently deletes everything inside a folder but keeps the folder itself.
+folder.copy | Kopiert einen Ordner mit Inhalt an einen anderen Ort. | Copies a folder and its contents to another place.
+folder.move | Verschiebt einen Ordner mit Inhalt an einen anderen Ort. | Moves a folder and its contents to another place.
+folder.rename | Gibt einem Ordner einen neuen Namen. | Gives a folder a new name.
+folder.special | Liefert den Pfad eines bekannten Ordners wie Desktop, Dokumente oder Downloads. | Returns the path of a well-known folder such as Desktop, Documents or Downloads.
+zip.create | Packt Dateien oder Ordner in ein ZIP-Archiv. | Packs files or folders into a ZIP archive.
+zip.extract | Entpackt ein ZIP-Archiv in einen Ordner. | Extracts a ZIP archive to a folder.
+text.append | Hängt eine neue Zeile an einen Text an. | Adds a new line to a text.
+text.sub | Schneidet ab einer Position eine Anzahl Zeichen heraus. | Takes a number of characters starting at a position.
+text.crop | Holt den Text zwischen, vor oder nach bestimmten Wörtern heraus, etwa den Betrag hinter „Summe:“. | Extracts the text between, before or after certain words, such as the amount after "Total:".
+text.pad | Füllt einen Text links oder rechts auf eine feste Länge auf, etwa 7 zu 0007. | Pads a text on the left or right to a fixed length, such as 7 to 0007.
+text.trim | Entfernt Leerzeichen und Zeilenumbrüche am Rand eines Textes. | Removes spaces and line breaks at the ends of a text.
+text.reverse | Dreht die Reihenfolge der Zeichen um. | Reverses the order of the characters.
+text.case | Wandelt in Groß- oder Kleinbuchstaben oder große Anfangsbuchstaben um. | Converts to upper or lower case or capital first letters.
+text.toNumber | Macht aus Text wie 1.234,56 eine Zahl, mit der man rechnen kann. | Turns text such as 1,234.56 into a number you can calculate with.
+text.fromNumber | Schreibt eine Zahl mit festen Nachkommastellen und Trennzeichen. | Writes a number with fixed decimals and separators.
+text.toDate | Macht aus Text ein Datum, mit dem man rechnen kann. | Turns text into a date you can calculate with.
+text.fromDate | Schreibt ein Datum in einem bestimmten Format, etwa yyyy-MM-dd für Dateinamen. | Writes a date in a certain format, such as yyyy-MM-dd for file names.
+text.random | Erzeugt eine zufällige Zeichenfolge aus den gewählten Zeichenarten. | Creates a random string from the chosen kinds of characters.
+text.join | Verbindet die Einträge einer Liste zu einem Text mit Trennzeichen. | Joins the items of a list into one text with a separator.
+text.split | Zerlegt einen Text an einem Trennzeichen in eine Liste, etwa in Zeilen. | Splits a text at a separator into a list, for example into lines.
+text.parse | Sucht einen Text oder ein Muster und liefert Fundstelle und Treffer. | Looks for a text or pattern and returns position and matches.
+text.replace | Ersetzt alle Vorkommen eines Textes oder Musters. | Replaces all occurrences of a text or pattern.
+text.escapeRegex | Bereitet einen Text so vor, dass er in einem regulären Ausdruck wörtlich gilt. | Prepares a text so it is taken literally in a regular expression.
+text.entities | Findet E-Mail-Adressen, Webadressen, Telefonnummern, Datumsangaben, Zahlen oder IBANs in einem Text. | Finds email addresses, web addresses, phone numbers, dates, numbers or IBANs in a text.
+text.html | Wandelt Sonderzeichen für HTML oder Webadressen um und zurück. | Converts special characters for HTML or web addresses and back.
+date.now | Liefert das heutige Datum, auf Wunsch mit Uhrzeit und in einer anderen Zeitzone. | Returns today's date, optionally with the time and in another time zone.
+date.add | Zählt Tage, Stunden, Monate oder andere Einheiten zu einem Datum dazu. | Adds days, hours, months or other units to a date.
+date.subtract | Berechnet, wie viele Tage, Stunden, Minuten oder Sekunden zwischen zwei Daten liegen. | Calculates how many days, hours, minutes or seconds lie between two dates.
+crypto.encrypt | Verschlüsselt einen Text mit einem Kennwort. | Encrypts a text with a password.
+crypto.decrypt | Macht einen mit AblaufPilot verschlüsselten Text wieder lesbar. | Makes a text encrypted by AblaufPilot readable again.
+crypto.encryptFile | Legt eine mit Kennwort verschlüsselte Kopie einer Datei an. | Creates a password-encrypted copy of a file.
+crypto.decryptFile | Entschlüsselt eine mit AblaufPilot verschlüsselte Datei. | Decrypts a file encrypted by AblaufPilot.
+crypto.hash | Berechnet eine Prüfsumme, mit der sich Änderungen an einem Text erkennen lassen. | Calculates a checksum that reveals changes to a text.
+crypto.hashFile | Berechnet die Prüfsumme einer Datei, etwa zum Vergleich nach einem Download. | Calculates the checksum of a file, for example to compare after a download.
+crypto.hmac | Berechnet eine Signatur aus Text und geheimem Schlüssel, wie sie manche Webdienste verlangen. | Calculates a signature from text and a secret key, as some web services require.
+crypto.hmacFile | Berechnet eine Signatur aus Datei und geheimem Schlüssel. | Calculates a signature from a file and a secret key.
+xml.read | Liest eine XML-Datei als Dokument für weitere XML-Schritte. | Reads an XML file as a document for further XML steps.
+xml.write | Speichert ein XML-Dokument als Datei. | Saves an XML document as a file.
+xml.xpath | Liefert alle Stellen, auf die ein XPath-Ausdruck passt. | Returns everything that matches an XPath expression.
+xml.getValue | Liest den Inhalt eines XML-Elements. | Reads the content of an XML element.
+xml.getAttribute | Liest ein Attribut eines XML-Elements. | Reads an attribute of an XML element.
+xml.setValue | Ändert den Inhalt eines XML-Elements. | Changes the content of an XML element.
+xml.setAttribute | Setzt oder ergänzt ein Attribut eines XML-Elements. | Sets or adds an attribute of an XML element.
+xml.removeAttribute | Entfernt ein Attribut eines XML-Elements. | Removes an attribute of an XML element.
+xml.insert | Fügt ein neues Element in das gefundene Element ein. | Inserts a new element into the element that was found.
+xml.remove | Entfernt ein Element mit seinem Inhalt aus dem Dokument. | Removes an element and its contents from the document.
+pdf.text | Liest den Text einer PDF-Datei. Gescannte Seiten ohne Textebene brauchen „Text per OCR lesen“. | Reads the text of a PDF file. Scanned pages without a text layer need "Extract text with OCR".
+pdf.tables | Erkennt Tabellen in einer PDF-Datei und liefert sie als Datentabellen. | Detects tables in a PDF file and returns them as data tables.
+pdf.images | Speichert die Bilder aus einer PDF-Datei in einen Ordner. | Saves the pictures of a PDF file to a folder.
+pdf.extract | Übernimmt ausgewählte Seiten in eine neue PDF-Datei. | Copies selected pages to a new PDF file.
+pdf.merge | Fügt mehrere PDF-Dateien in der angegebenen Reihenfolge zu einer zusammen. | Combines several PDF files into one, in the given order.
+ocr.text | Erkennt Text in einem Bild oder auf dem Bildschirm mit der Texterkennung von Windows. | Recognizes text in a picture or on the screen with Windows text recognition.
+ocr.if | Führt die Schritte darin aus, wenn ein Text auf dem Bildschirm zu lesen ist oder nicht. | Runs the steps inside when a text is or is not readable on the screen.
+ocr.wait | Wartet, bis ein Text auf dem Bildschirm erscheint oder verschwindet. | Waits until a text appears on the screen or disappears.
+dialog.message | Zeigt ein Meldungsfenster und liefert, welche Schaltfläche gedrückt wurde. | Shows a message window and returns which button was pressed.
+dialog.input | Fragt nach einem Text, einer Zahl oder einem Kennwort. | Asks for a text, a number or a password.
+dialog.date | Lässt ein Datum im Kalender auswählen. | Lets the user pick a date from a calendar.
+dialog.list | Lässt einen oder mehrere Einträge aus einer Liste auswählen. | Lets the user pick one or more entries from a list.
+dialog.file | Lässt eine Datei zum Öffnen oder Speichern auswählen. | Lets the user choose a file to open or save.
+dialog.folder | Lässt einen Ordner auswählen. | Lets the user choose a folder.
+dialog.form | Zeigt ein eigenes Formular mit mehreren Feldern und liefert alle Eingaben auf einmal. | Shows your own form with several fields and returns all entries at once.
+clipboard.get | Liest den Text, der gerade in der Zwischenablage liegt. | Reads the text currently on the clipboard.
+clipboard.set | Legt Text in die Zwischenablage, zum Einfügen mit Strg+V. | Puts text on the clipboard, ready to paste with Ctrl+V.
+clipboard.clear | Leert die Zwischenablage, etwa nach vertraulichem Inhalt. | Empties the clipboard, for example after confidential content.
+http.request | Ruft eine Web-Schnittstelle auf und liefert Antwort und Statuscode. | Calls a web API and returns the response and status code.
+http.download | Lädt eine Datei oder Seite direkt von einer Adresse, ohne Browser. | Downloads a file or page straight from an address, without a browser.
+http.soap | Ruft einen SOAP-Webdienst mit XML auf. | Calls a SOAP web service with XML.
+script.powershell | Führt ein PowerShell-Skript aus und liefert Ausgabe, Fehler und Rückgabewert. | Runs a PowerShell script and returns output, errors and exit code.
+script.cmd | Führt Befehle der Eingabeaufforderung oder eine Batch-Folge aus. | Runs command prompt commands or a batch sequence.
+script.vbs | Führt ein VBScript mit dem Windows Script Host aus. | Runs a VBScript with Windows Script Host.
+script.js | Führt ein JScript mit dem Windows Script Host aus, nicht im Browser. | Runs a JScript with Windows Script Host, not in the browser.
+script.python | Führt ein Python-Skript aus. Python muss installiert sein. | Runs a Python script. Python must be installed.
+cmd.open | Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. | Opens a command prompt that stays open across several steps.
+cmd.write | Schickt einen Befehl an die offene Sitzung. | Sends a command to the open session.
+cmd.read | Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. | Reads what the session has printed since the last read.
+cmd.wait | Wartet, bis die Sitzung einen bestimmten Text ausgibt. | Waits until the session prints a certain text.
+cmd.close | Beendet die Sitzung. | Ends the session.
+system.run | Startet ein Programm oder öffnet ein Dokument oder eine Adresse mit dem passenden Programm. | Starts a program or opens a document or address with its default program.
+system.kill | Beendet einen Prozess sofort. Nicht gespeicherte Arbeit darin geht verloren. | Ends a process at once. Unsaved work in it is lost.
+system.ifProcess | Führt die Schritte darin aus, wenn ein Programm läuft oder nicht läuft. | Runs the steps inside when a program is or is not running.
+system.waitProcess | Wartet, bis ein Programm läuft oder beendet ist. | Waits until a program is running or has ended.
+system.ping | Prüft, ob ein anderer Rechner im Netz antwortet, und misst die Zeit. | Checks whether another computer on the network answers and measures the time.
+system.getEnv | Liest eine Umgebungsvariable von Windows, etwa PATH. | Reads a Windows environment variable, such as PATH.
+system.setEnv | Setzt eine Umgebungsvariable. „System“ braucht Administratorrechte. | Sets an environment variable. "System" requires administrator rights.
+system.deleteEnv | Entfernt eine Umgebungsvariable. „System“ braucht Administratorrechte. | Removes an environment variable. "System" requires administrator rights.
+service.if | Führt die Schritte darin je nach Zustand eines Windows-Dienstes aus. | Runs the steps inside depending on the state of a Windows service.
+service.wait | Wartet, bis ein Windows-Dienst einen bestimmten Zustand erreicht. | Waits until a Windows service reaches a certain state.
+service.start | Startet einen Windows-Dienst. Meist sind Administratorrechte nötig. | Starts a Windows service. Administrator rights are usually required.
+service.stop | Hält einen Windows-Dienst an. Meist sind Administratorrechte nötig. | Stops a Windows service. Administrator rights are usually required.
+service.pause | Pausiert einen Windows-Dienst, der das unterstützt. Meist sind Administratorrechte nötig. | Pauses a Windows service that supports it. Administrator rights are usually required.
+service.resume | Setzt einen pausierten Windows-Dienst fort. Meist sind Administratorrechte nötig. | Resumes a paused Windows service. Administrator rights are usually required.
+workstation.screenshot | Speichert ein Bild des Bildschirms oder aktiven Fensters in einer Datei oder der Zwischenablage. | Saves a picture of the screen or active window to a file or the clipboard.
+workstation.print | Druckt ein Dokument mit dem Programm, das für den Dateityp eingerichtet ist. | Prints a document with the program registered for its file type.
+workstation.getPrinter | Liefert den Namen des Standarddruckers. | Returns the name of the default printer.
+workstation.setPrinter | Macht einen vorhandenen Drucker zum Standarddrucker. | Makes an existing printer the default printer.
+workstation.desktop | Minimiert alle Fenster oder stellt sie wieder her. | Minimizes all windows or restores them.
+workstation.sound | Spielt einen Windows-Hinweiston oder eine WAV-Datei ab. | Plays a Windows sound or a WAV file.
+workstation.getResolution | Liefert Breite, Höhe und Bildwiederholrate des Bildschirms. | Returns width, height and refresh rate of the screen.
+workstation.setResolution | Stellt die Auflösung des Hauptbildschirms um. | Changes the resolution of the primary screen.
+workstation.screensaver | Schaltet den Bildschirmschoner ein oder aus oder startet ihn sofort. | Turns the screen saver on or off or starts it right away.
+workstation.recycleBin | Löscht den Inhalt des Papierkorbs endgültig. | Permanently deletes the contents of the recycle bin.
+workstation.lock | Sperrt Windows. Danach können Schritte keine Fenster mehr bedienen. | Locks Windows. After that, steps can no longer control windows.
+workstation.logoff | Meldet dich bei Windows ab. Nicht gespeicherte Arbeit kann verloren gehen. | Signs you out of Windows. Unsaved work can be lost.
+workstation.shutdown | Fährt den Computer nach einem Vorlauf herunter, startet neu oder versetzt ihn in den Ruhezustand. | Shuts the computer down after a delay, restarts it or hibernates.

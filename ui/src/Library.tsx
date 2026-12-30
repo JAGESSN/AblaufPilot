@@ -8,7 +8,7 @@ import { ActionIcon, GroupIcon } from './ui';
 
 function Item({ d }: { d: ActionDef }) {
   return (
-    <button type="button" className="action" title={t('Doppelklick oder ziehen zum Einfügen', 'Double-click or drag to insert')}
+    <button type="button" className="action" title={tx(d.about) + '\n' + t('Doppelklick oder ziehen zum Einfügen', 'Double-click or drag to insert')}
       onPointerDown={e => press(e, () => ({ action: d.id, title: tx(d.name), icon: <ActionIcon def={d} small />, count: 1 }), { drop: to => addAction(d.id, to) })}
       onDoubleClick={() => addAction(d.id)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addAction(d.id); } }}>
       <ActionIcon def={d} small /><span>{tx(d.name)}</span>
@@ -22,7 +22,7 @@ export function Library() {
   const [open, setOpen] = useState<Set<string>>(new Set(['if', 'loop']));
   const input = useRef<HTMLInputElement>(null);
   const names = useMemo(() => Object.fromEntries(groups.map(g => [g.id, g.name.de + ' ' + g.name.en])), [groups]);
-  const hits = useMemo(() => (dq.trim() ? search(dq, list, d => tx(d.name), d => `${d.name.de} ${d.name.en} ${d.keywords} ${names[d.group]}`) : null), [dq, list]);
+  const hits = useMemo(() => (dq.trim() ? search(dq, list, d => tx(d.name), d => `${d.name.de} ${d.name.en} ${d.keywords} ${names[d.group]} ${tx(d.about)}`) : null), [dq, list]);
   const flip = (id: string) => setOpen(o => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   return (
     <aside className="side left" aria-label={t('Aktionen', 'Actions')}>

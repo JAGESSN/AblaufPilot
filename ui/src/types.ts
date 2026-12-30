@@ -2,7 +2,7 @@ export interface Text2 { de: string; en: string }
 export interface Option { value: string; de: string; en: string }
 export interface ParamDef { name: string; type: string; label: Text2; required: boolean; default: string; options?: Option[]; when?: string }
 export type Shape = 'step' | 'if' | 'elseIf' | 'else' | 'loop' | 'switch' | 'case' | 'default' | 'region' | 'onError' | 'label' | 'comment';
-export interface ActionDef { id: string; group: string; name: Text2; shape: Shape; params: ParamDef[]; outputs: { name: string; label: Text2 }[]; keywords: string; risky: boolean }
+export interface ActionDef { id: string; group: string; name: Text2; about: Text2; shape: Shape; params: ParamDef[]; outputs: { name: string; label: Text2 }[]; keywords: string; risky: boolean }
 export interface GroupDef { id: string; name: Text2; icon: string }
 export interface ErrorPolicy { retries: number; retryDelay: number; mode: 'stop' | 'continue' | 'goto' | 'subflow'; target?: string }
 export interface Step { id: string; action: string; disabled?: boolean; params: Record<string, string>; outputs?: Record<string, string>; onError?: ErrorPolicy; children?: Step[] }

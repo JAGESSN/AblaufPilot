@@ -32,6 +32,27 @@ public class AppTests
     }
 
     [Fact]
+    public void EveryActionIsDescribedInBothLanguages()
+    {
+        Assert.Empty(Lab.Reg.Actions.Values.Where(a => a.About.De.Length < 15 || a.About.En.Length < 15).Select(a => a.Id));
+        Assert.Empty(Lab.Reg.Actions.Values.GroupBy(a => a.About.De).Where(g => g.Count() > 1).Select(g => g.Key));
+    }
+
+    [Theory]
+    [InlineData("Lies alle Dateien im Ordner", "folder.files")]
+    [InlineData("Datei umbenennen", "file.rename")]
+    [InlineData("Text aus einem PDF lesen", "pdf.text")]
+    [InlineData("in eine Excel-Tabelle schreiben", "excel.write")]
+    [InlineData("auf eine Schaltfläche klicken", "ui.click")]
+    [InlineData("Website im Browser öffnen", "browser.launch")]
+    [InlineData("eine Nachricht anzeigen", "dialog.message")]
+    [InlineData("wait until the file exists", "file.wait")]
+    [InlineData("repeat for each row", "loop.foreach")]
+    [InlineData("unzip an archive", "zip.extract")]
+    [InlineData("take a screenshot", "workstation.screenshot")]
+    public void SearchFindsActionsFromSentences(string wish, string id) => Assert.Contains(id, Lab.Reg.Search(wish, 8).Select(a => a.Id));
+
+    [Fact]
     public void SchedulesUseLocalTime()
     {
         var next = Triggers.Upcoming("30 7 * * 1-5", 5).ToList();

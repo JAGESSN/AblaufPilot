@@ -19,6 +19,9 @@ public static class Catalog
         WebActions.Register(r);
         ScriptActions.Register(r);
         SystemActions.Register(r);
+        using var s = new StreamReader(typeof(Catalog).Assembly.GetManifestResourceStream("Descriptions.txt")!);
+        while (s.ReadLine() is { } line)
+            if (line.Length > 0 && line[0] != '#' && line.Split(" | ") is [var id, var de, var en]) r.Actions[id].About = new(de, en);
         return r;
     }
 }
