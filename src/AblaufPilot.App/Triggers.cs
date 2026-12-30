@@ -166,7 +166,7 @@ public sealed class Triggers : IDisposable
     void Watch(Trigger t)
     {
         var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
-        void Hit(string path) { if (!_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(path)) Queue(t, Path.GetFileName(path), path); else _waiting.TryRemove(t.Id + path, out byte _); }); }
+        void Hit(string path) { if (!_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(t, path)) Queue(t, Path.GetFileName(path), path); else _waiting.TryRemove(t.Id + path, out byte _); }); }
         w.Created += (_, e) => Hit(e.FullPath);
         // Windows also reports files that only fitted under their old name.
         w.Renamed += (_, e) => { if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath))) Hit(e.FullPath); };
@@ -176,11 +176,13 @@ public sealed class Triggers : IDisposable
         _watch.Add(w);
     }
     /// <summary>A copied file appears long before it is complete, so wait until nobody writes to it.</summary>
-    async Task<bool> Ready(string path)
+    async Task<bool> Ready(Trigger t, string path)
     {
-        for (var i = 0; i < 600 && !_end.IsCancellationRequested; i++)
+        // Large files take their time, so only the end of the trigger or of the file ends the waiting.
+        for (var i = 0; !_end.IsCancellationRequested; i++)
         {
-            await Task.Delay(i == 0 ? 300 : 500);
+            await Task.Delay(i == 0 ? 300 : i < 600 ? 500 : 2000);
+            lock (_l) if (!_all.Any(x => x.Id == t.Id && x.Enabled)) return false;
             if (!File.Exists(path)) return false;
             try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); return true; }
             catch (IOException) { } catch (UnauthorizedAccessException) { return false; }
