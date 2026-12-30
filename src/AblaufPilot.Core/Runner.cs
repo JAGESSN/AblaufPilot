@@ -112,7 +112,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             {
                 var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Copy(Val.Norm(given)) : v.Default;
                 if (val is string t) val = Val.Literal(t);
-                Set(v.Name, v.Sensitive && Val.Seal(val) is not SecretText ? new SecretText(Val.ToText(val)) : val);
+                Set(v.Name, v.Sensitive && Val.Seal(val) is not SecretText ? new SecretText(Val.Raw(val)) : val);
             }
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
@@ -428,7 +428,13 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public CancellationToken Ct => runner.Ct;
     readonly HashSet<string> _secrets = []; // the parameters that were secret
 
-    void Note(object? v) { if (v is SecretText s) _secrets.Add(s.Reveal()); else if (v is List<object?> l) foreach (var x in l) Note(x); }
+    void Note(object? v)
+    {
+        foreach (var x in Val.Parts(v)) Note(x);
+        if (v is not SecretText s) return;
+        _secrets.Add(s.Reveal());
+        if (s.Value is string or DateTime) _secrets.Add(Val.ToJson(s.Value)[1..^1]); // JSON writes quotes and times differently
+    }
     /// <summary>Short secrets only count as whole words, else every "1" in a message would turn into dots.</summary>
     string Mask(string t) => _secrets.Where(s => s.Trim().Length > 0).OrderByDescending(s => s.Length).Aggregate(t, (r, s) =>
         System.Text.RegularExpressions.Regex.Replace(r, s.Length > 3 ? System.Text.RegularExpressions.Regex.Escape(s) : $@"(?<![\p{{L}}\d]){System.Text.RegularExpressions.Regex.Escape(s)}(?![\p{{L}}\d])", "••••••"));
@@ -488,7 +494,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" ? Val.Hide(v) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" ? Val.Hide(v) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
     }
     public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, Mask(text), level));
 

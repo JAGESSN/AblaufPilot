@@ -191,6 +191,41 @@ public sealed class KernFixTests : IDisposable
         var f = F(S("var.set", "name=P", "value=7"), S("var.set", "name=L", "value=%['a']%"), S("list.remove", "list=L", "index=%P + 10%"), S("flow.log", "text=x")); f.Variables = [new() { Name = "P", Sensitive = true }];
         Assert.Equal("Position •••••• gibt es nicht, die Liste hat 1 Einträge.", (await _l.Try(f)).Error);
     }
+    // ---- a sensitive value arrives as it is
+    [Fact] public async Task Files_get_the_real_sensitive_value()
+    {
+        var r = await _l.Try(Pins(S("var.set", "name=T", "value=%{^['a','b'],[Pin, Wort],[1, Tag]}%"), S("file.writeCsv", "table=%T%", "file=a.csv"), S("file.writeCsv", "table=%T%", "file=a.csv", "mode=append"), S("file.write", "file=a.txt", "text=%[Pin, Wort]%", "newline=false"), S("file.write", "file=a.txt", "text=-%[Pin]%", "newline=false", "mode=append")));
+        Assert.True(r.Ok, r.Error); Assert.Equal(["a;b", "4711;4711x", "1;2026-12-30", "4711;4711x", "1;2026-12-30"], File.ReadAllLines(_l.At("a.csv"))); Assert.Equal("4711" + Environment.NewLine + "4711x-4711", File.ReadAllText(_l.At("a.txt")));
+        Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
+    }
+    [Fact] public async Task Excel_gets_the_real_sensitive_value()
+    {
+        var r = await _l.Try(Pins(S("excel.open", "mode=new"), S("excel.write", "value=%Pin%", "cell=A1"), S("excel.write", "value=%[Tag, Wort]%", "cell=A2"), S("excel.append", "value=%{^['a','b'],[Pin, 1]}%"), S("excel.read", "range=A1:B4").To("ExcelData", "D")));
+        Assert.True(r.Ok, r.Error); Assert.Equal([4711d, new DateTime(2026, 12, 30), "4711x", 4711d], ((Table)_l.Vars["D"]!).Rows.Select(x => x[0]));
+    }
+    [Theory] [InlineData("json.write", "Json", "{\"n\":4711,\"l\":[\"4711x\"]}", "value=%{'n': Pin, 'l': [Wort]}%")] [InlineData("table.toText", "CsvText", "a\r\n4711\r\n", "table=%{^['a'],[Pin]}%")] [InlineData("text.join", "JoinedText", "4711,4711x", "list=%[Pin, Wort]%", "separator=comma")]
+    [InlineData("var.set", "E", "4711-5", "name=E", "value=%join([Pin, 5], '-')%")] [InlineData("var.set", "E", "{\"n\":4711}", "name=E", "value=%text({'n': Pin})%")] [InlineData("var.set", "E", "x [{\"a\":4711}]", "name=E", "value=x %{^['a'],[Pin]}%")] [InlineData("var.set", "E", "x{\"n\":4711}", "name=E", "value=%'x' + {'n': Pin}%")]
+    public async Task Text_made_from_sensitive_values_is_real_and_secret(string action, string output, string want, params string[] ps)
+    {
+        var r = await _l.Try(Pins(S(action, ps))); Assert.True(r.Ok, r.Error); Assert.Equal(want, Bare(_l.Vars[output])); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
+    }
+    [Fact] public async Task Text_without_sensitive_values_stays_readable()
+    {
+        await _l.Ok(S("json.write", "value=%{'n': 1}%"), S("table.toText", "table=%{^['a'],[1]}%")); Assert.Equal("{\"n\":1}", _l["Json"]); Assert.StartsWith("a", _l["CsvText"]);
+    }
+    [Fact] public async Task Rows_that_differ_in_a_sensitive_value_are_no_duplicates()
+    {
+        var r = await _l.Try(Pins(S("var.set", "name=T", "value=%{^['a'],[Pin],[Wort],[Pin]}%"), S("table.deleteDuplicates", "table=T"))); Assert.True(r.Ok, r.Error); Assert.Equal(2, ((Table)_l.Vars["T"]!).Rows.Count);
+    }
+    [Fact] public async Task An_error_about_a_sensitive_list_or_object_shows_dots()
+    {
+        var e = await _l.Try(Pins(S("var.set", "name=O", "value=%{'a': 'x\"y' + Pin, 'b': Tag}%"), S("file.read", "file=%O%"))); Assert.False(e.Ok); Assert.DoesNotContain("4711", e.Error); Assert.DoesNotContain("2026", e.Error);
+    }
+    [Fact] public async Task A_web_form_gets_the_real_sensitive_choice()
+    {
+        File.WriteAllText(_l.At("s.html"), "<select id=s><option value=1>Eins</option><option value=4711>Zwei</option></select>");
+        var r = await _l.Try(Pins(S("browser.launch", "headless=true", "url=" + new Uri(_l.At("s.html"))), S("browser.select", "element=css=#s", "by=value", "option=%Pin%"), S("browser.close"))); Assert.True(r.Ok, r.Error);
+    }
     // ---- format
     [Theory] [InlineData("%format('3.5', '0.00')%", "3,50")] [InlineData("%format('3,5', '0.00')%", "3,50")] [InlineData("%format('1234.5', 'N1')%", "1.234,5")] [InlineData("%format('7', '000')%", "007")] [InlineData("%format(3.5, '0.00')%", "3,50")]
     [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('30.12.2026', 'yyyy')%", "2026")] [InlineData("%format('3.5', 'dd.MM.')%", "03.05.")]

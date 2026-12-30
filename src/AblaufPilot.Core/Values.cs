@@ -307,11 +307,24 @@ public static partial class Val
     }
 
     /// <summary>Text including revealed secrets. Only for passing a value into an action.</summary>
-    public static string Raw(object? v) => v is SecretText s ? s.Reveal() : ToText(v);
+    public static string Raw(object? v) => ToText(HasSecret(v) ? Bare(v) : v);
 
-    public static bool HasSecret(object? v) => v is SecretText || v is List<object?> l && l.Any(HasSecret);
+    /// <summary>What a list, object, table or row holds.</summary>
+    public static IEnumerable<object?> Parts(object? v) => v switch { List<object?> l => l, Obj o => o.Values, Table t => t.Rows, TableRow r => r.Cells, _ => [] };
+    public static bool HasSecret(object? v) => v is SecretText || Parts(v).Any(HasSecret);
     /// <summary>The value with its secrets revealed. Whatever is made from it has to go through Hide.</summary>
-    public static object? Bare(object? v) => v switch { SecretText s => s.Value, List<object?> l => l.Select(Bare).ToList(), _ => v };
+    public static object? Bare(object? v)
+    {
+        switch (v)
+        {
+            case SecretText s: return s.Value;
+            case List<object?> l: return l.Select(Bare).ToList();
+            case Obj o: var res = new Obj(); foreach (var k in o) res[k.Key] = Bare(k.Value); return res;
+            case Table t: var n = new Table(t.Columns); foreach (var r in t.Rows) n.Rows.Add([.. r.Select(Bare)]); return n;
+            case TableRow r: return new TableRow(new Table(r.Table.Columns), [.. r.Cells.Select(Bare)]);
+            default: return v;
+        }
+    }
     /// <summary>Makes texts secret, also those in a list. Yes/no and numbers stay plain.</summary>
     public static object? Hide(object? v) => Norm(v) switch { string s => new SecretText(s), DateTime d => new SecretText(d), List<object?> l => l.Select(Hide).ToList(), var x => x };
     /// <summary>Like Bare, but leaves lists alone.</summary>

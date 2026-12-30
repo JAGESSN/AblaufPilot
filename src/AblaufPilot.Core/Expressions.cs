@@ -24,7 +24,7 @@ public static class Expr
         {
             if (!p.IsExpr) { sb.Append(p.Text); continue; }
             var v = new Parser(p.Text, vars).Run();
-            secret |= v is SecretText;
+            secret |= Val.HasSecret(v);
             sb.Append(Val.Raw(v));
         }
         return secret ? new SecretText(sb.ToString()) : sb.ToString();
@@ -187,7 +187,7 @@ public static class Expr
                     if (Dry) continue;
                     a = Val.Open(a) is double x && Val.Open(b) is double y ? Sealed(x + y, a, b)
                         : a is List<object?> l ? l.Concat(b is List<object?> m ? m : [b]).ToList()
-                        : a is SecretText || b is SecretText ? new SecretText(Val.Raw(a) + Val.Raw(b))
+                        : Val.HasSecret(a) || Val.HasSecret(b) ? new SecretText(Val.Raw(a) + Val.Raw(b))
                         : Val.ToText(a) + Val.ToText(b);
                 }
                 else if (Op("-")) { var b = Mul(); if (!Dry) a = Sealed(Val.Open(a) is DateTime p && Val.Open(b) is DateTime q ? (p - q).TotalDays : Val.ToNum(a) - Val.ToNum(b), a, b); }

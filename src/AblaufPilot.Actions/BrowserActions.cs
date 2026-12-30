@@ -201,7 +201,7 @@ static class BrowserActions
         g.Add("radio", "Web-Optionsfeld auswählen", "Select radio button on web page").B().El().Web(async c => await (await Loc(c)).CheckAsync(new() { Timeout = Ms(c) }));
         g.Add("select", "Web-Auswahlliste setzen", "Set drop-down list value on web page").B().El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "value|Wert|Value", "index|Position|Index").Text("option", "Eintrag (mehrere: Liste)", "Option (several: list)", true).Web(async c =>
         {
-            var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.ToText(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.ToText(x) } });
+            var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.Raw(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.Raw(x) } });
             await (await Loc(c)).SelectOptionAsync(o, new() { Timeout = Ms(c) });
         });
         g.Add("upload", "Datei auf Webseite hochladen", "Upload file to web page").B().El().P("file", "file", "Datei", "File", true).Web(async c => await (await Loc(c)).SetInputFilesAsync(c.Path("file"), new() { Timeout = Ms(c) }));

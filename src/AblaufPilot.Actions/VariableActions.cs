@@ -29,7 +29,7 @@ static class VariableActions
 
         var j = r.Group("json", "JSON & Objekte", "JSON & objects", "braces");
         j.Add("parse", "JSON in Objekt umwandeln", "Convert JSON to object").Multi("json", "JSON", "JSON", true).Out("JsonObject", "Objekt", "Object").Do(c => c.Out("JsonObject", Val.ParseJson(c.Text("json"))));
-        j.Add("write", "Objekt in JSON umwandeln", "Convert object to JSON").Text("value", "Objekt", "Object", true).Bool("indent", "Eingerückt", "Indented").Out("Json", "JSON", "JSON").Do(c => c.Out("Json", Val.ToJson(c.Value("value"), c.Bool("indent"))));
+        j.Add("write", "Objekt in JSON umwandeln", "Convert object to JSON").Text("value", "Objekt", "Object", true).Bool("indent", "Eingerückt", "Indented").Out("Json", "JSON", "JSON").Do(c => c.Out("Json", Val.ToJson(Val.Bare(c.Value("value")), c.Bool("indent"))));
         j.Add("setField", "Feld im Objekt setzen", "Set object field").P("object", "variable", "Objekt", "Object", true).Text("field", "Feld", "Field", true).Text("value", "Wert", "Value")
             .Do(c => { var o = c.Runner.TryGet(Name(c, "object"), out var v) && v is Obj x ? x : new Obj(); o[c.Text("field")] = Val.Copy(c.Value("value")); Touch(c, "object", o); });
 
@@ -178,7 +178,7 @@ static class VariableActions
             Touch(c, "table", t);
         });
         T1("deleteEmpty", "Leere Zeilen löschen", "Delete empty rows").Do(c => { var t = TableVar(c); t.Rows.RemoveAll(x => x.All(v => string.IsNullOrWhiteSpace(Val.ToText(v)))); Touch(c, "table", t); });
-        T1("deleteDuplicates", "Doppelte Zeilen löschen", "Delete duplicate rows").Do(c => { var t = TableVar(c); var seen = new HashSet<string>(); t.Rows.RemoveAll(x => !seen.Add(Val.ToJson(x))); Touch(c, "table", t); });
+        T1("deleteDuplicates", "Doppelte Zeilen löschen", "Delete duplicate rows").Do(c => { var t = TableVar(c); var seen = new HashSet<string>(); t.Rows.RemoveAll(x => !seen.Add(Val.ToJson(Val.Bare(x)))); Touch(c, "table", t); });
         T1("clear", "Tabelle leeren", "Clear table").Do(c => { var t = TableVar(c); t.Rows.Clear(); Touch(c, "table", t); });
         g.Add("merge", "Tabellen zusammenführen", "Merge tables").Text("first", "Erste Tabelle", "First table", true).Text("second", "Zweite Tabelle", "Second table", true).Out("MergedTable", "Tabelle", "Table").Do(c =>
         {
@@ -282,7 +282,7 @@ static class Csv
         string Q(string v) => v.Length == 0 && t.Columns.Count == 1 ? "\"\"" : v.IndexOfAny([sep, '"', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
         var sb = new StringBuilder();
         if (header) sb.AppendJoin(sep, t.Columns.Select(Q)).AppendLine();
-        foreach (var r in t.Rows) sb.AppendJoin(sep, r.Select(x => Q(Val.ToText(x)))).AppendLine();
+        foreach (var r in t.Rows) sb.AppendJoin(sep, r.Select(x => Q(Val.Raw(x)))).AppendLine();
         return sb.ToString();
     }
 }

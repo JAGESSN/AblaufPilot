@@ -66,7 +66,7 @@ static class ExcelActions
     static void Put(IXLCell c, object? v)
     {
         if (v is string s && s.StartsWith('=') && s.Length > 1) { c.FormulaA1 = s[1..]; return; }
-        switch (v)
+        switch (Val.Open(v))
         {
             case null: c.Value = Blank.Value; break;
             case double d when double.IsFinite(d): c.Value = d; break;
@@ -263,7 +263,7 @@ static class ExcelActions
         {
             var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new FlowException(L.T("Für Makros muss Microsoft Excel installiert sein.", "Macros need Microsoft Excel to be installed."));
             string f = c.Path("file"), m = c.Text("macro"); var save = c.Bool("save");
-            object[] args = c.Text("args").Length == 0 ? [] : c.List("args").Select(x => (object)Val.ToText(x)).ToArray();
+            object[] args = c.Text("args").Length == 0 ? [] : c.List("args").Select(x => (object)Val.Raw(x)).ToArray();
             c.Out("MacroResult", await Native.Sta<object?>(() =>
             {
                 dynamic app = Activator.CreateInstance(type)!;
