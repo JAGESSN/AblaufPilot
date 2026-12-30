@@ -25,7 +25,7 @@ public sealed class MainWindow : Window
         Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
         _api = new(Send, f => Dispatcher.InvokeAsync(f).Task, Aside, (text, bad) => { Send("notice", new { text, bad }); Dispatcher.BeginInvoke(() => { if (!IsVisible) _tray.ShowBalloonTip(8000, "AblaufPilot", text, bad ? System.Windows.Forms.ToolTipIcon.Warning : System.Windows.Forms.ToolTipIcon.Info); }); });
         _api.SettingsChanged += () => Dispatcher.Invoke(() => { Paint(); Menu(); });
-        _api.Runs.Changed += on => Dispatcher.BeginInvoke(() => { _tray.Text = on ? L.T("AblaufPilot: Flow läuft (Strg+Umschalt+F12 stoppt)", "AblaufPilot: flow running (Ctrl+Shift+F12 stops)") : "AblaufPilot"; });
+        _api.Runs.Changed += _ => Dispatcher.BeginInvoke(() => { _tray.Text = _api.Runs.Busy ? L.T("AblaufPilot: Flow läuft (Strg+Umschalt+F12 stoppt)", "AblaufPilot: flow running (Ctrl+Shift+F12 stops)") : "AblaufPilot"; });
         _tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); _tray.Text = "AblaufPilot"; _tray.Visible = true;
         _tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Front(); };
         Menu();

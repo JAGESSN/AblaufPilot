@@ -76,5 +76,13 @@ public sealed class TriggerTests : IDisposable
             Drop("b.txt"); Assert.True(await Until(() => Ran("A") > 0)); lock (_told) Assert.NotEmpty(_told);
         }, Watch("A"));
     }
+    [Fact] public async Task The_end_of_a_run_is_reported_before_the_next_one_starts()
+    {
+        Save("A", S("flow.log", "text=x")); Save("B", S("flow.log", "text=x")); var seen = new List<string>(); Task? next = null;
+        var r = new Runs((n, d) => { if (n == "run") lock (seen) seen.Add(System.Text.Json.JsonSerializer.Serialize(d)); });
+        r.Changed += on => { if (!on) next ??= r.TryStart("B", new(), "@manual"); };
+        await r.TryStart("A", new(), "@manual")!; await next!;
+        Assert.Equal(["started A", "finished A", "started B", "finished B"], seen.Select(x => (x.Contains("started") ? "started " : "finished ") + (x.Contains("\"A\"") ? "A" : "B")));
+    }
     // ----
 }

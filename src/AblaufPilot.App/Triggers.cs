@@ -81,7 +81,8 @@ public sealed class Triggers : IDisposable
             return 0;
         });
         // A flow that moves the mouse has to be stoppable without the mouse.
-        _runs.Changed += on => _keys.Dispatcher.BeginInvoke(() => { if (on) RegisterHotKey(_keys.Handle, StopKey, 0x4006, 0x7B); else UnregisterHotKey(_keys.Handle, StopKey); });
+        // By the time this runs, the next flow may have started already.
+        _runs.Changed += _ => _keys.Dispatcher.BeginInvoke(() => { if (_runs.Busy) RegisterHotKey(_keys.Handle, StopKey, 0x4006, 0x7B); else UnregisterHotKey(_keys.Handle, StopKey); });
         Apply();
         _ = Task.Run(Clock);
         _ = Task.Factory.StartNew(Work, TaskCreationOptions.LongRunning);
