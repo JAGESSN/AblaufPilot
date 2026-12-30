@@ -367,12 +367,17 @@ public sealed class RegressionTests : IDisposable
     }
     [Fact] public void Text_typed_after_tab_or_a_shortcut_is_recorded()
     {
-        Tracker.Hit H(string n, bool secret = false) => new(null!, default, n, n, "Edit", secret);
-        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "alt", ["K"] = "" }; Tracker.Hit? focus = null; var take = new Take([]);
-        var t = new Typing(take, h => text[h.Name], () => focus);
-        t.Enter(H("A")); text["A"] = "eins"; focus = H("B"); t.Tab();
-        t.Key("A", "{Ctrl+A}"); text["B"] = "neu"; focus = H("K", true); t.Tab(); focus = null; t.Tab(); t.Leave();
-        Assert.Equal(["ui.setText A eins", "keys.send  ", "ui.setText B neu", "flow.comment  Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "ui.setText K "], Seen(take));
+        Tracker.Hit H(string n, string type = "Edit", bool secret = false) => new(null!, default, n, n, type, secret);
+        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "alt", ["Datei"] = "x.txt", ["Chat"] = "" }; Tracker.Hit? focus = null; var gone = false; var take = new Take([]);
+        var t = new Typing(take, h => gone ? throw new System.Runtime.InteropServices.COMException("", unchecked((int)0x80040201)) : text[h.Name], () => focus);
+        void Type(string to, string s) { text[to] = s; t.Typed(); }
+        // Fields reached with Tab, a shortcut in between, and a password that must not be read.
+        t.Click(H("A")); Type("A", "eins"); t.Tab(H("B")); focus = H("B"); t.Key("A", "{Ctrl+A}"); Type("B", "neu"); t.Tab(H("K", secret: true)); t.Typed(); t.Tab(null);
+        // A dialog takes the focus on its own, and closes with Enter.
+        t.Click(H("A", "Document")); focus = H("Datei"); t.Key("S", "{Ctrl+S}"); Type("Datei", "neu.txt"); t.Key("Enter", "{Enter}"); gone = true; t.Leave(); gone = false;
+        // The program empties the field by itself.
+        t.Click(H("Chat")); Type("Chat", "hallo"); focus = H("Chat"); t.Key("Enter", "{Enter}"); text["Chat"] = ""; t.Leave();
+        Assert.Equal(["ui.setText A eins", "keys.send  ", "ui.setText B neu", "flow.comment  Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "ui.setText K ", "keys.send  ", "ui.setText Datei neu.txt", "keys.send  ", "ui.setText Chat hallo", "keys.send  "], Seen(take));
     }
     // ----
 }

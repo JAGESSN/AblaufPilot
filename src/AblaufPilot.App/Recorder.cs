@@ -59,32 +59,46 @@ sealed class Take
 /// <summary>Follows the field that is being typed into, so its text is recorded once when it is left.</summary>
 sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?> focused)
 {
-    (Tracker.Hit Hit, string Before)? _field;
-    string Value(Tracker.Hit h) => h.Secret ? "" : read(h);
-    public void Enter(Tracker.Hit h) => _field = (h, Value(h));
+    (Tracker.Hit Hit, string? Before)? _field; // without Before only typing counts, not what the program changes itself
+    bool _typed, _unsure = true; // unsure: the focus may have moved on its own, for example into a dialog
+    string? Value(Tracker.Hit h)
+    {
+        if (h.Secret) return "";
+        try { return read(h); } catch (Exception e) when (Uia.Gone(e)) { return null; }
+    }
+    void Set(Tracker.Hit h, string? before) { _field = (h, before); _typed = _unsure = false; }
+    void Sync()
+    {
+        _unsure = false;
+        if (focused() is not { } now || now.Selector == _field?.Hit.Selector) return;
+        if (now.Type is "Edit" or "Document") Set(now, null); else _field = null;
+    }
+    public void Click(Tracker.Hit h) { Leave(); Set(h, Value(h) ?? ""); }
+    /// <summary>A key that changes the text, whichever it was.</summary>
+    public void Typed() { if (_unsure) Sync(); _typed = true; }
     public void Leave()
     {
-        if (_field is not { } f) return;
-        _field = null;
-        if (f.Hit.Secret) { take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("ui.setText", "element", take.Element(f.Hit.Name, "desktop", f.Hit.Selector), "text", ""); return; }
-        var v = Value(f.Hit);
-        if (v != f.Before) take.Add("ui.setText", "element", take.Element(f.Hit.Name, "desktop", f.Hit.Selector), "text", Take.Lit(v));
+        var (f, typed) = (_field, _typed);
+        _field = null; _typed = false; _unsure = true;
+        if (f is not { } x || !typed && x.Before is null) return;
+        if (x.Hit.Secret) { take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", ""); return; }
+        if (Value(x.Hit) is { } v && v != x.Before) take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", Take.Lit(v));
     }
-    public void Tab()
+    public void Tab(Tracker.Hit? to)
     {
-        var to = focused();
         if (to is not null && to.Selector == _field?.Hit.Selector) return; // a tab character in a text
         Leave();
-        if (to is { Type: "Edit" or "Document" }) Enter(to);
+        if (to is { Type: "Edit" or "Document" }) Set(to, null);
     }
     public void Key(string name, string keys)
     {
+        if (_unsure) Sync();
         var f = _field;
-        if (name == "Enter" && f?.Hit.Type == "Document") return;
+        if (name == "Enter" && f?.Hit.Type == "Document") { _typed = true; return; }
         Leave();
         take.Add("keys.send", "keys", keys);
         // After Ctrl+A, for example, typing goes on in the same field.
-        if (f is { Hit.Secret: false } g) { Thread.Sleep(50); Enter(g.Hit); }
+        if (f is { } g) { Set(g.Hit, null); _unsure = true; }
     }
 }
 
@@ -107,7 +121,7 @@ static class Recorder
         var work = System.Threading.Channels.Channel.CreateUnbounded<Action>();
         var worker = Task.Run(async () => { await foreach (var a in work.Reader.ReadAllAsync()) try { a(); } catch (Exception e) when (Uia.Gone(e)) { /* the element is gone, nothing to record */ } });
 
-        var typing = new Typing(take, h => h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "", Tracker.Focused);
+        var typing = new Typing(take, h => h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "", () => Tracker.About(Tracker.Focus()));
 
         using var t = new Tracker(true);
         long lastDown = 0; System.Drawing.Point lastAt = default;
@@ -125,9 +139,9 @@ static class Recorder
             work.Writer.TryWrite(() =>
             {
                 if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;
-                typing.Leave();
                 // The second click of a double click only marks a word in the field.
-                if (hit.Type is "Edit" or "Document" && !right) { typing.Enter(hit); return; }
+                if (hit.Type is "Edit" or "Document" && !right) { typing.Click(hit); return; }
+                typing.Leave();
                 var el = take.Element(hit.Name, "desktop", hit.Selector);
                 if (right) take.Add("ui.click", "element", el, "kind", "right");
                 else if (hit.Type == "CheckBox" && hit.El.Patterns.Toggle.IsSupported)
@@ -142,7 +156,14 @@ static class Recorder
         {
             if (!down) return false;
             var ctrl = Hooks.Down(0x11); var alt = Hooks.Down(0x12);
-            if (vk == 0x09 && !ctrl && !alt) { work.Writer.TryWrite(() => { Thread.Sleep(50); typing.Tab(); }); return false; }
+            if (vk == 0x09 && !ctrl && !alt)
+            {
+                // Looked up right away, because the worker may be behind and the focus already further on.
+                var to = Task.Run(async () => { await Task.Delay(30); return Tracker.Focus(); });
+                work.Writer.TryWrite(() => typing.Tab(Tracker.About(to.Result)));
+                return false;
+            }
+            if (ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) work.Writer.TryWrite(typing.Typed);
             // Letters without Ctrl are typing and belong to the field, not into the recording.
             var name = vk switch { 0x0D => "Enter", 0x1B => "Esc", >= 0x70 and <= 0x7B => "F" + (vk - 0x6F), >= 0x41 and <= 0x5A when ctrl && !alt => ((char)vk).ToString(), _ => null };
             if (name is null) return false;
