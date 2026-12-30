@@ -38,7 +38,10 @@ static class ExcelActions
     }
     static IXLWorksheet SheetOf(Ctx c, string p)
     {
-        var b = X(c).Book; var name = c.Text(p);
+        return SheetOf(X(c).Book, c.Text(p));
+    }
+    static IXLWorksheet SheetOf(XLWorkbook b, string name)
+    {
         if (b.Worksheets.Contains(name)) return b.Worksheet(name);
         if (int.TryParse(name, out var n) && n >= 1 && n <= b.Worksheets.Count) return b.Worksheet(n);
         var all = string.Join(", ", b.Worksheets.Select(s => s.Name));
@@ -95,7 +98,7 @@ static class ExcelActions
             }
             var x = new ExcelRef(b, f);
             c.Runner.Own(x); c.Out("Excel", x);
-            if (f.Length > 0 && sh.Length > 0) x.Sheet = b.Worksheets.Contains(sh) ? b.Worksheet(sh) : throw new FlowException(L.T($"Blatt „{sh}“ gibt es nicht.", $"Sheet \"{sh}\" does not exist."));
+            if (f.Length > 0 && sh.Length > 0) x.Sheet = SheetOf(b, sh);
         });
         static void Save(ExcelRef x, string f)
         {

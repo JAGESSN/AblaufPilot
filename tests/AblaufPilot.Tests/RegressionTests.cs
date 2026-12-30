@@ -195,5 +195,9 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("var.set", "name=T", "value=%{^['a'],[2025],['2025']}%"), S("table.find", "table=T", "find=2025", "replace=true", "with=2026")); Assert.Equal("[{\"a\":2026},{\"a\":\"2026\"}]", J("T"));
     }
+    [Fact] public async Task Excel_opens_a_sheet_by_number()
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.addSheet", "name=Zwei"), S("excel.save", "file=a.xlsx"), S("excel.close"), S("excel.open", "file=a.xlsx", "sheet=2"), S("excel.activeSheet")); Assert.Equal("Zwei", _l["SheetName"]);
+    }
     // ----
 }
