@@ -167,5 +167,10 @@ public sealed class RegressionTests : IDisposable
     {
         File.WriteAllText(_l.At("a.csv"), before); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[3,4]}%", "file=a.csv", "mode=append")); Assert.Equal(["a;b", "1;2", "3;4"], File.ReadAllLines(_l.At("a.csv")));
     }
+    [Fact] public async Task Zip_keeps_files_with_the_same_name()
+    {
+        foreach (var d in new[] { "x", "y" }) { Directory.CreateDirectory(_l.At(d)); File.WriteAllText(_l.At(d + "/a.txt"), d); }
+        await _l.Ok(S("zip.create", "files=x\\a.txt\ny\\a.txt", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=r")); Assert.Equal(["a (2).txt", "a.txt"], Directory.GetFiles(_l.At("r")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
     // ----
 }

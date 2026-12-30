@@ -218,9 +218,16 @@ static class FileActions
                 else if (File.Exists(p)) items.Add((p, Path.GetFileName(p)));
                 else throw new FlowException(L.T($"Nicht gefunden: {p}", $"Not found: {p}"));
             }
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string Free(string e)
+            {
+                var x = e;
+                for (var i = 2; !names.Add(x); i++) x = e[..^Path.GetExtension(e).Length] + $" ({i})" + Path.GetExtension(e);
+                return x;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(z)!);
             using (var a = new ZipArchive(File.Create(z), ZipArchiveMode.Create))
-                foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase))) { c.Ct.ThrowIfCancellationRequested(); a.CreateEntryFromFile(f, e, lv); }
+                foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase))) { c.Ct.ThrowIfCancellationRequested(); a.CreateEntryFromFile(f, Free(e), lv); }
             c.Out("ZipFile", new FileItem(z));
         });
         g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c => ZipFile.ExtractToDirectoryAsync(c.Path("archive"), c.Path("target"), c.Bool("overwrite"), c.Ct));
