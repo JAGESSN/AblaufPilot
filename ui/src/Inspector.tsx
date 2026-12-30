@@ -62,8 +62,10 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
 
 const NEVER: ErrorPolicy = { retries: 0, retryDelay: 2, mode: 'stop' };
 function OnError({ s }: { s: Step }) {
-  const e = s.onError ?? NEVER, doc = useStore(x => x.doc)!, [open, setOpen] = useState(!!s.onError);
-  const put = (p: Partial<ErrorPolicy>, key = '') => editStep(s.id, x => { const n = { ...(x.onError ?? NEVER), ...p }; const { onError: _, ...r } = x; return n.mode === 'stop' && !n.retries ? r : { ...r, onError: n }; }, key);
+  // Without retries the policy is not stored, but the delay should survive retyping the number.
+  const delay = useRef(NEVER.retryDelay); if (s.onError) delay.current = s.onError.retryDelay;
+  const none = { ...NEVER, retryDelay: delay.current }, e = s.onError ?? none, doc = useStore(x => x.doc)!, [open, setOpen] = useState(!!s.onError);
+  const put = (p: Partial<ErrorPolicy>, key = '') => editStep(s.id, x => { const n = { ...(x.onError ?? none), ...p }; const { onError: _, ...r } = x; return n.mode === 'stop' && !n.retries ? r : { ...r, onError: n }; }, key);
   const targets = e.mode === 'goto' ? all(stepsOf(useStore.getState())).filter(x => x.action === 'flow.label').map(x => x.params.name ?? '') : doc.flow.subflows.map(x => x.name).filter(n => n !== 'Main');
   return (
     <section className="fold-box">
