@@ -90,7 +90,7 @@ public static class Native
     }
     public static async Task Click(string button, int count, CancellationToken ct)
     {
-        for (var i = 0; i < count; i++) { MouseButton(button, true); await Task.Delay(20, ct); MouseButton(button, false); if (i + 1 < count) await Task.Delay(60, ct); }
+        for (var i = 0; i < count; i++) { MouseButton(button, true); try { await Task.Delay(20, ct); } finally { MouseButton(button, false); } if (i + 1 < count) await Task.Delay(60, ct); }
     }
     public static void Wheel(int delta, bool horizontal) => Send(new INPUT { type = 0, u = new() { mi = new() { mouseData = unchecked((uint)delta), dwFlags = horizontal ? 0x1000u : 0x800u } } });
 

@@ -50,7 +50,7 @@ static class InputActions
             {
                 if (c.NumOr("x") is { } x && c.NumOr("y") is { } y) await Native.MoveTo((int)x, (int)y, false, c.Ct);
                 var b = c.Text("button");
-                switch (c.Text("event")) { case "down": Native.MouseButton(b, true); break; case "up": Native.MouseButton(b, false); break; case var e: await Native.Click(b, e == "double" ? 2 : 1, c.Ct); break; }
+                switch (c.Text("event")) { case "down": Native.MouseButton(b, true); c.Runner.Own(new Held(b switch { "right" => 2, "middle" => 4, _ => 1 }, () => Native.MouseButton(b, false))); break; case "up": Native.MouseButton(b, false); break; case var e: await Native.Click(b, e == "double" ? 2 : 1, c.Ct); break; }
             });
         g.Add("move", "Maus bewegen", "Move mouse").Num("x", "X", "X", "0").Num("y", "Y", "Y", "0").Enum("relativeTo", "Bezogen auf", "Relative to", "screen|Bildschirm|Screen", "window|Aktives Fenster|Active window", "mouse|Aktuelle Position|Current position").Bool("smooth", "Fließend bewegen", "Move smoothly", true).Do(async c =>
         {
@@ -88,7 +88,11 @@ static class InputActions
 
         g = r.Group("keys", "Tastatur", "Keyboard", "keyboard");
         g.Add("send", "Tasten senden", "Send keys").Multi("keys", "Text und Tasten, z. B. Hallo{Enter}{Ctrl+S}", "Text and keys, e.g. Hello{Enter}{Ctrl+S}", true).Num("delay", "Pause zwischen Tasten (ms)", "Delay between keys (ms)", "10").Do(c => Native.SendKeys(c.Text("keys"), Math.Clamp(c.Int("delay"), 0, 60000), c.Ct));
-        g.Add("press", "Taste drücken oder loslassen", "Press or release key").P("key", "key", "Taste(n), z. B. Ctrl+Shift", "Key(s), e.g. Ctrl+Shift", true).Enum("action", "Aktion", "Action", "down|Drücken und halten|Press and hold", "up|Loslassen|Release").Do(c => { foreach (var k in Native.Combo(c.Text("key"))) Native.Key(k, c.Text("action") == "down"); });
+        g.Add("press", "Taste drücken oder loslassen", "Press or release key").P("key", "key", "Taste(n), z. B. Ctrl+Shift", "Key(s), e.g. Ctrl+Shift", true).Enum("action", "Aktion", "Action", "down|Drücken und halten|Press and hold", "up|Loslassen|Release").Do(c => 
+        {
+            var down = c.Text("action") == "down";
+            foreach (var k in Native.Combo(c.Text("key"))) { Native.Key(k, down); if (down) c.Runner.Own(new Held(k, () => Native.Key(k, false))); }
+        });
         g.Add("toggle", "Feststelltaste setzen", "Set key state").Enum("key", "Taste", "Key", "CapsLock|Feststelltaste|Caps Lock", "NumLock|Num|Num Lock", "ScrollLock|Rollen|Scroll Lock").Enum("state", "Zustand", "State", "on|An|On", "off|Aus|Off").Do(async c =>
         {
             var k = Native.Vk(c.Text("key"));
@@ -104,6 +108,8 @@ static class InputActions
             if (on) c.Runner.Own(new Unblock());
         });
     }
+    /// <summary>Nothing stays pressed when a flow ends or stops between pressing and releasing.</summary>
+    sealed class Held(int vk, Action release) : IAsyncDisposable { public ValueTask DisposeAsync() { if (Native.GetAsyncKeyState(vk) < 0) release(); return default; } }
     sealed class Unblock : IAsyncDisposable { public ValueTask DisposeAsync() { Native.BlockInput(false); return default; } }
 
     static bool CursorBusy()

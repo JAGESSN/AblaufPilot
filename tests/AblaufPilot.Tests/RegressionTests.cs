@@ -266,5 +266,9 @@ public sealed class RegressionTests : IDisposable
         Assert.Equal(7, AblaufPilot.Actions.Native.ParseKeys("{Enter}(Text)").Count); Assert.Equal([0x11, 0x41], (int[])Assert.Single(AblaufPilot.Actions.Native.ParseKeys("{Control}({A})")));
     }
     [Fact] public void Plus_works_in_key_combinations() { Assert.Equal([0x11, 0xBB], AblaufPilot.Actions.Native.Combo("Ctrl++")); Assert.Equal([0xBB], AblaufPilot.Actions.Native.Combo("+")); }
+    [Fact] public async Task Held_keys_are_released_at_the_end()
+    {
+        await _l.Ok(S("keys.press", "key=F24")); await Task.Delay(100); var down = AblaufPilot.Actions.Native.GetAsyncKeyState(0x87) < 0; if (down) AblaufPilot.Actions.Native.Key(0x87, false); Assert.False(down);
+    }
     // ----
 }
