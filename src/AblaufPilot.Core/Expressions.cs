@@ -427,7 +427,9 @@ public static class Functions
     public static string Format(object? v, string f)
     {
         var c = CultureInfo.GetCultureInfo(L.Lang == "en" ? "en-US" : "de-DE");
-        try { return v is double d ? d.ToString(f, c) : Val.ToDate(v).ToString(f, c); }
+        // "3.5" would also pass as 3 May; the pattern tells which one is meant.
+        var n = v is double d ? d : v is string s && f.IndexOfAny([.. "dMyHhmst"]) < 0 ? Val.Typed(s) : null;
+        try { return n is { } x ? x.ToString(f, c) : Val.ToDate(v).ToString(f, c); }
         catch (FormatException e) { throw new FlowException(L.T($"Format „{f}“ ist ungültig.", $"Format \"{f}\" is invalid."), e); }
     }
 }

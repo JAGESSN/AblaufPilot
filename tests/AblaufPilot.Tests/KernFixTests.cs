@@ -136,4 +136,9 @@ public sealed class KernFixTests : IDisposable
         var r = await _l.Try(f); Assert.Equal("4711", Bare(_l.Vars["TextAsNumber"])); Assert.Equal("2026-12-24", Bare(_l.Vars["TextAsDateTime"]));
         Assert.False(r.Ok); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
     }
+    // ---- format
+    [Theory] [InlineData("%format('3.5', '0.00')%", "3,50")] [InlineData("%format('3,5', '0.00')%", "3,50")] [InlineData("%format('1234.5', 'N1')%", "1.234,5")] [InlineData("%format('7', '000')%", "007")] [InlineData("%format(3.5, '0.00')%", "3,50")]
+    [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('30.12.2026', 'yyyy')%", "2026")] [InlineData("%format('3.5', 'dd.MM.')%", "03.05.")]
+    public void Format_knows_numbers_from_dates(string t, string want) => Assert.Equal(want, Ev(t));
+    [Fact] public void Format_keeps_a_secret_number_secret() => Assert.Equal("42,00", Bare(Ev("%format(N, '0.00')%", ("N", new SecretText("42")))));
 }
