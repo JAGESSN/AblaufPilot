@@ -90,8 +90,7 @@ static class VariableActions
             var l = ListVar(c);
             var f = c.Text("field");
             object? Key(object? x) => f.Length == 0 ? x : x switch { Obj o => o.GetValueOrDefault(f), TableRow t => t.Cells[t.Table.ColumnIndex(f)], IProps p => p.Props.GetValueOrDefault(f), _ => x };
-            var cmp = Comparer<object?>.Create((a, b) => Val.Compare(a, b));
-            Touch(c, "list", (c.Bool("desc") ? l.OrderByDescending(Key, cmp) : l.OrderBy(Key, cmp)).ToList());
+            Touch(c, "list", (c.Bool("desc") ? l.OrderByDescending(x => Val.Order(Key(x))) : l.OrderBy(x => Val.Order(Key(x)))).ToList());
         });
         L1("shuffle", "Liste mischen", "Shuffle list").Do(c => { var a = ListVar(c).ToArray(); System.Random.Shared.Shuffle(a); Touch(c, "list", a.ToList()); });
         L1("reverse", "Liste umkehren", "Reverse list").Do(c => { var l = ListVar(c).ToList(); l.Reverse(); Touch(c, "list", l); });
@@ -172,8 +171,7 @@ static class VariableActions
         {
             var t = TableVar(c);
             var i = t.ColumnIndex(c.Value("column"));
-            var cmp = Comparer<object?>.Create((a, b) => Val.Compare(a, b));
-            var s = (c.Bool("desc") ? t.Rows.OrderByDescending(x => x[i], cmp) : t.Rows.OrderBy(x => x[i], cmp)).ToList();
+            var s = (c.Bool("desc") ? t.Rows.OrderByDescending(x => Val.Order(x[i])) : t.Rows.OrderBy(x => Val.Order(x[i]))).ToList();
             t.Rows.Clear(); t.Rows.AddRange(s);
             Touch(c, "table", t);
         });

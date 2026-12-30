@@ -43,5 +43,17 @@ public sealed class RegressionTests : IDisposable
         await _l.Try(F(S("if.switch", "value=B").With(k)), new() { Breakpoints = [k.Id] }, c.Token);
         Assert.Contains(_l.Events, e => e.Kind == RunEventKind.Paused && e.StepId == k.Id);
     }
+    [Fact] public async Task Sorting_copes_with_empty_and_mixed_values()
+    {
+        await _l.Ok(S("date.add", "date=2026-01-31", "amount=1"), S("var.set", "name=L", "value=%['abc', ResultedDate, 10, '', '2025-01-01', '9']%"), S("list.sort", "list=L"));
+        Assert.Equal("[\"\",\"9\",10,\"2025-01-01\",\"2026-02-01T00:00:00\",\"abc\"]", J("L"));
+        await _l.Ok(S("var.set", "name=T", "value=%{^['a'],['abc'],['True'],[10],['1a'],['']}%"), S("table.sort", "table=T", "column=a"));
+    }
+    [Fact] public void Sort_order_is_consistent()
+    {
+        object?[] a = [10d, "9", "abc", "1a", "", null, true, 2d, "2", "zz", new DateTime(2026, 1, 1), "2025-01-01"];
+        foreach (var x in a) foreach (var y in a) foreach (var z in a)
+            if (Val.Order(x).CompareTo(Val.Order(y)) < 0 && Val.Order(y).CompareTo(Val.Order(z)) < 0) Assert.True(Val.Order(x).CompareTo(Val.Order(z)) < 0, $"{x} < {y} < {z}");
+    }
     // ----
 }

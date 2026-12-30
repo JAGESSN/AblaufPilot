@@ -117,7 +117,7 @@ public sealed class FileItem(string path) : IProps
     public override string ToString() => FullPath;
 }
 
-public static class Val
+public static partial class Val
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     public static readonly JsonSerializerOptions Json = new()
@@ -236,6 +236,22 @@ public static class Val
         if (TryNum(a, out var x) && TryNum(b, out var y)) return x.CompareTo(y);
         if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    /// <summary>Order for sorting: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
+    public static SortKey Order(object? v)
+    {
+        if (v is DateTime d) return new(2, d.Ticks, "");
+        if (IsEmpty(v)) return new(0, 0, "");
+        if (TryNum(v, out var n)) return new(1, n, "");
+        var s = ToText(v);
+        return IsoDate().IsMatch(s) && DateTime.TryParse(s, s.Contains('.') ? CultureInfo.GetCultureInfo("de-DE") : Inv, DateTimeStyles.None, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
+    }
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.\d{4})(\D|$)")] private static partial System.Text.RegularExpressions.Regex IsoDate();
+
+    public readonly record struct SortKey(int Rank, double Num, string Text) : IComparable<SortKey>
+    {
+        public int CompareTo(SortKey o) => Rank != o.Rank ? Rank.CompareTo(o.Rank) : Rank == 3 ? string.Compare(Text, o.Text, StringComparison.CurrentCultureIgnoreCase) : Num.CompareTo(o.Num);
     }
 
     /// <summary>Text including revealed secrets. Only for passing a value into an action.</summary>
