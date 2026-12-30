@@ -90,3 +90,12 @@ test('a flow that cannot be saved can still be left', async () => {
   await vi.waitFor(() => expect(get()).toMatchObject({ doc: null, view: 'flows', saving: false }));
   delete fail['flow.save']; await S.openFlow('A'); await S.closeFlow(); expect(get().doc).toBe(null);
 });
+
+test('an edit during a rename does not bring the old file back', async () => {
+  vi.useFakeTimers(); file('A', [s('a')]); await S.openFlow('A');
+  let go = () => {}; wait['flow.rename'] = new Promise<void>(r => { go = r; });
+  const done = S.renameFlow('A', 'B'); await vi.advanceTimersByTimeAsync(1);
+  S.editStep('a', x => ({ ...x, disabled: true })); await vi.advanceTimersByTimeAsync(1000);
+  go(); await done; await vi.advanceTimersByTimeAsync(1000);
+  expect(Object.keys(files)).toEqual(['B']); expect(files.B.flow.subflows[0].steps[0].disabled).toBe(true);
+});

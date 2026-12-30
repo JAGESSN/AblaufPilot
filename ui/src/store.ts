@@ -89,11 +89,15 @@ export async function renameFlow(from: string, to: string) {
   to = to.trim();
   if (!to || to === from) return;
   if (!(await flush())) return;
+  // Saving waits until the new name is known here.
+  let ready = () => {};
+  pending = new Promise(r => { ready = () => r(true); });
   const flows = await ask<FlowInfo[]>('flow.rename', { name: from, to });
-  if (!flows) return;
+  if (!flows) return ready();
   const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
   set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }), ...(s.run?.flow === from && { run: { ...s.run, flow: to } }) }));
   if (shown === from) shown = to;
+  ready();
   const breaks = localStorage.getItem('breaks:' + from);
   if (breaks) localStorage.setItem('breaks:' + to, breaks);
   localStorage.removeItem('breaks:' + from);
