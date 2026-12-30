@@ -34,14 +34,17 @@ public sealed class AgentHost : IDisposable
         while (!_end.IsCancellationRequested)
         {
             // Other Windows users cannot connect.
-            var p = new NamedPipeServerStream(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            NamedPipeServerStream p;
+            try { p = new(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { try { await Task.Delay(1000, _end.Token); } catch (OperationCanceledException) { } continue; }
             try { await p.WaitForConnectionAsync(_end.Token); }
             catch (Exception e) when (e is OperationCanceledException or IOException) { await p.DisposeAsync(); continue; }
             _ = Task.Run(async () => 
             {
                 Interlocked.Increment(ref _guests);
-                await using (p) try { await Serve(p, p, _tools(), _end.Token); } catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
-                Interlocked.Decrement(ref _guests);
+                try { await using (p) await Serve(p, p, _tools(), _end.Token); }
+                catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
+                finally { Interlocked.Decrement(ref _guests); }
             });
         }
     }

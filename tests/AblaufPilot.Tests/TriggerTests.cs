@@ -84,5 +84,15 @@ public sealed class TriggerTests : IDisposable
         await r.TryStart("A", new(), "@manual")!; await next!;
         Assert.Equal(["started A", "finished A", "started B", "finished B"], seen.Select(x => (x.Contains("started") ? "started " : "finished ") + (x.Contains("\"A\"") ? "A" : "B")));
     }
+    [Fact] public async Task Agents_can_connect_after_the_connection_was_busy()
+    {
+        AgentHost h;
+        using (new NamedPipeServerStream(AgentHost.PipeName, PipeDirection.InOut, 1)) { h = new AgentHost(() => throw new InvalidOperationException("x")); await Task.Delay(500); }
+        using (h)
+        {
+            using (var c = new NamedPipeClientStream(".", AgentHost.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous)) { await c.ConnectAsync(5000); await Task.Delay(300); }
+            Assert.Equal(0, h.Guests);
+        }
+    }
     // ----
 }
