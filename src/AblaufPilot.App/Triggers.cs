@@ -109,6 +109,7 @@ public sealed class Triggers : IDisposable
         foreach (var k in Native.Combo(s))
             switch (k) { case 0x11: mod |= 2; break; case 0x12: mod |= 1; break; case 0x10: mod |= 4; break; case 0x5B: mod |= 8; break; default: key = key == 0 ? k : -1; break; }
         if (key <= 0 || mod is 0 or 4 && key is < 0x70 or > 0x87) throw new FlowException(L.T("Ein Tastenkürzel braucht Strg, Alt oder Win und eine weitere Taste, z. B. Ctrl+Alt+R.", "A hotkey needs Ctrl, Alt or Win and one more key, e.g. Ctrl+Alt+R."));
+        if (mod == 6 && key == 0x7B) throw new FlowException(L.T("Strg+Umschalt+F12 stoppt laufende Flows und ist deshalb vergeben.", "Ctrl+Shift+F12 stops running flows and is therefore taken."));
         return (mod | 0x4000, (uint)key);
     }
 

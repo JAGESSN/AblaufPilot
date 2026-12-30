@@ -132,5 +132,11 @@ public sealed class TriggerTests : IDisposable
         t.Set(new() { Id = "x", Flow = "Weg", Kind = "file", Folder = Path.Combine(_in, "weg"), Enabled = false });
         Assert.False(t.List().Single().Trigger.Enabled); return Task.CompletedTask;
     }, new Trigger { Id = "x", Flow = "Weg", Kind = "file", Folder = Path.Combine(_in, "weg") });
+    [Fact] public void The_stop_key_cannot_become_a_trigger()
+    {
+        Save("A", S("flow.log", "text=x"));
+        Assert.Contains("F12", Assert.Throws<FlowException>(() => Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = "Ctrl+Shift+F12" })).Message);
+        Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = "Ctrl+Alt+F12" });
+    }
     // ----
 }
