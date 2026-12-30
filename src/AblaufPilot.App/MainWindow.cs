@@ -77,7 +77,7 @@ public sealed class MainWindow : Window
     }
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
-    (bool Hidden, nint Before)? _asked;
+    (bool Hidden, bool Small, nint Before)? _asked;
     /// <summary>
     /// An agent asks: the window comes up without taking the keyboard, so nobody says yes by typing elsewhere. Afterwards everything is as before,
     /// because the flow may need the windows that were there.
@@ -89,7 +89,7 @@ public sealed class MainWindow : Window
         {
             var me = new WindowInteropHelper(this).Handle;
             if (IsActive) return;
-            _asked = (!IsVisible || WindowState == WindowState.Minimized, GetForegroundWindow() is var h && h != me ? h : 0);
+            _asked = (!IsVisible, WindowState == WindowState.Minimized, GetForegroundWindow() is var h && h != me ? h : 0);
             ShowActivated = false;
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -99,6 +99,7 @@ public sealed class MainWindow : Window
         else if (open.Count == 0 && _asked is { } a)
         {
             _asked = null;
+            if (a.Small) WindowState = WindowState.Minimized;
             if (a.Hidden) Hide();
             if (a.Before != 0) SetForegroundWindow(a.Before);
         }
