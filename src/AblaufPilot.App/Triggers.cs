@@ -117,7 +117,7 @@ public sealed class Triggers : IDisposable
     {
         Check(t);
         // The flow gets the file as an input, so it needs a place for it.
-        if (t.Kind == "file" && Host.Store.Load(t.Flow) is var f && !f.Variables.Any(v => v.Name.Equals("TriggerFile", StringComparison.OrdinalIgnoreCase)))
+        if (t.Enabled && t.Kind == "file" && Host.Store.Load(t.Flow) is var f && !f.Variables.Any(v => v.Name.Equals("TriggerFile", StringComparison.OrdinalIgnoreCase)))
         {
             f.Variables.Add(new() { Name = "TriggerFile", Description = L.T("Pfad der Datei, die den Flow ausgelöst hat", "Path of the file that started the flow") });
             Host.Store.Save(f);
@@ -127,6 +127,7 @@ public sealed class Triggers : IDisposable
     }
     public static void Check(Trigger t)
     {
+        if (!t.Enabled) return; // switching off must always work, also when the folder or the flow is gone
         if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
         if (t.Kind == "schedule") Cron(t.Cron);
         if (t.Kind == "hotkey") Hotkey(t.Hotkey);

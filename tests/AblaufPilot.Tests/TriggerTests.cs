@@ -127,5 +127,10 @@ public sealed class TriggerTests : IDisposable
         try { Secrets.Set("Regression", "neu", ""); var (user, pw) = Secrets.Get("Regression"); Assert.Equal(("neu", "geheim"), (user, pw.Reveal())); }
         finally { Secrets.Delete("Regression"); }
     }
+    [Fact] public Task A_broken_trigger_can_be_switched_off() => Desk((_, t) =>
+    {
+        t.Set(new() { Id = "x", Flow = "Weg", Kind = "file", Folder = Path.Combine(_in, "weg"), Enabled = false });
+        Assert.False(t.List().Single().Trigger.Enabled); return Task.CompletedTask;
+    }, new Trigger { Id = "x", Flow = "Weg", Kind = "file", Folder = Path.Combine(_in, "weg") });
     // ----
 }
