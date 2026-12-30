@@ -134,5 +134,11 @@ public sealed class RegressionTests : IDisposable
             S("var.set", "name=T", "value=%{^['a'],[1]}%"), S("table.setCell", "table=T", "row=0", "column=a", "value=%T%"), S("table.addColumn", "table=T", "name=b", "value=%T%"));
         Assert.Equal("[\"a\",[\"a\"]]|{\"a\":1,\"b\":{\"a\":1}}", J("List") + "|" + J("JsonObject")); J("T");
     }
+    [Fact] public async Task Inputs_are_copies()
+    {
+        var given = new List<object?> { "a" };
+        var f = F(S("list.add", "list=L", "item=b")); f.Variables = [new() { Name = "L" }];
+        await _l.Try(f, new() { Inputs = { ["L"] = given } }); Assert.Single(given);
+    }
     // ----
 }
