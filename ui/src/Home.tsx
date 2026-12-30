@@ -56,7 +56,7 @@ function SecretForm({ name: n0 = '', user: u0 = '', done }: { name?: string; use
   const [name, setName] = useState(n0), [user, setUser] = useState(u0), [password, setPassword] = useState('');
   return <form className="form pad" data-tour="secret-form" onSubmit={async e => { e.preventDefault(); const l = await ask<Cred[]>('credential.set', { name, user, password }); if (l) { closePop(); done(l); } }}>
     <Field label="Name"><input autoFocus={!n0} required value={name} readOnly={!!n0} onChange={e => setName(e.target.value)} /></Field><Field label={t('Benutzername', 'User name')}><input value={user} autoComplete="off" onChange={e => setUser(e.target.value)} /></Field>
-    <Field label={t('Kennwort', 'Password')}><input type="password" autoFocus={!!n0} value={password} autoComplete="new-password" onChange={e => setPassword(e.target.value)} /></Field><button className="primary">{t('Sichern', 'Save')}</button></form>;
+    <Field label={t('Kennwort', 'Password')}><input type="password" autoFocus={!!n0} placeholder={n0 && t('Leer lassen, um es zu behalten', 'Leave empty to keep it')} value={password} autoComplete="new-password" onChange={e => setPassword(e.target.value)} /></Field><button className="primary">{t('Sichern', 'Save')}</button></form>;
 }
 interface Cred { name: string; user: string }
 function KeyForm({ has, done }: { has: boolean; done: (v: boolean) => void }) {

@@ -43,7 +43,9 @@ public static class Secrets
     {
         if (string.IsNullOrWhiteSpace(name)) throw new FlowException(L.T("Der Name fehlt.", "The name is missing."));
         var a = All;
-        a[name.Trim()] = new() { User = user, Data = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)) };
+        // The form cannot show the old password, so an empty field means: keep it.
+        if (password.Length == 0 && a.TryGetValue(name.Trim(), out var old)) old.User = user;
+        else a[name.Trim()] = new() { User = user, Data = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)) };
         Paths.Write(FileName, a);
     }
     public static void Delete(string name) { var a = All; a.Remove(name); Paths.Write(FileName, a); }

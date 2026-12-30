@@ -121,5 +121,11 @@ public sealed class TriggerTests : IDisposable
         try { var s = Paths.Read<Settings>("settings.json"); Assert.Equal(("de", "system", "off", "ask"), (s.Language, s.Theme, s.Ai.Provider, s.Agents.Level)); }
         finally { File.Delete(Paths.In("settings.json")); }
     }
+    [Fact] public void Changing_the_user_name_keeps_the_password()
+    {
+        Secrets.Set("Regression", "alt", "geheim");
+        try { Secrets.Set("Regression", "neu", ""); var (user, pw) = Secrets.Get("Regression"); Assert.Equal(("neu", "geheim"), (user, pw.Reveal())); }
+        finally { Secrets.Delete("Regression"); }
+    }
     // ----
 }
