@@ -282,5 +282,6 @@ public sealed class RegressionTests : IDisposable
         File.WriteAllText(_l.At("s.html"), "<p>Hallo</p>"); await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.pdf", "file=a.pdf"));
         Environment.SetEnvironmentVariable("AP_TESTDIR", _l.At("a.pdf")); await _l.Ok(S("pdf.merge", "files=\"" + _l.At("a.pdf") + "\"\n" + "%%AP_TESTDIR%%", "target=b.pdf")); Assert.True(File.Exists(_l.At("b.pdf")));
     }
+    [Theory] [InlineData("3,5", 3.5)] [InlineData("3.5", 3.5)] [InlineData("1.234,5", 1234.5)] [InlineData("1.234.567", 1234567)] [InlineData("-7", -7)] public void Typed_numbers_follow_the_language(string s, double n) => Assert.Equal(n, Val.Typed(s));
     // ----
 }

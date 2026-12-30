@@ -180,6 +180,15 @@ public static partial class Val
         }
     }
 
+    /// <summary>A number as people type it in the current language, e.g. 1.234,5 in German. Null when it is none.</summary>
+    public static double? Typed(string s)
+    {
+        s = s.Trim();
+        if (L.Lang == "en") { if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")) s = s.Replace(",", ""); }
+        else if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^[+-]?(\d*|\d{1,3}(\.\d{3})+),\d+$") || System.Text.RegularExpressions.Regex.IsMatch(s, @"^[+-]?\d{1,3}(\.\d{3}){2,}$")) s = s.Replace(".", "").Replace(',', '.');
+        return TryNum(s, out var n) && double.IsFinite(n) ? n : null;
+    }
+
     public static double ToNum(object? v, string what = "") => TryNum(v, out var d) ? d
         : throw new FlowException(L.T($"{what}„{Short(v)}“ ist keine Zahl.", $"{what}\"{Short(v)}\" is not a number."));
 

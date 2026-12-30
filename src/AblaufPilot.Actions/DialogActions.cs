@@ -84,7 +84,7 @@ static class DialogActions
             {
                 var x = new TextBox { Text = f.Extra, MinWidth = 340 };
                 if (f.Type == "multiline") { x.AcceptsReturn = true; x.MinHeight = 96; x.MaxHeight = 320; x.TextWrapping = TextWrapping.Wrap; x.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; }
-                return (x, () => f.Type == "number" ? Val.TryNum(x.Text, out var n) ? n : null : x.Text);
+                return (x, () => f.Type == "number" ? Val.Typed(x.Text) : x.Text);
             }
         }
     }
