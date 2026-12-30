@@ -29,6 +29,21 @@ Jeder andere Agent, der MCP versteht, startet `AblaufPilot.exe` mit dem Argument
 
 > Verschiebst du die EXE, musst du die Einrichtung im Agenten erneuern.
 
+## Agent mit lokalem Modell
+
+Ein Agent kann auch mit einem Modell auf deinem PC arbeiten, etwa Hermes mit Gemma 4 über Ollama. Dann geht nichts an einen KI-Anbieter, es dauert aber Minuten statt Sekunden. Zwei Dinge sind wichtig:
+
+- **Genug Kontext:** Ollama lädt Modelle je nach Grafikkarte mit nur 4096 Token, und das reicht einem Agenten nicht. Leg ein Modell mit `num_ctx 65536` an oder setz `OLLAMA_CONTEXT_LENGTH=65536`.
+- **Werkzeuge direkt zeigen:** Hermes versteckt Werkzeuge hinter einer Suche, mit der kleine Modelle schlecht zurechtkommen. In der `config.yaml` schaltest du sie ab:
+
+```
+tools:
+  tool_search:
+    enabled: 'off'
+```
+
+Für einfache Wünsche ist der eingebaute [Assistent](09-assistent.md) mit kleinen Modellen schneller, weil er ihnen mehr Arbeit abnimmt.
+
 ## Was ein Agent darf
 
 | Was | Ohne Rückfrage | Mit deiner Freigabe |

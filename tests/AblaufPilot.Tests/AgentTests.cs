@@ -64,6 +64,7 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         var groups = Lab.Reg.Groups.Select(g => g.Id).ToHashSet();
         foreach (Match m in Regex.Matches(guide, @"\b([a-z]+)\.([a-zA-Z]+)\b")) if (groups.Contains(m.Groups[1].Value) && m.Value is not "a.txt") Assert.NotNull(Lab.Reg.Find(m.Value));
         Assert.Contains("pdf.text", await Ok("search_actions", new { query = "read text from a PDF" }));
+        Assert.Contains("%len(Files)%", await Ok("search_actions", new { query = "count files" }));
         Assert.Contains("required", await Ok("describe_actions", new { ids = new[] { "file.read" } }));
     }
 
@@ -123,6 +124,8 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
     {
         var v = Version(await Ok("save_flow", new { name = "Zweig", steps = new object[] { new { id = "a", action = "if.if", @params = new { left = "1", op = "eq", right = "1" } }, new { id = "b", action = "if.else" }, new { id = "c", action = "flow.log", @params = new { text = "x" } } } }));
         Assert.Contains("Operation 2", await Bad("edit_flow", new { name = "Zweig", version = v, operations = new object[] { new { op = "remove", step = "c" }, new { op = "remove", step = "zzz" } } }));
+        Assert.Equal(v, Host.Store.Fingerprint("Zweig"));
+        Assert.Contains("needs 'steps'", await Bad("edit_flow", new { name = "Zweig", version = v, operations = new object[] { new { op = "replace", step = "c", outputs = new { X = "Y" } } } }));
         Assert.Equal(v, Host.Store.Fingerprint("Zweig"));
         v = Version(await Ok("edit_flow", new { name = "Zweig", version = v, operations = new object[] { new { op = "move", step = "a", target = "c", where = "after" } } }));
         Assert.Equal(["c", "a", "b"], Host.Store.Load("Zweig").Main.Steps.Select(s => s.Id));

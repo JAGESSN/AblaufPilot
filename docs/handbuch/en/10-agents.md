@@ -29,6 +29,21 @@ Any other agent that understands MCP starts `AblaufPilot.exe` with the argument 
 
 > If you move the EXE, you have to renew the setup in the agent.
 
+## Agent with a local model
+
+An agent can also work with a model on your PC, for example Hermes with Gemma 4 through Ollama. Nothing goes to an AI provider then, but it takes minutes instead of seconds. Two things matter:
+
+- **Enough context:** depending on the graphics card, Ollama loads models with only 4096 tokens, which is too little for an agent. Create a model with `num_ctx 65536` or set `OLLAMA_CONTEXT_LENGTH=65536`.
+- **Show the tools directly:** Hermes hides tools behind a search that small models struggle with. Turn it off in `config.yaml`:
+
+```
+tools:
+  tool_search:
+    enabled: 'off'
+```
+
+For simple wishes the built-in [assistant](09-assistant.md) is faster with small models, because it takes more work off them.
+
 ## What an agent may do
 
 | What | Without asking | With your approval |

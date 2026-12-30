@@ -48,10 +48,10 @@ public sealed partial class AgentTools(IAgentDesk desk)
         try { return Say(f()); }
         catch (Exception e) { return Say(Runner.Describe(e), true); }
     }
-    static string Who(McpServer s) => s.ClientInfo is not { } c ? "Agent" : c.Title is { Length: > 0 } t ? t : c.Name switch { "claude-code" => "Claude Code", "codex-mcp-client" => "Codex", _ => c.Name };
+    static string Who(McpServer s) => s.ClientInfo is not { } c ? "Agent" : c.Title is { Length: > 0 } t ? t : c.Name switch { "claude-code" => "Claude Code", "codex-mcp-client" => "Codex", "hermes-agent" => "Hermes", _ => c.Name };
 
     // ---- learning
-    [McpServerTool(Name = "guide", Title = "How flows work", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("How to write AblaufPilot flows: step format, variables and expressions, conditions, loops, error handling, UI elements. Read once before building.")]
+    [McpServerTool(Name = "guide", Title = "How flows work", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("How to build a flow in AblaufPilot. Read this first, once: step format, variables and expressions, conditions, loops, error handling, UI elements.")]
     public CallToolResult Guide() => Do(() => $$$"""
         # AblaufPilot flows
 
@@ -77,7 +77,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
         - flow.onError catches errors of the steps inside it.
 
         ## Inputs and outputs
-        "variables" of a flow are values from or to the outside: {"name": "Folder", "direction": "in|out|inout", "default": "C:\\Data"}. Other variables come into being when a step stores a result. Prefer inputs over fixed paths the user may want to change.
+        "variables" of a flow are values from or to the outside: {"name": "Folder", "direction": "in|out|inout", "default": "C:\\Data"}. Other variables come into being when a step stores a result. Prefer inputs over fixed paths the user may want to change. run_flow returns the "out" variables and the log: store a value there, or write it with flow.log, if you want to tell the user the result.
 
         ## Passwords
         Never write a password into a flow. Use flow.credential with the name of a stored credential. {{{(Secrets.Names is { Count: > 0 } n ? "Stored names: " + string.Join(", ", n) + "." : "None are stored yet; the user adds them under Settings.")}}}
@@ -94,14 +94,16 @@ public sealed partial class AgentTools(IAgentDesk desk)
         5. Tell the user in one or two sentences what the flow does and what they have to set up.
         """);
 
+    // Small models look for an action even where an expression is enough.
+    const string NoStep = "Counting, calculating and joining text need no action. Write an expression into any value: \"%len(Files)% files\", \"%Total * 2%\", \"Hello %Name%\".";
     static string Head(ActionDef a) => a.Id + " | " + L.T(a.Name.De, a.Name.En) + (a.Risky ? " | RISKY: deletes or ends something" : "");
 
-    [McpServerTool(Name = "search_actions", Title = "Find actions", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Finds actions by a few words or a sentence, in English or German. Returns id, name, purpose and parameters.")]
+    [McpServerTool(Name = "search_actions", Title = "Find actions", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Finds the steps a flow can use: files, Excel, web. Every step a flow can do is found here, not among the tools: list, read, write, copy and count files and folders, text, lists, dates, Excel, PDF, browser, windows, mouse and keyboard, programs, messages. Search with a few words or a sentence, in English or German. Returns id, name, purpose and parameters.")]
     public CallToolResult SearchActions([Description("What the step should do, e.g. 'read text from a PDF'")] string query, [Description("Number of results, 1 to 30")] int limit = 8) => Do(() =>
     {
         var l = Host.Actions.Search(query, Math.Clamp(limit, 1, 30));
         if (l.Count == 0) return "Nothing found. Try other words. Groups: " + string.Join(", ", Host.Actions.Groups.Select(g => g.Id + " (" + g.Name.En + ")"));
-        return FlatFlow.LineLegend + "\n\n" + string.Join("\n\n", l.Select(a => Head(a) + "\n" + a.About.En + "\n" + FlatFlow.Line(a)));
+        return FlatFlow.LineLegend + "\n\n" + string.Join("\n\n", l.Select(a => Head(a) + "\n" + a.About.En + "\n" + FlatFlow.Line(a))) + "\n\n" + NoStep;
     });
 
     [McpServerTool(Name = "describe_actions", Title = "Describe actions", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("Full description of actions: every parameter with type, default and allowed values, and every output. A group such as 'excel' lists all of its actions briefly.")]
@@ -156,7 +158,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
     public sealed record NewSubflow([property: Description("'Main' runs first")] string Name, FlatStep[] Steps);
     public sealed record NewVariable(string Name, [property: Description("in, out or inout")] string Direction = "in", string Default = "", string Description = "", [property: Description("Hides the value in logs")] bool Sensitive = false);
 
-    [McpServerTool(Name = "save_flow", Title = "Create or replace a flow", Destructive = false, OpenWorld = false), Description("Creates a flow, or replaces an existing one completely. Unknown actions or parameters are rejected and nothing is saved. Returns the new version and remaining problems.")]
+    [McpServerTool(Name = "save_flow", Title = "Create or replace a flow", Destructive = false, OpenWorld = false), Description("Creates (builds, saves) a flow, or replaces one completely. Unknown actions or parameters are rejected and nothing is saved. Returns the new version and remaining problems.")]
     public Task<CallToolResult> SaveFlow(McpServer server, [Description("Name of the flow, as the user should see it")] string name, [Description("Steps of the subflow 'Main'")] FlatStep[]? steps = null, [Description("Only for flows with several subflows, instead of 'steps'")] NewSubflow[]? subflows = null,
         [Description("One sentence on what the flow does")] string? description = null, [Description("Inputs and outputs. Leave out to keep the existing ones.")] NewVariable[]? variables = null, [Description("Needed when the flow exists: the version from get_flow")] string? version = null, CancellationToken ct = default) => Change(server, name = name.Trim(), version, old =>
     {
@@ -225,6 +227,8 @@ public sealed partial class AgentTools(IAgentDesk desk)
             else if (to == "after") l.InsertRange(at + (items.Count > 0 && ShapeOf(items[0]) is Shape.Else or Shape.ElseIf ? 1 : Length(l, at)), items);
             else throw new FlowException(where + ": 'where' must be after, before, inside, start or end.");
         }
+        // Without this, a "replace" that forgot its steps would silently delete one.
+        if (o.Op is "insert" or "replace" && o.Steps is not { Length: > 0 }) throw new FlowException(where + ": " + o.Op + " needs 'steps' with complete steps (action, params, outputs). To change only some values of a step use op 'set', to delete it use op 'remove'.");
         switch (o.Op)
         {
             case "insert": Put(Build(o.Steps ?? [], flaws, where), o.Where, o.Step); break;
@@ -265,7 +269,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
         flaws.AddRange(l.Select(x => where + " " + x));
         return r;
     }
-    static void Reject(List<string> flaws) { if (flaws.Count > 0) throw new FlowException("Nothing was saved. Please correct (#n counts the steps from 1):\n" + string.Join("\n", flaws)); }
+    static void Reject(List<string> flaws) { if (flaws.Count > 0) throw new FlowException("Nothing was saved. Please correct (#n counts the steps from 1):\n" + string.Join("\n", flaws) + "\n" + NoStep); }
 
     /// <summary>Nobody's work gets lost: not what the user is typing, and not a change the agent has not seen.</summary>
     void Guard(string name, string? version)
