@@ -62,6 +62,6 @@ Eine neue Aktion ist ein Eintrag in `src/AblaufPilot.Actions`. Formular, Suche u
 
 ## Versionen
 
-`v0.0.X`: X zählt die Pushes nach GitHub. `tools/push.ps1 "Beschreibung"` baut, testet, legt einen Commit `v0.0.X - Beschreibung` an und pusht den Branch `development`.
+`v0.0.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit `v0.0.X - Beschreibung` an. `tools/push.ps1` überträgt die Commits.
 
 Genutzte Software anderer: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). AblaufPilot ist unabhängig und gehört nicht zu Microsoft.
