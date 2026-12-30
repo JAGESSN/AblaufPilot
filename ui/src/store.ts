@@ -63,13 +63,16 @@ export async function setSettings(p: Partial<Settings>) {
 }
 
 // ---- flows
+/** The flow whose run fills log, variables and times. Another one may run while this one is open. */
+let shown = '';
 export async function refreshFlows() { const flows = await ask<FlowInfo[]>('flows'); if (flows) set({ flows }); }
 export async function openFlow(name: string, fresh = false) {
   await flush();
   const doc = await ask<Doc>('flow.load', { name });
   if (!doc) return;
   const breaks = new Set<string>(JSON.parse(localStorage.getItem('breaks:' + name) ?? '[]'));
-  const same = get().run?.flow === name;
+  const same = get().run?.flow === name && shown === name;
+  shown = name;
   set({ doc, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], view: 'designer', breaks, side: 'step', fresh, ...(!same && { result: null, times: {}, log: [], vars: {} }) });
   check();
 }
@@ -340,6 +343,7 @@ export async function start(o: { step?: boolean; startAt?: string } = {}, name =
   await flush();
   const { breaks, sub, doc } = get();
   set({ result: null, times: {}, log: [], vars: {} });
+  shown = name;
   await ask('run.start', { name, breakpoints: doc ? [...breaks] : [], ...(o.step && { step: true }), ...(o.startAt && { startAt: o.startAt, subflow: sub }) });
 }
 export function playPause() {
@@ -354,9 +358,13 @@ on('notice', d => toast(d.text, d.bad));
 on('run', d => {
   const s = get(), here = s.doc?.flow.name === d.flow;
   // The log tells the whole story of a run: start, whatever it reports, and how it ended.
-  const line = (text: string, level = 'info', step?: string) => here ? [...s.log, { kind: 'log', text, level, step, ms: 0, at: d.at }].slice(-2000) : s.log;
-  if (d.state === 'started') return set({ run: { flow: d.flow, state: 'running' }, log: line(t('Gestartet', 'Started')) });
-  set({ run: null, result: d, log: d.ok ? line(t('Fertig in ', 'Finished in ') + secs(d.ms)) : d.cancelled ? line(t('Gestoppt nach ', 'Stopped after ') + secs(d.ms), 'warn') : line(d.error ?? t('Fehlgeschlagen', 'Failed'), 'error', d.errorStep) });
+  const line = (text: string, level = 'info', step?: string): LogLine => ({ kind: 'log', text, level, step, ms: 0, at: d.at });
+  if (d.state === 'started') {
+    if (here || !s.doc) shown = d.flow;
+    return set({ run: { flow: d.flow, state: 'running' }, ...(shown === d.flow && { result: null, times: {}, vars: {}, log: [line(t('Gestartet', 'Started'))] }) });
+  }
+  const end = d.ok ? line(t('Fertig in ', 'Finished in ') + secs(d.ms)) : d.cancelled ? line(t('Gestoppt nach ', 'Stopped after ') + secs(d.ms), 'warn') : line(d.error ?? t('Fehlgeschlagen', 'Failed'), 'error', d.errorStep);
+  set({ run: null, ...(shown === d.flow && { result: d, log: [...s.log, end].slice(-2000) }) });
   if (d.ok || d.cancelled) { if (!here) toast(d.ok ? t(`„${d.flow}“ ist fertig.`, `"${d.flow}" finished.`) : t(`„${d.flow}“ wurde gestoppt.`, `"${d.flow}" was stopped.`)); return; }
   if (!here) return toast(`${d.flow}: ${d.error}`, true);
   const at = d.errorStep && s.doc!.flow.subflows.find(x => find(x.steps, d.errorStep));
@@ -375,5 +383,5 @@ on('steps', (d: { events: LogLine[]; vars: Record<string, Preview> }) => {
       if (at) queueMicrotask(() => { set({ sub: at.name }); open([run!.current!]); reveal(run!.current!); });
     } else if (run && e.kind === 'resumed') run = { ...run, state: 'running' };
   }
-  set({ run, times, vars: { ...s.vars, ...d.vars }, log: log.length ? [...s.log, ...log].slice(-2000) : s.log });
+  set(run && run.flow !== shown ? { run } : { run, times, vars: { ...s.vars, ...d.vars }, log: log.length ? [...s.log, ...log].slice(-2000) : s.log });
 });

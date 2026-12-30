@@ -35,3 +35,30 @@ test('renaming another flow leaves the breakpoints where they belong', async () 
   await S.openFlow('A'); await S.closeFlow(); await S.renameFlow('B', 'C');
   expect(kept.get('breaks:C')).toBe('["b"]'); expect(kept.has('breaks:B')).toBe(false); expect(kept.get('breaks:A')).toBe('["a"]');
 });
+
+test('a run of another flow does not write into the open one', async () => {
+  file('A', [s('a')]); await S.openFlow('A');
+  event('run', { state: 'started', flow: 'B', at: '' });
+  event('steps', { events: [{ kind: 'log', text: 'von B' }, { kind: 'stepDone', step: 'a', ms: 5 }], vars: { X: 1 } });
+  event('run', { state: 'finished', flow: 'B', ok: false, error: 'kaputt', ms: 1, at: '' });
+  expect(get()).toMatchObject({ log: [], vars: {}, times: {}, result: null, run: null });
+  expect(get().toasts.at(-1)!.text).toContain('kaputt');
+});
+test('a trigger that starts the open flow begins with a clean log', async () => {
+  file('A', [s('a')]); await S.openFlow('A');
+  for (const n of [1, 2]) {
+    event('run', { state: 'started', flow: 'A', at: '' });
+    event('steps', { events: [{ kind: 'log', text: 'Lauf ' + n }], vars: { ['V' + n]: 1 } });
+    event('run', { state: 'finished', flow: 'A', ok: true, ms: 1, at: '' });
+  }
+  expect(get().log.map(l => l.text)).toEqual(['Gestartet', 'Lauf 2', 'Fertig in 1 ms']);
+  expect(Object.keys(get().vars)).toEqual(['V2']);
+});
+test('opening the flow that runs keeps what it has said so far', async () => {
+  file('A', [s('a')]);
+  event('run', { state: 'started', flow: 'A', at: '' });
+  event('steps', { events: [{ kind: 'log', text: 'eins' }], vars: {} });
+  await S.openFlow('A');
+  event('steps', { events: [{ kind: 'log', text: 'zwei' }], vars: {} });
+  expect(get().log.map(l => l.text)).toEqual(['Gestartet', 'eins', 'zwei']);
+});
