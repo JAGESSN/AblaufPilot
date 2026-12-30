@@ -178,6 +178,8 @@ public sealed class Triggers : IDisposable
         w.EnableRaisingEvents = true;
         _watch.Add(w);
     }
+    /// <summary>The trigger as it is now, null when it is gone, paused or meant for something else by now.</summary>
+    Trigger? Now(Trigger t) { lock (_l) return _all.Find(x => x.Id == t.Id && x.Enabled && x.Kind == t.Kind && (t.Kind != "file" || x.Folder == t.Folder && x.Pattern == t.Pattern)); }
     /// <summary>A copied file appears long before it is complete, so wait until nobody writes to it.</summary>
     async Task<bool> Ready(Trigger t, string path)
     {
@@ -185,7 +187,7 @@ public sealed class Triggers : IDisposable
         for (var i = 0; !_end.IsCancellationRequested; i++)
         {
             await Task.Delay(i == 0 ? 300 : i < 600 ? 500 : 2000);
-            lock (_l) if (!_all.Any(x => x.Id == t.Id && x.Enabled)) return false;
+            if (Now(t) is null) return false;
             if (!File.Exists(path)) return false;
             try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); return true; }
             catch (IOException) { } catch (UnauthorizedAccessException) { return false; }
@@ -223,14 +225,13 @@ public sealed class Triggers : IDisposable
         {
             foreach (var (t, reason, file) in _queue.GetConsumingEnumerable(_end.Token))
             {
-                // Waiting for another flow takes time, the trigger may be gone or changed by now.
-                Trigger? Now() { lock (_l) return _all.Find(x => x.Id == t.Id && x.Enabled); }
                 var o = new RunOptions();
                 if (file is not null) o.Inputs["TriggerFile"] = file;
                 try
                 {
                     Task? run = null;
-                    while (Now() is { } now && (run = _runs.TryStart(now.Flow, o, reason)) is null) await Task.Delay(200, _end.Token);
+                    // Waiting for another flow takes time, the trigger may be gone or changed by now.
+                    while (Now(t) is { } now && (run = _runs.TryStart(now.Flow, o, reason)) is null) await Task.Delay(200, _end.Token);
                     _waiting.TryRemove(t.Id + file, out byte _);
                     if (run is not null) await run;
                 }

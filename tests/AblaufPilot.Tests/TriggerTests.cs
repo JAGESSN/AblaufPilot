@@ -152,5 +152,14 @@ public sealed class TriggerTests : IDisposable
         Save("A", S("flow.log", "text=x"));
         return Desk((_, t) => { Assert.True(t.Set(Watch("A"))); Assert.False(t.Set(Watch("A"))); Assert.Contains(Host.Store.Load("A").Variables, v => v.Name == "TriggerFile"); return Task.CompletedTask; });
     }
+    [Fact] public Task A_changed_file_trigger_forgets_the_old_folder()
+    {
+        Save("A", S("flow.log", "text=x")); var other = Directory.CreateDirectory(Path.Combine(_in, "neu")).FullName;
+        return Desk(async (_, t) =>
+        {
+            using (var w = File.Create(Path.Combine(_in, "gross.bin"))) { await Task.Delay(900); var n = Watch("A"); n.Folder = other; t.Set(n); }
+            Assert.False(await Until(() => Ran("A") > 0, 2)); File.WriteAllText(Path.Combine(other, "a.txt"), "x"); Assert.True(await Until(() => Ran("A") == 1));
+        }, Watch("A"));
+    }
     // ----
 }
