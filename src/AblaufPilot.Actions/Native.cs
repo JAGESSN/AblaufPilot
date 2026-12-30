@@ -218,6 +218,18 @@ public static class Native
         finally { hay.UnlockBits(a); needle.UnlockBits(b); }
     }
 
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread, Each f, nint l);
+    /// <summary>Like Sta, but closes the windows of the thread when cancelled. Dialogs of Windows know no other way.</summary>
+    public static async Task<T> Dialog<T>(Func<T> f, CancellationToken ct)
+    {
+        uint id = 0; var t = Sta(() => { Volatile.Write(ref id, GetCurrentThreadId()); return f(); });
+        while (await Task.WhenAny(t, Task.Delay(Timeout.Infinite, ct)) != t && !t.IsCompleted)
+            for (var i = 0; i < 25 && !t.IsCompleted; i++) { if (Volatile.Read(ref id) is > 0 and var x) EnumThreadWindows(x, (h, _) => { if (IsWindowVisible(h)) PostMessage(h, 0x10, 0, 0); return true; }, 0); await Task.WhenAny(t, Task.Delay(200)); if (i == 24) ct.ThrowIfCancellationRequested(); }
+        ct.ThrowIfCancellationRequested();
+        return await t;
+    }
+
     /// <summary>Runs on a fresh STA thread. Clipboard, dialogs and COM need that.</summary>
     public static Task<T> Sta<T>(Func<T> f)
     {

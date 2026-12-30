@@ -270,5 +270,12 @@ public sealed class RegressionTests : IDisposable
     {
         await _l.Ok(S("keys.press", "key=F24")); await Task.Delay(100); var down = AblaufPilot.Actions.Native.GetAsyncKeyState(0x87) < 0; if (down) AblaufPilot.Actions.Native.Key(0x87, false); Assert.False(down);
     }
+    [Theory] [InlineData("dialog.file")] [InlineData("dialog.folder")] public async Task Stopping_closes_the_file_dialog(string a)
+    {
+        var title = "AblaufPilot-Test " + Guid.NewGuid().ToString("N")[..8]; bool Open() => AblaufPilot.Actions.Native.TopWindows().Any(h => AblaufPilot.Actions.Native.Title(h) == title);
+        using var c = new CancellationTokenSource(); var run = _l.Try(F(S(a, "title=" + title)), ct: c.Token);
+        for (var i = 0; i < 100 && !Open(); i++) await Task.Delay(100); Assert.True(Open(), "no dialog"); await Task.Delay(300); c.Cancel(); await run;
+        for (var i = 0; i < 30 && Open(); i++) await Task.Delay(100); Assert.False(Open(), "still open");
+    }
     // ----
 }

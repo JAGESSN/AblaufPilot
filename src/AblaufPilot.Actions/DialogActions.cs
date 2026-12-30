@@ -11,7 +11,7 @@ static class Dialogs
 {
     public static Task<T> Show<T>(Ctx c, string title, bool top, double seconds, Func<Window, Action<T>, UIElement> build, T dismissed)
     {
-        return Native.Sta(() =>
+        return Native.Dialog(() =>
         {
             var res = dismissed;
             var w = new Window { Title = title.Length > 0 ? title : c.Runner.Flow.Name, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 720, MaxHeight = SystemParameters.WorkArea.Height * 0.9, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = top, ThemeMode = ThemeMode.System, FontSize = 14 };
@@ -19,11 +19,9 @@ static class Dialogs
             w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
             w.Loaded += (_, _) => { w.Activate(); UiActions.Focus(new System.Windows.Interop.WindowInteropHelper(w).Handle); };
             if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
-            using var reg = c.Ct.Register(() => w.Dispatcher.BeginInvoke(w.Close));
             w.ShowDialog();
-            c.Ct.ThrowIfCancellationRequested();
             return res;
-        });
+        }, c.Ct);
     }
     public static TextBlock Label(string s, bool strong = false) => new() { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
     public static StackPanel Buttons(params (string Text, Action Run, bool Main)[] b)
@@ -177,21 +175,21 @@ static class DialogActions
         g.Add("file", "Datei auswählen lassen", "Display select file dialog").Text("title", "Titel", "Title").Enum("mode", "Dialog", "Dialog", "open|Öffnen|Open", "save|Speichern|Save").P("folder", "folder", "Startordner", "Initial folder").Text("filter", "Filter, z. B. *.xlsx;*.csv", "Filter, e.g. *.xlsx;*.csv").Bool("multi", "Mehrere Dateien", "Multiple files", when: "mode=open").Out("SelectedFile", "Datei(en)", "File(s)").Out("ButtonPressed", "Gedrückte Schaltfläche", "Button pressed").Do(async c =>
         {
             string title = c.Text("title"), filter = c.Text("filter"), dir = c.Text("folder").Length > 0 ? c.Path("folder") : ""; bool multi = c.Bool("multi") && c.Text("mode") == "open", save = c.Text("mode") == "save";
-            var f = await Native.Sta(() =>
+            var f = await Native.Dialog(() =>
             {
                 Microsoft.Win32.FileDialog d = save ? new Microsoft.Win32.SaveFileDialog() : new Microsoft.Win32.OpenFileDialog { Multiselect = multi };
                 if (title.Length > 0) d.Title = title;
                 if (filter.Length > 0) d.Filter = $"{filter}|{filter}|{L.T("Alle Dateien", "All files")}|*.*";
                 if (dir.Length > 0) d.InitialDirectory = dir;
                 return d.ShowDialog() == true ? d.FileNames : null;
-            }).WaitAsync(c.Ct);
+            }, c.Ct);
             c.Out("ButtonPressed", f is null ? "Cancel" : "OK");
             c.Out("SelectedFile", multi ? (f ?? []).Select(x => (object?)new FileItem(x)).ToList() : f is null ? "" : new FileItem(f[0]));
         });
         g.Add("folder", "Ordner auswählen lassen", "Display select folder dialog").Text("title", "Titel", "Title").P("folder", "folder", "Startordner", "Initial folder").Out("SelectedFolder", "Ordner", "Folder").Out("ButtonPressed", "Gedrückte Schaltfläche", "Button pressed").Do(async c =>
         {
             string title = c.Text("title"), dir = c.Text("folder").Length > 0 ? c.Path("folder") : "";
-            var f = await Native.Sta(() => { var d = new Microsoft.Win32.OpenFolderDialog(); if (title.Length > 0) d.Title = title; if (dir.Length > 0) d.InitialDirectory = dir; return d.ShowDialog() == true ? d.FolderName : null; }).WaitAsync(c.Ct);
+            var f = await Native.Dialog(() => { var d = new Microsoft.Win32.OpenFolderDialog(); if (title.Length > 0) d.Title = title; if (dir.Length > 0) d.InitialDirectory = dir; return d.ShowDialog() == true ? d.FolderName : null; }, c.Ct);
             c.Out("ButtonPressed", f is null ? "Cancel" : "OK"); c.Out("SelectedFolder", f is null ? "" : new FileItem(f));
         });
         g.Add("form", "Eigenes Formular anzeigen", "Display custom form").Head().Text("text", "Überschrift", "Heading").Multi("fields", "Felder je Zeile: Name | Art | Beschriftung | Vorgabe oder a;b;c", "Fields per line: name | type | label | default or a;b;c", true, "Kunde | text | Kundenname\nMenge | number | Menge | 1\nVersand | list | Versandart | Post;Kurier\nEilig | check | Eilauftrag").Out("CustomFormData", "Eingaben", "Form data").Out("ButtonPressed", "Gedrückte Schaltfläche", "Button pressed").Do(async c =>
