@@ -284,5 +284,14 @@ public sealed class RegressionTests : IDisposable
     }
     [Theory] [InlineData("3,5", 3.5)] [InlineData("3.5", 3.5)] [InlineData("1.234,5", 1234.5)] [InlineData("1.234.567", 1234567)] [InlineData("-7", -7)] public void Typed_numbers_follow_the_language(string s, double n) => Assert.Equal(n, Val.Typed(s));
     [Fact] public async Task Broken_time_zone_names_are_explained() { foreach (var z in new[] { "\\", "Nirgendwo" }) { var r = await _l.Try(F([S("date.now", "zone=" + z)])); Assert.Contains("Zeitzone", r.Error); } }
+    [Fact] public async Task NaN_and_infinity_are_words_not_numbers()
+    {
+        foreach (var w in new[] { "NaN", "Infinity", "1e999" })
+        {
+            await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=" + w, "cell=A1"), S("excel.read", "range=A1", "text=true").To("ExcelData", "D"), S("excel.close"));
+            Assert.Contains(w, J("D"));
+        }
+        Assert.False(Val.TryNum("NaN", out _));
+    }
     // ----
 }

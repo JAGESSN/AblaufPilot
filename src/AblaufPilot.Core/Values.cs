@@ -175,7 +175,10 @@ public static partial class Val
         {
             case double x: d = x; return true;
             case bool b: d = b ? 1 : 0; return true;
-            case string s: return double.TryParse(s.Trim(), NumberStyles.Float, Inv, out d);
+            case string s:
+                // "NaN" and "Infinity" are words here, and 1e999 is more than a number can hold.
+                if (double.TryParse(s.Trim(), NumberStyles.Float, Inv, out d) && double.IsFinite(d)) return true;
+                d = 0; return false;
             default: d = 0; return false;
         }
     }

@@ -60,7 +60,7 @@ static class ExcelActions
         switch (v)
         {
             case null: c.Value = Blank.Value; break;
-            case double d: c.Value = d; break;
+            case double d when double.IsFinite(d): c.Value = d; break;
             case bool b: c.Value = b; break;
             case DateTime t: c.Value = t; break;
             default: c.Value = Val.Raw(v); break;
