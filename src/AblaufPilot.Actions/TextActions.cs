@@ -53,7 +53,11 @@ static class TextActions
         T("toDate", "Text in Datum umwandeln", "Convert text to datetime").Text("format", "Format (leer = automatisch)", "Format (empty = automatic)").Out("TextAsDateTime", "Datum", "Datetime").Do(c =>
         {
             var f = c.Text("format"); var t = c.Text("text").Trim();
-            c.Out("TextAsDateTime", f.Length == 0 ? Val.ToDate(t) : DateTime.TryParseExact(t, f, CultureInfo.CurrentCulture, DateTimeStyles.None, out var d) ? d : throw new FlowException(L.T($"„{t}“ passt nicht zum Format „{f}“.", $"\"{t}\" does not match the format \"{f}\".")));
+            if (f.Length == 0) { c.Out("TextAsDateTime", Val.ToDate(t)); return; }
+            bool ok; DateTime d;
+            try { ok = DateTime.TryParseExact(t, f, CultureInfo.CurrentCulture, DateTimeStyles.None, out d); }
+            catch (FormatException e) { throw new FlowException(L.T($"„{f}“ ist kein gültiges Format. Beispiel: dd.MM.yyyy", $"\"{f}\" is not a valid format. Example: yyyy-MM-dd"), e); }
+            c.Out("TextAsDateTime", ok ? d : throw new FlowException(L.T($"„{t}“ passt nicht zum Format „{f}“.", $"\"{t}\" does not match the format \"{f}\".")));
         });
         g.Add("fromDate", "Datum in Text umwandeln", "Convert datetime to text").Text("date", "Datum", "Datetime", true).Text("format", "Format", "Format", true, "dd.MM.yyyy HH:mm").Out("FormattedDateTime", "Text", "Text").Do(c => c.Out("FormattedDateTime", Functions.Format(c.Date("date"), c.Text("format"))));
         g.Add("random", "Zufallstext erzeugen", "Create random text").Num("length", "Länge", "Length", "12").Bool("upper", "Großbuchstaben", "Uppercase", true).Bool("lower", "Kleinbuchstaben", "Lowercase", true).Bool("digits", "Ziffern", "Digits", true).Bool("symbols", "Sonderzeichen", "Symbols").Out("RandomText", "Text", "Text").Do(c =>

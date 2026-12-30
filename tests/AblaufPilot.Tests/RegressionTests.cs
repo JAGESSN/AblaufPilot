@@ -293,5 +293,6 @@ public sealed class RegressionTests : IDisposable
         }
         Assert.False(Val.TryNum("NaN", out _));
     }
+    [Fact] public async Task Broken_date_format_is_explained() { var r = await _l.Try(F([S("text.toDate", "text=1", "format=Q")])); Assert.Contains("Format", r.Error); Assert.DoesNotContain("Input", r.Error); }
     // ----
 }
