@@ -213,10 +213,12 @@ static class FileActions
             var empty = new List<string>();
             foreach (var item in c.List("files"))
             {
-                var p = Path.GetFullPath(Val.ToText(item).Trim().Trim('"'), dir);
+                var given = Environment.ExpandEnvironmentVariables(Val.ToText(item).Trim().Trim('"'));
+                if (given.Length == 0) continue;
+                var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(given, dir));
                 if (Directory.Exists(p)) empty.AddRange(Directory.GetDirectories(p, "*", SearchOption.AllDirectories).Prepend(p).Where(d => !Directory.EnumerateFileSystemEntries(d).Any()).Select(d => (Path.GetFileName(p) + "/" + (d == p ? "" : Path.GetRelativePath(p, d).Replace('\\', '/') + "/"))));
                 if (Directory.Exists(p)) items.AddRange(Directory.GetFiles(p, "*", SearchOption.AllDirectories).Select(f => (f, Path.Combine(Path.GetFileName(p), Path.GetRelativePath(p, f)).Replace('\\', '/'))));
-                else if (Path.GetFileName(p).Contains('*')) items.AddRange(Directory.GetFiles(Path.GetDirectoryName(p)!, Path.GetFileName(p)).Select(f => (f, Path.GetFileName(f))));
+                else if (Path.GetFileName(p).IndexOfAny(['*', '?']) >= 0) items.AddRange(Directory.GetFiles(Path.GetDirectoryName(p)!, Path.GetFileName(p)).Select(f => (f, Path.GetFileName(f))));
                 else if (File.Exists(p)) items.Add((p, Path.GetFileName(p)));
                 else throw new FlowException(L.T($"Nicht gefunden: {p}", $"Not found: {p}"));
             }

@@ -176,5 +176,10 @@ public sealed class RegressionTests : IDisposable
     {
         Directory.CreateDirectory(_l.At("x/leer/tief")); File.WriteAllText(_l.At("x/a.txt"), "a"); await _l.Ok(S("zip.create", "files=x", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=r")); Assert.True(Directory.Exists(_l.At("r/x/leer/tief"))); Assert.True(File.Exists(_l.At("r/x/a.txt")));
     }
+    [Fact] public async Task Zip_accepts_paths_as_people_write_them()
+    {
+        Directory.CreateDirectory(_l.At("x")); File.WriteAllText(_l.At("x/a.txt"), "a"); Environment.SetEnvironmentVariable("ABLAUF_TEST_DIR", _l.At("x"));
+        await _l.Ok(S("zip.create", "files=x\\\n%%ABLAUF_TEST_DIR%%\\?.txt\n", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=r")); Assert.True(File.Exists(_l.At("r/x/a.txt"))); Assert.True(File.Exists(_l.At("r/a.txt")));
+    }
     // ----
 }
