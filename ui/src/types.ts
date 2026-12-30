@@ -12,7 +12,7 @@ export interface Flow { format: number; name: string; description: string; varia
 export interface UiElement { id: string; name: string; kind: 'desktop' | 'web'; selector: string }
 export interface Issue { level: 'error' | 'warn'; subflow: string; stepId: string; param?: string; message: string }
 export interface FlowInfo { name: string; description: string; steps: number; modified: string }
-export interface Settings { language: 'de' | 'en'; theme: 'system' | 'light' | 'dark'; stepDelayMs: number; keepInTray: boolean; agents: { enabled: boolean; level: 'build' | 'ask' | 'free' }; ai: { provider: 'off' | 'ollama' | 'claude'; url: string; model: string } }
+export interface Settings { language: 'de' | 'en'; theme: 'system' | 'light' | 'dark'; stepDelayMs: number; keepInTray: boolean; agents: { enabled: boolean; level: 'build' | 'ask' | 'free' }; ai: { provider: 'off' | 'ollama' | 'claude'; url: string; model: string; stepwise: boolean } }
 export interface Trigger { id: string; flow: string; kind: 'schedule' | 'file' | 'hotkey' | 'start'; enabled: boolean; cron: string; folder: string; pattern: string; changed: boolean; hotkey: string }
 export interface TriggerInfo { trigger: Trigger; next?: string; problem?: string }
 export interface AgentRequest { id: string; kind: 'run' | 'trigger' | 'change' | 'delete' | 'look'; agent: string; flow: string; notes: { action: string; text: string; risky: boolean; flow?: string }[]; rest: string[]; calls: string[]; dynamic: boolean; inputs: Record<string, string>; trigger?: Trigger; canRemember: boolean }

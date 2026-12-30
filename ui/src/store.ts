@@ -20,7 +20,7 @@ interface State {
   requests: AgentRequest[]; triggers: number;
 }
 export const useStore = create<State>(() => ({
-  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '' } }, flows: [], view: 'flows',
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, flows: [], view: 'flows',
   doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
   breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [], requests: [], triggers: 0,
 }));

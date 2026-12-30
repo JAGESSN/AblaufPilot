@@ -2,15 +2,16 @@ import { ArrowUp, LoaderCircle, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { summary } from './Steps';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { call } from './bridge';
+import { call, on } from './bridge';
 import { closeFlow, insertAnswer, t, toast, tx, useStore } from './store';
 import type { AiAnswer, AiMessage, Step } from './types';
 import { ActionIcon, IconButton } from './ui';
 
-type Phase = { is: 'idle' } | { is: 'check'; m: AiMessage } | { is: 'busy' } | { is: 'done'; a: AiAnswer };
+type Phase = { is: 'idle' } | { is: 'check'; m: AiMessage } | { is: 'busy'; stage?: string } | { is: 'done'; a: AiAnswer };
 /** Kept outside the panel, so switching tabs does not lose a running question. */
 const useAi = create<{ wish: string; phase: Phase; about?: { step?: string; error: string } }>(() => ({ wish: '', phase: { is: 'idle' } }));
 const put = useAi.setState;
+on('ai.stage', (d: { stage: string }) => useAi.getState().phase.is === 'busy' && put({ phase: { is: 'busy', stage: d.stage } }));
 
 async function prepare() {
   const { wish, about } = useAi.getState(), d = useStore.getState().doc;
@@ -45,12 +46,14 @@ export function Assistant() {
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }} />
         <button className="send" disabled={phase.is === 'busy' || (!wish.trim() && !about)} aria-label={t('Fragen', 'Ask')} title={t('Fragen', 'Ask')}><ArrowUp /></button></form>}
       {phase.is === 'check' && <section><h4>{t('Das geht an ', 'This goes to ')}{phase.m.target}</h4><pre className="sent">{phase.m.user}</pre><details><summary>{t('Anleitung für das Modell (immer gleich)', 'Instructions for the model (always the same)')}</summary><pre className="sent">{phase.m.system}</pre></details>
+        <p className="note">{t('Findet AblaufPilot Fehler im Vorschlag, gehen danach höchstens zwei weitere Anfragen dorthin. Sie enthalten nur den Vorschlag und die Fehler.', 'If AblaufPilot finds mistakes in the proposal, up to two more requests follow. They only hold the proposal and the mistakes.')}</p>
         <div className="pair"><button type="button" className="second" onClick={() => put({ phase: { is: 'idle' } })}>{t('Zurück', 'Back')}</button><button type="button" className="primary" autoFocus onClick={() => void send(phase.m)}>{t('Senden', 'Send')}</button></div></section>}
-      {phase.is === 'busy' && <p className="busy" role="status"><LoaderCircle />{t('Denkt nach …', 'Thinking…')}<button type="button" className="link" onClick={() => void call('ai.cancel')}>{t('Abbrechen', 'Cancel')}</button></p>}
+      {phase.is === 'busy' && <p className="busy" role="status"><LoaderCircle />{phase.stage === 'plan' ? t('Zerlegt die Aufgabe …', 'Splitting the task…') : phase.stage === 'build' ? t('Baut den Vorschlag …', 'Building the proposal…') : phase.stage === 'repair' ? t('Prüft und verbessert …', 'Checking and improving…') : t('Denkt nach …', 'Thinking…')}<button type="button" className="link" onClick={() => void call('ai.cancel')}>{t('Abbrechen', 'Cancel')}</button></p>}
       {phase.is === 'done' && <section>
         <p className="answer">{phase.a.text}</p>
         {phase.a.steps.length > 0 && <><div className="offers"><Tree l={phase.a.steps} /></div>
           {phase.a.risky && <p className="err box">{t('Der Vorschlag löscht oder beendet etwas. Bitte vor dem Start genau ansehen.', 'The proposal deletes or ends something. Please check it before running.')}</p>}
+          {phase.a.notes.length > 0 && <p className="note"><b>{t('Das musst du noch richten:', 'You still have to fix this:')}</b></p>}
           {phase.a.notes.map((n, i) => <p className="note" key={i}>{n}</p>)}
           <button type="button" className="primary" onClick={() => { insertAnswer(phase.a); put({ phase: { is: 'idle' }, wish: '', about: undefined }); }}>{t('Einfügen', 'Insert')}</button>
           <p className="hint">{t('Es läuft nichts von allein. Strg+Z nimmt das Einfügen zurück.', 'Nothing runs by itself. Ctrl+Z takes the insertion back.')}</p></>}</section>}

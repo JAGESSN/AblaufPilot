@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Helpers;
@@ -15,12 +16,20 @@ public sealed class AiSettings
     public string Provider { get; set; } = "off"; // off | ollama | claude
     public string Url { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "";
+    /// <summary>Several short requests instead of one large one. Small local models need it.</summary>
+    public bool Stepwise { get; set; } = true;
 }
-public sealed record AiMessage(string Id, string System, string User, string Target, bool External);
+public sealed record AiMessage(string Id, string System, string User, string Target, bool External)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public AiTask Task { get; init; } = null!;
+}
+/// <summary>The same request in parts, for the way with several short questions.</summary>
+public sealed record AiTask(string Wish, string Facts, IReadOnlyList<UiElement> Elements, IReadOnlyList<string> Known, IReadOnlyList<string> Use);
 /// <summary>A proposal. Nothing of it runs or lands in the flow until the user inserts it.</summary>
 public sealed record AiAnswer(string Text, List<FlowVar> Variables, List<Step> Steps, List<string> Notes, bool Risky);
 
-public sealed class Ai(Func<AiSettings> settings)
+/// <param name="stage">plan, build or repair, for the display</param>
+public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
 {
     const string KeyFile = "ai.key", Claude = "claude-opus-5-6";
     static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
@@ -39,6 +48,45 @@ public sealed class Ai(Func<AiSettings> settings)
         try { return (await Http.GetFromJsonAsync<JsonElement>(Address("/api/tags"), new CancellationTokenSource(4000).Token)).GetProperty("models").EnumerateArray().Select(m => m.GetProperty("name").GetString()!).ToList(); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException) { return []; }
     }
+    /// <summary>The graphics card decides which model answers quickly. Sizes and choice come from the measurements in tests/AblaufPilot.AiEval.</summary>
+    public static object Advice()
+    {
+        long vram = 0;
+        using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+            foreach (var n in k?.GetSubKeyNames().Where(n => n.All(char.IsDigit)) ?? [])
+                try { using var c = k!.OpenSubKey(n); if (c?.GetValue("HardwareInformation.qwMemorySize") is long v) vram = Math.Max(vram, v); }
+                catch (System.Security.SecurityException) { /* not for us */ }
+        var big = vram >= 5_500_000_000;
+        return new { model = big ? "gemma4:e4b" : "gemma4:e2b", size = big ? 6.6 : 4.6, vram = Math.Round(vram / 1073741824.0) };
+    }
+    CancellationTokenSource? _pull;
+    public void StopPull() => _pull?.Cancel();
+    /// <summary>Lets Ollama download a model. False when stopped; Ollama goes on from there next time.</summary>
+    public async Task<bool> Pull(string model, Action<double> progress)
+    {
+        _pull?.Cancel();
+        using var cts = _pull = new();
+        try
+        {
+            using var q = new HttpRequestMessage(HttpMethod.Post, Address("/api/pull")) { Content = JsonContent.Create(new { model }) };
+            using var r = await Http.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            using var lines = new StreamReader(await r.Content.ReadAsStreamAsync(cts.Token));
+            var last = -1;
+            while (await lines.ReadLineAsync(cts.Token) is { } line)
+            {
+                if (line.Length == 0) continue;
+                var j = JsonDocument.Parse(line).RootElement;
+                if (j.TryGetProperty("error", out var e)) throw new FlowException("Ollama: " + e.GetString());
+                if (j.TryGetProperty("total", out var t) && t.GetDouble() > 1e8 && j.TryGetProperty("completed", out var c) && (int)(c.GetDouble() / t.GetDouble() * 100) is var p && p != last) progress(last = p);
+                if (j.TryGetProperty("status", out var s) && s.GetString() == "success") return true;
+            }
+            throw new FlowException(L.T("Das Laden wurde unterbrochen. Beim nächsten Versuch geht es dort weiter.", "The download was interrupted. It continues from there next time."));
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { return false; }
+        catch (HttpRequestException e) { throw new FlowException(L.T($"Ollama antwortet nicht unter {settings().Url}. Läuft es?", $"Ollama does not answer at {settings().Url}. Is it running?"), e); }
+        finally { if (_pull == cts) _pull = null; }
+    }
+
     Uri Address(string path) => Uri.TryCreate(settings().Url.TrimEnd('/') + path, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? new(settings().Url.TrimEnd('/') + path)
         : throw new FlowException(L.T("Die Adresse des KI-Dienstes ist ungültig.", "The address of the AI service is not valid."));
 
@@ -48,50 +96,31 @@ public sealed class Ai(Func<AiSettings> settings)
         var s = settings();
         if (s.Provider == "off") throw new FlowException(L.T("Der Assistent ist ausgeschaltet. Du kannst ihn in den Einstellungen einschalten.", "The assistant is turned off. You can turn it on in the settings."));
         if (s.Provider == "ollama" && s.Model.Length == 0) throw new FlowException(L.T("Bitte in den Einstellungen ein Modell wählen.", "Please choose a model in the settings."));
-        var b = new StringBuilder();
+        string ask = wish.Trim(), facts = "";
+        List<string> use = [];
         if (kind == "error")
         {
-            b.AppendLine("A step of my flow failed. Explain the likely cause in a few sentences and how to fix it. Return replacement steps only when they really help.");
-            var st = flow?.Subflows.SelectMany(x => All(x.Steps)).FirstOrDefault(x => x.Id == stepId);
+            ask = "A step of my flow failed. Explain the likely cause in a few sentences and how to fix it. Return replacement steps only when they really help.";
+            var f = new StringBuilder();
+            var st = flow?.Subflows.SelectMany(x => AiFlow.All(x.Steps)).FirstOrDefault(x => x.Id == stepId);
             if (st is not null)
             {
-                b.Append("Action: ").AppendLine(st.Action);
+                use.Add(st.Action);
+                f.Append("Action: ").AppendLine(st.Action);
                 // As written in the flow, so variables appear by name and never with their value.
-                foreach (var p in st.Params) b.Append("  ").Append(p.Key).Append(" = ").AppendLine(p.Value);
+                foreach (var p in st.Params) f.Append("  ").Append(p.Key).Append(" = ").AppendLine(p.Value);
             }
-            b.Append("Error message: ").AppendLine(error);
-            if (wish.Length > 0) b.Append("My remark: ").AppendLine(wish);
+            f.Append("Error message: ").AppendLine(error);
+            if (wish.Length > 0) f.Append("My remark: ").AppendLine(wish);
+            facts = f.ToString();
         }
-        else b.AppendLine(wish);
-        if (flow is not null)
-        {
-            var vars = flow.Variables.Select(v => v.Name).Concat(flow.Subflows.SelectMany(x => All(x.Steps)).SelectMany(x => Host.Actions.Find(x.Action)?.Outputs.Select(o => x.Outputs?.GetValueOrDefault(o.Name) ?? o.Name) ?? [])).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (vars.Count > 0) b.Append("Variables that exist: ").AppendLine(string.Join(", ", vars));
-            if (elements.Count > 0) b.Append("UI elements that exist: ").AppendLine(string.Join(", ", elements.Select(e => e.Name + " (" + e.Kind + ")")));
-        }
+        var vars = flow is null ? [] : flow.Variables.Select(v => v.Name).Concat(flow.Subflows.SelectMany(x => AiFlow.All(x.Steps)).SelectMany(x => Host.Actions.Find(x.Action) is not { } d ? [] : d.Outputs.Select(o => x.Outputs?.GetValueOrDefault(o.Name) ?? o.Name).Concat(d.Params.Where(p => p.Type == "variable").Select(p => x.Params.GetValueOrDefault(p.Name, ""))))).Select(n => n.Trim().Trim('%')).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (vars.Count > 0) facts += "Variables that exist: " + string.Join(", ", vars) + "\n";
+        if (elements.Count > 0) facts += "UI elements that exist: " + string.Join(", ", elements.Select(e => e.Name + " (" + e.Kind + ")")) + "\n";
         var claude = s.Provider == "claude";
-        return _ready = new(Step.NewId(), System, b.ToString().Trim(), claude ? "Anthropic (Claude, " + (s.Model.Length > 0 ? s.Model : Claude) + ")" : s.Model + ", " + Address("").Host, claude || !Address("").IsLoopback);
+        var small = s is { Provider: "ollama", Stepwise: true };
+        return _ready = new(Step.NewId(), small ? AiFlow.SmallSystem : AiFlow.WideSystem, (ask + "\n" + facts).Trim(), claude ? "Anthropic (Claude, " + (s.Model.Length > 0 ? s.Model : Claude) + ")" : s.Model + ", " + Address("").Host, claude || !Address("").IsLoopback) { Task = new(ask, facts.Trim(), elements, vars, use) };
     }
-
-    static IEnumerable<Step> All(List<Step>? l) => l?.SelectMany(s => All(s.Children).Prepend(s)) ?? [];
-
-    static string System => $"""
-        You build flows for AblaufPilot, a Windows desktop automation tool. Answer with JSON only: a short "text" for the user in {(L.Lang == "en" ? "English" : "German")}, "variables" (inputs the flow needs from outside, usually empty) and "steps".
-        "steps" is a flat list in order. "depth" is the nesting level: a step inside a loop, condition, case or group has the depth of that step plus one. else and elseif have the same depth as their if. case and default sit inside switch.
-        Use only the actions listed below, with their exact ids and parameter names. Leave out parameters that keep their default. "outputs" renames results; without it a result is stored in a variable with the listed output name.
-        Parameter values are text. Variables and calculations go between percent signs: %Name%, %Count + 1%, %List[0]%, %Row['Column']%, %upper(Name)%. A literal percent sign is %%. Functions: {string.Join(", ", Functions.Names)}.
-        Never put passwords into a flow. Do not invent UI elements: if a needed element does not exist, use a clear name for it and say in "text" that it has to be picked. Prefer actions that do not delete anything. If something is unclear, choose the simplest reading and mention it in "text".
-
-        Actions, as id (name): parameters -> outputs. {FlatFlow.LineLegend}
-        {Catalogue.Value}
-        """;
-    static readonly Lazy<string> Catalogue = new(() => string.Join("\n", Host.Actions.Actions.Values.Select(FlatFlow.Line)));
-
-    static object Obj(params (string Name, object Type)[] p) => new Dictionary<string, object> { ["type"] = "object", ["properties"] = p.ToDictionary(x => x.Name, x => x.Type), ["required"] = p.Select(x => x.Name).ToArray(), ["additionalProperties"] = false };
-    static object Arr(object item) => new { type = "array", items = item };
-    static readonly object Str = new { type = "string" };
-    static readonly Dictionary<string, JsonElement> Schema = JsonSerializer.SerializeToElement(Obj(("text", Str), ("variables", Arr(Obj(("name", Str), ("default", Str)))),
-        ("steps", Arr(Obj(("action", Str), ("depth", new { type = "integer" }), ("params", Arr(Obj(("name", Str), ("value", Str)))), ("outputs", Arr(Obj(("name", Str), ("value", Str))))))))).Deserialize<Dictionary<string, JsonElement>>()!;
 
     public void Cancel() => _cts?.Cancel();
     public async Task<AiAnswer?> Send(string id)
@@ -99,19 +128,28 @@ public sealed class Ai(Func<AiSettings> settings)
         if (_ready is not { } m || m.Id != id) throw new FlowException(L.T("Die Anfrage ist veraltet. Bitte noch einmal senden.", "The request is outdated. Please send it again."));
         _cts?.Cancel();
         using var cts = _cts = new();
-        try { return Read(settings().Provider == "claude" ? await AskClaude(m, cts.Token) : await AskOllama(m, cts.Token)); }
+        var s = settings();
+        try
+        {
+            var go = stage ?? (_ => { });
+            var a = s is { Provider: "ollama", Stepwise: true }
+                ? await AiFlow.Small((sys, t, f, c) => AskOllama(sys, t, f, 8192, c), m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, m.Task.Use, go, cts.Token)
+                : await AiFlow.Wide(s.Provider == "claude" ? AskClaude : (sys, t, f, c) => AskOllama(sys, t, f, 32768, c), m.User, m.Task.Elements, m.Task.Known, go, cts.Token);
+            // Small models like to repeat the wish instead of saying something about it.
+            return a.Steps.Count > 0 && (a.Text.Trim().Length == 0 || m.Task.Wish.Contains(a.Text.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) ? a with { Text = L.T("Das ist mein Vorschlag. Sieh ihn kurz durch, bevor du ihn einfügst.", "This is my proposal. Have a quick look before you insert it.") } : a;
+        }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { return null; }
         finally { if (_cts == cts) _cts = null; }
     }
 
-    async Task<string> AskOllama(AiMessage m, CancellationToken ct)
+    async Task<string> AskOllama(string system, IReadOnlyList<AiTurn> turns, JsonObject schema, int context, CancellationToken ct)
     {
         try
         {
             using var r = await Http.PostAsJsonAsync(Address("/api/chat"), new
             {
-                model = settings().Model, stream = false, format = Schema, options = new { num_ctx = 32768, temperature = 0.2 },
-                messages = new[] { new { role = "system", content = m.System }, new { role = "user", content = m.User } },
+                model = settings().Model, stream = false, format = schema, think = false, options = new { num_ctx = context, temperature = 0.2, num_predict = 4000 }, keep_alive = "10m",
+                messages = turns.Select(t => new { role = t.Role, content = t.Text }).Prepend(new { role = "system", content = system }),
             }, ct);
             var t = await r.Content.ReadAsStringAsync(ct);
             if (!r.IsSuccessStatusCode) throw new FlowException("Ollama: " + (int)r.StatusCode + " " + t[..Math.Min(t.Length, 300)]);
@@ -120,7 +158,7 @@ public sealed class Ai(Func<AiSettings> settings)
         catch (HttpRequestException e) { throw new FlowException(L.T($"Ollama antwortet nicht unter {settings().Url}. Läuft es?", $"Ollama does not answer at {settings().Url}. Is it running?"), e); }
     }
 
-    async Task<string> AskClaude(AiMessage m, CancellationToken ct)
+    async Task<string> AskClaude(string system, IReadOnlyList<AiTurn> turns, JsonObject schema, CancellationToken ct)
     {
         var s = settings();
         var client = new AnthropicClient();
@@ -135,8 +173,8 @@ public sealed class Ai(Func<AiSettings> settings)
                 Model = s.Model.Length > 0 ? s.Model : Claude, MaxTokens = 32000,
                 // A declined request is answered by the recommended other model instead of failing.
                 Betas = ["server-side-fallback-2026-07-01"], Fallbacks = new Default(),
-                System = m.System, Messages = [new BetaUserMessageParam { Content = m.User }],
-                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium, Format = new BetaJsonOutputFormat { Schema = Schema } },
+                System = system, Messages = [.. turns.Select(t => (BetaMessageParam)(t.Role == "user" ? new BetaUserMessageParam { Content = t.Text } : new BetaAssistantMessageParam { Content = t.Text }))],
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium, Format = new BetaJsonOutputFormat { Schema = schema.Deserialize<Dictionary<string, JsonElement>>()! } },
             }, ct).Aggregate();
         }
         catch (AnthropicUnauthorizedException e) { throw new FlowException(L.T("Claude hat die Anmeldung abgelehnt. Bitte den Schlüssel in den Einstellungen prüfen.", "Claude rejected the sign-in. Please check the key in the settings."), e); }
@@ -150,19 +188,4 @@ public sealed class Ai(Func<AiSettings> settings)
         return r.Content.Select(c => c.TryPickText(out var t) ? t.Text : null).LastOrDefault(t => t is not null) ?? "";
     }
 
-    sealed record RawVar(string Name, string? Default);
-    sealed record Raw(string? Text, List<RawVar>? Variables, List<FlatStep>? Steps);
-
-    /// <summary>A model can be wrong about anything, so only known actions, parameters and values pass.</summary>
-    public static AiAnswer Read(string json)
-    {
-        Raw raw;
-        try { raw = JsonSerializer.Deserialize<Raw>(json, Paths.Json) ?? throw new JsonException(); }
-        catch (JsonException e) { throw new FlowException(L.T("Die Antwort des Modells war nicht lesbar. Bitte noch einmal versuchen.", "The model's answer was not readable. Please try again."), e); }
-        var flaws = new List<Flaw>();
-        var steps = FlatFlow.Build(Host.Actions, raw.Steps ?? [], flaws, true);
-        var vars = (raw.Variables ?? []).Where(v => !string.IsNullOrWhiteSpace(v.Name)).Select(v => new FlowVar { Name = v.Name.Trim('%', ' '), Default = v.Default ?? "" }).ToList();
-        string Name(Flaw f) => Host.Actions.Find(f.Action) is { } a ? L.T(a.Name.De, a.Name.En) : f.Action;
-        return new(raw.Text ?? "", vars, steps, [.. flaws.Select(f => Name(f) + (f.Param is null ? "" : " (" + f.Param + ")") + ": " + f.Message)], All(steps).Any(s => Host.Actions.Find(s.Action)!.Risky));
-    }
 }

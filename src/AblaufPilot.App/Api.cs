@@ -40,7 +40,7 @@ public sealed class Api : IAgentDesk, IDisposable
         L.Lang = Settings.Language;
         Runs = new(send);
         Triggers = new(Runs, notify);
-        _ai = new(() => Settings.Ai);
+        _ai = new(() => Settings.Ai, s => send("ai.stage", new { stage = s }));
         var store = Host.Store;
 
         On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names });
@@ -114,6 +114,9 @@ public sealed class Api : IAgentDesk, IDisposable
         _m["ai.send"] = async a => await _ai.Send(S(a, "id"));
         Do("ai.cancel", _ => _ai.Cancel());
         _m["ai.models"] = async _ => await _ai.Models();
+        On("ai.advice", _ => Ai.Advice());
+        _m["ai.pull"] = async a => await _ai.Pull(S(a, "model"), p => send("ai.pull", new { percent = p }));
+        Do("ai.stopPull", _ => _ai.StopPull());
         On("ai.key", a => { if (a.TryGetProperty("key", out _)) Ai.SetKey(S(a, "key")); return Ai.HasKey; });
         On("autostart", a => { if (a.TryGetProperty("on", out var v)) Autostart = v.GetBoolean(); return Autostart; });
 

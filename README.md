@@ -12,7 +12,7 @@ Automatisiert Abläufe unter Windows: Programme, Webseiten, Excel, Dateien und m
 - **Zeitpläne und Auslöser sind dabei.** Nach Uhrzeit, bei neuen Dateien, per Tastenkürzel oder beim Start.
 - **Schnell per Tastatur.** `Strg+K` findet jede Aktion und jeden Befehl, `Strg+Z` nimmt alles zurück.
 - **Excel-Dateien ohne Excel.** Nur Makros brauchen ein installiertes Excel.
-- **Assistent, wenn du willst.** Er schlägt Flows vor und erklärt Fehler, mit einem lokalen Modell über Ollama oder mit Claude und eigenem Schlüssel. Ab Werk ist er aus. Vorschläge laufen nie von allein.
+- **Assistent, wenn du willst.** Er schlägt Flows vor und erklärt Fehler, mit einem lokalen Modell über Ollama oder mit Claude und eigenem Schlüssel. Auch kleine Modelle wie Gemma 4 kommen damit zurecht: AblaufPilot zerlegt die Aufgabe, wählt passende Aktionen aus und lässt Fehler nachbessern. Ab Werk ist er aus. Vorschläge laufen nie von allein.
 - **KI-Agenten können mitarbeiten.** Claude Code, Codex, Hermes und andere bauen, prüfen und starten Flows über MCP. Vor jedem Start fragt AblaufPilot dich.
 - **Deutsch und Englisch**, hell und dunkel.
 

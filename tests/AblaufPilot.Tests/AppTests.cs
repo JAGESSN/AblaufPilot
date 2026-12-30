@@ -10,7 +10,7 @@ public class AppTests
     [Fact]
     public void AnAnswerBecomesATreeAndNonsenseIsLeftOut()
     {
-        var a = Ai.Read("""
+        var (a, wrong) = AiFlow.Read("""
             {"text":"Ok","variables":[{"name":"%Ordner%","default":"C:\\x"},{"name":" ","default":""}],"steps":[
              {"action":"loop.foreach","depth":0,"params":[{"name":"LIST","value":"%Files%"}],"outputs":[{"name":"CurrentItem","value":"%Datei%"}]},
              {"action":"if.if","depth":1,"params":[{"name":"left","value":"%Datei%"},{"name":"op","value":"quatsch"}],"outputs":[]},
@@ -18,7 +18,7 @@ public class AppTests
              {"action":"if.else","depth":1,"params":[],"outputs":[]},
              {"action":"gibt.esnicht","depth":2,"params":[],"outputs":[]},
              {"action":"file.delete","depth":0,"params":[],"outputs":[]}]}
-            """);
+            """, [], []);
         Assert.Equal(["loop.foreach", "file.delete"], a.Steps.Select(s => s.Action));
         Assert.Equal("%Files%", a.Steps[0].Params["list"]);
         Assert.Equal("Datei", a.Steps[0].Outputs!["CurrentItem"]);
@@ -26,9 +26,54 @@ public class AppTests
         Assert.False(a.Steps[0].Children![0].Params.ContainsKey("op"));
         Assert.Equal("flow.comment", a.Steps[0].Children![1].Children!.Single().Action);
         Assert.Equal("Ordner", Assert.Single(a.Variables).Name);
-        Assert.Equal(2, a.Notes.Count);
+        Assert.Contains(wrong, w => w.StartsWith("#2 if.if, op")); Assert.Contains(wrong, w => w.Contains("gibt.esnicht")); Assert.Contains(wrong, w => w.EndsWith("Only folder.files creates it."));
+        Assert.Equal(wrong.Count, a.Notes.Count);
         Assert.True(a.Risky);
-        Assert.Throws<FlowException>(() => Ai.Read("Gern! Hier ist dein Flow"));
+        Assert.Throws<FlowException>(() => AiFlow.Read("Gern! Hier ist dein Flow", [], []));
+    }
+
+    [Fact]
+    public void ARequestCanBeShownBeforeItIsSent()
+    {
+        var m = new Ai(() => new() { Provider = "ollama", Model = "x", Url = "http://localhost:11434" }).Prepare("flow", "Zeig eine Meldung", null, [], null, null);
+        var json = JsonSerializer.Serialize(m, Paths.Json);
+        Assert.Contains("Zeig eine Meldung", json); Assert.DoesNotContain("\"task\"", json);
+        Assert.False(m.External);
+    }
+
+    [Fact]
+    public void TheExamplesForModelsAreFlawless()
+    {
+        foreach (var e in AiFlow.Examples)
+        {
+            var flaws = new List<Flaw>();
+            var f = new Flow { Name = "x", Subflows = [new() { Name = "Main", Steps = FlatFlow.Build(Lab.Reg, e.Steps, flaws) }] };
+            Assert.True(flaws.Count == 0, e.Wish + ": " + string.Join("; ", flaws));
+            var bad = Validator.Check(Lab.Reg, f, []).Where(i => i.Level == "error").ToList();
+            Assert.True(bad.Count == 0, e.Wish + ": " + string.Join("; ", bad));
+        }
+    }
+
+    [Fact]
+    public async Task ASmallModelIsLedAndCorrected()
+    {
+        var asked = new List<(string Text, string Schema)>();
+        var answers = new Queue<string>([
+            """{"steps":["check if the file exists","move the file","otherwise show a message"]}""",
+            // forgets the other half, writes the property outside the percent signs and runs in circles
+            """{"steps":[{"action":"file.if","params":{"file":"C:\\a.txt"},"steps":[{"action":"file.move","params":{"source":"C:\\a.txt","target":"D:\\x"}},{"action":"flow.log","params":{"text":"%Fil%.Name"}},{"action":"flow.log","params":{"text":"%Fil%.Name"}},{"action":"flow.log","params":{"text":"%Fil%.Name"}}]}],"text":"Ok"}""",
+            """{"steps":[{"action":"file.if","params":{"file":"C:\\a.txt"},"steps":[{"action":"file.move","params":{"source":"C:\\a.txt","target":"D:\\x"}},{"action":"loop.next","params":{}}],"else":[{"action":"dialog.message","params":{"text":"Fehlt, %CurrentDateTime%"}}]}],"text":"Ok"}"""]);
+        var stages = new List<string>();
+        var a = await AiFlow.Small((s, t, f, _) => { asked.Add((t[^1].Text, f.ToJsonString())); return Task.FromResult(answers.Dequeue()); },
+            "Wenn C:\\a.txt existiert, verschiebe sie nach D:\\x, sonst zeig eine Meldung", "", [], [], [], stages.Add, default);
+        Assert.Equal(["plan", "build", "repair"], stages);
+        Assert.Contains("no condition has", asked[2].Text); Assert.Contains("%Fil.Name%", asked[2].Text);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(asked[2].Text, "is never set|wird nirgends gesetzt"));
+        Assert.Empty(a.Notes);
+        Assert.Equal(["date.now", "file.if", "if.else"], a.Steps.Select(s => s.Action));
+        Assert.Equal("file.move", Assert.Single(a.Steps[1].Children!).Action);
+        Assert.DoesNotContain("permanent", asked[1].Schema);
+        Assert.True(asked.Sum(x => x.Text.Length) < 24000); // fits into a small context
     }
 
     [Fact]
