@@ -59,5 +59,13 @@ public sealed class TriggerTests : IDisposable
             Assert.True(await Until(() => Ran("Lang") == 1)); Assert.False(await Until(() => Ran("A") > 0, 1.5));
         }, Watch("A"));
     }
+    [Fact] public Task A_locked_history_does_not_harm_the_run()
+    {
+        Save("A", S("flow.log", "text=x")); Paths.Write("history.json", new List<Past>());
+        return Desk(async (r, _) =>
+        {
+            using (File.Open(Paths.In("history.json"), FileMode.Open, FileAccess.Read, FileShare.None)) Assert.True((await r.TryStart("A", new(), "@manual")!).Ok);
+        });
+    }
     // ----
 }

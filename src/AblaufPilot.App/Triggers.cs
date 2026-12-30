@@ -29,12 +29,17 @@ public static class History
     public static void Add(Past p)
     {
         lock (Gate)
-        {
-            var l = Paths.Read<List<Past>>(FileName);
-            l.Insert(0, p);
-            if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
-            try { Paths.Write(FileName, l); } catch (IOException) { /* a run must not fail because of its history */ }
-        }
+            // A run must not fail because of its history. Backups and virus scanners hold the file only for a moment.
+            for (var i = 0; i < 5; i++)
+                try
+                {
+                    var l = Paths.Read<List<Past>>(FileName);
+                    l.Insert(0, p);
+                    if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
+                    Paths.Write(FileName, l);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
     }
 }
 
