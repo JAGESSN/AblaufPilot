@@ -86,4 +86,14 @@ public sealed class KernFixTests : IDisposable
     public async Task Numbers_are_read_as_written(string text, string how, double want) { await _l.Ok(S("text.toNumber", "text=" + text, "culture=" + how)); Assert.Equal(want, _l.Vars["TextAsNumber"]); }
     [Theory] [InlineData("12.5", "de")] [InlineData("1234.567", "de")] [InlineData("1.23.456", "de")] [InlineData("€ 12.5", "de")] [InlineData("12,5", "en")] [InlineData("abc", "de")]
     public async Task Badly_grouped_digits_are_an_error(string text, string how) => Assert.Contains("ist keine Zahl", await _l.Fails(S("text.toNumber", "text=" + text, "culture=" + how)));
+    // ---- empty values in comparisons
+    [Theory] [InlineData("%Leer < Tag%")] [InlineData("%Leer <= Tag%")] [InlineData("%Leer > Tag%")] [InlineData("%Tag >= Leer%")] [InlineData("%Nichts < Tag%")] [InlineData("%Leer < 5%")] [InlineData("%Nichts <= 0%")] [InlineData("%Leer < '5'%")]
+    public void Empty_never_matches_a_date_or_number(string t) => Assert.Equal(false, Ev(t, ("Leer", ""), ("Nichts", null), ("Tag", new DateTime(2026, 1, 1))));
+    [Theory] [InlineData("%'' < 'a'%")] [InlineData("%'' <= ''%")] [InlineData("%2 < 10%")] [InlineData("%Tag > '2025-12-31'%")]
+    public void Other_comparisons_stay(string t) => Assert.Equal(true, Ev(t, ("Tag", new DateTime(2026, 1, 1))));
+    [Theory] [InlineData("lt")] [InlineData("le")] [InlineData("gt")] [InlineData("ge")] public async Task Filter_skips_empty_cells(string op)
+    {
+        await _l.Ok(S("var.set", "name=T", "value=%{^['D'],[today()],['']}%"), S("table.filter", "table=T", "column=D", "op=" + op, "value=%today()%"));
+        Assert.Equal(op is "le" or "ge" ? 1 : 0, ((Table)_l.Vars["FilteredTable"]!).Rows.Count);
+    }
 }

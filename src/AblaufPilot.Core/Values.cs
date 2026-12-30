@@ -246,8 +246,10 @@ public static partial class Val
         return string.Equals(Raw(a), Raw(b), ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
-    public static int Compare(object? a, object? b)
+    /// <summary>Null when there is no order: an empty value is neither before nor after a number or a date.</summary>
+    public static int? Compare(object? a, object? b)
     {
+        if (IsEmpty(a) != IsEmpty(b) && Order(IsEmpty(a) ? b : a).Rank is 1 or 2) return null;
         if (TryNum(a, out var x) && TryNum(b, out var y)) return x.CompareTo(y);
         if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
