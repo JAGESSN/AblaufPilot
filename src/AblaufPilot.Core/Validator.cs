@@ -28,7 +28,7 @@ public static class Validator
         {
             var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             Labels(sub.Steps);
-            Walk(sub.Steps, false, null);
+            Walk(sub.Steps, false, null, []);
 
             void Labels(List<Step> steps)
             {
@@ -40,8 +40,11 @@ public static class Validator
                 }
             }
 
-            void Walk(List<Step> steps, bool inLoop, Shape? parent)
+            // A jump reaches labels beside the step and beside the blocks around it, never inside another block.
+            void Walk(List<Step> steps, bool inLoop, Shape? parent, HashSet<string> around)
             {
+                var reach = new HashSet<string>(around, StringComparer.OrdinalIgnoreCase);
+                foreach (var s in steps) if (s.Disabled != true && reg.Find(s.Action)?.Shape == Shape.Label) reach.Add(s.Params.GetValueOrDefault("name", ""));
                 var chain = false;
                 foreach (var s in steps)
                 {
@@ -69,18 +72,23 @@ public static class Validator
                         if (p.Type == "enum" && p.Options!.All(o => o.Value != v)) Add("error", p.Name, $"„{v}“ ist keine gültige Auswahl.", $"\"{v}\" is not a valid choice.");
                         if (p.Type == "number" && !Val.TryNum(v, out _)) Add("error", p.Name, $"„{v}“ ist keine Zahl.", $"\"{v}\" is not a number.");
                         if (p.Type == "subflow" && flow.Subflows.All(x => !x.Name.Equals(v, StringComparison.OrdinalIgnoreCase))) Add("error", p.Name, $"Subflow „{v}“ gibt es nicht.", $"Subflow \"{v}\" does not exist.");
-                        if (p.Type == "label" && s.Action == "flow.goto" && !labels.Contains(v)) Add("error", p.Name, $"Sprungmarke „{v}“ gibt es nicht.", $"Label \"{v}\" does not exist.");
+                        if (p.Type == "label" && s.Action == "flow.goto") Label(p.Name, v);
                         if (p.Type == "element" && !elementNames.Contains(v) && v.IndexOfAny(['[', '#', '.', '=', '/', '>']) < 0)
                             Add("warn", p.Name, $"Kein UI-Element heißt „{v}“. Es wird als Selektor verwendet.", $"No UI element is named \"{v}\". It is used as a selector.");
                     }
                     if (s.Action == "flow.onError" && Get("target") is { Length: > 0 } aim && !aim.Contains('%'))
                     {
-                        if (Get("then") == "goto" && !labels.Contains(aim)) Add("error", "target", $"Sprungmarke „{aim}“ gibt es nicht.", $"Label \"{aim}\" does not exist.");
+                        if (Get("then") == "goto") Label("target", aim);
                         if (Get("then") == "subflow" && flow.Subflows.All(x => !x.Name.Equals(aim, StringComparison.OrdinalIgnoreCase))) Add("error", "target", $"Subflow „{aim}“ gibt es nicht.", $"Subflow \"{aim}\" does not exist.");
                     }
-                    if (s.OnError is { Mode: "goto" } g && !labels.Contains(g.Target ?? "")) Add("error", null, "Fehlerbehandlung: Die Sprungmarke gibt es nicht.", "Error handling: the label does not exist.");
+                    if (s.OnError is { Mode: "goto" } g) Label(null, g.Target ?? "");
                     if (s.OnError is { Mode: "subflow" } h && flow.Subflows.All(x => !x.Name.Equals(h.Target, StringComparison.OrdinalIgnoreCase))) Add("error", null, "Fehlerbehandlung: Den Subflow gibt es nicht.", "Error handling: the subflow does not exist.");
-                    if (s.Children is { } c) Walk(c, inLoop || d.Shape == Shape.Loop, d.Shape);
+                    void Label(string? p, string v)
+                    {
+                        if (!labels.Contains(v)) Add("error", p, $"Sprungmarke „{v}“ gibt es nicht.", $"Label \"{v}\" does not exist.");
+                        else if (!reach.Contains(v)) Add("error", p, $"Sprungmarke „{v}“ liegt in einem anderen Block. Erreichbar sind nur Marken im selben oder in einem umgebenden Block.", $"Label \"{v}\" is inside another block. Only labels in the same or a surrounding block can be reached.");
+                    }
+                    if (s.Children is { } c) Walk(c, inLoop || d.Shape == Shape.Loop, d.Shape, reach);
                 }
             }
         }

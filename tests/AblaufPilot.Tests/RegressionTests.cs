@@ -108,5 +108,10 @@ public sealed class RegressionTests : IDisposable
     {
         var f = F(S("flow.log", "text=a").Err("subflow", "TEIL")); f.Subflows.Add(new() { Name = "Teil" }); Assert.Empty(Validator.Check(Reg, f, []));
     }
+    [Fact] public void Jump_into_another_block_is_reported()
+    {
+        Assert.NotEmpty(Validator.Check(Reg, F(S("flow.goto", "label=X"), S("flow.region", "name=R").With(S("flow.label", "name=X"))), []));
+        Assert.Empty(Validator.Check(Reg, F(S("flow.region", "name=R").With(S("if.if", "left=1", "right=1").With(S("flow.goto", "label=x"))), S("flow.label", "name=X")), []));
+    }
     // ----
 }
