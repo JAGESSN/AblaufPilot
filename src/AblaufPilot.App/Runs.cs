@@ -9,6 +9,7 @@ public sealed class Runs(Action<string, object> send)
     CancellationTokenSource? _cts;
     DebugGate? _gate;
     bool _scheduled;
+    Task _last = Task.CompletedTask;
 
     public bool Busy { get { lock (_l) return _cts is not null; } }
 
@@ -39,7 +40,7 @@ public sealed class Runs(Action<string, object> send)
         var at = DateTime.Now;
         send("run", new { state = "started", flow = name, at = Clock() });
         Changed?.Invoke(true);
-        return Task.Run(async () =>
+        var run = Task.Run(async () =>
         {
             RunResult? res = null;
             try { return res = await r.RunAsync(cts.Token); }
@@ -54,6 +55,14 @@ public sealed class Runs(Action<string, object> send)
                 finally { Done(); Changed?.Invoke(false); }
             }
         });
+        _last = run;
+        return run;
+    }
+    /// <summary>Before the program ends: stops the run and gives it time to close its browsers and to write the history.</summary>
+    public void Finish(TimeSpan patience)
+    {
+        Stop();
+        try { _last.Wait(patience); } catch (AggregateException) { }
     }
     static string Clock() => DateTime.Now.ToString("HH:mm:ss.fff");
     void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; } }

@@ -99,5 +99,15 @@ public sealed class TriggerTests : IDisposable
         Save("Kind", S("flow.log", "text=x")); Save("Chef", S("loop.count", "from=1", "to=1").With(S("flow.runFlow", "flow=kind"))); 
         Host.Rename("Kind", "Neu"); Assert.Equal("Neu", Host.Store.Load("Chef").Subflows[0].Steps[0].Children![0].Params["flow"]);
     }
+    [Fact] public Task Quitting_ends_the_running_flow_properly()
+    {
+        Save("Lang", S("flow.wait", "seconds=60"));
+        return Desk(async (r, _) =>
+        {
+            r.Start("Lang", new()); await Task.Delay(300);
+            r.Finish(TimeSpan.FromSeconds(8));
+            Assert.False(r.Busy); Assert.Equal("stopped", History.All().Single().State);
+        });
+    }
     // ----
 }

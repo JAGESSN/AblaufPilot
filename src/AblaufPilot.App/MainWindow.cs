@@ -15,7 +15,7 @@ public sealed class MainWindow : Window
     readonly WebView2 _web = new();
     readonly Api _api;
     readonly System.Windows.Forms.NotifyIcon _tray = new();
-    bool _quit, _told;
+    bool _quit, _told, _gone;
 
     public MainWindow()
     {
@@ -39,7 +39,7 @@ public sealed class MainWindow : Window
             _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, für deine Auslöser und verbundene Agenten.", "Keeps running in the tray, for your triggers and connected agents."), System.Windows.Forms.ToolTipIcon.Info);
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += Changed;
-        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _api.Runs.Stop(); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
+        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _gone = true; _api.Runs.Finish(TimeSpan.FromSeconds(8)); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
         SourceInitialized += (_, _) => Paint();
         Loaded += async (_, _) => await Open();
     }
@@ -127,13 +127,13 @@ public sealed class MainWindow : Window
         // The bridge can start programs, so no other page may ever load in this window.
         w.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin + "/", StringComparison.Ordinal);
         w.NewWindowRequested += (_, e) => e.Handled = true;
-        w.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin + "/", StringComparison.Ordinal)) { var r = await _api.Handle(e.WebMessageAsJson); _web.CoreWebView2?.PostWebMessageAsJson(r); } };
+        w.WebMessageReceived += async (_, e) => { if (e.Source.StartsWith(Origin + "/", StringComparison.Ordinal)) { var r = await _api.Handle(e.WebMessageAsJson); if (!_gone) _web.CoreWebView2?.PostWebMessageAsJson(r); } };
         Paint();
         w.Navigate(Origin + "/index.html");
     }
     void Send(string name, object data)
     {
         var j = JsonSerializer.Serialize(new { @event = name, data }, Paths.Json);
-        Dispatcher.BeginInvoke(() => _web.CoreWebView2?.PostWebMessageAsJson(j));
+        Dispatcher.BeginInvoke(() => { if (!_gone) _web.CoreWebView2?.PostWebMessageAsJson(j); });
     }
 }
