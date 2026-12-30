@@ -142,3 +142,11 @@ test('text that only looks like copied steps is refused', async () => {
   expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps: [{ action: 'x' }] }))).toBe(true);
   expect(main()[1].params).toEqual({});
 });
+
+test('names are the same whether large or small letters', async () => {
+  file('A', [s('a', 'x', { sub: 'HILFE', el: 'KNOPF' })], [el('Knopf', 's')]); files.A.flow.subflows.push({ name: 'Hilfe', steps: [] }, { name: 'subflow1', steps: [] });
+  await S.openFlow('A'); S.renameSubflow('Hilfe', 'Neu'); expect(main()[0].params.sub).toBe('Neu');
+  expect(S.renameUses('element', 'Knopf', 'K2', get().doc!).flow.subflows[0].steps[0].params.el).toBe('K2');
+  expect(S.pack(['a'])!.elements).toHaveLength(1);
+  S.addSubflow(); expect(get().sub).toBe('Subflow2');
+});

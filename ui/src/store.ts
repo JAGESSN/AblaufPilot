@@ -259,8 +259,8 @@ export function pack(ids = get().sel) {
   const { doc } = get();
   const steps = remove(stepsOf(get()), branches(ids))[1];
   if (!steps.length || !doc) return null;
-  const used = new Set(all(steps).flatMap(s => Object.values(s.params)));
-  return { ablaufpilot: 1, steps, elements: doc.elements.filter(e => used.has(e.name)) };
+  const used = new Set(all(steps).flatMap(s => Object.values(s.params)).map(v => v.toLowerCase()));
+  return { ablaufpilot: 1, steps, elements: doc.elements.filter(e => used.has(e.name.toLowerCase())) };
 }
 export function paste(text: string): boolean {
   let d: { ablaufpilot?: number; steps?: unknown; elements?: unknown };
@@ -332,7 +332,7 @@ function swap(steps: Step[], type: 'subflow' | 'element', from: string, to: stri
   const { defs } = get();
   const go = (l: Step[]): Step[] => l.map(s => {
     const hit = (defs[s.action]?.params ?? []).filter(p => p.type === type && s.params[p.name]?.toLowerCase() === from.toLowerCase());
-    const err = type === 'subflow' && s.onError?.mode === 'subflow' && s.onError.target === from;
+    const err = type === 'subflow' && s.onError?.mode === 'subflow' && s.onError.target?.toLowerCase() === from.toLowerCase();
     if (!hit.length && !err && !s.children) return s;
     return { ...s, params: hit.length ? { ...s.params, ...Object.fromEntries(hit.map(p => [p.name, to])) } : s.params, ...(err && { onError: { ...s.onError!, target: to } }), ...(s.children && { children: go(s.children) }) };
   });
@@ -340,9 +340,9 @@ function swap(steps: Step[], type: 'subflow' | 'element', from: string, to: stri
 }
 export const renameUses = (type: 'subflow' | 'element', from: string, to: string, d: Doc): Doc => ({ ...d, flow: { ...d.flow, subflows: d.flow.subflows.map(x => ({ ...x, steps: swap(x.steps, type, from, to) })) } });
 export function addSubflow() {
-  const names = new Set(get().doc!.flow.subflows.map(x => x.name));
+  const names = new Set(get().doc!.flow.subflows.map(x => x.name.toLowerCase()));
   let i = 1;
-  while (names.has('Subflow' + i)) i++;
+  while (names.has('subflow' + i)) i++;
   editFlow({ subflows: [...get().doc!.flow.subflows, { name: 'Subflow' + i, steps: [] }] });
   set({ sub: 'Subflow' + i, sel: [] });
 }
