@@ -341,5 +341,18 @@ public sealed class RegressionTests : IDisposable
         await b.Page.Keyboard.TypeAsync("geheim"); await b.Page.Keyboard.PressAsync("Enter"); await Task.Delay(300); await b.Page.ClickAsync("button");
         Assert.Equal(["browser.fill nutzer jan", "flow.comment  " + "Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "browser.fill kw ", "browser.keys kw Enter", "browser.click Los "], await Settled(t));
     }
+    [Fact] public async Task Recording_twice_on_the_same_page_does_not_double_the_steps()
+    {
+        File.WriteAllText(_l.At("s.html"), "<button>Los</button>");
+        await using var b = await BrowserRef.Launch("edge", _l.At("s.html"), true, false, default);
+        var profile = (string)typeof(BrowserRef).GetField("_tempProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(b)!;
+        for (var i = 0; i < 2; i++)
+        {
+            var c = (await BrowserRef.TryConnect(profile))!; var t = new Take([]);
+            await Recorder.Listen(c.Contexts[0], "record", Recorder.Writer(t));
+            await c.Contexts[0].Pages[0].ClickAsync("button"); Assert.Equal(["browser.click Los "], await Settled(t));
+            await c.CloseAsync();
+        }
+    }
     // ----
 }

@@ -135,7 +135,9 @@ static class Recorder
     // ---- browser: a small script in every page reports back
     const string Script = """
         (() => {
-          if (window.__apOn) return; window.__apOn = true;
+          const me = window.__apNext; if (window.__apRun === me) return; window.__apRun = me;
+          // Listeners of an earlier recording stay in the page and must keep quiet.
+          const on = (n, f) => window.addEventListener(n, ev => { if (window.__apRun === me) f(ev); }, true);
           const esc = s => CSS.escape(s), q = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
           const odd = s => /\d{4,}|[0-9a-f]{8}-|^:|^(ember|react|radix|headlessui)/i.test(s);
           const text = e => (e.innerText || e.value || '').trim().replace(/\s+/g, ' ');
@@ -145,17 +147,17 @@ static class Recorder
           const send = (kind, e, o) => window.__ap(JSON.stringify({ kind, tries: tries(e), name: nameOf(e), ...o }));
           const near = e => e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
-          addEventListener('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); }, true);
+          on('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); });
           document.addEventListener('mouseleave', () => box.style.display = 'none');
           if (window.__apMode === 'pick') {
-            for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); }, true);
+            for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) on(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); });
             return;
           }
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
-          let enter = false; addEventListener('keyup', () => enter = false, true);
-          addEventListener('click', ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); }, true);
-          addEventListener('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: e.selectedOptions[0]?.label ?? '' }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); }, true);
-          addEventListener('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } }, true);
+          let enter = false; on('keyup', () => enter = false);
+          on('click', ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); });
+          on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: e.selectedOptions[0]?.label ?? '' }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
+          on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } });
         })();
         """;
 
@@ -166,7 +168,7 @@ static class Recorder
     }
     internal static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got)
     {
-        var script = $"window.__apMode = '{mode}'; window.__apOn = false;\n" + Script;
+        var script = $"window.__apMode = '{mode}'; window.__apNext = '{Guid.NewGuid():N}';\n" + Script;
         async Task Hook(IPage p)
         {
             try
@@ -179,6 +181,11 @@ static class Recorder
         }
         ctx.Page += (_, p) => _ = Hook(p);
         foreach (var p in ctx.Pages) await Hook(p);
+    }
+    /// <summary>Without a reload the frame would keep following the pointer.</summary>
+    static async Task Quiet(IBrowserContext ctx)
+    {
+        foreach (var f in ctx.Pages.SelectMany(p => p.Frames).ToList()) try { await f.EvaluateAsync("() => { window.__apRun = ''; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.remove()); }"); } catch (PlaywrightException) { /* closed meanwhile */ }
     }
     /// <summary>The first suggestion that finds exactly one element.</summary>
     static async Task<string> Best(IFrame p, JsonElement m)
@@ -201,8 +208,7 @@ static class Recorder
             await Listen(b.Page.Context, "pick", async (p, m) => done.TrySetResult(new() { Name = m.GetProperty("name").GetString()!, Kind = "web", Selector = await Best(p, m) }));
             await b.Page.BringToFrontAsync();
             var r = await done.Task;
-            // Without a reload the frame would keep following the pointer.
-            foreach (var p in b.Page.Context.Pages) try { await p.EvaluateAsync("() => { window.__apOn = true; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.style.visibility = 'hidden'); }"); } catch (PlaywrightException) { }
+            await Quiet(b.Page.Context);
             return r;
         }
         finally { bar.Close(); }
@@ -223,7 +229,9 @@ static class Recorder
             b.Browser.Disconnected += (_, _) => end.TrySetResult(true);
             await Listen(b.Page.Context, "record", Writer(take));
             await b.Page.BringToFrontAsync();
-            return await end.Task ? take.Done() : null;
+            var keep = await end.Task;
+            await Quiet(b.Page.Context);
+            return keep ? take.Done() : null;
         }
         finally { bar.Close(); }
     }
