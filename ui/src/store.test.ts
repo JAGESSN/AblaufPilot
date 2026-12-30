@@ -120,3 +120,9 @@ test('nothing is dropped between an If and its Else', async () => {
   S.addAction('x', { parent: null, index: 1 }); expect(main()[2].action).toBe('x');
   S.addAction('elseIf', { parent: null, index: 1 }); expect(main()[1].action).toBe('elseIf');
 });
+
+test('a copy goes behind the last selected step, whatever was clicked first', async () => {
+  file('A', [s('a'), s('b'), s('c')]); await S.openFlow('A');
+  set({ sel: ['b', 'a'] }); S.duplicateSteps();
+  expect(ids().split(' ').map(i => (i.length > 1 ? '+' : i)).join(' ')).toBe('a b + + c');
+});

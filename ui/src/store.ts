@@ -278,8 +278,9 @@ function place(steps: Step[], after: string[], elements: UiElement[] = [], varia
     elements: elements.length ? [...d.elements, ...elements] : d.elements,
     flow: { ...d.flow, variables: variables.length ? [...d.flow.variables, ...variables] : d.flow.variables, subflows: d.flow.subflows.map(x => {
       if (x.name !== sub) return x;
-      const last = after.length ? [...withBranches(x.steps, new Set(after), shapeOf)].map(i => find(x.steps, i)!).filter(f => f.loc.parent === find(x.steps, after[0])!.loc.parent).at(-1) : null;
-      return { ...x, steps: insert(x.steps, last ? { parent: last.loc.parent, index: last.loc.index + 1 } : { parent: null, index: x.steps.length }, items) };
+      const at = after.length ? [...withBranches(x.steps, new Set(after), shapeOf)].map(i => find(x.steps, i)!.loc).filter(l => l.parent === find(x.steps, after[0])!.loc.parent) : [];
+      const loc = at.length ? { parent: at[0].parent, index: Math.max(...at.map(l => l.index)) + 1 } : { parent: null, index: x.steps.length };
+      return { ...x, steps: insert(x.steps, fit(x.steps, loc, items[0], shapeOf), items) };
     }) },
   }));
   set({ sel: items.map(i => i.id) });
