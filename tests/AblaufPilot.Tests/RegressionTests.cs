@@ -261,5 +261,9 @@ public sealed class RegressionTests : IDisposable
         try { await _l.Ok(S("system.setEnv", "name=" + n, "value=neu"), S("system.getEnv", "name=" + n)); Assert.Equal("neu", _l["EnvironmentVariableValue"]); await _l.Ok(S("system.deleteEnv", "name=" + n), S("system.getEnv", "name=" + n)); Assert.Equal("", _l["EnvironmentVariableValue"]); }
         finally { Environment.SetEnvironmentVariable(n, null); Environment.SetEnvironmentVariable(n, null, EnvironmentVariableTarget.User); }
     }
+    [Fact] public void Text_in_parentheses_after_a_key_is_text()
+    {
+        Assert.Equal(7, AblaufPilot.Actions.Native.ParseKeys("{Enter}(Text)").Count); Assert.Equal([0x11, 0x41], (int[])Assert.Single(AblaufPilot.Actions.Native.ParseKeys("{Control}({A})")));
+    }
     // ----
 }

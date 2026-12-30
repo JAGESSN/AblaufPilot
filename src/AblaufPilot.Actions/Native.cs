@@ -139,7 +139,7 @@ public static class Native
             if (e < 0) throw new FlowException(L.T("Eine Klammer { ist nicht geschlossen. Für eine echte Klammer {{ schreiben.", "A brace { is not closed. Write {{ for a literal brace."));
             var combo = Combo(s[(i + 1)..e]).ToList();
             i = e;
-            if (i + 1 < s.Length && s[i + 1] == '(' && s.IndexOf(')', i) is var close and > 0)
+            if (combo.Count > 0 && combo.All(k => k is 0x10 or 0x11 or 0x12 or 0x5B or >= 0xA0 and <= 0xA5) && i + 1 < s.Length && s[i + 1] == '(' && s.IndexOf(')', i) is var close and > 0)
             {
                 var inner = s[(i + 2)..close];
                 combo.AddRange(inner.Contains('{') ? Regex.Matches(inner, @"\{([^}]+)\}").SelectMany(m => Combo(m.Groups[1].Value)) : inner.Select(ch => Vk(ch.ToString())));
