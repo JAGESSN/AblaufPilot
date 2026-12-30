@@ -31,7 +31,7 @@ static class VariableActions
         j.Add("parse", "JSON in Objekt umwandeln", "Convert JSON to object").Multi("json", "JSON", "JSON", true).Out("JsonObject", "Objekt", "Object").Do(c => c.Out("JsonObject", Val.ParseJson(c.Text("json"))));
         j.Add("write", "Objekt in JSON umwandeln", "Convert object to JSON").Text("value", "Objekt", "Object", true).Bool("indent", "Eingerückt", "Indented").Out("Json", "JSON", "JSON").Do(c => c.Out("Json", Val.ToJson(c.Value("value"), c.Bool("indent"))));
         j.Add("setField", "Feld im Objekt setzen", "Set object field").P("object", "variable", "Objekt", "Object", true).Text("field", "Feld", "Field", true).Text("value", "Wert", "Value")
-            .Do(c => { var o = c.Runner.TryGet(Name(c, "object"), out var v) && v is Obj x ? x : new Obj(); o[c.Text("field")] = c.Value("value"); Touch(c, "object", o); });
+            .Do(c => { var o = c.Runner.TryGet(Name(c, "object"), out var v) && v is Obj x ? x : new Obj(); o[c.Text("field")] = Val.Copy(c.Value("value")); Touch(c, "object", o); });
 
         Lists(r.Group("list", "Listen", "Lists", "list"));
         Tables(r.Group("table", "Datentabellen", "Data tables", "table"));
@@ -65,7 +65,7 @@ static class VariableActions
 
         g.Add("create", "Neue Liste erstellen", "Create new list").Multi("items", "Einträge (einer je Zeile, optional)", "Items (one per line, optional)").Out("List", "Liste", "List")
             .Do(c => c.Out("List", c.Value("items") is { } v && !Val.IsEmpty(v) ? Val.ToList(v).ToList() : new List<object?>()));
-        L1("add", "Eintrag hinzufügen", "Add item to list").Text("item", "Eintrag", "Item").Do(c => { var l = ListVar(c); l.Add(c.Value("item")); Touch(c, "list", l); });
+        L1("add", "Eintrag hinzufügen", "Add item to list").Text("item", "Eintrag", "Item").Do(c => { var l = ListVar(c); l.Add(Val.Copy(c.Value("item"))); Touch(c, "list", l); });
         L1("remove", "Eintrag entfernen", "Remove item from list").Enum("by", "Entfernen nach", "Remove by", "index|Position|Index", "value|Wert|Value").Num("index", "Position (ab 0)", "Index (from 0)", "0", when: "by=index")
             .Text("value", "Wert", "Value", when: "by=value").Bool("all", "Alle Vorkommen", "All occurrences", when: "by=value").Do(c =>
             {
@@ -113,7 +113,7 @@ static class VariableActions
         T1("addRow", "Zeile einfügen", "Insert row").Multi("values", "Werte (Liste, Objekt oder einer je Zeile)", "Values (list, object or one per line)").Num("at", "An Position (leer = Ende)", "At index (empty = end)", req: false).Do(c =>
         {
             var t = TableVar(c);
-            var v = c.Value("values");
+            var v = Val.Copy(c.Value("values"));
             List<object?> row;
             if (v is Obj o) { row = Enumerable.Repeat<object?>("", t.Columns.Count).ToList(); foreach (var k in o) row[t.ColumnIndex(k.Key)] = k.Value; }
             else row = Val.ToList(v).ToList();
@@ -125,13 +125,14 @@ static class VariableActions
         });
         T1("deleteRow", "Zeile löschen", "Delete row").Num("row", "Zeile (ab 0)", "Row (from 0)", "0").Do(c => { var t = TableVar(c); t.Rows.RemoveAt(RowAt(c, t)); Touch(c, "table", t); });
         T1("setCell", "Zelle ändern", "Update table item").Num("row", "Zeile (ab 0)", "Row (from 0)", "0").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true).Text("value", "Neuer Wert", "New value")
-            .Do(c => { var t = TableVar(c); t.Rows[RowAt(c, t)][t.ColumnIndex(c.Value("column"))] = c.Value("value"); Touch(c, "table", t); });
+            .Do(c => { var t = TableVar(c); t.Rows[RowAt(c, t)][t.ColumnIndex(c.Value("column"))] = Val.Copy(c.Value("value")); Touch(c, "table", t); });
         T1("addColumn", "Spalte einfügen", "Insert column").Text("name", "Name", "Name", true).Num("at", "An Position (leer = Ende)", "At index (empty = end)", req: false).Text("value", "Startwert", "Initial value").Do(c =>
         {
             var t = TableVar(c);
             t.AddColumn(c.Text("name"), c.NumOr("at") is { } n ? (int)n : t.Columns.Count);
             var i = t.ColumnIndex(c.Text("name"));
-            foreach (var row in t.Rows) row[i] = c.Value("value");
+            var start = c.Value("value");
+            foreach (var row in t.Rows) row[i] = Val.Copy(start);
             Touch(c, "table", t);
         });
         T1("deleteColumn", "Spalte löschen", "Delete column").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true)

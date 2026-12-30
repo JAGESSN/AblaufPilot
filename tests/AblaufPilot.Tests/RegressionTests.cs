@@ -127,5 +127,12 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("list.create", "items=a"), S("var.set", "name=K", "value=%List%"), S("list.add", "list=K", "item=b"), S("json.parse", "json={\"a\":{\"b\":1}}"), S("var.set", "name=O", "value=%JsonObject%"), S("json.setField", "object=O", "field=a", "value=2"));
         Assert.Equal("[\"a\"]|{\"a\":{\"b\":1}}", J("List") + "|" + J("JsonObject"));
     }
+    [Fact] public async Task A_value_can_be_put_into_itself()
+    {
+        // Used to end in an endless recursion that took the whole program down.
+        await _l.Ok(S("list.create", "items=a"), S("list.add", "list=List", "item=%List%"), S("json.parse", "json={\"a\":1}"), S("json.setField", "object=JsonObject", "field=b", "value=%JsonObject%"),
+            S("var.set", "name=T", "value=%{^['a'],[1]}%"), S("table.setCell", "table=T", "row=0", "column=a", "value=%T%"), S("table.addColumn", "table=T", "name=b", "value=%T%"));
+        Assert.Equal("[\"a\",[\"a\"]]|{\"a\":1,\"b\":{\"a\":1}}", J("List") + "|" + J("JsonObject")); J("T");
+    }
     // ----
 }
