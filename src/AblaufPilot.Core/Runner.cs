@@ -420,7 +420,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public Table Table(string p) => Val.ToTable(Value(p));
     public Encoding Enc(string p = "encoding") => Text(p) switch
     {
-        "utf8bom" => new UTF8Encoding(true), "utf16" => Encoding.Unicode, "ansi" => Encoding.Latin1, "ascii" => Encoding.ASCII, _ => new UTF8Encoding(false),
+        "utf8bom" => new UTF8Encoding(true), "utf16" => Encoding.Unicode, "ansi" => Encoding.GetEncoding(1252), "ascii" => Encoding.ASCII, _ => new UTF8Encoding(false),
     };
     /// <summary>Relative paths belong to the flow's folder, not to the program's.</summary>
     public string Path(string p)

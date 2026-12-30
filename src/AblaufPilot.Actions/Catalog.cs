@@ -5,6 +5,7 @@ public static class Catalog
     /// <summary>All actions, in the order the designer shows the groups.</summary>
     public static Registry Create()
     {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); // Windows-1252 and the like are not built in
         var r = new Registry();
         VariableActions.Register(r);
         ControlActions.Register(r);

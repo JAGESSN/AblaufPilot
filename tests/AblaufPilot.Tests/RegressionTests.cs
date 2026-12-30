@@ -140,5 +140,9 @@ public sealed class RegressionTests : IDisposable
         var f = F(S("list.add", "list=L", "item=b")); f.Variables = [new() { Name = "L" }];
         await _l.Try(f, new() { Inputs = { ["L"] = given } }); Assert.Single(given);
     }
+    [Fact] public async Task Western_european_files_keep_the_euro_sign()
+    {
+        await _l.Ok(S("file.write", "file=a.txt", "text=5 € „ja“ ü", "newline=false", "encoding=ansi"), S("file.read", "file=a.txt")); Assert.Equal(0x80, File.ReadAllBytes(_l.At("a.txt"))[2]); Assert.Equal("5 € „ja“ ü", _l["FileContents"]);
+    }
     // ----
 }
