@@ -1,0 +1,45 @@
+# Known limits
+
+This is what AblaufPilot cannot do, so that you don't find out halfway through building.
+
+## Not included yet
+
+These areas are planned but not there yet:
+
+- Email and Outlook
+- Databases
+- FTP and SFTP
+- Word
+- Work queues
+- Active Directory
+- Terminal
+
+Also missing: Firefox, attaching to an Excel that is already open, text recognition with Tesseract, .NET scripts, and operating single elements in remote windows such as Citrix.
+
+Many of these have a way around: [Run PowerShell script](aktionen.md#run-powershell-script) sends email or queries databases, [Invoke web service](aktionen.md#invoke-web-service) talks to services on the web.
+
+## Left out on purpose
+
+AblaufPilot works locally. SharePoint, Azure, AWS and other cloud services will not be added.
+
+## The way it is built
+
+- Only one flow runs at a time.
+- Triggers need AblaufPilot to be running.
+- Windows can only be operated in an unlocked session.
+- AblaufPilot cannot operate programs that run as administrator.
+- Flows from other automation programs cannot be imported.
+- The browser is always Edge or Chrome with its own profile.
+- Text recognition needs the matching language pack in Windows.
+
+## Included, but not tried out by us
+
+These actions are built but have not been tested in a real run yet:
+
+- [Shutdown computer](aktionen.md#shutdown-computer), [Log off user](aktionen.md#log-off-user) and [Lock workstation](aktionen.md#lock-workstation)
+- [Empty recycle bin](aktionen.md#empty-recycle-bin)
+- [Print document](aktionen.md#print-document)
+- [Run Excel macro (needs Excel)](aktionen.md#run-excel-macro-needs-excel)
+- Starting, stopping, pausing and resuming Windows services
+
+Test them somewhere nothing can go wrong first.

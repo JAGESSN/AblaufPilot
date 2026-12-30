@@ -1,0 +1,58 @@
+# Troubleshooting
+
+## An element is not found
+
+- **Is the window open?** Put [Wait for window](aktionen.md#wait-for-window) before the action.
+- **Has the program changed?** Pick the element again under **Elements**.
+- **Does the selector contain something that changes**, such as a date in the window title? [Shorten it](04-ui-elements.md#reading-and-adjusting-selectors).
+- **Does the program run as administrator?** Then AblaufPilot cannot reach it. Start the program normally.
+
+## A click misses or does nothing
+
+Use [Press button](aktionen.md#press-button) or "Invoke without mouse". And keep your hands off the mouse during the run.
+
+## The flow does not stop
+
+`Ctrl+Shift+F12` stops it from anywhere. Usually a [Loop condition](aktionen.md#loop-condition) is missing something that makes the condition false at some point.
+
+## A trigger did not fire
+
+- Was AblaufPilot running at that time? Its icon must be visible in the tray.
+- Is the switch in the list on, and is there a red note?
+- Was another flow running? Then the next one waits.
+- Was the PC asleep? Then the run is listed as missed in the **History**.
+
+## Numbers or dates are wrong
+
+`1,234.56` only becomes a number with [Convert text to number](aktionen.md#convert-text-to-number), and "English" has to be set as the notation there. AblaufPilot understands dates such as `2026-12-31`. For other notations, enter the format in [Convert text to datetime](aktionen.md#convert-text-to-datetime).
+
+## Excel says the file is locked
+
+It is open in Excel. Close it there or save under another name.
+
+## The browser asks you to sign in
+
+AblaufPilot uses a browser profile of its own. Sign in there once, see [Browser](05-browser.md#its-own-profile).
+
+## The assistant does not answer
+
+- Is Ollama running? Its icon is in the tray.
+- Is a model chosen in the settings?
+- The first request takes longer because the model has to load.
+- Is it very slow on your PC? Use the smaller model.
+
+## The agent does not find AblaufPilot
+
+- Is access switched on in the settings?
+- Have you moved the EXE? Then [set the agent up again](10-agents.md#setting-it-up).
+- Restart the agent after setting it up.
+
+## AblaufPilot does not start
+
+- **WebView2 is missing:** AblaufPilot says so at the start. You get the runtime from Microsoft for free.
+- **SmartScreen holds the EXE back:** it is not signed. If you are sure where it came from, continue through "More info".
+- **Your company blocks it:** only your IT department can allow it.
+
+## A flow is gone or broken
+
+Deleted flows are in the Windows recycle bin. After a change by an agent, **Earlier versions** in the menu of the flow helps.

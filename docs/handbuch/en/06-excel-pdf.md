@@ -1,0 +1,51 @@
+# Excel, CSV and PDF
+
+Excel does not have to be installed. AblaufPilot reads and writes the files itself.
+
+## Editing an Excel file
+
+1. [Launch Excel](aktionen.md#launch-excel) opens the workbook and puts it into `%Excel%`.
+2. Read, write, sort: all further actions use `%Excel%`.
+3. [Save Excel](aktionen.md#save-excel).
+4. [Close Excel](aktionen.md#close-excel).
+
+> Without saving, changes are lost. While the file is open in Excel, AblaufPilot can read it but not overwrite it.
+
+`.xlsx` and `.xlsm` are supported. Save old `.xls` files as `.xlsx` in Excel first.
+
+## Reading tables
+
+[Read from Excel worksheet](aktionen.md#read-from-excel-worksheet) reads a cell (`B2`), a range (`A1:C10`) or, if you leave it empty, the whole used sheet. Switch on **First line contains column names** and you can address columns by name:
+
+```
+%ExcelData[0]['Amount']%
+```
+
+To go row by row, use [For each](aktionen.md#for-each). The value is then called `%CurrentItem['Amount']%`.
+
+Without a loop, [Lookup range](aktionen.md#lookup-range) finds single values and [Filter table](aktionen.md#filter-table) finds matching rows.
+
+## Writing
+
+- [Write to Excel worksheet](aktionen.md#write-to-excel-worksheet) writes a value, a table or a formula such as `=SUM(B2:B20)`. Formulas need English function names and commas.
+- [Append cells in Excel worksheet](aktionen.md#append-cells-in-excel-worksheet) adds a row below the last used one. Give several values as a list: `%['Apple', 3, today()]%`.
+- [Format cells](aktionen.md#format-cells) and [Resize columns or rows](aktionen.md#resize-columns-or-rows) take care of the looks.
+
+## Macros
+
+[Run Excel macro (needs Excel)](aktionen.md#run-excel-macro-needs-excel) is the only action that needs an installed Excel.
+
+## CSV
+
+[Read from CSV file](aktionen.md#read-from-csv-file) recognises the separator and the encoding by itself and returns the same kind of table as Excel. [Write to CSV file](aktionen.md#write-to-csv-file) writes so that Excel shows special characters correctly.
+
+## PDF
+
+- [Extract text from PDF](aktionen.md#extract-text-from-pdf) returns the text, on request only from certain pages.
+- [Extract tables from PDF](aktionen.md#extract-tables-from-pdf) looks for tables and returns a list of them. The first one is `%ExtractedPDFTables[0]%`.
+- [Extract PDF file pages to new PDF file](aktionen.md#extract-pdf-file-pages-to-new-pdf-file) and [Merge PDF files](aktionen.md#merge-pdf-files) split and join files.
+- [Extract images from PDF](aktionen.md#extract-images-from-pdf) saves the pictures inside.
+
+To get an invoice number or a date out of the text afterwards, use [Parse text](aktionen.md#parse-text) with a regular expression such as `Invoice no\. (\d+)`.
+
+> A scan often contains only a picture. The text is then empty, and you need [Extract text with OCR](aktionen.md#extract-text-with-ocr) with an image file.

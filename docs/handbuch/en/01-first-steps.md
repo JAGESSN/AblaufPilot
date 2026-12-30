@@ -7,7 +7,7 @@ AblaufPilot does recurring work on your PC for you: sorting files, filling in we
 A flow is a list of actions that run from top to bottom. The first one takes five minutes:
 
 1. Click **New flow** and give it a name at the top.
-2. Type `message` into the search on the left and drag **Show message** into the middle. A double-click works too.
+2. Type `message` into the search on the left and drag **Display message** into the middle. A double-click works too.
 3. The settings of the action appear on the right. Write `Hello!` as the message.
 4. Press `F5` or Run at the top. The message appears, and the log is at the bottom.
 
@@ -15,7 +15,7 @@ You don't have to save. Every change is stored at once, and `Ctrl+Z` takes it ba
 
 ## How the window is laid out
 
-![The designer with actions on the left, the flow in the middle and the settings on the right](../../bilder/designer.png)
+![The designer with actions on the left, the flow in the middle and the settings on the right](../../bilder/designer-en.png)
 
 - **On the left** are all actions, sorted into groups and searchable.
 - **In the middle** is your flow. You can drag, copy and nest actions.

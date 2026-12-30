@@ -40,7 +40,7 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 ## Wie gut ist er?
 
-Gemessen mit 46 Aufgaben auf einem Laptop mit 6 GB Grafikspeicher. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen. 30 der Aufgaben kannten wir beim Entwickeln, 16 waren neu.
+Gemessen mit 46 Aufgaben auf einem Laptop mit 6 GB Grafikspeicher. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen. Ob auch jeder Wert darin stimmt, wurde nicht gemessen. 30 der Aufgaben kannten wir beim Entwickeln, 16 waren neu.
 
 | Modell | Gültig | Richtig | Dauer meist |
 | --- | --- | --- | --- |
