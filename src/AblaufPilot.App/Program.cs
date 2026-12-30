@@ -12,6 +12,7 @@ static class Program
     static int Main(string[] args)
     {
         L.Lang = Paths.Read<Settings>("settings.json").Language;
+        if (args is ["mcp"]) return AgentRelay.Run().GetAwaiter().GetResult();
         if (args.Length > 0 && args is not ["--tray"])
         {
             AttachConsole(-1);
@@ -58,5 +59,5 @@ static class Program
         if (!res.Ok) Console.Error.WriteLine(res.Error);
         return res.Ok ? 0 : 1;
     }
-    static int Usage() { Console.Error.WriteLine("AblaufPilot run <Flow> [--input Name=Wert]… [--quiet]\nAblaufPilot list"); return 2; }
+    static int Usage() { Console.Error.WriteLine("AblaufPilot run <Flow> [--input Name=Wert]… [--quiet]\nAblaufPilot list\nAblaufPilot mcp"); return 2; }
 }

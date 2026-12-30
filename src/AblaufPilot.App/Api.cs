@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace AblaufPilot.App;
 
 /// <summary>What the page may ask for. Each method gets its arguments as JSON and returns something serialisable.</summary>
-public sealed class Api
+public sealed class Api : IAgentDesk, IDisposable
 {
     readonly Dictionary<string, Func<JsonElement, Task<object?>>> _m = [];
     readonly Func<Func<object?>, Task<object?>> _ui;
@@ -12,6 +12,16 @@ public sealed class Api
     public Runs Runs { get; }
     public Triggers Triggers { get; }
     readonly Ai _ai;
+    readonly AgentHost _agents;
+    readonly Action<string, object> _send;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _editing = new(StringComparer.OrdinalIgnoreCase);
+
+    AgentSettings IAgentDesk.Settings => Settings.Agents;
+    bool IAgentDesk.Editing(string flow) => _editing.TryGetValue(flow, out var at) && DateTime.Now - at < TimeSpan.FromSeconds(10);
+    public bool HasTrigger(string flow) => Triggers.Active(flow);
+    void IAgentDesk.Changed(string flow, string by) => _send("flow.changed", new { name = flow, by });
+    void IAgentDesk.Removed(string flow) => _send("flow.removed", new { name = flow });
+    public void Dispose() { _agents.Dispose(); Triggers.Dispose(); }
     public event Action? SettingsChanged;
 
     static string S(JsonElement a, string n) => a.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
@@ -23,7 +33,7 @@ public sealed class Api
     /// <param name="notify">message for the user, true when it is a problem</param>
     public Api(Action<string, object> send, Func<Func<object?>, Task<object?>> ui, Func<Func<Task<object?>>, Task<object?>> aside, Action<string, bool> notify)
     {
-        _ui = ui;
+        _ui = ui; _send = send;
         L.Lang = Settings.Language;
         Runs = new(send);
         Triggers = new(Runs, notify);
@@ -44,9 +54,14 @@ public sealed class Api
         {
             var f = a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!;
             var e = a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!;
-            store.Save(f); store.SaveElements(f.Name, e);
+            lock (Host.Writing) { store.Save(f); store.SaveElements(f.Name, e); }
+            _editing.TryRemove(f.Name, out DateTime _);
             return Validator.Check(Host.Actions, f, e);
         });
+        // Until the page has saved, agents keep their hands off this flow.
+        Do("flow.editing", a => _editing[S(a, "name")] = DateTime.Now);
+        On("flow.versions", a => store.Versions(S(a, "name")));
+        On("flow.restore", a => { lock (Host.Writing) store.Restore(S(a, "name"), S(a, "id")); return true; });
         On("flow.check", a => Validator.Check(Host.Actions, a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!, a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!));
         On("flow.rename", a => { store.Rename(S(a, "name"), S(a, "to").Trim()); Triggers.Renamed(S(a, "name"), S(a, "to").Trim()); return Flows(); });
         On("flow.duplicate", a =>
@@ -54,17 +69,11 @@ public sealed class Api
             string from = S(a, "name"), to = from + L.T(" Kopie", " copy");
             for (var i = 2; Directory.Exists(store.Dir(to)); i++) to = from + L.T(" Kopie ", " copy ") + i;
             var src = store.Dir(from);
-            foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories)) { var t = Path.Combine(store.Dir(to), Path.GetRelativePath(src, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
+            foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories).Where(f => !Path.GetRelativePath(src, f).StartsWith('.'))) { var t = Path.Combine(store.Dir(to), Path.GetRelativePath(src, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
             store.Save(store.Load(to));
             return Flows();
         });
-        // Goes to the recycle bin, so a mistake can be undone without asking first.
-        On("flow.delete", a =>
-        {
-            if (!store.Exists(S(a, "name"))) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
-            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(store.Dir(S(a, "name")), Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-            return Flows();
-        });
+        On("flow.delete", a => { Host.Recycle(S(a, "name")); return Flows(); });
         Do("flow.folder", a => { using var _ = Process.Start("explorer.exe", "\"" + store.Dir(S(a, "name")) + "\""); });
 
         On("triggers", _ => Triggers.List());
@@ -116,6 +125,7 @@ public sealed class Api
             if (S(a, "type") == "image") f.Filter = L.T("Bilder", "Images") + "|*.png;*.jpg;*.jpeg;*.bmp";
             return f.ShowDialog() == true ? f.FileName : null;
         });
+        _agents = new(() => new(this));
     }
 
     void Free() { if (Runs.Busy) throw new FlowException(L.T("Bitte erst den laufenden Flow beenden.", "Please finish the running flow first.")); }

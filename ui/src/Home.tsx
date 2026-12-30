@@ -1,7 +1,7 @@
-import { CalendarClock, CopyPlus, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Square, Trash2, Workflow } from 'lucide-react';
+import { CalendarClock, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { search } from './search';
-import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, setSettings, start, stop, t, useStore } from './store';
+import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, useStore } from './store';
 import type { FlowInfo, Settings } from './types';
 import { Field } from './Inspector';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
@@ -11,10 +11,18 @@ export function ago(iso: string) {
   const s = (Date.now() - +new Date(iso)) / 1000, f = new Intl.RelativeTimeFormat(t('de', 'en'), { numeric: 'auto' });
   return s < 60 ? t('gerade eben', 'just now') : s < 3600 ? f.format(-Math.round(s / 60), 'minute') : s < 86400 ? f.format(-Math.round(s / 3600), 'hour') : s < 2592000 ? f.format(-Math.round(s / 86400), 'day') : new Date(iso).toLocaleDateString(t('de', 'en'));
 }
+interface Version { id: string; by: string; at: string; steps: number }
+function Versions({ name }: { name: string }) {
+  const [l, setL] = useState<Version[]>();
+  useEffect(() => { void ask<Version[]>('flow.versions', { name }).then(v => setL(v ?? [])); }, [name]);
+  if (!l) return null;
+  return <div className="menu flat versions">{l.map(v => <button key={v.id} type="button" title={t('Diesen Stand zurückholen', 'Bring back this version')} onClick={() => { closePop(); void restoreVersion(name, v.id); }}><FileClock /><span>{new Date(v.at).toLocaleString(t('de', 'en'), { dateStyle: 'medium', timeStyle: 'short' })}<small>{v.by === '@restore' ? t('vor dem Zurückholen', 'before going back') : t('vor Änderung durch ', 'before a change by ') + v.by} · {t(`${v.steps} ${v.steps === 1 ? 'Aktion' : 'Aktionen'}`, `${v.steps} ${v.steps === 1 ? 'action' : 'actions'}`)}</small></span></button>)}
+    {!l.length && <p className="none">{t('Noch keine. Bevor ein Agent einen Flow ändert, wird der alte Stand hier aufgehoben.', 'None yet. Before an agent changes a flow, the old state is kept here.')}</p>}</div>;
+}
 function Card({ f }: { f: FlowInfo }) {
   const run = useStore(s => s.run), mine = run?.flow === f.name;
   const menu = (at: HTMLElement | { x: number; y: number }) => menuAt(at, [
-    { label: t('Duplizieren', 'Duplicate'), icon: CopyPlus, run: () => void duplicateFlow(f.name) }, { label: t('Ordner öffnen', 'Open folder'), icon: FolderOpen, run: () => void ask('flow.folder', { name: f.name }) }, null,
+    { label: t('Duplizieren', 'Duplicate'), icon: CopyPlus, run: () => void duplicateFlow(f.name) }, { label: t('Ordner öffnen', 'Open folder'), icon: FolderOpen, run: () => void ask('flow.folder', { name: f.name }) }, { label: t('Frühere Versionen', 'Earlier versions'), icon: FileClock, run: () => popAt(at, <Versions name={f.name} />, 340) }, null,
     { label: t('In den Papierkorb', 'Move to recycle bin'), icon: Trash2, bad: true, disabled: mine, run: () => void deleteFlow(f.name) }]);
   return (
     <div className="card" onContextMenu={e => { e.preventDefault(); menu({ x: e.clientX, y: e.clientY }); }}>

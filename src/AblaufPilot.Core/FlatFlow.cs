@@ -111,7 +111,7 @@ public static class FlatFlow
 }
 
 /// <summary>Accepts {"a": 1} as well as [{"name": "a", "value": "1"}]; both occur when models write JSON. Values become text.</summary>
-sealed class LooseMap : JsonConverter<OrderedDictionary<string, string>>
+public sealed class LooseMap : JsonConverter<OrderedDictionary<string, string>>
 {
     public override OrderedDictionary<string, string> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
     {

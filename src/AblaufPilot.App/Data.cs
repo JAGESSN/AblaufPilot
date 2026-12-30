@@ -29,6 +29,7 @@ public sealed class Settings
     public int StepDelayMs { get; set; }
     public bool KeepInTray { get; set; } = true; // closing the window keeps triggers alive
     public AiSettings Ai { get; set; } = new();
+    public AgentSettings Agents { get; set; } = new();
 }
 
 /// <summary>Encrypted with the Windows account (DPAPI), so the file is useless elsewhere.</summary>
@@ -39,6 +40,7 @@ public static class Secrets
     static Dictionary<string, Entry> All => Paths.Read<Dictionary<string, Entry>>(FileName);
 
     public static IEnumerable<object> List() => All.OrderBy(x => x.Key).Select(x => new { name = x.Key, user = x.Value.User });
+    public static List<string> Names => [.. All.Keys.Order()];
     public static void Set(string name, string user, string password)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new FlowException(L.T("Der Name fehlt.", "The name is missing."));
@@ -59,6 +61,14 @@ public sealed class Host : IRunHost
 {
     public static readonly FlowStore Store = new(Paths.Flows);
     public static readonly Registry Actions = Catalog.Create();
+    /// <summary>The page and connected agents write the same files.</summary>
+    public static readonly Lock Writing = new();
+    /// <summary>To the recycle bin, so a mistake can be undone without asking first.</summary>
+    public static void Recycle(string flow)
+    {
+        if (!Store.Exists(flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
+        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(Store.Dir(flow), Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+    }
     public Flow LoadFlow(string name) => Store.Load(name);
     public IReadOnlyList<UiElement> LoadElements(string flow) => Store.LoadElements(flow);
     public string FlowDir(string flow) => Store.Dir(flow);

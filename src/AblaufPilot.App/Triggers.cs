@@ -84,6 +84,8 @@ public sealed class Triggers : IDisposable
 
     public bool Any { get { lock (_l) return _all.Any(t => t.Enabled && t.Kind != "start"); } }
 
+    public bool Active(string flow) { lock (_l) return _all.Any(t => t.Enabled && t.Flow.Equals(flow, StringComparison.OrdinalIgnoreCase)); }
+
     public object List()
     {
         lock (_l) return _all.Select(t => new { trigger = t, next = t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : (DateTimeOffset?)null, problem = _problems.GetValueOrDefault(t.Id) }).ToList();

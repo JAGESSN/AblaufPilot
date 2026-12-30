@@ -38,7 +38,7 @@ public sealed class MainWindow : Window
             _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, damit deine Auslöser funktionieren.", "Keeps running in the tray so your triggers work."), System.Windows.Forms.ToolTipIcon.Info);
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += Changed;
-        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _api.Runs.Stop(); _api.Triggers.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
+        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _api.Runs.Stop(); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
         SourceInitialized += (_, _) => Paint();
         Loaded += async (_, _) => await Open();
     }

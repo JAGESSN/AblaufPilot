@@ -207,11 +207,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ======================================================================
-Microsoft.Extensions.AI.Abstractions 10.5.1
+Microsoft.Extensions.AI.Abstractions 11.1.0
+Microsoft.Extensions.DependencyInjection.Abstractions 11.0.1
+Microsoft.Extensions.Logging.Abstractions 11.0.1
+System.Diagnostics.DiagnosticSource 11.0.1
 https://dot.net/
 License: MIT
 © Microsoft Corporation. All rights reserved.
 (MIT text below)
+
+======================================================================
+ModelContextProtocol.Core 2.5.0
+https://csharp.sdk.modelcontextprotocol.io/
+License: Apache-2.0
+© Model Context Protocol a Series of LF Projects, LLC.
+(Apache 2.0 text below)
 
 ======================================================================
 Microsoft.Playwright 1.66.1

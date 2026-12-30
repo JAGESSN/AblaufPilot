@@ -120,6 +120,39 @@ public sealed class FlowStore(string root)
     }
     public void SaveElements(string name, List<UiElement> e) => WriteAtomic(Path.Combine(Dir(name), "elements.json"), JsonSerializer.Serialize(e, Val.Json));
 
+    // ---- earlier versions, kept inside the flow folder so they move and vanish with the flow
+    sealed record Saved(string By, DateTime At, Flow Flow, List<UiElement> Elements);
+    public sealed record Version(string Id, string By, DateTime At, int Steps);
+    string VersionDir(string name) => Path.Combine(Dir(name), ".versionen");
+
+    /// <summary>Changes with every change of the content, so nobody overwrites what they have not seen.</summary>
+    public string Fingerprint(string name) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(Load(name), Val.Json) + JsonSerializer.Serialize(LoadElements(name), Val.Json))))[..12].ToLowerInvariant();
+
+    /// <param name="by">who is about to change the flow</param>
+    public void Backup(string name, string by)
+    {
+        var d = VersionDir(name);
+        var at = DateTime.Now;
+        WriteAtomic(Path.Combine(d, at.ToString("yyyyMMdd-HHmmss-fff") + "-" + Step.NewId()[..4] + ".json"), JsonSerializer.Serialize(new Saved(by, at, Load(name), LoadElements(name)), Val.Json));
+        foreach (var old in Directory.GetFiles(d, "*.json").OrderDescending().Skip(50)) File.Delete(old);
+    }
+    static Saved? ReadVersion(string file)
+    {
+        try { return JsonSerializer.Deserialize<Saved>(File.ReadAllText(file), Val.Json); }
+        catch (Exception e) when (e is JsonException or IOException) { return null; }
+    }
+    public List<Version> Versions(string name) => !Directory.Exists(VersionDir(name)) ? [] :
+        [.. Directory.GetFiles(VersionDir(name), "*.json").OrderDescending().Select(f => (f, s: ReadVersion(f))).Where(x => x.s is not null).Select(x => new Version(Path.GetFileNameWithoutExtension(x.f), x.s!.By, x.s.At, x.s.Flow.Subflows.Sum(y => Count(y.Steps))))];
+    /// <summary>The current state is kept as well, so going back can be taken back.</summary>
+    public void Restore(string name, string id)
+    {
+        var s = id == Path.GetFileName(id) && File.Exists(Path.Combine(VersionDir(name), id + ".json")) ? ReadVersion(Path.Combine(VersionDir(name), id + ".json")) : null;
+        if (s is null) throw new FlowException(L.T("Diese Version gibt es nicht mehr.", "This version no longer exists."));
+        Backup(name, "@restore");
+        s.Flow.Name = name;
+        Save(s.Flow); SaveElements(name, s.Elements);
+    }
+
     public void Rename(string from, string to)
     {
         if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && Directory.Exists(Dir(to)))

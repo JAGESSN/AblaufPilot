@@ -100,10 +100,13 @@ export function change(f: (d: Doc) => Doc, key = '') {
   const next = f(doc);
   if (next === doc) return;
   const join = key !== '' && key === lastKey && Date.now() - lastAt < 1500;
-  lastKey = key; lastAt = Date.now();
+  lastKey = key; lastAt = Date.now(); claim(doc.flow.name);
   set({ doc: next, past: join ? past : [...past.slice(-199), doc], future: [], saving: true });
   later();
 }
+/** Tells the host that this flow is being edited, so a connected agent waits until it is saved. */
+let claimed = 0;
+function claim(name: string) { if (Date.now() - claimed > 3000 || !get().saving) { claimed = Date.now(); void call('flow.editing', { name }).catch(() => undefined); } }
 function later() { clearTimeout(timer); timer = window.setTimeout(() => void save(), 400); }
 function save() {
   clearTimeout(timer); timer = 0;
@@ -117,6 +120,33 @@ function save() {
   return pending;
 }
 export const flush = () => (timer ? save() : pending);
+/** Shows what was changed outside the page, as one step that can be undone. */
+async function adopt(name: string) {
+  await refreshFlows();
+  if (get().doc?.flow.name !== name) return false;
+  const doc = await ask<Doc>('flow.load', { name }), s = get();
+  if (!doc || s.doc?.flow.name !== name) return false;
+  const sub = doc.flow.subflows.some(x => x.name === s.sub) ? s.sub : 'Main', steps = doc.flow.subflows.find(x => x.name === sub)!.steps;
+  lastKey = '';
+  set({ doc, past: [...s.past.slice(-199), s.doc], future: [], sub, sel: s.sel.filter(i => find(steps, i)) });
+  void check();
+  return true;
+}
+on('flow.changed', async (d: { name: string; by: string }) => {
+  const here = await adopt(d.name);
+  toast(t(`${d.by} hat „${d.name}“ geändert.`, `${d.by} changed "${d.name}".`), false, here ? { label: t('Rückgängig', 'Undo'), run: undo } : { label: t('Öffnen', 'Open'), run: () => void openFlow(d.name) });
+});
+on('flow.removed', (d: { name: string }) => {
+  if (get().doc?.flow.name === d.name) { clearTimeout(timer); timer = 0; set({ doc: null, view: 'flows', saving: false }); }
+  void refreshFlows();
+  toast(t(`Ein Agent hat „${d.name}“ in den Papierkorb gelegt.`, `An agent moved "${d.name}" to the recycle bin.`));
+});
+export async function restoreVersion(name: string, id: string) {
+  await flush();
+  if (await ask('flow.restore', { name, id }) === undefined) return;
+  await adopt(name);
+  toast(t(`„${name}“ ist wieder auf dem früheren Stand.`, `"${name}" is back at the earlier version.`));
+}
 async function check() { const d = get().doc; const issues = d && await ask<Issue[]>('flow.check', d); if (issues) set({ issues }); }
 
 export function undo() { step('past', 'future'); }
@@ -125,7 +155,7 @@ function step(from: 'past' | 'future', to: 'past' | 'future') {
   const s = get();
   const d = s[from].at(-1);
   if (!d || !s.doc) return;
-  lastKey = '';
+  lastKey = ''; claim(s.doc.flow.name);
   const sub = d.flow.subflows.some(x => x.name === s.sub) ? s.sub : 'Main';
   const steps = d.flow.subflows.find(x => x.name === sub)!.steps;
   set({ doc: d, [from]: s[from].slice(0, -1), [to]: [...s[to], s.doc], sub, sel: s.sel.filter(i => find(steps, i)), saving: true } as Partial<State>);
