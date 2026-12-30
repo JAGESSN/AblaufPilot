@@ -155,7 +155,7 @@ function ElementForm({ id }: { id: string }) {
   };
   return (
     <div className="form pad">
-      <Field label={t('Name', 'Name')}><input autoFocus value={name} onChange={x => setName(x.target.value)} onBlur={rename} onKeyDown={x => { if (x.key === 'Enter') rename(); }} /></Field>
+      <Field label={t('Name', 'Name')}><input autoFocus data-own value={name} onChange={x => setName(x.target.value)} onBlur={rename} onKeyDown={x => { if (x.key === 'Enter') rename(); }} /></Field>
       <Field label={t('Art', 'Kind')}><div className="input select"><select value={e.kind} onChange={x => put({ kind: x.target.value as UiElement['kind'] })}><option value="desktop">{t('Windows-Programm', 'Windows app')}</option><option value="web">{t('Webseite', 'Web page')}</option></select><ChevronDown /></div></Field>
       <Field label={t('Selektor', 'Selector')}><textarea className="mono" rows={4} value={e.selector} spellCheck={false} onChange={x => put({ selector: x.target.value }, 'sel')} /></Field>
       <button type="button" className="text" onClick={x => (e.kind === 'web' ? popAt(x.currentTarget, <WebStart go={url => void pickElement('web', url, id)} />, 300) : void pickElement('desktop', '', id))}><Crosshair />{t('Neu auswählen', 'Pick again')}</button>

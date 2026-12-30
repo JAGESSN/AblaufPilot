@@ -31,7 +31,9 @@ function keys(e: KeyboardEvent) {
   if (!d) return;
   if (e.key === 'F10') return go(stepOnce);
   if (e.key === 'F9') return go(() => s.sel.forEach(toggleBreak));
-  // Undo covers the whole flow, also while typing: the text fields only mirror it.
+  // Undo covers the whole flow, also while typing where the fields only mirror it. Fields with a text of their own undo that.
+  if (typing(e) && !(e.target as HTMLElement).closest('.side.right .form, .pop .form:not(form)')) return;
+  if ((e.target as HTMLElement).closest?.('[data-own]')) return;
   if (mod && k === 'z') return go(e.shiftKey ? redo : undo);
   if (mod && k === 'y') return go(redo);
   if (typing(e)) return;
