@@ -152,7 +152,8 @@ public sealed class FlowStore(string root)
     public List<UiElement> LoadElements(string name)
     {
         var f = Path.Combine(Dir(name), "elements.json");
-        return File.Exists(f) ? JsonSerializer.Deserialize<List<UiElement>>(File.ReadAllText(f), Val.Json) ?? [] : [];
+        try { return File.Exists(f) ? [.. (JsonSerializer.Deserialize<List<UiElement>>(File.ReadAllText(f), Val.Json) ?? []).Where(e => e is { Name: not null, Selector: not null })] : []; }
+        catch (JsonException e) { throw new FlowException(L.T("Die Datei elements.json mit den UI-Elementen ist beschädigt: ", "The file elements.json with the UI elements is damaged: ") + e.Message, e); }
     }
     public void SaveElements(string name, List<UiElement> e) => WriteAtomic(Path.Combine(Dir(name), "elements.json"), JsonSerializer.Serialize(e, Val.Json));
 

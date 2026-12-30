@@ -69,5 +69,10 @@ public sealed class RegressionTests : IDisposable
         var s = new FlowStore(_l.Dir); Directory.CreateDirectory(_l.At("A")); File.WriteAllText(_l.At("A/flow.json"), json);
         Assert.Single(s.List().ToList()); Validator.Check(Reg, s.Load("A"), []);
     }
+    [Fact] public void Damaged_elements_give_a_clear_message()
+    {
+        var s = new FlowStore(_l.Dir); s.Save(new() { Name = "A" }); File.WriteAllText(_l.At("A/elements.json"), "{");
+        Assert.Contains("elements.json", Assert.Throws<FlowException>(() => s.LoadElements("A")).Message);
+    }
     // ----
 }
