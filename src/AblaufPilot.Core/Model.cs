@@ -96,7 +96,7 @@ public sealed class FlowStore(string root)
             if (!File.Exists(f)) continue;
             string desc; int n;
             try { var flow = Parse(File.ReadAllText(f)); desc = flow.Description; n = flow.Subflows.Sum(s => Count(s.Steps)); }
-            catch (Exception e) when (e is FlowException or IOException) { desc = "⚠ " + e.Message; n = 0; }
+            catch (Exception e) when (e is FlowException or IOException or UnauthorizedAccessException) { desc = "⚠ " + e.Message; n = 0; }
             yield return (Path.GetFileName(d), desc, n, File.GetLastWriteTime(f));
         }
     }
@@ -108,10 +108,35 @@ public sealed class FlowStore(string root)
         {
             var f = JsonSerializer.Deserialize<Flow>(json, Val.Json) ?? throw new JsonException("null");
             if (f.Format > 1) throw new FlowException(L.T("Der Flow stammt aus einer neueren Version von AblaufPilot.", "The flow was created by a newer version of AblaufPilot."));
-            if (f.Subflows.Count == 0) f.Subflows.Add(new() { Name = "Main" });
+            Fill(f);
             return f;
         }
         catch (JsonException e) { throw new FlowException(L.T("Die Flow-Datei ist beschädigt: ", "The flow file is damaged: ") + e.Message, e); }
+    }
+
+    /// <summary>Files written by hand or by other tools may contain null where a list or text belongs.</summary>
+    static void Fill(Flow f)
+    {
+        f.Name ??= ""; f.Description ??= "";
+        f.Variables = [.. (f.Variables ?? []).Where(v => v is not null)];
+        foreach (var v in f.Variables) { v.Name ??= ""; v.Direction ??= "in"; v.Default ??= ""; v.Description ??= ""; }
+        f.Subflows = [.. (f.Subflows ?? []).Where(s => s is not null)];
+        if (f.Subflows.Count == 0) f.Subflows.Add(new() { Name = "Main" });
+        foreach (var s in f.Subflows) { s.Name ??= ""; s.Steps = Steps(s.Steps); }
+
+        static List<Step> Steps(List<Step>? l)
+        {
+            List<Step> res = [.. (l ?? []).Where(s => s is not null)];
+            foreach (var s in res)
+            {
+                if (string.IsNullOrEmpty(s.Id)) s.Id = Step.NewId();
+                s.Action ??= ""; s.Params ??= [];
+                foreach (var k in s.Params.Keys.ToList()) s.Params[k] ??= "";
+                if (s.Outputs is { } o) foreach (var k in o.Keys.ToList()) o[k] ??= "";
+                if (s.Children is { } c) s.Children = Steps(c);
+            }
+            return res;
+        }
     }
 
     public Flow Load(string name)

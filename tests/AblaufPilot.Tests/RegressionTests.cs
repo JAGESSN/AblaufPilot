@@ -60,5 +60,14 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("json.parse", "json={\"id\":12345678901234567890123,\"b\":9007199254740993,\"c\":900719925474099,\"d\":1.5}"));
         Assert.Equal("{\"id\":\"12345678901234567890123\",\"b\":\"9007199254740993\",\"c\":900719925474099,\"d\":1.5}", J("JsonObject"));
     }
+    [Theory]
+    [InlineData("{\"subflows\":null,\"variables\":null}")]
+    [InlineData("{\"subflows\":[null,{\"name\":\"Main\",\"steps\":null}]}")]
+    [InlineData("{\"subflows\":[{\"name\":\"Main\",\"steps\":[null,{\"action\":\"flow.log\",\"params\":null},{\"id\":null,\"action\":\"flow.label\",\"params\":{\"name\":null}}]}]}")]
+    public void Flow_files_with_gaps_can_be_listed_and_checked(string json)
+    {
+        var s = new FlowStore(_l.Dir); Directory.CreateDirectory(_l.At("A")); File.WriteAllText(_l.At("A/flow.json"), json);
+        Assert.Single(s.List().ToList()); Validator.Check(Reg, s.Load("A"), []);
+    }
     // ----
 }
