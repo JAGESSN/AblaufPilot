@@ -212,7 +212,7 @@ static class DocumentActions
             var open = new List<UglyToad.PdfPig.PdfDocument>();
             try
             {
-                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(f, root), ""); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
+                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(Environment.ExpandEnvironmentVariables(f.Trim().Trim('"')), root), ""); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
                 Save(b, c.Path("target"));
             }
             finally { open.ForEach(d => d.Dispose()); }

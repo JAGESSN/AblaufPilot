@@ -277,5 +277,10 @@ public sealed class RegressionTests : IDisposable
         for (var i = 0; i < 100 && !Open(); i++) await Task.Delay(100); Assert.True(Open(), "no dialog"); await Task.Delay(300); c.Cancel(); await run;
         for (var i = 0; i < 30 && Open(); i++) await Task.Delay(100); Assert.False(Open(), "still open");
     }
+    [Fact] public async Task Pdf_merge_accepts_quoted_and_variable_paths()
+    {
+        File.WriteAllText(_l.At("s.html"), "<p>Hallo</p>"); await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.pdf", "file=a.pdf"));
+        Environment.SetEnvironmentVariable("AP_TESTDIR", _l.At("a.pdf")); await _l.Ok(S("pdf.merge", "files=\"" + _l.At("a.pdf") + "\"\n" + "%%AP_TESTDIR%%", "target=b.pdf")); Assert.True(File.Exists(_l.At("b.pdf")));
+    }
     // ----
 }
