@@ -140,13 +140,14 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         var seen = await Ok("get_flow", new { name = "Mein" });
         Assert.DoesNotContain("4711", seen);
         // Sending the masked value back keeps the real one.
-        v = Version(await Ok("save_flow", new { name = "Mein", version = v, steps = Array.Empty<object>(), variables = new[] { new { name = "Pin", @default = "•••", sensitive = true } } }));
+        v = Version(await Ok("save_flow", new { name = "mein", version = v, steps = Array.Empty<object>(), variables = new[] { new { name = "Pin", @default = "•••", sensitive = true } } }));
         Assert.Equal("4711", Host.Store.Load("Mein").Variables[0].Default);
         _editing = true;
         Assert.Contains("editing", await Bad("edit_flow", new { name = "Mein", version = v, operations = Array.Empty<object>() }));
         _editing = false; Settings.Enabled = false;
         Assert.Contains("turned off", await Bad("list_flows", new { }));
         Settings.Enabled = true;
+        Assert.Equal("Mein", Host.Store.Load("Mein").Name);
         Assert.Contains("not a valid name", await Bad("save_flow", new { name = "..\\x", steps = Array.Empty<object>() }));
         Assert.Contains("not a valid name", await Bad("get_flow", new { name = "..\\..\\x" }));
     }

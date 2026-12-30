@@ -171,7 +171,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
         Reject(flaws);
         return new()
         {
-            Name = name, Description = description ?? old?.Description ?? "", Subflows = subs, Variables = variables is null ? old?.Variables ?? [] : [.. variables.Select(v => new FlowVar
+            Name = old?.Name ?? name, Description = description ?? old?.Description ?? "", Subflows = subs, Variables = variables is null ? old?.Variables ?? [] : [.. variables.Select(v => new FlowVar
             {
                 Name = v.Name.Trim('%', ' '), Direction = v.Direction is "in" or "out" or "inout" ? v.Direction : throw new FlowException("direction must be in, out or inout."), Description = v.Description, Sensitive = v.Sensitive,
                 Default = v.Default == Mask ? old?.Variables.Find(x => x.Name == v.Name)?.Default ?? "" : v.Default,
