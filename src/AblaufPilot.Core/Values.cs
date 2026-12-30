@@ -238,6 +238,19 @@ public static partial class Val
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
     }
 
+    /// <summary>An independent copy, so changing one variable never changes another.</summary>
+    public static object? Copy(object? v)
+    {
+        switch (v)
+        {
+            case List<object?> l: return l.Select(Copy).ToList();
+            case Obj o: var res = new Obj(); foreach (var k in o) res[k.Key] = Copy(k.Value); return res;
+            case Table t: var n = new Table(t.Columns); foreach (var r in t.Rows) n.Rows.Add([.. r.Select(Copy)]); return n;
+            case TableRow r: return new TableRow(new Table(r.Table.Columns), [.. r.Cells.Select(Copy)]);
+            default: return v;
+        }
+    }
+
     /// <summary>Equal values, as AreEqual sees them, share a hash: 1 and "1.0", a date and its text, True and "true".</summary>
     public static int Hash(object? v)
     {

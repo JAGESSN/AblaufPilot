@@ -122,5 +122,10 @@ public sealed class RegressionTests : IDisposable
         await _l.Ok(S("var.set", "name=A", "value=%{^['K'], ['1.50'], [2], ['x']}%"), S("var.set", "name=B", "value=%{^['K','V'], [1.5, 'a'], ['2', 'b'], ['y', 'c']}%"), S("table.join", "first=%A%", "second=%B%", "firstKey=K", "secondKey=K", "mode=full"));
         Assert.Equal("a,b,,c", string.Join(",", ((Table)_l.Vars["JoinedTable"]!).Rows.Select(x => Val.ToText(x[2]))));
     }
+    [Fact] public async Task Setting_a_variable_copies_the_value()
+    {
+        await _l.Ok(S("list.create", "items=a"), S("var.set", "name=K", "value=%List%"), S("list.add", "list=K", "item=b"), S("json.parse", "json={\"a\":{\"b\":1}}"), S("var.set", "name=O", "value=%JsonObject%"), S("json.setField", "object=O", "field=a", "value=2"));
+        Assert.Equal("[\"a\"]|{\"a\":{\"b\":1}}", J("List") + "|" + J("JsonObject"));
+    }
     // ----
 }
