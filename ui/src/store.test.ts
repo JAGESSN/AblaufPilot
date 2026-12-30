@@ -191,3 +191,8 @@ test('pasted steps with crossed element names keep their own elements', async ()
   S.paste(JSON.stringify({ ablaufpilot: 1, steps: [s('1', 'x', { el: 'OK' }), s('2', 'x', { el: 'OK 2' })], elements: [el('OK', 's1'), el('OK 2', 's2')] }));
   expect(main().map(x => get().doc!.elements.find(e => e.name === x.params.el)!.selector)).toEqual(['s1', 's2']);
 });
+
+test('a new action lands behind a selected switch, not inside it', async () => {
+  file('A', [s('w', 'sw', {}, [s('c', 'cs')]), s('z')]); set({ defs: { x: { ...def('step'), id: 'x' }, sw: def('switch'), cs: def('case') } }); await S.openFlow('A');
+  set({ sel: ['w'] }); S.addAction('x'); expect(main().map(x => x.action)).toEqual(['sw', 'x', 'x']); expect(main()[0].children).toHaveLength(1);
+});

@@ -125,7 +125,8 @@ export function placeFor(steps: Step[], selected: string | undefined, add: Actio
   const branch = add.shape === 'else' || add.shape === 'elseIf';
   const isCase = add.shape === 'case' || add.shape === 'default';
   if (isCase && sh === 'switch') return { parent: f.step.id, index: f.step.children?.length ?? 0 };
-  if (holds(sh) && !(branch && (sh === 'if' || sh === 'elseIf')) && !(isCase && (sh === 'case' || sh === 'default'))) return { parent: f.step.id, index: 0 };
+  // Only cases may stand directly in a switch.
+  if (holds(sh) && sh !== 'switch' && !(branch && (sh === 'if' || sh === 'elseIf')) && !(isCase && (sh === 'case' || sh === 'default'))) return { parent: f.step.id, index: 0 };
   let i = f.loc.index + 1;
   // Nothing may stand between an If and its Else.
   if (!branch) while (['else', 'elseIf'].includes(shape(f.siblings[i]?.action ?? '') ?? '')) i++;
