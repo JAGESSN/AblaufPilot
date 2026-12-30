@@ -1,8 +1,7 @@
 name: Build
-# Jeder Push trägt ein Versions-Tag, deshalb genügt das Tag als Auslöser.
 on:
   push:
-    tags: ['v0.0.*']
+    branches: [development]
   pull_request:
 
 jobs:
@@ -10,7 +9,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -32,13 +31,3 @@ jobs:
       - name: App packen
         run: |
           dotnet publish src/AblaufPilot.App -c Release -r win-x64 --self-contained -o artifacts/AblaufPilot --nologo
-          if ($LASTEXITCODE) { exit 1 }
-          Compress-Archive artifacts/AblaufPilot artifacts/AblaufPilot-win-x64.zip
-      - name: Vorabversion veröffentlichen
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create $env:GITHUB_REF_NAME artifacts/AblaufPilot-win-x64.zip
-          --prerelease --title $env:GITHUB_REF_NAME
-          --notes "Portable Version für Windows x64: entpacken und AblaufPilot.exe starten. Die Datei ist nicht signiert, Windows SmartScreen kann deshalb warnen."

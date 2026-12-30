@@ -1,6 +1,8 @@
 # Der einzige Weg nach GitHub: ein Aufruf = ein Push = eine Version v0.0.X.
-# Vorher alles committen. Schlaegt etwas fehl, bleibt die Versionsnummer unverbraucht.
-param([switch]$DryRun)
+# Alle offenen Aenderungen werden ein Commit mit der Nachricht "v0.0.X - Beschreibung".
+#   tools/push.ps1 "Beschreibung"
+# Schlaegt etwas fehl, bleibt die Versionsnummer unverbraucht.
+param([string]$Message, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 
@@ -11,24 +13,18 @@ function Invoke-Step([string]$Name, [scriptblock]$Do) {
 }
 
 if ((git branch --show-current) -ne 'development') { throw 'Nur vom Branch development wird gepusht.' }
-if (git status --porcelain) { throw 'Es gibt Aenderungen ohne Commit.' }
+$Message = $Message.Trim()
+if (-not $Message -and -not $DryRun) { throw 'Die Beschreibung fehlt: tools/push.ps1 "Beschreibung"' }
+if (-not (git status --porcelain)) { throw 'Es gibt nichts zu pushen.' }
 
-$remote = @(git ls-remote origin)
-if ($LASTEXITCODE) { throw 'GitHub ist nicht erreichbar.' }
-$first = -not ($remote -match 'refs/heads/')
-if (-not $first) {
-    Invoke-Step 'Stand von GitHub holen' { git fetch --quiet origin development }
-    git merge-base --is-ancestor FETCH_HEAD HEAD
-    if ($LASTEXITCODE) { throw 'development auf GitHub hat Commits, die hier fehlen. Erst zusammenfuehren.' }
-}
+Invoke-Step 'Stand von GitHub holen' { git fetch --quiet --no-tags origin development }
+# Ein Push ist genau ein Commit, sonst gaebe es Commits ohne Version in der Nachricht.
+if ((git rev-parse HEAD) -ne (git rev-parse FETCH_HEAD)) { throw 'development hier und auf GitHub sind nicht auf demselben Stand.' }
 
-# Die Tags auf GitHub sind die Wahrheit ueber die Zahl der Pushes.
-$count = 0
-foreach ($line in $remote) {
-    if ($line -match 'refs/tags/v0\.0\.(\d+)$') { $count = [Math]::Max($count, [int]$Matches[1]) }
-}
+# VERSION auf GitHub zaehlt die Pushes.
+$count = [int]((git show FETCH_HEAD:VERSION).Trim() -replace '^0\.0\.', '')
 $version = "0.0.$($count + 1)"
-$tag = "v$version"
+$label = "v$version"
 $file = "$PWD/VERSION"
 $old = [IO.File]::ReadAllText($file)
 $done = $false
@@ -40,27 +36,21 @@ try {
     Invoke-Step 'Oberflaeche: Tests' { npm --prefix ui test }
     Invoke-Step 'Oberflaeche: Build' { npm --prefix ui run build }
     Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q }
-    if ($DryRun) { Write-Host "Probelauf in Ordnung, $tag waere bereit."; return }
+    if ($DryRun) { Write-Host "Probelauf in Ordnung, $label waere bereit."; return }
 
-    Invoke-Step 'Version festhalten' { git commit --quiet -m $tag -- VERSION }
+    Invoke-Step 'Aenderungen vormerken' { git add -A }
+    Invoke-Step 'Commit' { git commit --quiet -m "$label - $Message" }
     $committed = $true
-    Invoke-Step 'Tag setzen' { git tag $tag }
 
-    $refs = @('HEAD:refs/heads/development', "refs/tags/$tag")
-    if ($first) { $refs = @('HEAD:refs/heads/main', 'HEAD:refs/heads/test') + $refs }
-    git push --atomic origin @refs
+    git push origin HEAD:refs/heads/development
     # Bricht die Verbindung nach dem Annehmen ab, zaehlt der Push trotzdem.
-    if ($LASTEXITCODE -and -not (git ls-remote origin "refs/tags/$tag")) { throw 'Push fehlgeschlagen.' }
+    if ($LASTEXITCODE -and -not ((git ls-remote origin refs/heads/development) -match (git rev-parse HEAD))) { throw 'Push fehlgeschlagen.' }
     $done = $true
-    if ($first) { git branch -f main HEAD; git branch -f test HEAD }
-    git fetch --quiet origin
-    git branch --quiet --set-upstream-to=origin/development development
-    Write-Host "$tag ist auf GitHub."
+    Write-Host "$label ist auf GitHub."
 }
 finally {
     if (-not $done) {
         if ($committed) {
-            if (git tag -l $tag) { git tag -d $tag | Out-Null }
             git reset --quiet HEAD~1
         }
         [IO.File]::WriteAllText($file, $old)
