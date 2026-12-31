@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using ClosedXML.Excel;
 
 namespace AblaufPilot.Actions;
@@ -264,19 +266,38 @@ static class ExcelActions
             var type = Type.GetTypeFromProgID("Excel.Application") ?? throw new FlowException(L.T("Für Makros muss Microsoft Excel installiert sein.", "Macros need Microsoft Excel to be installed."));
             string f = c.Path("file"), m = c.Text("macro"); var save = c.Bool("save");
             object[] args = c.Text("args").Length == 0 ? [] : c.List("args").Select(x => (object)Val.Raw(x)).ToArray();
-            c.Out("MacroResult", await Native.Sta<object?>(() =>
-            {
-                dynamic app = Activator.CreateInstance(type)!;
-                try
-                {
-                    app.DisplayAlerts = false;
-                    dynamic wb = app.Workbooks.Open(f);
-                    object? res = type.InvokeMember("Run", System.Reflection.BindingFlags.InvokeMethod, null, (object)app, [m, .. args]);
-                    wb.Close(save);
-                    return res;
-                }
-                finally { app.Quit(); System.Runtime.InteropServices.Marshal.FinalReleaseComObject(app); }
-            }));
+            try { c.Out("MacroResult", await Native.Sta(() => Macro(type, f, m, args, save, c.Ct))); }
+            catch (Exception) when (c.Ct.IsCancellationRequested) { throw new OperationCanceledException(c.Ct); /* Excel was ended in the middle of a call */ }
         });
+    }
+
+    /// <summary>Excel answers no request while a macro runs, so stopping ends its process. Only the one started here, never one the user has open.</summary>
+    internal static object? Macro(Type type, string file, string macro, object[] args, bool save, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var before = Process.GetProcessesByName("EXCEL").Select(p => { using (p) return p.Id; }).ToHashSet();
+        dynamic app = Activator.CreateInstance(type)!; dynamic? books = null, wb = null; Process? own = null; var shared = false;
+        void Kill() { try { own?.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
+        using var stop = ct.Register(Kill);
+        try
+        {
+            Native.GetWindowThreadProcessId((nint)(int)app.Hwnd, out var pid);
+            shared = before.Contains((int)pid);
+            if (pid != 0 && !shared) own = Process.GetProcessById((int)pid);
+            ct.ThrowIfCancellationRequested();
+            app.DisplayAlerts = false;
+            books = app.Workbooks; wb = books.Open(file);
+            object? res = type.InvokeMember("Run", System.Reflection.BindingFlags.InvokeMethod, null, (object)app, [macro, .. args]);
+            wb.Close(save);
+            if (res is null || !Marshal.IsComObject(res)) return res;
+            Marshal.FinalReleaseComObject(res); return null; // a cell or sheet is gone together with Excel
+        }
+        finally
+        {
+            try { if (!shared) app.Quit(); } catch (Exception e) when (e is COMException or InvalidCastException) { }
+            foreach (object? o in new object?[] { wb, books, app }) if (o is not null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o);
+            try { if (own?.WaitForExit(10_000) == false) Kill(); } catch (InvalidOperationException) { }
+            own?.Dispose();
+        }
     }
 }

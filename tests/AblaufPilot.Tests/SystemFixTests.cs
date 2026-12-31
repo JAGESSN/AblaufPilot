@@ -119,4 +119,29 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { Environment.SetEnvironmentVariable("TMP", tmp); BrowserRef.Tries = tries; }
     }
+
+    /// <summary>Stands in for Excel, which is not needed for the test: its window belongs to a process the test has started.</summary>
+    public sealed class FakeExcel
+    {
+        public static Process Host = null!; public static int Window; public static bool Hangs, Quits; public static string Log = "";
+        public int Hwnd => Window; public bool DisplayAlerts { get; set; } public FakeExcel Workbooks => this;
+        public FakeExcel Open(string f) { Log += "open "; return this; }
+        public object Run(string m, string a) { Log += m + a + " "; if (!Hangs) return 42d; Host.WaitForExit(); throw new System.Runtime.InteropServices.COMException("RPC"); }
+        public void Close(bool save) => Log += "close" + save + " ";
+        public void Quit() { Log += "quit"; if (Quits) Host.Kill(); }
+    }
+    [Theory] [InlineData(true, false)] [InlineData(false, true)] [InlineData(false, false)]
+    public async Task Excel_ends_with_the_macro_or_when_stopped(bool hangs, bool quits)
+    {
+        using var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; [Console]::WriteLine($f.Handle); Start-Sleep 60\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        try
+        {
+            FakeExcel.Host = p; FakeExcel.Window = int.Parse((await p.StandardOutput.ReadLineAsync())!); (FakeExcel.Hangs, FakeExcel.Quits, FakeExcel.Log) = (hangs, quits, "");
+            using var stop = new CancellationTokenSource(); if (hangs) stop.CancelAfter(500);
+            var run = Task.Run(() => ExcelActions.Macro(typeof(FakeExcel), "a.xlsm", "M", ["1"], true, stop.Token));
+            if (hangs) await Assert.ThrowsAnyAsync<Exception>(() => run.WaitAsync(TimeSpan.FromSeconds(20))); else { Assert.Equal(42d, await run); Assert.Equal("open M1 closeTrue quit", FakeExcel.Log); }
+            Assert.True(p.WaitForExit(1000));
+        }
+        finally { if (!p.HasExited) p.Kill(); }
+    }
 }
