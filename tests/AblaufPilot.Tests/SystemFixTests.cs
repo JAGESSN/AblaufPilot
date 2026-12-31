@@ -117,6 +117,11 @@ public sealed class SystemFixTests : IDisposable
         // Otherwise the script would run in the folder for temporary files.
         foreach (var a in new[] { S("script.cmd", "code=cd", "folder=fehlt"), S("system.run", "app=cmd.exe", "args=/c exit", "style=hidden", "folder=fehlt") }) Assert.Contains("Ordner nicht gefunden", await _l.Fails(a));
     }
+    [Fact] public async Task A_document_in_the_flow_folder_opens_by_its_name()
+    {
+        File.WriteAllText(_l.At("mein lauf.cmd"), "@exit 9");
+        await _l.Ok(S("system.run", "app=mein lauf.cmd", "style=hidden", "wait=exit")); Assert.Equal("9", _l["AppExitCode"]);
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.
