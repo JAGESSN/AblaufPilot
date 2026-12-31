@@ -66,6 +66,7 @@ static class SystemActions
             var app = Environment.ExpandEnvironmentVariables(c.Text("app").Trim().Trim('"'));
             // Plain names such as "notepad" are looked up by Windows; relative paths belong to the flow folder.
             if (!app.Contains(':') && (app.Contains('\\') || app.Contains('/'))) app = c.Path("app");
+            if (c.Text("folder").Length > 0 && !Directory.Exists(c.Path("folder"))) throw new FlowException(L.T($"Ordner nicht gefunden: {c.Path("folder")}", $"Folder not found: {c.Path("folder")}"));
             var psi = new ProcessStartInfo(app, c.Text("args")) { UseShellExecute = true, WorkingDirectory = c.Text("folder").Length > 0 ? c.Path("folder") : "", WindowStyle = c.Text("style") switch { "max" => ProcessWindowStyle.Maximized, "min" => ProcessWindowStyle.Minimized, "hidden" => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal } };
             if (c.Bool("admin")) psi.Verb = "runas";
             Process? p;

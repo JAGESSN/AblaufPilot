@@ -112,6 +112,11 @@ public sealed class SystemFixTests : IDisposable
         Assert.Contains("Code 1", await _l.Fails(S("script.powershell", "code='da'\nif (")));
         await _l.Ok(S("script.powershell", "code=try { Invoke-Expression 'if (' } catch { }\n'weiter'")); Assert.Equal("weiter", _l["ScriptOutput"]); // its own business
     }
+    [Fact] public async Task A_missing_working_folder_is_reported()
+    {
+        // Otherwise the script would run in the folder for temporary files.
+        foreach (var a in new[] { S("script.cmd", "code=cd", "folder=fehlt"), S("system.run", "app=cmd.exe", "args=/c exit", "style=hidden", "folder=fehlt") }) Assert.Contains("Ordner nicht gefunden", await _l.Fails(a));
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.

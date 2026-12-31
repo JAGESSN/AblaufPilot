@@ -350,7 +350,7 @@ static class ScriptActions
     {
         var f = Path.Combine(Path.GetTempPath(), "AblaufPilot-" + Guid.NewGuid().ToString("N") + ext);
         var dir = c.Text("folder").Length > 0 ? c.Path("folder") : c.Runner.Host.FlowDir(c.Runner.Flow.Name);
-        if (!Directory.Exists(dir)) dir = Path.GetTempPath();
+        if (!Directory.Exists(dir)) dir = c.Text("folder").Length == 0 ? Path.GetTempPath() : throw new FlowException(L.T($"Ordner nicht gefunden: {dir}", $"Folder not found: {dir}"));
         try
         {
             await File.WriteAllTextAsync(f, before + c.Text("code").ReplaceLineEndings("\r\n"), fileEnc, c.Ct);
