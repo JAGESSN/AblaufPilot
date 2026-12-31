@@ -2,7 +2,7 @@ import { ChevronRight, CirclePlay, ClipboardCopy, ClipboardPaste, CopyPlus, Eye,
 import { memo, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { press } from './drag';
 import { addAction, deleteSteps, duplicateSteps, edit, moveSteps, nudge, paste, reveal, secs, shapeOf, start, stepsOf, t, toast, toggleBreak, toggleSteps, tx, useStore, veil } from './store';
-import { all, holds, insert, isActive, isBranch, newId, rows, type Row } from './tree';
+import { all, holds, insert, isActive, isBranch, newId, rows, span, type Row } from './tree';
 import type { ActionDef, Step } from './types';
 import { ActionIcon, menuAt } from './ui';
 
@@ -39,9 +39,7 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
     const st = useStore.getState();
     if (e.shiftKey && st.sel.length) {
       const ids = rows(stepsOf(st), shapeOf, st.closed).filter(x => x.kind === 'step').map(x => x.step.id);
-      const a = ids.indexOf(st.sel[0]), b = ids.indexOf(s.id);
-      const range = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
-      set({ sel: a > b ? range.reverse() : range });
+      set({ sel: span(ids, st.sel[0], s.id) });
     } else if (e.ctrlKey) set({ sel: st.sel.includes(s.id) ? st.sel.filter(x => x !== s.id) : [...st.sel, s.id], side: 'step' });
     else set({ sel: [s.id], side: 'step' });
   };
@@ -108,7 +106,7 @@ export function Steps() {
   const key = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     const ids = list.filter(r => r.kind === 'step').map(r => r.step.id), i = ids.indexOf(sel.at(-1) ?? '');
-    const go = (n: number) => { e.preventDefault(); const id = ids[Math.max(0, Math.min(ids.length - 1, n))]; if (!id) return; set({ sel: e.shiftKey ? [...sel.filter(x => x !== id), id] : [id], side: 'step' }); reveal(id); };
+    const go = (n: number) => { e.preventDefault(); const id = ids[Math.max(0, Math.min(ids.length - 1, n))]; if (!id) return; set({ sel: e.shiftKey && sel.length ? span(ids, sel[0], id) : [id], side: 'step' }); reveal(id); };
     const r = list.find(x => x.kind === 'step' && x.step.id === ids[i]), block = r && holds(shapeOf(r.step.action));
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); nudge(e.key === 'ArrowUp' ? -1 : 1); if (sel[0]) reveal(sel[0]); }
     else if (e.key === 'ArrowDown') go(i + 1);

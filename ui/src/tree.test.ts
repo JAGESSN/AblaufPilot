@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { search } from './search';
-import { all, copyOf, find, insert, move, placeFor, remove, rows, update, withBranches } from './tree';
+import { all, copyOf, find, insert, move, placeFor, remove, rows, span, update, withBranches } from './tree';
 import type { ActionDef, Shape, Step } from './types';
 
 const s = (id: string, action = 'x', children?: Step[]): Step => ({ id, action, params: {}, ...(children && { children }) });
@@ -62,4 +62,10 @@ it('search ranks titles first, ignores accents and needs every word', () => {
   expect(q('remove')).toEqual(['Datei löschen']);
   expect(q('quatsch')).toEqual([]);
   expect(q('')).toHaveLength(4);
+});
+
+it('selects everything between the fixed end and the target', () => {
+  const l = ['a', 'b', 'c', 'd'];
+  expect(span(l, 'b', 'd')).toEqual(['b', 'c', 'd']); expect(span(l, 'c', 'a')).toEqual(['c', 'b', 'a']);
+  expect(span(l, 'b', 'b')).toEqual(['b']); expect(span(l, 'hidden', 'b')).toEqual(['b']);
 });

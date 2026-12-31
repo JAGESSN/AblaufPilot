@@ -145,6 +145,11 @@ export function edge(l: Row[], { parent, index }: Loc): { row: number; part: num
   const row = l.findIndex(r => r.kind !== 'step' && r.step.id === parent);
   return row < 0 ? { row: l.findIndex(r => r.step.id === parent), part: 1, shift: 24 } : l[row].kind === 'empty' ? { row, part: 0.5, shift: 0 } : { row, part: 0, shift: 24 };
 }
+/** The rows from one to the other, starting with the first, so it stays the fixed end of the selection. */
+export function span(ids: string[], from: string, to: string): string[] {
+  const a = ids.indexOf(from), b = ids.indexOf(to);
+  return a < 0 ? [to] : a > b ? ids.slice(b, a + 1).reverse() : ids.slice(a, b + 1);
+}
 export const count = (l: Step[]): number => l.reduce((n, s) => n + 1 + count(s.children ?? []), 0);
 export const all = (l: Step[]): Step[] => l.flatMap(s => [s, ...all(s.children ?? [])]);
 
