@@ -325,7 +325,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             if (d?.Shape == Shape.Default) { fallback ??= k; continue; }
             if (d?.Shape != Shape.Case) continue;
             var kc = new Ctx(this, k, d);
-            if (Conditions.Test(value, kc.Text("op"), kc.Value("value"), kc.Bool("ignoreCase"))) return await RunCase(k, sub);
+            if (await kc.Masked(() => Task.FromResult(Conditions.Test(value, kc.Text("op"), kc.Value("value"), kc.Bool("ignoreCase"))))) return await RunCase(k, sub);
         }
         return fallback is null ? Sig.None : await RunCase(fallback, sub);
     }
@@ -366,7 +366,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 }
                 return Sig.None;
             default:
-                while (Conditions.Test(c))
+                while (await c.Masked(() => Task.FromResult(Conditions.Test(c))))
                 {
                     var sig = await Body();
                     if (sig == Sig.Break) return Sig.None;

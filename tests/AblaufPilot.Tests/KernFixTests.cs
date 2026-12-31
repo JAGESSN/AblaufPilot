@@ -243,4 +243,10 @@ public sealed class KernFixTests : IDisposable
         var call = S("flow.runSubflow", "subflow=T"); for (var i = 0; i < 12; i++) call = (i % 2 == 0 ? S("if.if", "left=1", "right=1") : S("loop.count", "to=1")).With(call);
         var f = F(call); f.Subflows.Add(new() { Name = "T", Steps = [call] }); Assert.Contains("endlos", (await Task.Run(() => _l.Try(f))).Error);
     }
+    [Theory] [InlineData("loop.while")] [InlineData("if.switch")] [InlineData("if.if")] public async Task A_broken_secret_pattern_is_not_quoted(string where)
+    {
+        var body = S("flow.exitSubflow");
+        var s = where == "if.switch" ? S(where, "value=a").With(S("if.case", "op=matches", "value=(%Wort%").With(body)) : S(where, "left=a", "op=matches", "right=(%Wort%").With(body);
+        var r = await _l.Try(Pins(s)); Assert.Contains("••••••", r.Error); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
+    }
 }
