@@ -75,7 +75,8 @@ static class SystemActions
             using (p)
             {
                 c.Out("AppProcessId", (double)(p?.Id ?? 0)); c.Out("Window", ""); c.Out("AppExitCode", "");
-                if (p is null || c.Text("wait") == "no") return;
+                if (c.Text("wait") == "no") return;
+                if (p is null) { c.Log(L.T($"„{app}“ hat ein schon laufendes Programm übernommen. Darauf lässt sich nicht warten, der Flow läuft sofort weiter.", $"A program that was already running took over \"{app}\". Waiting for that is not possible, the flow continues at once."), "warn"); return; }
                 var max = c.Num("timeout");
                 if (c.Text("wait") == "exit") { await c.WaitFor(() => Task.FromResult(p.HasExited), max, 100); c.Out("AppExitCode", (double)p.ExitCode); return; }
                 await c.WaitFor(() => { p.Refresh(); return Task.FromResult(p.HasExited || p.MainWindowHandle != 0); }, max > 0 ? max : 60, 100);
