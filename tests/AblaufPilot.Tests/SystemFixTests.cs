@@ -145,6 +145,11 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-bereit"), "wait=loaded", "timeout=6"));
         var w = Assert.IsType<WindowRef>(_l.Vars["Window"]); Assert.NotEqual(0, w.Handle); Assert.True(w.Bounds.Width > 100); Assert.Equal(true, w.Props["Exists"]);
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task A_hidden_program_is_not_waited_for_until_it_shows_a_window()
+    {
+        await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-versteckt"), "style=hidden", "wait=loaded", "timeout=4"));
+        Assert.Equal("", _l["Window"]);
+    }
     [Fact, Trait("Needs", "Desktop")] public async Task Window_titles_may_contain_brackets()
     {
         var id = Guid.NewGuid().ToString("N")[..8]; var title = $"Bericht {id}.docx [Schreibgeschützt] - Word"; var w = await Open(title);
