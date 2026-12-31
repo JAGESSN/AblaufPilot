@@ -149,6 +149,7 @@ function VarsPanel() {
 function ElementForm({ id }: { id: string }) {
   const e = useStore(s => s.doc?.elements.find(x => x.id === id));
   const [name, setName] = useState(e?.name ?? '');
+  useEffect(() => setName(e?.name ?? ''), [e?.name]);
   if (!e) return null;
   const put = (p: Partial<UiElement>, key = '') => change(d => ({ ...d, elements: d.elements.map(x => (x.id === id ? { ...x, ...p } : x)) }), key && id + key);
   const rename = () => {
