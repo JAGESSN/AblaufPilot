@@ -69,3 +69,8 @@ it('selects everything between the fixed end and the target', () => {
   expect(span(l, 'b', 'd')).toEqual(['b', 'c', 'd']); expect(span(l, 'c', 'a')).toEqual(['c', 'b', 'a']);
   expect(span(l, 'b', 'b')).toEqual(['b']); expect(span(l, 'hidden', 'b')).toEqual(['b']);
 });
+
+it('dropping something where it already is changes nothing', () => {
+  expect(move(T, set('b'), { parent: 'i', index: 0 })).toBe(T); expect(move(T, set('b'), { parent: 'i', index: 1 })).toBe(T);
+  expect(move(T, set('b'), { parent: 'i', index: 2 })).not.toBe(T);
+});

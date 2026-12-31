@@ -89,14 +89,15 @@ export function put(steps: Step[], loc: Loc, items: Step[], shape: ShapeOf, begi
   return at.parent !== null && shape(find(steps, at.parent)!.step.action) === 'switch' ? insert(add(rest), at, cases) : add(items);
 }
 
-/** Returns the same list when the target lies inside the moved steps. */
+/** Returns the same list when nothing moves or the target lies inside the moved steps. */
 export function move(steps: Step[], ids: Set<string>, loc: Loc, shape: ShapeOf = () => undefined): Step[] {
   if (loc.parent !== null && contains(steps, ids, loc.parent)) return steps;
   const mark: Step = { id: '~', action: '', params: {} };
   const [rest, moved] = remove(insert(steps, loc, [mark]), ids);
   const at = find(rest, '~')!.loc;
   const clean = remove(rest, new Set(['~']))[0];
-  return put(clean, at, moved, shape);
+  const r = put(clean, at, moved, shape), order = (l: Step[]) => JSON.stringify(l, ['id', 'children']);
+  return order(r) === order(steps) ? steps : r;
 }
 
 export const copyOf = (s: Step): Step => ({ ...s, id: newId(), ...(s.children && { children: s.children.map(copyOf) }) });
