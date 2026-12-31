@@ -308,6 +308,21 @@ public sealed class DateiFixTests : IDisposable
         var got = ((Table)_l.Vars["ExcelData"]!).Rows[0]; object sum = formula!.Contains('#') ? "#REF!" : at == "row=2" && action == "excel.deleteRow" ? 40d : 60d; Assert.Equal([sum, sum is 40d ? 8d : 12d], got);
         using var r = new XLWorkbook(_l.At("a.xlsx")); var c = r.Worksheet("S").Range(range).FirstCell(); Assert.True(c.HasArrayFormula); Assert.Equal(range, c.FormulaReference.ToString()); Assert.Equal(formula, c.FormulaA1); Assert.True(c.Style.Font.Bold); Assert.True(r.Worksheet("T").Cell("B1").HasArrayFormula);
     }
+    [Theory] [InlineData("excel.insertRow", "row=2", "$C$4,C1,SUM(#!A1:C4),SUM(#!B:C),SUM(#!3:4)")] [InlineData("excel.insertColumn", "column=C", "$D$3,D1,SUM(#!A1:D3),SUM(#!B:D),SUM(#!2:3)")] [InlineData("excel.deleteRow", "row=2", "$C$2,C1,SUM(#!A1:C2),SUM(#!B:C),SUM(#!2:2)")] [InlineData("excel.deleteColumn", "column=B", "$B$3,B1,SUM(#!A1:B3),SUM(#!B:B),SUM(#!2:3)")] [InlineData("excel.deleteColumn", "column=C", "#REF!,#REF!,SUM(#!A1:B3),SUM(#!B:B),SUM(#!2:3)")]
+    [InlineData("excel.deleteCells", "range=A1:C2", "$C$1,#REF!,SUM(#!A1:C1),SUM(#!B:C),SUM(#!2:3)")]
+    public async Task Excel_references_to_a_sheet_with_an_apostrophe_move(string action, string at, string want)
+    {
+        const string q = "'It''s'"; string[] f = [q + "!$C$3", q + "!C1", $"SUM({q}!A1:C3)", $"SUM({q}!B:C)", $"SUM({q}!2:3)"];
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("It's"); var t = b.AddWorksheet("T"); for (var i = 0; i < 5; i++) t.Cell(i + 1, 1).FormulaA1 = f[i]; s.Cell("H20").FormulaA1 = q + "!$C$3"; s.Cell("C3").Value = 7;
+            b.DefinedNames.Add("Eins", q + "!$C$3"); b.DefinedNames.Add("Zwei", q + "!$C$3*2"); t.Range("C1").FormulaArrayA1 = f[0] + "*3"; b.SaveAs(_l.At("a.xlsx"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S(action, at), S("excel.save"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1"));
+        using var r = new XLWorkbook(_l.At("a.xlsx")); var w = want.Replace("#!", q + "!").Split(','); for (var i = 0; i < 2; i++) if (w[i][0] != '#') w[i] = q + "!" + w[i];
+        Assert.Equal(w, Enumerable.Range(1, 5).Select(i => r.Worksheet("T").Cell(i, 1).FormulaA1)); Assert.Equal([w[0], w[0] + "*2", w[0] + "*3", w[0]], [r.DefinedName("Eins")!.RefersTo, r.DefinedName("Zwei")!.RefersTo, r.Worksheet("T").Cell("C1").FormulaA1, r.Worksheet("It's").CellsUsed(c => c.HasFormula).Single().FormulaA1]);
+        Assert.Equal(w[0] == "#REF!" ? "#REF!" : 7d, _l.Vars["ExcelData"]); Assert.Equal(0, Warnings("T!A"));
+    }
     [Fact] public async Task Excel_references_over_several_sheets_that_should_move_are_reported()
     {
         using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("H1").FormulaA1 = "SUM(T:U!B5)"; b.AddWorksheet("T"); b.AddWorksheet("U"); b.SaveAs(_l.At("a.xlsx")); }

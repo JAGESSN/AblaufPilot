@@ -233,7 +233,8 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         }
         return false;
     }
-    static bool Own(string sheet) => false;
+    /// <summary>ClosedXML does not move references to a sheet with an apostrophe in its name.</summary>
+    static bool Own(string sheet) => sheet.Contains('\'');
     /// <summary>The formula without deleted cells: a reference completely inside becomes #REF!, others keep the rest. ClosedXML then moves them, except with all, which gives the final references. ok: false when a reference would need a change that is not known here.</summary>
     string Adjust(IXLWorksheet s, string f, Area d, Area beyond, bool left, bool insert, bool all, ref bool ok)
     {
