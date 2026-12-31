@@ -393,6 +393,8 @@ export function deleteSubflow(name: string) {
 export function goTo(sub: string, id?: string) { set({ sub, sel: id ? [id] : [], side: 'step' }); if (id) { open([id]); reveal(id); } }
 export const reveal = (id: string) => requestAnimationFrame(() => document.getElementById('s-' + id)?.scrollIntoView({ block: 'nearest' }));
 
+/** What is wrong with the name of an input or output. */
+export const nameProblem = (l: FlowVar[], i: number) => !l[i]?.name ? t('Bitte einen Namen eingeben.', 'Please enter a name.') : l.some((v, n) => n !== i && v.name.toLowerCase() === l[i].name.toLowerCase()) ? t('Diesen Namen gibt es schon.', 'This name exists already.') : undefined;
 /** All variable names the flow can know, for suggestions. */
 export function variableNames(d: Doc): string[] {
   // Upper and lower case make no difference, the first spelling counts.

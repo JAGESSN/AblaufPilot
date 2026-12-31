@@ -176,3 +176,8 @@ test('a variable written in two ways is listed once', async () => {
   file('A', [s('a', 'v', { name: 'summe' }), s('b', 'v', { name: 'SUMME' }), s('c', 'v', { name: 'Rest' })]); files.A.flow.variables = [{ name: 'Summe', direction: 'in', default: '', description: '', sensitive: false }];
   await S.openFlow('A'); expect(S.variableNames(get().doc!)).toEqual(['Rest', 'Summe']);
 });
+
+test('a doubled or empty name of an input is a problem', () => {
+  const l = ['Kunde', 'kunde', '', 'Ort'].map(name => ({ name, direction: 'in', default: '', description: '', sensitive: false }) as const);
+  expect(l.map((_, i) => !!S.nameProblem(l as any, i))).toEqual([true, true, true, false]);
+});

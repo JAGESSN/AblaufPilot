@@ -2,7 +2,7 @@ import { AppWindow, Braces, ChevronDown, CircleHelp, Crosshair, FolderOpen, Glob
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Assistant } from './Assistant';
 import { WebStart } from './Designer';
-import { change, editStep, pickElement, renameUses, ask, stepsOf, t, toast, toggleSteps, tx, useStore, variableNames, editFlow } from './store';
+import { change, editStep, pickElement, renameUses, ask, stepsOf, t, toast, toggleSteps, tx, useStore, variableNames, nameProblem, editFlow } from './store';
 import { all, find, isActive, newId } from './tree';
 import type { ErrorPolicy, FlowVar, ParamDef, Preview, Step, UiElement } from './types';
 import { openHelp } from './Help';
@@ -108,12 +108,12 @@ export function Value({ v }: { v: Preview }) {
     {v.rows && v.total! > v.rows.length && <p>{t(`Die ersten ${v.rows.length} von ${v.total}`, `First ${v.rows.length} of ${v.total}`)}</p>}</div>;
 }
 function VarForm({ i }: { i: number }) {
-  const v = useStore(s => s.doc?.flow.variables[i]);
+  const v = useStore(s => s.doc?.flow.variables[i]), wrong = useStore(s => nameProblem(s.doc?.flow.variables ?? [], i));
   if (!v) return null;
   const put = (p: Partial<FlowVar>, key = '') => editFlow({ variables: useStore.getState().doc!.flow.variables.map((x, n) => (n === i ? { ...x, ...p } : x)) }, key && 'v' + i + key);
   return (
     <div className="form pad">
-      <Field label={t('Name', 'Name')}><input autoFocus value={v.name} spellCheck={false} onChange={e => put({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') }, 'name')} /></Field>
+      <Field label={t('Name', 'Name')} error={wrong}><input autoFocus value={v.name} spellCheck={false} onChange={e => put({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') }, 'name')} /></Field>
       <Field label={t('Richtung', 'Direction')}><div className="input select"><select value={v.direction} onChange={e => put({ direction: e.target.value as FlowVar['direction'] })}><option value="in">{t('Eingabe', 'Input')}</option><option value="out">{t('Ausgabe', 'Output')}</option><option value="inout">{t('Eingabe und Ausgabe', 'Input and output')}</option></select><ChevronDown /></div></Field>
       {v.direction !== 'out' && <Field label={t('Standardwert', 'Default value')}><input value={v.default} type={v.sensitive ? 'password' : 'text'} spellCheck={false} onChange={e => put({ default: e.target.value }, 'def')} /></Field>}
       <div className="field line"><label>{t('Vertraulich', 'Sensitive')}</label><Toggle on={v.sensitive} set={x => put({ sensitive: x })} label={t('Vertraulich', 'Sensitive')} /></div>
@@ -124,17 +124,17 @@ function VarForm({ i }: { i: number }) {
 }
 function VarsPanel() {
   const { doc, vars } = useStore();
-  const own = doc!.flow.variables, names = variableNames(doc!).filter(n => !own.some(v => v.name === n)), extra = Object.keys(vars).filter(n => ![...names, ...own.map(v => v.name)].some(x => x.toLowerCase() === n.toLowerCase()));
+  const own = doc!.flow.variables, names = variableNames(doc!).filter(n => !own.some(v => v.name.toLowerCase() === n.toLowerCase())), extra = Object.keys(vars).filter(n => ![...names, ...own.map(v => v.name)].some(x => x.toLowerCase() === n.toLowerCase()));
   const val = (n: string) => vars[n] ?? Object.entries(vars).find(([k]) => k.toLowerCase() === n.toLowerCase())?.[1];
-  const row = (n: string, open?: (e: React.MouseEvent<HTMLButtonElement>) => void, mark?: string) => { const v = val(n); return (
-    <button key={n} type="button" className="var" onClick={e => (open && !v ? open(e) : v && popAt(e.currentTarget, <Value v={v} />, 420))} onContextMenu={e => { if (open) { e.preventDefault(); open(e as any); } }}><code>{n}</code>{mark && <small>{mark}</small>}<span>{v?.text ?? ''}</span></button>); };
+  const row = (n: string, open?: (e: React.MouseEvent<HTMLButtonElement>) => void, mark?: string, key = n) => { const v = val(n); return (
+    <button key={key} type="button" className="var" onClick={e => (open && !v ? open(e) : v && popAt(e.currentTarget, <Value v={v} />, 420))} onContextMenu={e => { if (open) { e.preventDefault(); open(e as any); } }}><code>{n}</code>{mark && <small>{mark}</small>}<span>{v?.text ?? ''}</span></button>); };
   const mark = { in: t('Eingabe', 'Input'), out: t('Ausgabe', 'Output'), inout: t('Ein/Aus', 'In/out') };
   return (
     <div className="form">
       <header className="tight"><h4>{t('Ein- und Ausgaben', 'Inputs and outputs')}</h4><IconButton icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => {
-        const el = e.currentTarget, n = own.length; let i = 1; while (variableNames(doc!).includes('Eingabe' + i) || variableNames(doc!).includes('Input' + i)) i++;
+        const el = e.currentTarget, n = own.length; let i = 1; const taken = variableNames(doc!).map(x => x.toLowerCase()); while (taken.includes('eingabe' + i) || taken.includes('input' + i)) i++;
         editFlow({ variables: [...own, { name: t('Eingabe', 'Input') + i, direction: 'in', default: '', description: '', sensitive: false }] }); popAt(el, <VarForm i={n} />, 280); }} /></header>
-      {own.map((v, i) => row(v.name, e => popAt(e.currentTarget, <VarForm i={i} />, 280), mark[v.direction]))}
+      {own.map((v, i) => row(v.name, e => popAt(e.currentTarget, <VarForm i={i} />, 280), mark[v.direction], 'v' + i))}
       {!own.length && <p className="none">{t('Werte, die der Flow von außen bekommt oder zurückgibt.', 'Values the flow receives or returns.')}</p>}
       <h4>{t('Variablen im Flow', 'Flow variables')}</h4>
       {[...names, ...extra].map(n => row(n))}
