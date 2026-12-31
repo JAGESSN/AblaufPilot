@@ -532,4 +532,9 @@ public sealed class DateiFixTests : IDisposable
             await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "column=" + column, "op=" + op, "value=" + value), S("excel.save", "file=f.xlsx"), S("excel.clearFilter"), S("excel.save", "file=g.xlsx")); Assert.Equal((column, op, want, "2,3,4,5"), (column, op, Shown("f.xlsx"), Shown("g.xlsx")));
         }
     }
+    [Theory] [InlineData("a,b\r\n1,2\r\n", "3,4")] [InlineData("a\tb\r\n1\t2", "3\t4")] [InlineData("a;b\r\n1;2", "3;4")] [InlineData("", "3;4")] public async Task Csv_append_keeps_the_separator_of_the_file(string before, string want)
+    {
+        File.WriteAllText(_l.At("a.csv"), before); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[3,4]}%", "file=a.csv", "mode=append")); Assert.Equal(want, File.ReadAllLines(_l.At("a.csv"))[^1].TrimStart((char)0xFEFF));
+        await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[5,6]}%", "file=a.csv", "mode=append", "separator=pipe")); Assert.Equal("5|6", File.ReadAllLines(_l.At("a.csv"))[^1]);
+    }
 }

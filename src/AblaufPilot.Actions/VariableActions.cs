@@ -228,22 +228,24 @@ static class Csv
     public static ActionDef CsvOptions(this ActionDef a) => a.Enum("separator", "Trennzeichen", "Separator", "auto|Automatisch|Automatic", "semicolon|Semikolon|Semicolon", "comma|Komma|Comma", "tab|Tabulator|Tab", "pipe|Senkrechter Strich|Pipe").Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names", true);
     public static char Sep(Ctx c) => c.Text("separator") switch { "semicolon" => ';', "comma" => ',', "tab" => '\t', "pipe" => '|', _ => '\0' };
 
+    public static char Detect(string s)
+    {
+        // Separators inside quotes are text, and a quoted title may span lines.
+        var found = new Dictionary<char, int> { [';'] = 0, [','] = 0, ['\t'] = 0, ['|'] = 0 };
+        var inside = false;
+        foreach (var ch in s.TrimStart('\r', '\n'))
+        {
+            if (ch == '"') inside = !inside;
+            else if (!inside && ch == '\n') break;
+            else if (!inside && found.ContainsKey(ch)) found[ch]++;
+        }
+        return found.MaxBy(x => x.Value).Key;
+    }
+
     public static Table Parse(string s, char sep, bool header)
     {
         if (s.Length > 0 && s[0] == (char)0xFEFF) s = s[1..];
-        if (sep == '\0')
-        {
-            // Separators inside quotes are text, and a quoted title may span lines.
-            var found = new Dictionary<char, int> { [';'] = 0, [','] = 0, ['\t'] = 0, ['|'] = 0 };
-            var inside = false;
-            foreach (var ch in s.TrimStart('\r', '\n'))
-            {
-                if (ch == '"') inside = !inside;
-                else if (!inside && ch == '\n') break;
-                else if (!inside && found.ContainsKey(ch)) found[ch]++;
-            }
-            sep = found.MaxBy(x => x.Value).Key;
-        }
+        if (sep == '\0') sep = Detect(s);
         var rows = new List<List<object?>>();
         var row = new List<object?>();
         var cell = new StringBuilder();
