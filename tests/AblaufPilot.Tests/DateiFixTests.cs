@@ -371,6 +371,15 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.insertColumn", "column=C"), all, S("excel.insertColumn", "column=C"), S("excel.deleteColumn", "column=D"), insert, S("excel.insertColumn", "column=B"), all, S("excel.write", "value=4", "cell=A2"), S("excel.deleteRow", "row=9"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1"), S("excel.save", "file=b.xlsx"));
         Assert.Equal(6d, _l.Vars["ExcelData"]); using var b = new XLWorkbook(_l.At("b.xlsx")); var names = b.Worksheet("S").Table("Lager").Fields.Select(f => f.Name).ToList(); Assert.Equal(6, names.Distinct().Count()); Assert.Equal("Menge", names[0]); Assert.Equal(names, b.Worksheet("S").Range("A1:F1").Cells().Select(c => c.GetText()));
     }
+    [Theory] [InlineData("excel.deleteCells", "range=A1:C6", "shift=left", 1)] [InlineData("excel.deleteCells", "range=A1:C6", "shift=up", 1)] [InlineData("excel.deleteColumn", "column=A", "", 3)] [InlineData("excel.deleteRow", "row=1", "", 6)] [InlineData("excel.deleteColumn", "column=B", "", 1)]
+    public async Task Excel_a_filter_goes_with_its_cells(string action, string at, string shift, int times)
+    {
+        using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("A1").InsertData(Enumerable.Range(1, 9).Select(i => new object[] { i, i, i, i })); b.SaveAs(_l.At("a.xlsx")); }
+        var delete = shift.Length > 0 ? S(action, at, shift) : S(action, at);
+        await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.filter", "range=A1:C6", "op=gt", "value=3"), .. Enumerable.Repeat(delete, times), S("excel.save"), S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1"), S("excel.save")]);
+        using var n = new XLWorkbook(_l.At("a.xlsx")); Assert.Equal(at == "column=B", n.Worksheet(1).AutoFilter.IsEnabled); if (at != "column=B") Assert.DoesNotContain(n.Worksheet(1).RowsUsed(XLCellsUsedOptions.All), r => r.IsHidden);
+        using var z = ZipFile.OpenRead(_l.At("a.xlsx")); foreach (var e in z.Entries.Where(e => e.Name.EndsWith(".xml"))) { using var r = new StreamReader(e.Open()); Assert.DoesNotContain("#REF!", r.ReadToEnd()); }
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

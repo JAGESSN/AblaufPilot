@@ -33,6 +33,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         public bool Covers(Area o) => S == o.S && Y1 <= o.Y1 && o.Y2 <= Y2 && X1 <= o.X1 && o.X2 <= X2;
         public bool Has(IXLCell c) => S == c.Worksheet && c.Address is var a && a.RowNumber >= Y1 && a.RowNumber <= Y2 && a.ColumnNumber >= X1 && a.ColumnNumber <= X2;
     }
+    static Area Of(IXLRangeBase r) { var a = r.RangeAddress; return new(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.LastAddress.RowNumber, a.LastAddress.ColumnNumber); }
     /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance. Rows: depends on hidden rows. Missing: names a sheet that does not exist.</summary>
     sealed class FormulaInfo
     {
@@ -55,7 +56,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         var r = new FormulaInfo();
         string Cell(IXLRangeBase g, bool whole = false)
         {
-            var a = g.RangeAddress; r.Areas.Add(new(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.LastAddress.RowNumber, a.LastAddress.ColumnNumber));
+            var a = g.RangeAddress; r.Areas.Add(Of(g));
             return $"'{a.Worksheet!.Name.Replace("'", "''")}'!{a.FirstAddress.ToStringFixed()}:{a.LastAddress.ToStringFixed()}";
         }
         r.Text = Token.Replace(f, m =>
@@ -173,6 +174,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For actions that insert or delete cells. What ClosedXML would adjust wrongly is worked out before and set afterwards.</summary>
     public void Shift(Action a, IXLRangeBase at, bool left, bool insert = false)
     {
+        if (!insert && at.Worksheet.AutoFilter is { IsEnabled: true } f && Of(at).Covers(Of(f.Range))) f.Clear(); // it would be saved with a broken range
         Moved(); var after = Adjust(at, left, insert);
         try { a(); if (insert && left) NameColumns(at.Worksheet); } finally { foreach (var set in after) set(); }
     }
@@ -188,7 +190,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>Prepares formulas for inserting or deleting at these cells, where ClosedXML makes mistakes: references to deleted cells would point to their neighbours, whole columns and rows would not grow, array formulas would become normal ones, and names would keep only their cell references. Returns what sets them right afterwards.</summary>
     List<Action> Adjust(IXLRangeBase at, bool left, bool insert)
     {
-        var a = at.RangeAddress; var d = new Area(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.LastAddress.RowNumber, a.LastAddress.ColumnNumber);
+        var d = Of(at);
         var beyond = left ? d with { X2 = XLHelper.MaxColumnNumber } : d with { Y2 = XLHelper.MaxRowNumber };
         var open = new List<string>(); var tables = d.S.Tables.Any(); IXLWorksheet? spare = null; var after = new List<Action>(); var taken = new List<IXLCell>();
         foreach (var c in wb.Worksheets.SelectMany(s => s.CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula)).ToList())
