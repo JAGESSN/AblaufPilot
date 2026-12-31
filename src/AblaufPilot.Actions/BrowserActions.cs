@@ -119,7 +119,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
     static async Task End(Process? p, string profile)
     {
         try { p?.Kill(true); using var t = new CancellationTokenSource(5000); if (p is not null) await p.WaitForExitAsync(t.Token); } catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception or AggregateException) { }
-        for (var i = 0; i < 10 && Directory.Exists(profile); i++) try { Directory.Delete(profile, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(200); }
+        for (var i = 0; i < 50 /* a busy PC needs a while to let go of the files */ && Directory.Exists(profile); i++) try { Directory.Delete(profile, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(200); }
     }
 }
 

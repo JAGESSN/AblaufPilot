@@ -119,6 +119,11 @@ public sealed class WebFixTests : IDisposable
         File.WriteAllText(_l.At("t.txt"), "a\r\nb");
         await _l.Ok(Open(Page("<textarea id=t></textarea>")), S("file.read", "file=t.txt"), S("browser.fill", "element=#t", "text=%FileContents%", "mode=type"), S("browser.get", "element=#t", "what=value")); Assert.Equal("a\nb", _l["AttributeValue"]);
     }
+    [Fact] public async Task A_download_may_open_a_new_tab()
+    {
+        var u = Serve((c, _) => { if (c.Request.Url!.AbsolutePath != "/d") return Say(c, "<a id=d target=_blank href=/d>Laden</a>"); c.Response.AddHeader("Content-Disposition", "attachment; filename=a.txt"); return Say(c, "inhalt", "application/octet-stream"); });
+        await _l.Ok(Open(u), S("browser.download", "element=#d", "folder=" + _l.Dir, "timeout=6")); Assert.Equal("inhalt", File.ReadAllText(_l.At("a.txt")));
+    }
     [Fact] public async Task Large_files_can_be_uploaded()
     {
         using (var f = File.Create(_l.At("gross.bin"))) f.SetLength(60L << 20);
@@ -128,6 +133,11 @@ public sealed class WebFixTests : IDisposable
     {
         await _l.Ok(Open(Page("<style>input{display:none}</style><input type=checkbox id=a><label for=a>A</label><input type=radio id=wahl><label for=wahl>R</label>")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "timeout=3"), S("browser.radio", "element=#wahl", "timeout=3"), S("browser.js", "code=() => a.checked + ' ' + wahl.checked")); Assert.Equal("true true", _l["Result"]);
         await _l.Ok(Open(_l.At("s.html")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "state=off", "timeout=3"), S("browser.js", "code=() => a.checked")); Assert.Equal("False", _l["Result"]);
+    }
+    [Fact] public async Task Waiting_survives_a_page_that_keeps_reloading()
+    {
+        var n = 0; var u = Serve((c, _) => Say(c, ++n < 60 ? "<body>warte<script>setTimeout(() => location.href = '/?' + Math.random(), 5)</script>" : "<b id=da>fertig</b>"));
+        for (var i = 0; i < 3; i++) { n = 0; await _l.Ok(Open(u), S("browser.wait", "element=#da", "timeout=20"), S("browser.get", "element=#da")); Assert.Equal("fertig", _l["AttributeValue"]); }
     }
 
     static List<string> Seen(Take t) { var r = t.Done(); return r.Steps.Select(s => s.Action + " " + r.Elements.FirstOrDefault(e => e.Name == s.Params.GetValueOrDefault("element"))?.Selector + " " + (s.Params.GetValueOrDefault("text") ?? s.Params.GetValueOrDefault("option") ?? s.Params.GetValueOrDefault("kind"))).ToList(); }
@@ -177,5 +187,12 @@ public sealed class WebFixTests : IDisposable
         Assert.Equal("2026-12-31|2026-12-31T08:05|08:05|", _l["Result"]);
         await _l.Ok(Open(_l.At("s.html")), S("browser.fill", "element=#d", "text=2026-12-31"), S("browser.fill", "element=#u", "text=08:05:07"), S("browser.js", "code=() => [d.value, u.value].join('|')")); Assert.Equal("2026-12-31|08:05:07", _l["Result"]);
         Assert.Contains("kein Datum", await _l.Fails(Open(_l.At("s.html")), S("browser.fill", "element=#d", "text=bald")));
+    }
+    [Fact] public async Task An_invisible_browser_removes_its_profile_even_when_files_are_free_late()
+    {
+        var b = await BrowserRef.Launch("edge", "", true, false, default);
+        var profile = (string)typeof(BrowserRef).GetField("_tempProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(b)!;
+        var held = new FileStream(Path.Combine(profile, "belegt"), FileMode.Create, FileAccess.Write, FileShare.None); _ = Task.Delay(4000).ContinueWith(_ => held.Dispose());
+        await b.DisposeAsync(); Assert.False(Directory.Exists(profile));
     }
 }
