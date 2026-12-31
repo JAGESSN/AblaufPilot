@@ -35,7 +35,8 @@ public static class Validator
             {
                 foreach (var s in steps)
                 {
-                    if (reg.Find(s.Action)?.Shape == Shape.Label && s.Disabled != true && !labels.Add(s.Params.GetValueOrDefault("name", "")))
+                    if (s.Disabled == true) continue;
+                    if (reg.Find(s.Action)?.Shape == Shape.Label && !labels.Add(s.Params.GetValueOrDefault("name", "")))
                         issues.Add(new("error", sub.Name, s.Id, "name", L.T("Diese Sprungmarke gibt es doppelt.", "This label exists twice.")));
                     if (s.Children is { } c) Labels(c);
                 }

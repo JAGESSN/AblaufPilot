@@ -296,4 +296,9 @@ public sealed class KernFixTests : IDisposable
     }
     // ---- validator
     [Fact] public void A_note_may_contain_anything() => Assert.Empty(Validator.Check(Reg, F(S("flow.comment", "text=19% MwSt, früher %Alt%"), S("flow.region", "name=50% Rabatt")), []));
+    [Fact] public void A_label_in_a_disabled_block_does_not_count()
+    {
+        Step old = S("flow.region", "name=alt").With(S("flow.label", "name=L")), on = S("flow.region", "name=neu").With(S("flow.label", "name=L")); old.Disabled = true;
+        Assert.Empty(Validator.Check(Reg, F(old, S("flow.label", "name=L"), S("flow.goto", "label=L")), [])); Assert.NotEmpty(Validator.Check(Reg, F(on, S("flow.label", "name=L")), []));
+    }
 }
