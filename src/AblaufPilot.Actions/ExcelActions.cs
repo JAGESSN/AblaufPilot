@@ -474,8 +474,13 @@ static class ExcelActions
         // The library ignores the sheet and takes the active one.
         if (Regex.Match(t, "^(?:'((?:[^']|'')+)'|([^'!]+))!([^!]+)$") is { Success: true } m) { s = SheetOf(X(c).Book, (m.Groups[1].Value + m.Groups[2].Value).Replace("''", "'")); t = m.Groups[3].Value; }
         FlowException Bad(Exception? e) => new(L.T($"„{t}“ ist kein gültiger Bereich. Beispiele: B2, A1:C10", $"\"{t}\" is not a valid range. Examples: B2, A1:C10"), e);
-        try { return s.Range(t) ?? throw Bad(null); }
-        catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException) { throw Bad(e); }
+        if (Regex.IsMatch(t, @"(^|:)\$?[A-Za-z]{1,3}\$?0+(:|$)")) throw Bad(null); // the library takes row 0 for row 1
+        try
+        {
+            var r = s.Range(t) ?? throw Bad(null); IXLAddress a = r.RangeAddress.FirstAddress, b = r.RangeAddress.LastAddress;
+            return a.RowNumber <= b.RowNumber && a.ColumnNumber <= b.ColumnNumber ? r : r.Worksheet.Range(Math.Min(a.RowNumber, b.RowNumber), Math.Min(a.ColumnNumber, b.ColumnNumber), Math.Max(a.RowNumber, b.RowNumber), Math.Max(a.ColumnNumber, b.ColumnNumber));
+        }
+        catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException or OverflowException) { throw Bad(e); }
     }
     /// <summary>Whole columns or rows end where the data ends, otherwise A:A means a million rows.</summary>
     static IXLRange Data(Ctx c)

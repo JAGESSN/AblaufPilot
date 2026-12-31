@@ -507,4 +507,11 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal(("D", "[7,8,\"D\"]", "[1,\"\",\"\",1]"), (_l["D"], Val.ToJson(((Table)_l.Vars["ExcelData"]!).Rows[0][1..]), Val.ToJson(((Table)_l.Vars["ExcelData"]!).Rows[1]))); Assert.Single(((Table)_l.Vars["S"]!).Rows.SelectMany(r => r), v => !Val.IsEmpty(v));
         Assert.Contains("Alte Daten", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.read", "range=Fehlt!A1")));
     }
+    string Cells(string v = "ExcelData") => Val.ToJson(((Table)_l.Vars[v]!).Rows.ToList<object?>());
+    [Fact] public async Task Excel_row_zero_is_an_error_and_ranges_may_be_reversed()
+    {
+        Book(("A1", 1, null), ("B1", 2, null), ("A2", 3, null), ("B2", 4, null));
+        foreach (var r in new[] { "A0", "$A$0", "A0:B2", "A1:B0", "A1048577" }) Assert.Contains("kein gültiger Bereich", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=weg", "cell=" + r)));
+        foreach (var r in new[] { "B2:A1", "A2:B1", "B1:A2" }) { await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=" + r)); Assert.Equal("[[1,2],[3,4]]", Cells()); }
+    }
 }
