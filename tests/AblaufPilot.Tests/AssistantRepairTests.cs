@@ -305,4 +305,10 @@ public class AssistantRepairTests
     [InlineData("%L + CurrentItem['Name']%")]
     public void Texts_are_collected_line_by_line(string value) =>
         Assert.Contains("text.append{text=%L%|line=%CurrentItem['Name']%}", Show(AiFlow.Read("""{"steps":[{"action":"file.readCsv","params":{"file":"C:\\k.csv"}},{"action":"var.set","params":{"name":"L","value":""}},{"action":"loop.foreach","params":{"list":"%CSVTable%"},"steps":[{"action":"var.set","params":{"name":"L","value":"VALUE"}}]},{"action":"dialog.message","params":{"text":"%L%"}}],"text":""}""".Replace("VALUE", value), [], [], true, @"Zeig alle Namen aus C:\k.csv").Answer.Steps));
+
+    [Theory]
+    [InlineData("h.txt")]
+    [InlineData("neu.txt")]
+    public void A_file_written_back_gets_no_extra_line(string to) =>
+        Assert.Contains("newline=false", Show(AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\h.txt"}},{"action":"text.replace","params":{"text":"%FileContents%","find":"a","with":"b"}},{"action":"file.write","params":{"file":"C:\\TO","text":"%Replaced%"}}],"text":""}""".Replace("TO", to), [], [], true, @"Ersetze in C:\h.txt a durch b, nach C:\" + to).Answer.Steps));
 }
