@@ -38,7 +38,7 @@ AblaufPilot recalculates formulas itself as soon as their cells change. There ar
 - Newer functions such as `XLOOKUP`, `FILTER` and `LAMBDA`, and formulas across several sheets (`Jan:Dec!A1`), keep the result of the last save in Excel. If something they depend on changes, or if you insert or delete rows, columns or sheets, reading them gives an error. Open and save the workbook in Excel once in that case.
 - Results of `INDIRECT` and `OFFSET` always come from the last save in Excel. After a change, the log points this out once.
 
-If you delete cells a formula refers to, it shows `#REF!`, as in Excel.
+If you delete cells a formula refers to, it shows `#REF!`, as in Excel. The same goes for a deleted sheet, even if a new sheet gets the same name later. The last data row of an Excel table cannot be deleted, only cleared.
 
 Find and replace skips cells with such formulas and names them in the log.
 
