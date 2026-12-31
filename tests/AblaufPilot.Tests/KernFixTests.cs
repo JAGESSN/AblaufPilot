@@ -280,4 +280,11 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("text.fromNumber", "number=1.005"), S("var.truncate", "value=2.675", "mode=round").To("TruncatedValue", "R"), S("var.truncate", "value=%19.99 * 100%").To("TruncatedValue", "G"), S("var.truncate", "value=%0.29 * 100%", "mode=decimal").To("TruncatedValue", "N"));
         Assert.Equal(("1,01", "2.68", "1999", "0"), (_l["FormattedNumber"], _l["R"], _l["G"], _l["N"]));
     }
+    [Theory] [InlineData("%0.1 + 0.2 = 0.3%", true)] [InlineData("%0.1 + 0.2 > 0.3%", false)] [InlineData("%0.1 + 0.2 <= '0.3'%", true)] [InlineData("%0.1 + 0.2 - 0.3 = 0%", true)] [InlineData("%0.3 = 0.30000001%", false)] [InlineData("%123456789012345 = 123456789012346%", false)] [InlineData("%9007199254740991 = 9007199254740990%", false)] [InlineData("%contains([0.1 + 0.2], 0.3)%", true)]
+    public void Numbers_that_look_equal_are_equal(string t, bool want) => Assert.Equal(want, Ev(t));
+    [Fact] public async Task A_loop_in_tenths_ends_in_time()
+    {
+        await _l.Ok(S("var.set", "name=S", "value=0"), S("var.set", "name=N", "value=0"), S("loop.while", "left=%S%", "op=lt", "right=1").With(S("var.increase", "name=S", "by=0.1"), S("var.increase", "name=N"))); Assert.Equal("10", _l["N"]);
+        await _l.Ok(S("var.set", "name=L", "value=%[0.1 + 0.2, 0.3]%"), S("list.distinct", "list=L"), S("list.subtract", "first=%[0.1 + 0.2]%", "second=%[0.3]%")); Assert.Single((List<object?>)_l.Vars["L"]!); Assert.Empty((List<object?>)_l.Vars["ListDifference"]!);
+    }
 }

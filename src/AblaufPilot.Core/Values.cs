@@ -165,7 +165,7 @@ public static partial class Val
 
     /// <summary>A double carries noise behind its 15th digit: 1.005 is stored as 1.00499… and 0.29 * 100 as 28.999… As a decimal it is what people see.</summary>
     static bool Exact(double d, out decimal m) { var ok = d == 0 || Math.Abs(d) is >= 1e-13 and < 1e15; m = ok ? (decimal)d : 0; return ok; }
-    public static double Clean(double d) => Exact(d, out var m) ? (double)m : d;
+    public static double Clean(double d) => Exact(d, out var m) ? (double)m : Math.Abs(d) < 5e-16 ? 0 : d; // what is left of 0.1 + 0.2 - 0.3 is nothing
     public static double Round(double d, int digits = 0) => Exact(d, out var m) ? (double)Math.Round(m, digits, MidpointRounding.AwayFromZero) : Math.Round(d, digits, MidpointRounding.AwayFromZero);
     public static string Show(double d, string format, CultureInfo c) => Exact(d, out var m) ? m.ToString(format, c) : d.ToString(format, c);
 
@@ -277,7 +277,7 @@ public static partial class Val
     {
         if (a is SecretText || b is SecretText) return AreEqual(Bare(a), Bare(b), ignoreCase);
         if (a is bool || b is bool) { try { return ToBool(a) == ToBool(b); } catch (FlowException) { return false; } }
-        if ((a is double || b is double) && TryNum(a, out var x) && TryNum(b, out var y)) return x == y;
+        if ((a is double || b is double) && TryNum(a, out var x) && TryNum(b, out var y)) return Clean(x) == Clean(y);
         if (a is DateTime || b is DateTime) { try { return ToDate(a) == ToDate(b); } catch (FlowException) { return false; } }
         return string.Equals(Raw(a), Raw(b), ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
@@ -289,7 +289,7 @@ public static partial class Val
             try { return Compare(Bare(a), Bare(b)); }
             catch (FlowException) { throw new FlowException(L.T("Der geheime Wert lässt sich nicht mit einem Datum vergleichen.", "The secret value cannot be compared with a date.")); }
         if (IsEmpty(a) != IsEmpty(b) && Order(IsEmpty(a) ? b : a).Rank is 1 or 2) return null;
-        if (TryNum(a, out var x) && TryNum(b, out var y)) return x.CompareTo(y);
+        if (TryNum(a, out var x) && TryNum(b, out var y)) return Clean(x).CompareTo(Clean(y));
         if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
     }
@@ -304,7 +304,7 @@ public static partial class Val
     public static int Hash(object? v)
     {
         var o = Order(v);
-        return o.Rank < 3 ? o.Num.GetHashCode() : bool.TryParse(o.Text, out var b) ? (b ? 1d : 0d).GetHashCode() : o.Text.ToUpperInvariant().GetHashCode();
+        return o.Rank < 3 ? Clean(o.Num).GetHashCode() : bool.TryParse(o.Text, out var b) ? (b ? 1d : 0d).GetHashCode() : o.Text.ToUpperInvariant().GetHashCode();
     }
 
     /// <summary>Order for sorting: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
