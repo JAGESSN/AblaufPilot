@@ -317,7 +317,7 @@ public static partial class AiFlow
                         Set(s, Flat(c.Steps).First(x => x.Action == s.Action).Params, No); s.Outputs ??= made[own].Outputs; count += made.Count - 1;
                         l.InsertRange(at + 1, made[(own + 1)..]); l.InsertRange(at, made[..own]); break;
                     }
-                    if (made is [{ Children: not null } shell] && s.Children is null && !Takes.IsMatch(wish) && All(shell.Children).All(x => x.Action != s.Action)) { No("step " + c.Step + " (" + s.Action + ") would be gone. To let it depend on a condition or repeat it, use wrap with step " + c.Step + "."); break; }
+                    if (made is [{ Children: not null } shell] && s.Children is null && (!Takes.IsMatch(wish) || Skips.IsMatch(wish)) && All(shell.Children).All(x => x.Action != s.Action)) { No("step " + c.Step + " (" + s.Action + ") would be gone. To let it depend on a condition or repeat it, use wrap with step " + c.Step + "."); break; }
                     if (made is not [var only] || only.Action != s.Action) if (!Takes.IsMatch(wish) && !Turns.IsMatch(wish)) { No("nothing in the request says that step " + c.Step + " goes away. Use insert to add steps next to it."); break; }
                     if (s.Children is { Count: > 0 } lost && !Takes.IsMatch(wish) && made.All(x => x.Children is null)) { No("step " + c.Step + " holds " + All(lost).Count() + " more steps that would be gone. Leave it, and use insert for what is new."); break; }
                     // A second condition comes on top of the first one, unless the wish is about changing it.

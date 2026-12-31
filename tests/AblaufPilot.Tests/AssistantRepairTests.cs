@@ -241,4 +241,12 @@ public class AssistantRepairTests
         var l = Change(o, wish, """{"do":"insert","place":"after","step":3,"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Extension%","op":"OP","right":".pdf"},"steps":[{"action":"file.rename","params":{"files":"%CurrentItem%","mode":"replace","text":"a","with":"a"}}]}]}""".Replace("OP", op)).Steps;
         Assert.Equal(order, Order(l)); Assert.Equal(then, l[1].Children![0].Params.GetValueOrDefault("op") ?? "eq");
     }
+
+    [Fact]
+    public void Skipping_one_entry_never_loses_the_step()
+    {
+        var o = Open(S("a", "file.read", @"file=C:\n.txt|as=list"), S("b", "loop.foreach", "list=%FileContents%", S("c", "file.write", @"file=C:\p.txt|text=%CurrentItem%|mode=append")));
+        var (l, wrong) = Change(o, "Skip the name Ben", """{"do":"replace","step":3,"steps":[{"action":"if.if","params":{"left":"%CurrentItem%","op":"eq","right":"Ben"},"steps":[{"action":"flow.log","params":{"text":"Ben"}}]}]}""");
+        Assert.NotEmpty(wrong); Assert.Contains("c", Order(l));
+    }
 }
