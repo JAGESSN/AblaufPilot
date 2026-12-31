@@ -153,6 +153,15 @@ public sealed class WebFixTests : IDisposable
         var r = await Record(Page("<select id=s multiple><option>a<option>b<option>c</select>"), p => p.SelectOptionAsync("#s", ["a", "c"])); Assert.Equal("browser.select #s", r.Single()[..17]);
         await _l.Ok(Open(_l.At("s.html")), S("browser.select", "element=#s", "option=" + r[0][18..]), S("browser.js", "code=() => [...s.selectedOptions].map(o => o.label).join()")); Assert.Equal("a,c", _l["Result"]);
     }
+    [Fact] public async Task A_question_of_the_page_stays_open_while_recording()
+    {
+        await using var b = await BrowserRef.Launch("edge", Page("<button onclick=\"document.title = confirm('Sicher?')\">Weg</button>"), true, false, default);
+        // A second connection plays the person who answers a little later.
+        var profile = (string)typeof(BrowserRef).GetField("_tempProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(b)!;
+        var person = (await BrowserRef.TryConnect(profile))!.Contexts[0].Pages[0]; person.Dialog += async (_, d) => { await Task.Delay(1500); try { await d.AcceptAsync(); } catch (Microsoft.Playwright.PlaywrightException) { } };
+        await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(new Take([])));
+        await b.Page.ClickAsync("button"); await Task.Delay(500); Assert.Equal("true", await b.Page.TitleAsync());
+    }
     [Fact] public async Task Text_typed_last_is_recorded()
     {
         await using var b = await BrowserRef.Launch("edge", Page("<input id=i><input id=k type=password>"), true, false, default);

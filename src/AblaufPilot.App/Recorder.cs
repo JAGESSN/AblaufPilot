@@ -234,6 +234,7 @@ static class Recorder
         var script = $"window.__apMode = '{mode}'; window.__apNext = '{Guid.NewGuid():N}';\n" + Script;
         async Task Hook(IPage p)
         {
+            p.Dialog += (_, _) => { }; // with nobody listening, Playwright answers every question with "Cancel"
             try
             {
                 await p.ExposeBindingAsync("__ap", async (BindingSource s, string j) => { await got(s.Frame, JsonDocument.Parse(j).RootElement); return true; });
