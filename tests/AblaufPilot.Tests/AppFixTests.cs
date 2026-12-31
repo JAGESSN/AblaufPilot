@@ -83,4 +83,11 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Settings.Level = "free";
         Assert.Contains("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector = w.Selector }));
     }
+
+    [Fact] public async Task A_huge_error_does_not_bloat_the_history()
+    {
+        Save("A", S("flow.throw", "message=" + new string('x', 1_000_000)));
+        await Runs.TryStart("A", new(), "@schedule")!;
+        Assert.InRange(new FileInfo(Paths.In("history.json")).Length, 10, 20_000);
+    }
 }

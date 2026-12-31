@@ -28,6 +28,8 @@ public static class History
     public static List<Past> All() { lock (Gate) return Paths.Read<List<Past>>(FileName); }
     public static void Add(Past p)
     {
+        // An error may quote a whole web page or file. The full text stands in the log of the run.
+        if (p.Error is { Length: > 2000 } all) p = p with { Error = all[..2000] + "…" };
         lock (Gate)
             // A run must not fail because of its history. Backups and virus scanners hold the file only for a moment.
             for (var i = 0; i < 5; i++)
