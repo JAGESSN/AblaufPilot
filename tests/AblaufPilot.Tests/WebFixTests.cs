@@ -137,4 +137,11 @@ public sealed class WebFixTests : IDisposable
         await using var b = await BrowserRef.Launch("edge", url, true, false, default);
         var t = new Take([]); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t)); await act(b.Page); return await Settled(t);
     }
+    [Fact] public async Task A_button_that_vanishes_with_the_click_keeps_its_name() =>
+        Assert.Equal(["browser.click button:text-is(\"Akzeptieren\") "], await Record(Page("<div><button onclick='this.parentNode.remove()'>Akzeptieren</button></div>"), p => p.ClickAsync("button")));
+    [Fact] public async Task A_link_to_the_next_page_keeps_its_name()
+    {
+        var u = Serve((c, _) => Say(c, c.Request.Url!.AbsolutePath == "/2" ? "<p>zwei</p>" : "<p><a id=weiter href=/2>Weiter</a></p>"));
+        for (var i = 0; i < 5; i++) Assert.Equal(["browser.click #weiter "], await Record(u, p => p.ClickAsync("a")));
+    }
 }

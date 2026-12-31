@@ -197,7 +197,10 @@ static class Recorder
           const pathOf = e => { const p = []; for (; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) { if (e.id && !odd(e.id)) { p.unshift('#' + esc(e.id)); break; } const same = e.parentElement ? [...e.parentElement.children].filter(x => x.tagName === e.tagName) : [e]; p.unshift(e.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(e) + 1) + ')' : '')); } return p.join(' > '); };
           const tries = e => { const t = e.tagName.toLowerCase(), r = []; if (e.id && !odd(e.id)) r.push('#' + esc(e.id)); for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'title', 'alt']) { const v = e.getAttribute(a); if (v && v.length < 80 && !odd(v)) r.push(t + '[' + a + '=' + q(v) + ']'); } const x = text(e); if (['a', 'button', 'label', 'summary', 'li', 'td', 'h1', 'h2', 'h3', 'span'].includes(t) && x && x.length < 60 && e.tagName !== 'INPUT') r.push(t + ':text-is(' + q(x) + ')'); r.push(pathOf(e)); return r; };
           const nameOf = e => { let l = e.labels && e.labels[0]; if (l) { l = l.cloneNode(true); l.querySelectorAll('select, textarea, button').forEach(x => x.remove()); l = l.textContent.trim().replace(/\s+/g, ' '); } return (l || e.getAttribute('aria-label') || e.placeholder || (e.matches('input,select,textarea') ? e.name : '') || text(e) || e.id || e.tagName.toLowerCase()).slice(0, 40).trim(); };
-          const send = (kind, e, o) => window.__ap(JSON.stringify({ kind, tries: tries(e), name: nameOf(e), ...o }));
+          // Checked right now too, because the click may remove the element. A text counts as Playwright's :text-is does.
+          const flat = e => e.textContent.trim().replace(/\s+/g, ' ');
+          const one = (s, e) => { try { const r = e.getRootNode(), m = s.match(/^([a-z0-9]+):text-is\(/), x = text(e), is = y => flat(y) === x && ![...y.children].some(k => flat(k) === x); return m ? is(e) && [...r.querySelectorAll(m[1])].filter(is).length === 1 : r.querySelectorAll(s).length === 1; } catch { return false; } };
+          const send = (kind, e, o) => { const all = tries(e); return window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ...o })); };
           const near = e => e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
           on('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); });
@@ -244,8 +247,10 @@ static class Recorder
     static async Task<string> Best(IFrame p, JsonElement m)
     {
         var all = m.GetProperty("tries").EnumerateArray().Select(x => x.GetString()!).ToList();
-        foreach (var s in all) try { if (await p.Locator(s).CountAsync() == 1) return s; } catch (PlaywrightException) { }
-        return all[^1];
+        var gone = true;
+        foreach (var s in all.SkipLast(1)) try { var n = await p.Locator(s).CountAsync(); if (n == 1) return s; gone &= n == 0; } catch (PlaywrightException) { }
+        // Nothing left of it, so the page was right about it when it was clicked.
+        return gone && m.TryGetProperty("now", out var now) ? now.GetString()! : all[^1];
     }
 
     public static async Task<UiElement?> PickWeb(string url)
