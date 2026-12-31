@@ -399,6 +399,13 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteRow", "row=3"), delete.Err("continue"), S("excel.read", "range=A1:C2"), S("excel.save"), S("excel.open", "file=a.xlsx"), S("excel.read", "range=E1").To("ExcelData", "E"));
         Assert.Equal(["Menge", 1d], Column()); Assert.Equal(1d, _l.Vars["E"]); await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteCells", "range=A1:C3", "shift=up"));
     }
+    [Fact] public async Task Excel_formulas_are_calculated_after_a_sheet_is_deleted()
+    {
+        TableBook(("S!H1", "SUM(Lager[Menge])"), ("S!H2", "T!A1+1"), ("T!A1", "TODAY()*0+A2"));
+        using (var b = new XLWorkbook(_l.At("a.xlsx"))) { var s = b.AddWorksheet("X"); s.Cell("A1").FormulaA1 = "S!H2+1"; s.Cell("A2").FormulaA1 = "SUM(S:T!A2)"; s.Cell("A3").FormulaA1 = "SUM(Lager[Menge])"; b.SaveAs(_l.At("a.xlsx")); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=2", "cell=A2"), S("excel.read", "range=H1:H2"), S("excel.deleteSheet", "sheet=X"), S("excel.write", "value=5", "cell=A3"), S("excel.read", "range=H1:H2"), S("excel.save"), S("excel.read", "range=H1").To("ExcelData", "H")); Assert.Equal([7d, 1d], Column()); Assert.Equal(7d, _l.Vars["H"]);
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=S"), S("excel.write", "value=5", "cell=A2"), S("excel.read", "range=A1"), S("excel.addSheet", "name=Y"), S("excel.write", "value=6", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1").To("ExcelData", "H")); Assert.Equal((5d, 5d), (_l.Vars["ExcelData"], _l.Vars["H"]));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

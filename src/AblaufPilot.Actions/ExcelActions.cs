@@ -146,7 +146,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For deleting a sheet. ClosedXML leaves the formulas as they are, and they would take a new sheet of that name for the old one.</summary>
     public void Drop(IXLWorksheet s)
     {
-        Moved(); var formulas = Formulas().Where(c => c.Worksheet != s).ToList(); Forget();
+        Moved(); Forget(); var formulas = wb.Worksheets.Where(w => w != s).SelectMany(w => w.CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula)).ToList();
         string Cut(string f) => Token.Replace(f, m =>
         {
             string G(string g) => m.Groups[g].Value; var ends = SheetIn(m).Split(':');
@@ -162,7 +162,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             if (!c.HasArrayFormula) c.FormulaA1 = f; else if (c.FormulaReference.FirstAddress.Equals(c.Address)) c.Worksheet.Range(c.FormulaReference).FormulaArrayA1 = f;
         }
         foreach (var n in wb.DefinedNames.Concat(wb.Worksheets.SelectMany(w => w.DefinedNames)).ToList()) if (Cut(n.RefersTo) is var f && f != n.RefersTo) n.RefersTo = f;
-        s.Delete();
+        s.Delete(); Moved();
     }
     public void Changed(IXLRangeBase r, bool formulas = true) { var a = r.RangeAddress; Changed(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.RowSpan, a.ColumnSpan); if (formulas) FormulasChanged(); }
     public void FormulasChanged() { _formulas = null; _settled = false; }
