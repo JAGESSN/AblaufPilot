@@ -93,6 +93,13 @@ public sealed class SystemFixTests : IDisposable
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(int.Parse(_l["Id"])));
     }
 
+    [Fact] public async Task VBScript_and_JScript_return_their_output_and_code()
+    {
+        await _l.Ok(S("script.vbs", "code=WScript.Echo \"Grüße €\"\nWScript.StdErr.WriteLine \"Fehler ü\"\nWScript.StdOut.WriteLine \"zwei\"\nWScript.Quit 3", "fail=false"));
+        Assert.Equal(("Grüße €\nzwei", "Fehler ü", "3"), (_l["ScriptOutput"], _l["ScriptError"], _l["ExitCode"]));
+        await _l.Ok(S("script.js", "code=WScript.Echo(\"Hallo Łódź\");")); Assert.Equal("Hallo Łódź", _l["ScriptOutput"]);
+        Assert.Contains("zu lange", await _l.Fails(S("script.vbs", "code=WScript.Sleep 60000", "timeout=1")));
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.

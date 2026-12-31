@@ -345,7 +345,8 @@ static class ScriptActions
     static ActionDef Script(this ActionDef a, string sample) => a.P("code", "code", "Skript (%Variable% wird ersetzt, %% ergibt %)", "Script (%Variable% is replaced, %% gives %)", true, sample).P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0").Bool("fail", "Bei Fehlercode abbrechen", "Fail on error exit code", true)
         .Out("ScriptOutput", "Ausgabe", "Output").Out("ScriptError", "Fehlerausgabe", "Error output").Out("ExitCode", "Exitcode", "Exit code");
 
-    static async Task Run(Ctx c, string exe, Func<string, IEnumerable<string>> args, string ext, Encoding fileEnc, Encoding outEnc, string before = "")
+    /// <param name="files">The command writes its output to the files !APOUT! and !APERR! instead.</param>
+    static async Task Run(Ctx c, string exe, Func<string, IEnumerable<string>> args, string ext, Encoding fileEnc, Encoding outEnc, string before = "", bool files = false)
     {
         var f = Path.Combine(Path.GetTempPath(), "AblaufPilot-" + Guid.NewGuid().ToString("N") + ext);
         var dir = c.Text("folder").Length > 0 ? c.Path("folder") : c.Runner.Host.FlowDir(c.Runner.Flow.Name);
@@ -356,6 +357,7 @@ static class ScriptActions
             var psi = new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = outEnc, StandardErrorEncoding = outEnc };
             foreach (var a in args(f)) psi.ArgumentList.Add(a);
             psi.Environment["PYTHONUTF8"] = "1";
+            if (files) foreach (var (k, v) in new[] { ("APFILE", f), ("APOUT", f + ".out"), ("APERR", f + ".err") }) psi.Environment[k] = $"\"{v}\"";
             using var p = Process.Start(psi)!;
             p.StandardInput.Close();
             StringBuilder o = new(), e = new();
@@ -382,20 +384,23 @@ static class ScriptActions
                 c.Ct.ThrowIfCancellationRequested();
                 throw new FlowException(L.T("Das Skript hat zu lange gebraucht und wurde beendet.", "The script took too long and was stopped."));
             }
+            if (files) foreach (var (to, x) in new[] { (o, f + ".out"), (e, f + ".err") })
+                if (File.Exists(x)) { using var r = new StreamReader(new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), outEnc); var all = await r.ReadToEndAsync(c.Ct); lock (to) to.Append(all); }
             string so, se;
             lock (o) so = o.ToString().ReplaceLineEndings("\n").TrimEnd('\n');
             lock (e) se = e.ToString().ReplaceLineEndings("\n").Trim();
             c.Out("ScriptOutput", so); c.Out("ScriptError", se); c.Out("ExitCode", (double)p.ExitCode);
             if (p.ExitCode != 0 && c.Bool("fail")) throw new FlowException(L.T($"Das Skript endete mit Code {p.ExitCode}. ", $"The script ended with code {p.ExitCode}. ") + Val.Short(se.Length > 0 ? se : so, 600));
         }
-        finally { try { File.Delete(f); } catch (IOException) { } }
+        finally { foreach (var x in files ? [f, f + ".out", f + ".err"] : new[] { f }) for (var i = 0; i < 20; i++) try { File.Delete(x); break; } catch (IOException) { await Task.Delay(50); } } // a stopped program lets go a little later
     }
 
     static string Sys(string rel) => Path.Combine(Environment.SystemDirectory, rel);
     static async Task Wsh(Ctx c, string engine, string dll, string ext)
     {
         if (!File.Exists(Sys("cscript.exe")) || !File.Exists(Sys(dll))) throw new FlowException(L.T($"{engine} ist in diesem Windows nicht installiert (optionales Feature).", $"{engine} is not installed in this Windows (optional feature)."));
-        await Run(c, Sys("cscript.exe"), f => ["//nologo", "//U", "//E:" + engine, f], ext, Encoding.Unicode, Encoding.Unicode);
+        // With //U WScript.Echo fails on a pipe and ends the script without a message, only files work. cmd replaces !names! last, so any path is safe.
+        await Run(c, Sys("cmd.exe"), _ => ["/d", "/v:on", "/c", Sys("cscript.exe"), "//nologo", "//U", "//E:" + engine, "!APFILE!", ">!APOUT!", "2>!APERR!"], ext, Encoding.Unicode, Encoding.Unicode, files: true);
     }
     static string Python(string given)
     {
