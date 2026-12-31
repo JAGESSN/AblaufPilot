@@ -19,6 +19,7 @@ static class FileActions
             if (s.Length == 0) continue;
             var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(s), dir);
             var name = Path.GetFileName(full);
+            if (name.IndexOfAny(['*', '?']) >= 0) NeedDir(Path.GetDirectoryName(full)!);
             if (name.IndexOfAny(['*', '?']) >= 0) res.AddRange(Directory.GetFiles(Path.GetDirectoryName(full)!, name));
             else if (File.Exists(full)) res.Add(full);
             else throw new FlowException(L.T($"Datei nicht gefunden: {full}", $"File not found: {full}"));
@@ -135,7 +136,7 @@ static class FileActions
         g.Add("info", "Datei-Informationen lesen", "Get file info").P("file", "file", "Datei", "File", true).Out("File", "Datei", "File").Find("größe datum pfad teil part").Do(c => c.Out("File", new FileItem(c.Path("file"))));
         g.Add("pathPart", "Teil des Dateipfads lesen", "Get file path part").Text("path", "Pfad", "Path", true).Out("RootPath", "Laufwerk", "Root").Out("Directory", "Ordner", "Directory").Out("FileName", "Dateiname", "File name").Out("FileNameNoExtension", "Name ohne Endung", "Name without extension").Out("FileExtension", "Endung", "Extension").Do(c =>
         {
-            var p = c.Text("path");
+            var p = c.Text("path").Trim().Trim('"');
             c.Out("RootPath", Path.GetPathRoot(p)); c.Out("Directory", Path.GetDirectoryName(p)); c.Out("FileName", Path.GetFileName(p)); c.Out("FileNameNoExtension", Path.GetFileNameWithoutExtension(p)); c.Out("FileExtension", Path.GetExtension(p));
         });
         g.Add("temp", "Temporäre Datei erstellen", "Get temporary file").Out("TempFile", "Datei", "File").Do(c => c.Out("TempFile", new FileItem(Path.GetTempFileName())));
@@ -225,7 +226,7 @@ static class FileActions
                 var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(given, dir));
                 if (Directory.Exists(p)) empty.AddRange(Directory.GetDirectories(p, "*", SearchOption.AllDirectories).Prepend(p).Where(d => !Directory.EnumerateFileSystemEntries(d).Any()).Select(d => (Path.GetFileName(p) + "/" + (d == p ? "" : Path.GetRelativePath(p, d).Replace('\\', '/') + "/"))));
                 if (Directory.Exists(p)) items.AddRange(Directory.GetFiles(p, "*", SearchOption.AllDirectories).Select(f => (f, Path.Combine(Path.GetFileName(p), Path.GetRelativePath(p, f)).Replace('\\', '/'))));
-                else if (Path.GetFileName(p).IndexOfAny(['*', '?']) >= 0) items.AddRange(Directory.GetFiles(Path.GetDirectoryName(p)!, Path.GetFileName(p)).Select(f => (f, Path.GetFileName(f))));
+                else if (Path.GetFileName(p).IndexOfAny(['*', '?']) >= 0) { NeedDir(Path.GetDirectoryName(p)!); items.AddRange(Directory.GetFiles(Path.GetDirectoryName(p)!, Path.GetFileName(p)).Select(f => (f, Path.GetFileName(f)))); }
                 else if (File.Exists(p)) items.Add((p, Path.GetFileName(p)));
                 else throw new FlowException(L.T($"Nicht gefunden: {p}", $"Not found: {p}"));
             }
@@ -259,7 +260,9 @@ static class FileActions
         {
             var z = c.Path("archive");
             // Explorer writes names in the OEM code page and does not mark them. Read as UTF-8 they contain replacement characters.
-            bool oem; using (var a = ZipFile.OpenRead(z)) oem = a.Entries.Any(e => e.FullName.Contains('\uFFFD'));
+            bool oem;
+            try { using var a = ZipFile.OpenRead(z); oem = a.Entries.Any(e => e.FullName.Contains('\uFFFD')); }
+            catch (InvalidDataException e) { throw new FlowException(L.T("Die Datei ist kein lesbares ZIP-Archiv.", "The file is not a readable ZIP archive."), e); }
             return ZipFile.ExtractToDirectoryAsync(z, c.Path("target"), oem ? Encoding.GetEncoding(Native.GetOEMCP()) : null, c.Bool("overwrite"), c.Ct);
         });
     }

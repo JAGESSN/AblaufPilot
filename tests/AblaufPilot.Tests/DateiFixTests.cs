@@ -576,4 +576,9 @@ public sealed class DateiFixTests : IDisposable
     {
         File.WriteAllText(_l.At("a.pdf"), ""); await _l.Ok(S("file.rename", "files=a.pdf", "text=" + name)); Assert.Equal(want, Path.GetFileName(Directory.GetFiles(_l.Dir).Single()));
     }
+    [Fact] public async Task Missing_folders_and_broken_archives_are_explained()
+    {
+        File.WriteAllText(_l.At("a.zip"), "kein Archiv"); Assert.Contains("Ordner nicht gefunden", await _l.Fails(S("file.copy", "source=weg\\*.pdf", "target=z"))); Assert.Contains("Ordner nicht gefunden", await _l.Fails(S("zip.create", "files=weg\\*.pdf", "archive=z.zip"))); Assert.Contains("ZIP-Archiv", await _l.Fails(S("zip.extract", "archive=a.zip", "target=z")));
+        await _l.Ok(S("file.pathPart", "path=\"C:\\x\\a.txt\"")); Assert.Equal(("C:\\x", "a", ".txt"), (_l["Directory"], _l["FileNameNoExtension"], _l["FileExtension"]));
+    }
 }
