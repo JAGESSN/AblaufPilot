@@ -243,7 +243,7 @@ public sealed class DateiFixTests : IDisposable
     [Fact] public async Task Excel_formulas_find_a_replaced_sheet_again()
     {
         using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("B1").FormulaA1 = "Alt!A1*2"; b.AddWorksheet("Alt").Cell("A1").Value = 2; b.AddWorksheet("Neu").Cell("A1").Value = 5; b.SaveAs(_l.At("a.xlsx"), false, true); }
-        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=Alt"), S("excel.read", "range=B1"), S("excel.renameSheet", "sheet=Neu", "name=Alt"), S("excel.read", "range=B1"), S("excel.write", "value==Fehlt!A1", "cell=C1"), S("excel.write", "value=1", "cell=C1")); Assert.Equal(10d, _l.Vars["ExcelData"]);
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=Alt"), S("excel.read", "range=B1"), S("excel.renameSheet", "sheet=Neu", "name=Alt"), S("excel.read", "range=B1"), S("excel.write", "value==Fehlt!A1", "cell=C1"), S("excel.write", "value=1", "cell=C1")); Assert.Equal("#REF!", _l.Vars["ExcelData"]);
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=B1"), S("excel.write", "value==Fehlt!A1", "cell=C1"), S("excel.write", "value=1", "cell=C1"), S("excel.read", "range=C1")); Assert.Equal(1d, _l.Vars["ExcelData"]);
     }
     [Fact] public async Task Excel_names_of_deleted_cells_stop_nothing()
@@ -350,6 +350,20 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=1", "cell=B7"), S("excel.read", "range=D3")); Assert.Equal(50d, _l.Vars["ExcelData"]);
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=500", "cell=B5"), S("excel.read", "range=D1:D2"), S("excel.read", "range=D4").To("ExcelData", "D")); Assert.Equal([550d, 551d], Column()); Assert.Equal(15d, _l.Vars["D"]);
         await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=500", "cell=B5"), S("excel.read", "range=D3"));
+    }
+    [Theory] [InlineData("Alt")] [InlineData("O'Neil")] public async Task Excel_formulas_on_a_deleted_sheet_stay_errors(string name)
+    {
+        var q = "'" + name.Replace("'", "''") + "'!";
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); var a = b.AddWorksheet(name); a.Cell("A1").InsertData(new object[][] { ["Menge"], [2] }); a.Range("A1:A2").CreateTable("Lager"); b.AddWorksheet("Neu").Cell("A1").InsertData(new object[] { 5, 5 }); s.Cell("A2").Value = 7;
+            var i = 1; foreach (var f in new[] { q + "A2*2", $"SUM({q}A:A)", "SUM(Lager[Menge])", "N_1+N_2", q + "N_3", $"\"{q}A2\"&A2" }) s.Cell(i++, 2).FormulaA1 = f; s.Range("C1:C2").FormulaArrayA1 = q + "A1:A2"; b.DefinedNames.Add("N_1", q + "$A$2"); b.DefinedNames.Add("N_2", $"SUM({q}$A$1:$A$2)*2"); a.DefinedNames.Add("N_3", q + "$A$2"); b.SaveAs(_l.At("a.xlsx"));
+        }
+        foreach (var again in new[] { S("excel.renameSheet", "sheet=Neu", "name=" + name), S("excel.addSheet", "name=" + name), S("excel.copySheet", "sheet=Neu", "name=" + name) })
+        {
+            await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=" + name), again, S("excel.setSheet", "sheet=S"), S("excel.read", "range=B1:B6"), S("excel.read", "range=C1:C2").To("ExcelData", "C"), S("excel.save", "file=b.xlsx"), S("excel.open", "file=b.xlsx", "sheet=S"), S("excel.read", "range=B1:B6").To("ExcelData", "Neu"));
+            object?[] want = [.. Enumerable.Repeat("#REF!", 5), q + "A27"]; Assert.Equal(want, Column()); Assert.Equal(want, Column("Neu")); Assert.Equal(["#REF!", "#REF!"], Column("C"));
+        }
     }
     [Fact] public async Task Excel_replace_keeps_dates()
     {

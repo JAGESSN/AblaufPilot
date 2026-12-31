@@ -141,6 +141,27 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     }
     /// <summary>ClosedXML fails when it is to move or replace a formula it follows and whose sheet does not exist. A sheet that comes and goes makes it follow none and treat all as outdated until the next calculation.</summary>
     void Forget() => Spare().Delete();
+    /// <summary>For deleting a sheet. ClosedXML leaves the formulas as they are, and they would take a new sheet of that name for the old one.</summary>
+    public void Drop(IXLWorksheet s)
+    {
+        Moved(); var formulas = Formulas().Where(c => c.Worksheet != s).ToList(); Forget();
+        string Cut(string f) => Token.Replace(f, m =>
+        {
+            string G(string g) => m.Groups[g].Value; var ends = SheetIn(m).Split(':');
+            if (ends.Length == 1) return m.Groups["fn"].Success || !ends[0].Equals(s.Name, StringComparison.OrdinalIgnoreCase) && (ends[0].Length > 0 || G("table") + G("name") is not { Length: > 0 } t || Table(t)?.Worksheet != s) ? m.Value : "#REF!";
+            var i = Array.FindIndex(ends, n => n.Equals(s.Name, StringComparison.OrdinalIgnoreCase)); if (i < 0 || !wb.TryGetWorksheet(ends[1 - i], out var o)) return m.Value;
+            if (o == s) return "#REF!";
+            ends[i] = wb.Worksheets.First(w => w.Position == s.Position + Math.Sign(o.Position - s.Position)).Name; // the sheets in between remain
+            return $"'{string.Join(":", ends.Distinct()).Replace("'", "''")}'!{G("ref")}";
+        });
+        foreach (var c in formulas)
+        {
+            var f = Cut(c.FormulaA1); if (f == c.FormulaA1) continue;
+            if (!c.HasArrayFormula) c.FormulaA1 = f; else if (c.FormulaReference.FirstAddress.Equals(c.Address)) c.Worksheet.Range(c.FormulaReference).FormulaArrayA1 = f;
+        }
+        foreach (var n in wb.DefinedNames.Concat(wb.Worksheets.SelectMany(w => w.DefinedNames)).ToList()) if (Cut(n.RefersTo) is var f && f != n.RefersTo) n.RefersTo = f;
+        s.Delete();
+    }
     public void Changed(IXLRangeBase r, bool formulas = true) { var a = r.RangeAddress; Changed(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.RowSpan, a.ColumnSpan); if (formulas) FormulasChanged(); }
     public void FormulasChanged() { _formulas = null; _settled = false; }
     /// <summary>Call it after sorting, which swaps cells without telling the formulas over them.</summary>
@@ -573,9 +594,9 @@ static class ExcelActions
         g.Add("copySheet", "Blatt kopieren", "Copy Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Text("name", "Name der Kopie", "Name of the copy", true).Do(c => { Move(c); SheetOf(c, "sheet").CopyTo(SheetName(c)); });
         g.Add("deleteSheet", "Blatt löschen", "Delete Excel worksheet").E().Text("sheet", "Blatt", "Sheet", true).Do(c =>
         {
-            var x = Move(c); var s = SheetOf(c, "sheet");
+            var x = X(c); var s = SheetOf(c, "sheet");
             if (x.Book.Worksheets.Count == 1) throw new FlowException(L.T("Das letzte Blatt kann nicht gelöscht werden.", "The last sheet cannot be deleted."));
-            var act = s.Name == x.Sheet.Name; s.Delete(); if (act) x.Sheet = x.Book.Worksheets.First();
+            var act = s.Name == x.Sheet.Name; x.Drop(s); if (act) x.Sheet = x.Book.Worksheets.First();
         });
 
         g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { var r = X(c).Sheet.Row(Row(c)); X(c).Shift(() => r.InsertRowsAbove(1), r, false, true); });
