@@ -151,4 +151,12 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
 
     [Theory] [InlineData("[null]")] [InlineData("[{\"flow\":\"A\",\"kind\":\"file\",\"folder\":null,\"pattern\":null}]")] [InlineData("[{\"flow\":\"A\",\"cron\":null}]")] [InlineData("[{\"flow\":null,\"kind\":\"hotkey\",\"hotkey\":null,\"id\":null}]")]
     public Task A_trigger_file_with_gaps_does_not_stop_the_start(string json) { Save("A", S("flow.log", "text=x")); return Desk(json, (t, _) => { t.List(); return Task.CompletedTask; }); }
+
+    [Fact] public async Task Listing_many_flows_is_quick()
+    {
+        for (var i = 0; i < 150; i++) Save("F" + i, S("flow.runFlow", "flow=%X%"));
+        for (var i = 0; i < 3; i++) _triggers.Add(new(new() { Flow = "F" + i }, null, null));
+        var t = System.Diagnostics.Stopwatch.StartNew(); await Ok("list_flows", new { });
+        Assert.True(t.Elapsed.TotalSeconds < 5, t.Elapsed.ToString());
+    }
 }

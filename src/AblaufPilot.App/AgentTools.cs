@@ -124,7 +124,8 @@ public sealed partial class AgentTools(IAgentDesk desk)
     public CallToolResult ListFlows() => Do(() =>
     {
         var l = Store.List().OrderBy(f => f.Name).ToList();
-        return l.Count == 0 ? "There are no flows yet." : string.Join("\n", l.Select(f => JsonSerializer.Serialize(new { name = f.Name, description = f.Description, steps = f.Steps, modified = f.Modified.ToString("yyyy-MM-dd HH:mm"), trigger = Triggered(f.Name) }, Json)));
+        var started = Started().ToList(); // reads many files, so only once
+        return l.Count == 0 ? "There are no flows yet." : string.Join("\n", l.Select(f => JsonSerializer.Serialize(new { name = f.Name, description = f.Description, steps = f.Steps, modified = f.Modified.ToString("yyyy-MM-dd HH:mm"), trigger = started.Any(s => s.Uses(f.Name)) }, Json)));
     });
 
     [McpServerTool(Name = "get_flow", Title = "Read a flow", ReadOnly = true, Idempotent = true, OpenWorld = false), Description("The whole flow: version, inputs and outputs, subflows with their steps, UI elements and current problems.")]

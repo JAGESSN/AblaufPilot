@@ -245,7 +245,8 @@ public sealed partial class AgentTools
     }
 
     /// <summary>An active trigger starts this flow, itself or through another flow.</summary>
-    bool Triggered(string flow) => desk.Triggers.Where(t => t.Trigger.Enabled).Select(t => t.Trigger.Flow).Distinct(StringComparer.OrdinalIgnoreCase).Any(f => new Frozen(f).Uses(flow));
+    bool Triggered(string flow) => Started().Any(f => f.Uses(flow));
+    IEnumerable<Frozen> Started() => desk.Triggers.Where(t => t.Trigger.Enabled).Select(t => t.Trigger.Flow).Distinct(StringComparer.OrdinalIgnoreCase).Select(f => new Frozen(f));
 
     /// <summary>
     /// Every change to stored flows goes through here. What a trigger starts on its own would run unseen, so such a change needs the user's yes like a start.
