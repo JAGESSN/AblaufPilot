@@ -79,8 +79,9 @@ static class SystemActions
                 if (p is null) { c.Log(L.T($"„{app}“ hat ein schon laufendes Programm übernommen. Darauf lässt sich nicht warten, der Flow läuft sofort weiter.", $"A program that was already running took over \"{app}\". Waiting for that is not possible, the flow continues at once."), "warn"); return; }
                 var max = c.Num("timeout");
                 if (c.Text("wait") == "exit") { await c.WaitFor(() => Task.FromResult(p.HasExited), max, 100); c.Out("AppExitCode", (double)p.ExitCode); return; }
-                await c.WaitFor(() => { p.Refresh(); return Task.FromResult(p.HasExited || p.MainWindowHandle != 0); }, max > 0 ? max : 60, 100);
-                if (!p.HasExited) { try { p.WaitForInputIdle(5000); } catch (InvalidOperationException) { } c.Out("Window", WindowRef.From(p.MainWindowHandle)); }
+                nint window = 0;
+                await c.WaitFor(() => { p.Refresh(); return Task.FromResult(p.HasExited || (window = p.MainWindowHandle) != 0 || (window = Native.Consoles().FirstOrDefault(x => x.Pid == p.Id).Window) != 0); }, max > 0 ? max : 60, 100);
+                if (!p.HasExited) { try { p.WaitForInputIdle(5000); } catch (InvalidOperationException) { } c.Out("Window", WindowRef.From(window)); }
             }
         });
         g.Add("kill", "Prozess beenden", "Terminate process").Text("process", "Prozessname oder ID", "Process name or ID", true).Danger().Do(c =>

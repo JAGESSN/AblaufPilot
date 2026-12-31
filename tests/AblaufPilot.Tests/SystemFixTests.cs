@@ -138,6 +138,13 @@ public sealed class SystemFixTests : IDisposable
     }
     static void Close(Window w) => w.Dispatcher.BeginInvoke(w.Close);
 
+    // The console ends by itself, so its window closes too.
+    static string Console(string title) => $"args=/c title {title} & ping -n 9 127.0.0.1 >nul";
+    [Fact, Trait("Needs", "Desktop")] public async Task A_console_is_ready_when_its_terminal_window_is_there()
+    {
+        await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-bereit"), "wait=loaded", "timeout=6"));
+        var w = Assert.IsType<WindowRef>(_l.Vars["Window"]); Assert.NotEqual(0, w.Handle); Assert.True(w.Bounds.Width > 100); Assert.Equal(true, w.Props["Exists"]);
+    }
     [Fact, Trait("Needs", "Desktop")] public async Task Window_titles_may_contain_brackets()
     {
         var id = Guid.NewGuid().ToString("N")[..8]; var title = $"Bericht {id}.docx [Schreibgeschützt] - Word"; var w = await Open(title);
