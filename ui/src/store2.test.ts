@@ -115,3 +115,10 @@ test('closing the window keeps a name that is still being typed', async () => {
   fail['flow.rename'] = 'gibt es schon'; typed('C'); event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: false }]));
   expect(get().toasts.at(-1)!.text).toBe('gibt es schon'); event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
 });
+
+test('a start right after typing a new name runs the flow under that name', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); const ran = () => sent.filter(x => x[0] === 'run.start').map(x => x[1].name);
+  off(); void S.renameFlow('A', 'B'); await S.start(); expect(ran()).toEqual(['B']);
+  typed('C'); await S.start(); expect(ran()).toEqual(['B', 'C']);
+  await S.closeFlow(); await S.start({}, 'X'); expect(ran()).toEqual(['B', 'C', 'X']);
+});

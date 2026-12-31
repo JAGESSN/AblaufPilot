@@ -403,10 +403,14 @@ export function toggleBreak(id: string) {
   set({ breaks });
   localStorage.setItem('breaks:' + get().doc!.flow.name, JSON.stringify([...breaks]));
 }
-export async function start(o: { step?: boolean; startAt?: string } = {}, name = get().doc?.flow.name) {
-  if (!name || get().run) return;
+export async function start(o: { step?: boolean; startAt?: string } = {}, name?: string) {
+  if (!(name || get().doc) || get().run) return;
+  await commit('.title input');
   if (!(await flush())) return toast(t('Der Flow lässt sich nicht sichern und startet deshalb nicht. ', 'The flow cannot be saved and therefore does not start. ') + trouble, true);
   const { breaks, sub, doc } = get();
+  // Only now, because the flow may just have got a new name.
+  name ??= doc?.flow.name;
+  if (!name) return;
   set({ result: null, times: {}, log: [], vars: {} });
   shown = name;
   await ask('run.start', { name, breakpoints: doc ? [...breaks] : [], ...(o.step && { step: true }), ...(o.startAt && { startAt: o.startAt, subflow: sub }) });
