@@ -418,8 +418,8 @@ public static class Functions
     {
         "upper" => Val.ToText(a[0]).ToUpper(), "lower" => Val.ToText(a[0]).ToLower(), "trim" => Val.ToText(a[0]).Trim(),
         "len" => a[0] is List<object?> l ? l.Count : a[0] is Table t ? t.Rows.Count : Val.ToText(a[0]).Length,
-        "round" => Math.Round(Val.ToNum(a[0]), a.Count > 1 ? (int)Val.ToNum(a[1]) : 0, MidpointRounding.AwayFromZero),
-        "floor" => Math.Floor(Val.ToNum(a[0])), "ceil" => Math.Ceiling(Val.ToNum(a[0])), "abs" => Math.Abs(Val.ToNum(a[0])),
+        "round" => Val.Round(Val.ToNum(a[0]), a.Count > 1 ? (int)Val.ToNum(a[1]) : 0),
+        "floor" => Math.Floor(Val.Clean(Val.ToNum(a[0]))), "ceil" => Math.Ceiling(Val.Clean(Val.ToNum(a[0]))), "abs" => Math.Abs(Val.ToNum(a[0])),
         "min" => Nums(a).Min(), "max" => Nums(a).Max(),
         "contains" => a[0] is List<object?> l ? l.Any(x => Val.AreEqual(x, a[1])) : Val.ToText(a[0]).Contains(Val.ToText(a[1]), StringComparison.OrdinalIgnoreCase),
         "startswith" => Val.ToText(a[0]).StartsWith(Val.ToText(a[1]), StringComparison.OrdinalIgnoreCase),
@@ -446,7 +446,7 @@ public static class Functions
         var c = CultureInfo.GetCultureInfo(L.Lang == "en" ? "en-US" : "de-DE");
         // "3.5" would also pass as 3 May; the pattern tells which one is meant.
         var n = v is double d ? d : v is string s && (f.IndexOfAny([.. "dMyHhmst"]) < 0 || Regex.IsMatch(Regex.Replace(f, "\"[^\"]*\"|'[^']*'|\\\\.", ""), "[0#]")) ? Val.Typed(s) : null;
-        try { return n is { } x ? x.ToString(f, c) : Val.ToDate(v).ToString(f, c); }
+        try { return n is { } x ? Val.Show(x, f, c) : Val.ToDate(v).ToString(f, c); }
         catch (FormatException e) { throw new FlowException(L.T($"Format „{f}“ ist ungültig.", $"Format \"{f}\" is invalid."), e); }
     }
 }

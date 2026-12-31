@@ -23,7 +23,7 @@ static class VariableActions
         g.Add("decrease", "Variable verringern", "Decrease variable").P("name", "variable", "Variable", "Variable", true).Num("by", "Um", "By", "1").Do(c => Bump(c, -1));
         g.Add("truncate", "Zahl kürzen oder runden", "Truncate or round number").Num("value", "Zahl", "Number").Enum("mode", "Ergebnis", "Result", "integer|Ganzzahliger Teil|Integer part", "decimal|Nachkommateil|Decimal part", "round|Runden|Round")
             .Num("digits", "Nachkommastellen", "Decimal places", "2", when: "mode=round").Out("TruncatedValue", "Ergebnis", "Result")
-            .Do(c => { var v = c.Num("value"); c.Out("TruncatedValue", c.Text("mode") switch { "integer" => Math.Truncate(v), "decimal" => Math.Round(v - Math.Truncate(v), 12), _ => Math.Round(v, c.Int("digits"), MidpointRounding.AwayFromZero) }); });
+            .Do(c => { var v = Val.Clean(c.Num("value")); c.Out("TruncatedValue", c.Text("mode") switch { "integer" => Math.Truncate(v), "decimal" => Math.Round(v - Math.Truncate(v), 12), _ => Val.Round(v, c.Int("digits")) }); });
         g.Add("random", "Zufallszahl erzeugen", "Generate random number").Num("min", "Kleinste Zahl", "Minimum", "0").Num("max", "Größte Zahl", "Maximum", "100").Num("count", "Anzahl", "Count", "1").Bool("unique", "Keine doppelten", "No duplicates")
             .Out("RandomNumber", "Zufallszahl(en)", "Random number(s)").Do(Random);
 

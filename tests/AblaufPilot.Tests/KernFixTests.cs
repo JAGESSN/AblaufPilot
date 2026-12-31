@@ -271,4 +271,13 @@ public sealed class KernFixTests : IDisposable
     {
         var st = new FlowStore(_l.Dir); st.Save(new() { Name = "A" }); File.WriteAllText(_l.At("A/flow.json"), "{"); st.Rename("A", "B"); Assert.Equal("{", File.ReadAllText(_l.At("B/flow.json"))); Assert.False(Directory.Exists(_l.At("A")));
     }
+    // ---- numbers
+    [Theory] [InlineData("%round(1.005, 2)%", "1.01")] [InlineData("%round(-1.005, 2)%", "-1.01")] [InlineData("%round(2.5)%", "3")] [InlineData("%floor(0.29 * 100)%", "29")] [InlineData("%floor(-0.5)%", "-1")] [InlineData("%ceil(1.1 * 100)%", "110")] [InlineData("%ceil(1.2)%", "2")] [InlineData("%round(1234567890123456789, 0) = 1234567890123456789%", "True")]
+    [InlineData("%format(1.005, 'N2')%", "1,01")] [InlineData("%format(2.675, 'F2')%", "2,68")] [InlineData("%format(1234.5, 'N0')%", "1.235")] [InlineData("%format(0.125, 'P1')%", "12,5 %")]
+    public void Money_is_rounded_as_on_paper(string t, string want) => Assert.Equal(want, Val.ToText(Ev(t)).Replace((char)160, ' '));
+    [Fact] public async Task Actions_round_as_on_paper()
+    {
+        await _l.Ok(S("text.fromNumber", "number=1.005"), S("var.truncate", "value=2.675", "mode=round").To("TruncatedValue", "R"), S("var.truncate", "value=%19.99 * 100%").To("TruncatedValue", "G"), S("var.truncate", "value=%0.29 * 100%", "mode=decimal").To("TruncatedValue", "N"));
+        Assert.Equal(("1,01", "2.68", "1999", "0"), (_l["FormattedNumber"], _l["R"], _l["G"], _l["N"]));
+    }
 }
