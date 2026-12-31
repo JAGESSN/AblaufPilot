@@ -53,14 +53,21 @@ static class WebActions
             await to.WriteAsync(b.AsMemory(0, n), c.Ct);
         }
     }
-    /// <summary>The answer as text. Servers often name the character set wrongly, then UTF-8 is the best guess.</summary>
+    /// <summary>The answer as text. Without a usable character set it is UTF-8 if that fits, else what an XML or HTML page says itself, else Western European.</summary>
     static async Task<string> Body(Ctx c, HttpResponseMessage r)
     {
-        Encoding e = Encoding.UTF8;
+        Encoding? e = null;
         try { if (r.Content.Headers.ContentType?.CharSet?.Trim('"', '\'', ' ') is { Length: > 0 } n) e = Encoding.GetEncoding(n); } catch (ArgumentException) { }
         using var m = new MemoryStream(); await Read(c, r, m); m.Position = 0;
-        using var s = new StreamReader(m, e, true);
-        return s.ReadToEnd();
+        try { using var s = new StreamReader(m, e ?? new UTF8Encoding(false, true), true, -1, true); return s.ReadToEnd(); }
+        catch (DecoderFallbackException)
+        {
+            var b = m.ToArray(); e = Encoding.GetEncoding(1252);
+            var own = System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(b, 0, Math.Min(b.Length, 2048)), @"<(?:\?xml[^>]*?encoding|meta[^>]*?charset)\s*=\s*[""']?([\w-]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            // Pages that say ISO-8859-1 mean Windows-1252, as every browser reads them.
+            if (own.Success && !own.Groups[1].Value.Equals("iso-8859-1", StringComparison.OrdinalIgnoreCase)) try { e = Encoding.GetEncoding(own.Groups[1].Value); } catch (ArgumentException) { }
+            return e.GetString(b);
+        }
     }
     static async Task<string> SaveTo(Ctx c, HttpResponseMessage r, string target)
     {

@@ -70,6 +70,13 @@ public sealed class WebFixTests : IDisposable
         var u = Serve((c, _) => { c.Response.Redirect(other + "/x"); return Task.CompletedTask; });
         await _l.Ok(S("http.request", "url=" + u, "user=a", "password=b")); Assert.Null(auth); Assert.Equal("401", _l["StatusCode"]);
     }
+    [Fact] public async Task Umlauts_are_read_without_a_named_charset()
+    {
+        var u = Serve((c, _) => c.Request.RawUrl == "/csv" ? Say(c, "Name\nMüller", "text/csv", Encoding.Latin1) : Say(c, "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><a>Müller</a>", "application/xml", Encoding.Latin1));
+        await _l.Ok(S("http.download", "url=" + u + "/csv", "to=text")); Assert.Equal("Name\nMüller", _l["Downloaded"]);
+        await _l.Ok(S("http.request", "url=" + u + "/xml")); Assert.Contains("Müller", _l["WebServiceResponse"]);
+        u = Serve((c, _) => Say(c, "<meta charset=windows-1250><p>Ł", "text/html", Encoding.GetEncoding(1250))); await _l.Ok(S("http.request", "url=" + u)); Assert.EndsWith("Ł", _l["WebServiceResponse"]);
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {
