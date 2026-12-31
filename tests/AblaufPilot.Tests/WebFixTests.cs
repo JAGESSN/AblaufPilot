@@ -94,6 +94,21 @@ public sealed class WebFixTests : IDisposable
         Assert.Equal(want, Path.GetFileName(Directory.GetFiles(_l.At("ziel")).Single()));
     }
 
+    [Theory] [InlineData("ajax")] [InlineData("seite")] [InlineData("leer")]
+    public async Task Slow_next_pages_are_not_read_twice(string kind)
+    {
+        var u = Serve(async (c, _) =>
+        {
+            var n = int.Parse(c.Request.QueryString["n"] ?? "1"); if (n > 1) await Task.Delay(1300);
+            await Say(c, c.Request.Url!.AbsolutePath == "/daten" ? $"<tr><td>{n}</td></tr>" : $"<!doctype html><table id=t><tbody><tr><td>{n}</td></tr></tbody></table>" + (n >= 3 ? "" : kind == "seite" ? $"<a id=w href='/?n={n + 1}'>Weiter</a>" :
+                "<button id=w onclick=\"n++; if (n == 3) this.remove(); " + (kind == "leer" ? "document.querySelector('tbody').innerHTML = ''; " : "") + "fetch('/daten?n=' + n).then(r => r.text()).then(t => document.querySelector('tbody').innerHTML = t)\">Weiter</button><script>var n = 1</script>"));
+        });
+        await _l.Ok(Open(u), S("browser.extract", "element=#t", "next=#w")); Assert.Equal("[{\"Column1\":1},{\"Column1\":2},{\"Column1\":3}]", J("DataFromWebPage").Replace("\"1\"", "1").Replace("\"2\"", "2").Replace("\"3\"", "3"));
+    }
+    [Fact] public async Task A_next_button_that_does_nothing_ends_the_reading()
+    {
+        await _l.Ok(Open(Page("<ul><li>a<li>b</ul><button id=w>Weiter</button>")), S("browser.extract", "element=css=li", "next=#w", "timeout=2")); Assert.Equal("[\"a\",\"b\"]", J("DataFromWebPage"));
+    }
     [Fact] public async Task Typing_breaks_each_line_once()
     {
         File.WriteAllText(_l.At("t.txt"), "a\r\nb");

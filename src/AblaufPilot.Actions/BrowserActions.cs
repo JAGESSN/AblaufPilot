@@ -281,6 +281,9 @@ static class BrowserActions
         }
         """;
 
+    // What a list shows now. Kept in the page before turning over, so the next page can be told from the old one.
+    const string ShowsJs = "const shows = e => e.textContent + [...e.querySelectorAll('[href],[src]')].map(x => x.getAttribute('href') ?? x.getAttribute('src')).join(); ";
+
     static async Task Extract(Ctx c)
     {
         var page = Page(c);
@@ -304,7 +307,14 @@ static class BrowserActions
             if (next.Length == 0) break;
             var btn = frame.Locator(next).First;
             if (await btn.CountAsync() == 0 || !await btn.IsVisibleAsync() || !await btn.IsEnabledAsync()) break;
+            await frame.Locator(sel).EvaluateAllAsync("els => { " + ShowsJs + "els.forEach(e => e.__apOld = shows(e)); }");
             await btn.ClickAsync(new() { Timeout = Ms(c) });
+            var turned = await c.Until(async () =>
+            {
+                try { return await Seek(c, sel) is { } f && await f.Locator(sel).EvaluateAllAsync<bool>("els => { " + ShowsJs + "const t = els[0]?.closest('table') ?? els[0]?.querySelector('table'); return els.some(e => e.__apOld !== shows(e)) && (t ? !!t.querySelector('td') : els.some(e => shows(e).trim())); }"); }
+                catch (PlaywrightException) when (!page.IsClosed) { return false; /* the page is just changing */ }
+            }, Ms(c) / 1000, 100);
+            if (!turned) { if (await Seek(c, sel) is null) throw new TimeoutException(); break; } // the button leads nowhere: that was the last page
             await page.WaitForLoadStateAsync(LoadState.Load); await Task.Delay(400, c.Ct);
         }
         c.Out("DataFromWebPage", plain.Count > 0 ? plain : res);
