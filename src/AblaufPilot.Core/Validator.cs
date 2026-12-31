@@ -60,7 +60,8 @@ public static class Validator
                     if (s.Action is "loop.exit" or "loop.next" && !inLoop) Add("error", null, "Nur innerhalb einer Schleife möglich.", "Only possible inside a loop.");
 
                     string Get(string n) => s.Params.TryGetValue(n, out var v) ? v : d.Params.FirstOrDefault(x => x.Name == n)?.Default ?? "";
-                    foreach (var p in d.Params)
+                    // The text of a comment and the name of a region are only shown, never evaluated.
+                    foreach (var p in d.Shape is Shape.Comment or Shape.Region ? [] : d.Params)
                     {
                         if (!ActionDef.IsActive(p, Get)) continue;
                         var v = Get(p.Name);

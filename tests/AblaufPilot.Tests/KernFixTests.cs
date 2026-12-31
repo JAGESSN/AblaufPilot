@@ -294,4 +294,6 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("json.parse", "json={\"a\":120000000000000000,\"b\":1234567890123456,\"c\":-5000000000000000000,\"d\":100000000000000000000}"), S("var.set", "name=U", "value=%JsonObject.a%/%JsonObject.b%/%JsonObject.c%/%JsonObject.d%"), S("json.write", "value=%{'a': JsonObject.a}%"));
         Assert.Equal("120000000000000000/1234567890123456/-5000000000000000000/100000000000000000000", _l["U"]); Assert.Equal("{\"a\":120000000000000000}", _l["Json"]);
     }
+    // ---- validator
+    [Fact] public void A_note_may_contain_anything() => Assert.Empty(Validator.Check(Reg, F(S("flow.comment", "text=19% MwSt, früher %Alt%"), S("flow.region", "name=50% Rabatt")), []));
 }
