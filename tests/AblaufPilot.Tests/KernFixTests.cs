@@ -341,4 +341,8 @@ public sealed class KernFixTests : IDisposable
         try { for (var i = 0; i < 200; i++) st.Save(f); } finally { Volatile.Write(ref stop, true); }
         await Task.WhenAll(readers);
     }
+    [Fact] public async Task A_web_address_ends_before_the_punctuation()
+    {
+        await _l.Ok(S("text.entities", "kind=url", "text=Siehe https://a.de/x?y=1, dann (https://b.de/z). Oder https://c.de/A_(B)! Und https://d.de/.")); Assert.Equal(["https://a.de/x?y=1", "https://b.de/z", "https://c.de/A_(B)", "https://d.de/"], ((List<object?>)_l.Vars["Entities"]!).Select(Val.ToText));
+    }
 }

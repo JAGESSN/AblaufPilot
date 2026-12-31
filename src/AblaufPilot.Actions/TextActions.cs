@@ -143,7 +143,7 @@ static class TextActions
         {
             var p = c.Text("kind") switch
             {
-                "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://[^\s<>""']+", "phone" => @"(?<![\w.])(\+\d{1,3}|0)[\d /()-]{5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
+                "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://(\([^\s<>""'()]*\)|[^\s<>""'()])+(?<![.,;:!?])", "phone" => @"(?<![\w.])(\+\d{1,3}|0)[\d /()-]{5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
                 "iban" => "", _ => @"-?\d+([.,]\d+)*",
             };
             c.Out("Entities", p.Length == 0 ? Ibans(c.Text("text")) : Regex.Matches(c.Text("text"), p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
