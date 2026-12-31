@@ -495,4 +495,8 @@ public sealed class DateiFixTests : IDisposable
         using var n = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At(to), false); Assert.EndsWith(kind, n.WorkbookPart!.ContentType); Assert.Null(n.WorkbookPart.VbaProjectPart); Assert.Equal(10d, _l.Vars["ExcelData"]);
         Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(n).Where(e => e.Part is DocumentFormat.OpenXml.Packaging.WorkbookPart));
     }
+    [Fact] public async Task Excel_is_not_saved_under_a_foreign_extension()
+    {
+        Assert.Contains("CSV-Datei schreiben", await _l.Fails(S("excel.open", "mode=new"), S("excel.write", "value=1"), S("excel.save", "file=a.csv"))); Assert.False(File.Exists(_l.At("a.csv")));
+    }
 }
