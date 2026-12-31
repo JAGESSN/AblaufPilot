@@ -504,6 +504,9 @@ public static partial class AiFlow
         // The whole text of a file, changed and written back, already has its last line break.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "file.write" && s.Params.GetValueOrDefault("mode") is null or "" or "overwrite" && !s.Params.ContainsKey("newline") && Regex.IsMatch(s.Params.GetValueOrDefault("text") ?? "", @"^%\w+%$")).ToList())
             if (All(steps).TakeWhile(x => x != s).LastOrDefault(x => Sets(x).Contains(Bare(s.Params["text"]), StringComparer.OrdinalIgnoreCase)) is { Action: "text.replace" or "text.case" or "file.read" } && All(steps).TakeWhile(x => x != s).Any(x => x.Action == "file.read" && x.Params.GetValueOrDefault("as") != "list")) s.Params["newline"] = "false";
+        // Whoever looks at the status wants to see the bad ones too.
+        foreach (var s in All(steps).Where(s => New(s) && s.Action == "http.request" && s.Params.GetValueOrDefault("fail") == "true"))
+            if (Sets(s).ElementAtOrDefault(1) is { } status && All(steps).SkipWhile(x => x != s).Skip(1).Any(x => New(x) && x.Action == "if.if" && x.Params.Values.SelectMany(Uses).Contains(status, StringComparer.OrdinalIgnoreCase))) s.Params.Remove("fail");
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))

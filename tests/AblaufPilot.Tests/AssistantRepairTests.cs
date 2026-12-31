@@ -311,4 +311,8 @@ public class AssistantRepairTests
     [InlineData("neu.txt")]
     public void A_file_written_back_gets_no_extra_line(string to) =>
         Assert.Contains("newline=false", Show(AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\h.txt"}},{"action":"text.replace","params":{"text":"%FileContents%","find":"a","with":"b"}},{"action":"file.write","params":{"file":"C:\\TO","text":"%Replaced%"}}],"text":""}""".Replace("TO", to), [], [], true, @"Ersetze in C:\h.txt a durch b, nach C:\" + to).Answer.Steps));
+
+    [Fact]
+    public void A_status_that_is_checked_does_not_stop_the_flow_before() =>
+        Assert.DoesNotContain("fail=true", Show(AiFlow.Read("""{"steps":[{"action":"http.request","params":{"url":"https://x.de","fail":"true"}},{"action":"if.if","params":{"left":"%StatusCode%","op":"ne","right":"200"},"steps":[{"action":"dialog.message","params":{"text":"Fehler"}}]}],"text":""}""", [], [], true, "Ruf https://x.de auf und zeig Fehler, wenn der Status nicht 200 ist").Answer.Steps));
 }
