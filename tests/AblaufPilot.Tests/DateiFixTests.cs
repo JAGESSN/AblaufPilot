@@ -567,4 +567,9 @@ public sealed class DateiFixTests : IDisposable
         Directory.CreateDirectory(_l.At("a/u")); File.WriteAllText(_l.At("a/u/x.txt"), "x"); File.WriteAllText(_l.At("a/z.txt"), "z"); File.SetAttributes(_l.At("a/u/x.txt"), FileAttributes.ReadOnly);
         await _l.Ok(S("folder.move", "source=a", "target=b")); var x = _l.At("b/a/u/x.txt"); Assert.False(Directory.Exists(_l.At("a"))); Assert.True(File.GetAttributes(x).HasFlag(FileAttributes.ReadOnly)); File.SetAttributes(x, FileAttributes.Normal); Assert.Equal("x", File.ReadAllText(x));
     }
+    [Fact] public async Task A_failed_xml_file_keeps_the_old_one()
+    {
+        File.WriteAllText(_l.At("x.xml"), "<r><a>1</a></r>"); File.WriteAllText(_l.At("t.txt"), "a" + (char)1); Step[] s = [S("file.read", "file=t.txt"), S("xml.read", "file=x.xml"), S("xml.setValue", "xml=%XmlDocument%", "xpath=/r/a", "value=%FileContents%"), S("xml.write", "xml=%XmlDocument%", "file=x.xml")];
+        await _l.Fails(s); Assert.Equal("<r><a>1</a></r>", File.ReadAllText(_l.At("x.xml"))); File.WriteAllText(_l.At("t.txt"), "ä"); await _l.Ok(s); Assert.Contains("<a>ä</a>", File.ReadAllText(_l.At("x.xml")));
+    }
 }

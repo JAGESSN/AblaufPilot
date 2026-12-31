@@ -251,7 +251,7 @@ static class TextActions
             try { using var s = File.OpenRead(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
             catch (System.Xml.XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(await File.ReadAllTextAsync(f, c.Ct)))); }
         });
-        g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => Doc(c).Save(c.Target("file")));
+        g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
         {
             var v = Doc(c).XPathEvaluate(c.Text("xpath"));
