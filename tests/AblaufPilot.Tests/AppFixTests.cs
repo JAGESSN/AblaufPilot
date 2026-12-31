@@ -105,4 +105,11 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         var (code, text) = await Cli("run", "A", "--input", "Grnze=200"); Assert.Equal(2, code); Assert.Contains("Grnze", text); Assert.DoesNotContain("Grenze 100", text);
         (code, text) = await Cli("run", "A", "--input", "grenze=200"); Assert.Equal(0, code); Assert.Contains("Grenze 200", text);
     }
+
+    [Fact] public async Task Runs_from_several_programs_all_get_into_the_history()
+    {
+        Save("A", S("flow.log", "text=x"));
+        var l = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Cli("run", "A", "--quiet")));
+        Assert.All(l, x => Assert.Equal(0, x.Code)); Assert.Equal(10, History.All().Count);
+    }
 }

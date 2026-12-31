@@ -31,6 +31,10 @@ public static class History
         // An error may quote a whole web page or file. The full text stands in the log of the run.
         if (p.Error is { Length: > 2000 } all) p = p with { Error = all[..2000] + "…" };
         lock (Gate)
+        {
+            // The command line writes the same file, several programs at once when tasks start at the same time.
+            using var other = new Mutex(false, @"Local\" + AgentHost.PipeName + "-history");
+            bool mine; try { mine = other.WaitOne(5000); } catch (AbandonedMutexException) { mine = true; }
             // A run must not fail because of its history. Backups and virus scanners hold the file only for a moment.
             for (var i = 0; i < 5; i++)
                 try
@@ -39,9 +43,11 @@ public static class History
                     l.Insert(0, p);
                     if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
                     Paths.Write(FileName, l);
-                    return;
+                    break;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+            if (mine) other.ReleaseMutex();
+        }
     }
 }
 
