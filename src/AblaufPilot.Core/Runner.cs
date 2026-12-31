@@ -432,7 +432,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     {
         foreach (var x in Val.Parts(v)) Note(x);
         if (v is not SecretText s) return;
-        foreach (var x in Val.Pieces(s).Append(s.Reveal())) { _secrets.Add(x); _secrets.Add(Val.ToJson(x)[1..^1]); } // JSON writes quotes differently
+        foreach (var x in Val.Pieces(s).Append(s.Reveal()).SelectMany(x => x.Contains('\n') ? x.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 3).Append(x) : [x])) { _secrets.Add(x); _secrets.Add(Val.ToJson(x)[1..^1]); } // JSON writes quotes differently
         if (s.Value is DateTime) _secrets.Add(Val.ToJson(s.Value)[1..^1]);
     }
     /// <summary>Short secrets only count as whole words, else every "1" in a message would turn into dots.</summary>

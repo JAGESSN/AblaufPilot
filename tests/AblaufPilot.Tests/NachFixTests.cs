@@ -25,5 +25,13 @@ public sealed class NachFixTests : IDisposable
         Assert.DoesNotContain(_l.Vars, x => Val.ToText(x.Value).Contains("471"));
         Assert.Equal("10", _l["Laenge"]); Assert.Equal("47111", Val.Raw(_l.Vars["Zelle"])); Assert.Equal(["a4711", "b", "c4711"], Val.ToList(_l.Vars["Liste"]).Select(Val.Raw));
     }
+    [Fact] public async Task Sensitive_text_works_as_list_and_path()
+    {
+        File.WriteAllText(_l.At("a4711.txt"), "x"); File.WriteAllText(_l.At("b4711.txt"), "y");
+        var f = F(S("var.set", "name=N", "value=0"), S("loop.foreach", "list=%Zeilen%").With(S("var.increase", "name=N")), S("zip.create", "files=%Zeilen%", "archive=z.zip"), S("file.delete", "files=%Fehlt%", "mode=permanent"));
+        f.Variables = [Hidden("Zeilen", "a4711.txt\r\nb4711.txt"), Hidden("Fehlt", "a4711.txt\nweg4711.txt")];
+        var r = await _l.Try(f); Assert.Equal("2", _l["N"]); Assert.True(File.Exists(_l.At("z.zip")), r.Error);
+        Assert.Contains("nicht gefunden", r.Error); Assert.DoesNotContain("4711", r.Error);
+    }
     // ----
 }

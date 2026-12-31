@@ -14,7 +14,7 @@ static class UiActions
     {
         var v = c.Value(p);
         if (v is WindowRef w) return Uia.From(w.Handle) is { } known ? [known] : [];
-        var name = Val.ToText(v);
+        var name = Val.Raw(v);
         var e = c.Runner.Element(name);
         if (e.Kind == "web") throw new FlowException(L.T($"„{name}“ ist ein Web-Element. Dafür die Browser-Aktionen verwenden.", $"\"{name}\" is a web element. Use the browser actions for it."));
         if (e.Kind == "raw" && window && !Selector.IsSelector(name))

@@ -15,7 +15,7 @@ static class FileActions
         var res = new List<string>();
         foreach (var item in Val.ToList(c.Value(p)))
         {
-            var s = Val.ToText(item).Trim().Trim('"');
+            var s = Val.Raw(item).Trim().Trim('"');
             if (s.Length == 0) continue;
             var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(s), dir);
             var name = Path.GetFileName(full);
@@ -213,7 +213,7 @@ static class FileActions
             var empty = new List<string>();
             foreach (var item in c.List("files"))
             {
-                var given = Environment.ExpandEnvironmentVariables(Val.ToText(item).Trim().Trim('"'));
+                var given = Environment.ExpandEnvironmentVariables(Val.Raw(item).Trim().Trim('"'));
                 if (given.Length == 0) continue;
                 var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(given, dir));
                 if (Directory.Exists(p)) empty.AddRange(Directory.GetDirectories(p, "*", SearchOption.AllDirectories).Prepend(p).Where(d => !Directory.EnumerateFileSystemEntries(d).Any()).Select(d => (Path.GetFileName(p) + "/" + (d == p ? "" : Path.GetRelativePath(p, d).Replace('\\', '/') + "/"))));

@@ -241,6 +241,7 @@ public static partial class Val
         Obj o => o.Values.ToList(),
         null or "" => [],
         string s => s.Split('\n').Select(x => (object?)x.TrimEnd('\r')).ToList(),
+        SecretText { Value: string s } x => ToList(s).Select(l => (object?)new SecretText(l!, Pieces(x))).ToList(),
         _ => [v],
     };
 
