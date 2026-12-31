@@ -48,9 +48,12 @@ export interface MenuItem { label: string; icon?: I.LucideIcon; keys?: string; r
 interface Pop { key: number; x: number; y: number; up: number; w?: number; body: ReactNode }
 const usePop = create<{ pop: Pop | null }>(() => ({ pop: null }));
 let popKey = 0;
+/** Where the keyboard was before. Taken when opening, because a menu takes the focus at once. */
+let back: HTMLElement | null = null;
 export const closePop = () => usePop.setState({ pop: null });
 export function popAt(at: { x: number; y: number } | HTMLElement, body: ReactNode, w?: number) {
-  const r = at instanceof HTMLElement ? at.getBoundingClientRect() : null;
+  const r = at instanceof HTMLElement ? at.getBoundingClientRect() : null, now = document.activeElement as HTMLElement | null;
+  if (!now?.closest('.pop')) back = now;
   usePop.setState({ pop: { key: ++popKey, body, w, ...(r ? { x: r.left, y: r.bottom + 6, up: r.top - 6 } : { x: (at as any).x, y: (at as any).y, up: (at as any).y }) } });
 }
 export const menuAt = (at: { x: number; y: number } | HTMLElement, items: (MenuItem | null)[], tour?: string) => popAt(at, <Menu items={items} tour={tour} />);
@@ -74,10 +77,8 @@ function Menu({ items, tour }: { items: (MenuItem | null)[]; tour?: string }) {
 }
 export function PopLayer() {
   const { pop } = usePop();
-  const back = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!pop) { if (back.current?.isConnected && document.activeElement === document.body) back.current.focus(); back.current = null; return; }
-    if (!back.current) back.current = document.activeElement as HTMLElement;
+    if (!pop) { const at = document.activeElement; if (back?.isConnected && (at === document.body || at?.closest('.pop'))) back.focus(); back = null; return; }
     const down = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.pop, .tour')) closePop(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
     // A form stays, because the user may be fetching a value from another program.
