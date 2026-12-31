@@ -33,5 +33,11 @@ public sealed class NachFixTests : IDisposable
         var r = await _l.Try(f); Assert.Equal("2", _l["N"]); Assert.True(File.Exists(_l.At("z.zip")), r.Error);
         Assert.Contains("nicht gefunden", r.Error); Assert.DoesNotContain("4711", r.Error);
     }
+    [Fact] public void Counting_does_not_look_at_every_cell()
+    {
+        var t = new Table(Enumerable.Range(0, 10).Select(i => "S" + i)); for (var i = 0; i < 20_000; i++) t.Rows.Add([.. Enumerable.Repeat<object?>("x", 10)]);
+        var w = System.Diagnostics.Stopwatch.StartNew(); for (var i = 0; i < 2000; i++) Assert.Equal(20_000d, Ev("%len(T)%", ("T", t))); Assert.False((bool)Ev("%isEmpty(T)%", ("T", t))!);
+        Assert.True(w.ElapsedMilliseconds < 1500, w.ElapsedMilliseconds + " ms");
+    }
     // ----
 }

@@ -398,7 +398,8 @@ public static class Functions
     /// <summary>Works on the real value of a secret, and what is made from it stays secret. Secret text is refused where a number belongs.</summary>
     public static object? Call(string name, List<object?> a)
     {
-        if (name == "if" || !a.Any(Val.HasSecret)) return Plain(name, a);
+        // Counting reveals nothing and must not look at every cell of a large table.
+        if (name is "if" or "isempty" || name == "len" && a is [List<object?> or Table, ..] || !a.Any(Val.HasSecret)) return Plain(name, a);
         var number = name is "number" or "round" or "floor" or "ceil" or "abs" or "min" or "max";
         try
         {
