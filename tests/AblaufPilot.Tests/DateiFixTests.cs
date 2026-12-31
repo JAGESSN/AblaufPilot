@@ -487,4 +487,12 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", open), S("excel.write", "value=5", "cell=A1"), S("excel.save", "file=R1.xlsx"), S("file.move", "source=R1.xlsx", "target=archiv"), S("excel.write", "value=6", "cell=A1"), S("excel.save", "file=R2.xlsx"), S("excel.open", "file=R2.xlsx"), S("excel.read", "range=A1"), S("excel.open", "file=archiv\\R1.xlsx"), S("excel.read", "range=A1").To("ExcelData", "Alt"));
         Assert.Equal((6d, 5d), (_l.Vars["ExcelData"], _l.Vars["Alt"]));
     }
+    [Theory] [InlineData("v.xltx", "n.xlsx", "sheet.main+xml")] [InlineData("v.xlsm", "n.xlsx", "sheet.main+xml")] [InlineData("a.xlsx", "n.xlsm", "sheet.macroEnabled.main+xml")] public async Task Excel_files_are_what_their_extension_says(string from, string to, string kind)
+    {
+        Book(("A1", 1, null), ("B1", "=A1*2", 2d)); if (from != "a.xlsx") { using var b = new XLWorkbook(_l.At("a.xlsx")); b.SaveAs(_l.At(from)); }
+        if (from.EndsWith('m')) { using var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At(from), true); d.WorkbookPart!.AddNewPart<DocumentFormat.OpenXml.Packaging.VbaProjectPart>().FeedData(new MemoryStream([1, 2])); }
+        await _l.Ok(S("excel.open", "file=" + from), S("excel.write", "value=4", "cell=A1"), S("excel.save", "file=" + to), S("excel.write", "value=5", "cell=A1"), S("excel.save"), S("excel.save", "file=x.xlsx"), S("excel.close"), S("excel.open", "file=" + to), S("excel.read", "range=B1"));
+        using var n = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At(to), false); Assert.EndsWith(kind, n.WorkbookPart!.ContentType); Assert.Null(n.WorkbookPart.VbaProjectPart); Assert.Equal(10d, _l.Vars["ExcelData"]);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(n).Where(e => e.Part is DocumentFormat.OpenXml.Packaging.WorkbookPart));
+    }
 }

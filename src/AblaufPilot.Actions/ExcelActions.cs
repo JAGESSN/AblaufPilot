@@ -433,6 +433,15 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         var drop = Keep(() => wb.SaveAs(m, false, true)).ToLookup(c => c.Worksheet.Name, c => c.Address.ToString());
         var back = _swaps.ToLookup(x => x.Cell.Worksheet.Name, x => (At: x.Cell.Address.ToString()!, x.Formula));
         if (drop.Count > 0 || back.Count > 0) { var own = new MemoryStream(); m.WriteTo(own); m = own; Clean(m, drop, back); }
+        // The library keeps the kind of the opened file, and Excel refuses a file whose kind does not fit its extension.
+        var kind = Path.GetExtension(f).ToLowerInvariant() switch { ".xlsm" => DocumentFormat.OpenXml.SpreadsheetDocumentType.MacroEnabledWorkbook, ".xltx" => DocumentFormat.OpenXml.SpreadsheetDocumentType.Template, ".xltm" => DocumentFormat.OpenXml.SpreadsheetDocumentType.MacroEnabledTemplate, _ => DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook };
+        bool other; using (var d = SpreadsheetDocument.Open(m, false)) other = d.DocumentType != kind;
+        if (other)
+        {
+            var own = new MemoryStream(); m.WriteTo(own); m = own;
+            using var d = SpreadsheetDocument.Open(m, true); d.ChangeDocumentType(kind);
+            if (kind is DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook or DocumentFormat.OpenXml.SpreadsheetDocumentType.Template && d.WorkbookPart!.VbaProjectPart is { } v) d.WorkbookPart.DeletePart(v);
+        }
         using var file = File.Create(f); m.WriteTo(file);
     }
     static void Clean(MemoryStream m, ILookup<string, string?> drop, ILookup<string, (string At, string Formula)> back)
