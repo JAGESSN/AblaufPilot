@@ -357,7 +357,8 @@ static class ScriptActions
             var psi = new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = outEnc, StandardErrorEncoding = outEnc };
             foreach (var a in args(f)) psi.ArgumentList.Add(a);
             psi.Environment["PYTHONUTF8"] = "1";
-            if (files) foreach (var (k, v) in new[] { ("APFILE", f), ("APOUT", f + ".out"), ("APERR", f + ".err") }) psi.Environment[k] = $"\"{v}\"";
+            // For cmd: only out of a variable, with its quotes, it takes a path with any characters, such as the & of a user name.
+            foreach (var (k, v) in new[] { ("APFILE", f), ("APOUT", f + ".out"), ("APERR", f + ".err") }) psi.Environment[k] = $"\"{v}\"";
             using var p = Process.Start(psi)!;
             p.StandardInput.Close();
             StringBuilder o = new(), e = new();
@@ -415,7 +416,7 @@ static class ScriptActions
         var g = r.Group("script", "Skripte", "Scripting", "terminal");
         g.Add("powershell", "PowerShell-Skript ausführen", "Run PowerShell script").Script("Get-Date").Find("freier speicher speicherplatz festplatte laufwerk frei arbeitsspeicher akku disk drive free space ram battery").Do(c => Run(c, Sys(@"WindowsPowerShell\v1.0\powershell.exe"),
             f => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", $"[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; & '{f.Replace("'", "''")}'; exit $LASTEXITCODE"], ".ps1", new UTF8Encoding(true), new UTF8Encoding(false)));
-        g.Add("cmd", "DOS-Befehl ausführen", "Run DOS command").Script("dir").Find("cmd batch").Do(c => Run(c, Sys("cmd.exe"), f => ["/d", "/c", f], ".cmd", new UTF8Encoding(false), ConsoleText.Utf8, "@echo off\r\nchcp 65001>nul\r\n"));
+        g.Add("cmd", "DOS-Befehl ausführen", "Run DOS command").Script("dir").Find("cmd batch").Do(c => Run(c, Sys("cmd.exe"), _ => ["/d", "/c", "%APFILE%"], ".cmd", new UTF8Encoding(false), ConsoleText.Utf8, "@echo off\r\nchcp 65001>nul\r\n"));
         g.Add("vbs", "VBScript ausführen", "Run VBScript").Script("WScript.Echo \"Hallo\"").Do(c => Wsh(c, "VBScript", "vbscript.dll", ".vbs"));
         g.Add("js", "JScript ausführen", "Run JavaScript").Script("WScript.Echo(\"Hallo\");").Find("javascript").Do(c => Wsh(c, "JScript", "jscript.dll", ".js"));
         g.Add("python", "Python-Skript ausführen", "Run Python script").Script("print(\"Hallo\")").P("python", "file", "Python-Programm (leer = automatisch)", "Python program (empty = automatic)").Do(c => Run(c, Python(c.Text("python").Length > 0 ? c.Path("python") : ""), f => [f], ".py", new UTF8Encoding(false), Encoding.UTF8));

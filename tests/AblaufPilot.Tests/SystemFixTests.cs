@@ -100,6 +100,13 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("script.js", "code=WScript.Echo(\"Hallo Łódź\");")); Assert.Equal("Hallo Łódź", _l["ScriptOutput"]);
         Assert.Contains("zu lange", await _l.Fails(S("script.vbs", "code=WScript.Sleep 60000", "timeout=1")));
     }
+    [Fact] public async Task A_DOS_command_runs_from_any_folder_for_temporary_files()
+    {
+        // It is below the user folder, whose name may contain such characters.
+        var old = Environment.GetEnvironmentVariable("TMP"); Environment.SetEnvironmentVariable("TMP", Directory.CreateDirectory(_l.At("a&b ^c%TMP%;d!")).FullName);
+        try { await _l.Ok(S("script.cmd", "code=echo da! & cd", "folder=" + _l.Dir)); Assert.Equal("da! \n" + _l.Dir, _l["ScriptOutput"]); }
+        finally { Environment.SetEnvironmentVariable("TMP", old); }
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.
