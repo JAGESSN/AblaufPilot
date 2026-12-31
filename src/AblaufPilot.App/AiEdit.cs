@@ -317,6 +317,8 @@ public static partial class AiFlow
                     if (made.Count == 0) { No("\"steps\" is empty. To take a step out use remove."); break; }
                     // Another name for the copy: without the copying the originals would be renamed.
                     if (s.Action is "file.copy" or "file.move" && !Takes.IsMatch(wish) && All(made).Any(x => x.Action == "file.rename") && All(made).All(x => x.Action is not ("file.copy" or "file.move"))) { count += made.Count - 1; l.InsertRange(at + 1, made); break; }
+                    // A question first: what the other steps still need stays behind it.
+                    if (made.All(x => x.Action.StartsWith("dialog.")) && !Takes.IsMatch(wish) && Sets(s).Except(made.SelectMany(Sets), StringComparer.OrdinalIgnoreCase).Intersect(All(sub.Steps).Where(x => x != s).SelectMany(x => x.Params.Values).SelectMany(Uses), StringComparer.OrdinalIgnoreCase).Any()) { count += made.Count - 1; l.InsertRange(at, made); break; }
                     // One of the new steps is the old one with other values, the rest goes around it.
                     if (made.Count > 1 && made.FindIndex(x => x.Action == s.Action) is >= 0 and var own && made.Count(x => x.Action == s.Action) == 1 && s.Children is null)
                     {

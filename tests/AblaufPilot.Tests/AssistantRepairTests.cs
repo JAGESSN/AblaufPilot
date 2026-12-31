@@ -378,4 +378,13 @@ public class AssistantRepairTests
         Assert.Equal("a b(c file.rename)", Order(l)); Assert.Equal("%CopiedFiles%", l[1].Children![1].Params["files"]);
         Assert.Equal("a b(file.rename)", Order(Change(o, "Statt zu kopieren soll 2026_ vor den Namen", """{"do":"replace","step":3,"steps":[{"action":"file.rename","params":{"files":"%CurrentItem%","mode":"prefix","text":"2026_"}}]}""").Steps));
     }
+
+    [Fact]
+    public void Asking_first_keeps_what_the_other_steps_need()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        Assert.Equal("dialog.folder a b(c)", Order(Change(o, "Ask me for the target folder first and use it", """{"do":"replace","step":1,"steps":[{"action":"dialog.folder","params":{"title":"Target"}}]}""").Steps));
+        Assert.Contains(AiFlow.Slips("Ask me for the folder", [S("x", "dialog.folder", "title=Target"), S("y", "file.copy", @"source=C:\a|target=D:\Out")], [], []), w => w.Contains("no step uses"));
+        Assert.DoesNotContain(AiFlow.Slips("Ask me for the folder", [S("x", "dialog.folder", "title=Target"), S("y", "file.copy", @"source=C:\a|target=%SelectedFolder%")], [], []), w => w.Contains("no step uses"));
+    }
 }

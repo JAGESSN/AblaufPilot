@@ -708,6 +708,8 @@ public static partial class AiFlow
         foreach (var x in all.Where(x => turning.Contains(x.Id) && x.Action is "file.copy" or "file.move")) foreach (var v in Sets(x).Take(1))
             if (all.Any(s => !known.Contains(s.Id) && !turning.Contains(s.Id) && s.Params.Values.Any(p => Regex.IsMatch(p, "%" + Regex.Escape(v) + @"\.Count\b", RegexOptions.IgnoreCase))))
                 yield return "%" + v + ".Count% is only about the last file of the loop, not all of them. Count them: var.set with 0 before the loop, var.increase inside right after " + x.Action + ", and show that variable behind the loop.";
+        foreach (var s in all.Where(s => s.Action is "dialog.input" or "dialog.folder" or "dialog.file" && !known.Contains(s.Id)))
+            if (Sets(s).FirstOrDefault() is { } answer && !all.SelectMany(x => x.Params.Values).SelectMany(Uses).Contains(answer, StringComparer.OrdinalIgnoreCase)) yield return "The user is asked for %" + answer + "%, but no step uses it. Put it into the step it is meant for.";
         // A variable that is only filled further down has no value the first time.
         var from = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < all.Count; i++) foreach (var v in Sets(all[i])) from.TryAdd(v, i);
