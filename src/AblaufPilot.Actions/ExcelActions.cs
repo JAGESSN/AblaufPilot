@@ -97,6 +97,16 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             }
             return m.Value;
         });
+        // SUMIF and AVERAGEIF take as many cells as they check, however many are given.
+        var plain = Token.Replace(f, m => new string('x', m.Length - 1) + (m.Groups["fn"].Success ? '(' : 'x'));
+        foreach (Match m in Token.Matches(f).Where(m => m.Groups["fn"].Value.ToUpperInvariant() is "SUMIF" or "AVERAGEIF"))
+        {
+            var cuts = new List<int> { m.Index + m.Length }; var end = cuts[0];
+            for (var open = 1; end < f.Length && (open += plain[end] is '(' or '{' ? 1 : plain[end] is ')' or '}' ? -1 : 0) > 0; end++) if (open == 1 && plain[end] == ',') cuts.Add(end + 1);
+            if (cuts.Count != 3 || depth > 8 || Resolve(s, row, f[cuts[0]..(cuts[1] - 1)], depth + 1).Areas is not [var check] || Resolve(s, row, f[cuts[2]..end], depth + 1).Areas is not [var sum]) continue;
+            var size = sum with { Y2 = Math.Min(sum.Y1 + check.Y2 - check.Y1, XLHelper.MaxRowNumber), X2 = Math.Min(sum.X1 + check.X2 - check.X1, XLHelper.MaxColumnNumber) };
+            if (!sum.Covers(size)) { r.Areas.Add(size); r.Blind = true; }
+        }
         // What is left between the known parts must not form a reference, as in A1:INDEX(B:B,3) or A1#.
         if (Token.Replace(f, m => m.Groups["fn"].Success ? "(" : "").AsSpan().IndexOfAny(":#[") >= 0) r.Exact = false;
         return r;

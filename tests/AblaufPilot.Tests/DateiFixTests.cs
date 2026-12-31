@@ -344,6 +344,13 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal(Column("Vorher"), Column()); using var n = new XLWorkbook(_l.At("a.xlsx")); Assert.StartsWith($"SUM({want})+", n.Worksheet("T").Cell("A1").FormulaA1);
         Assert.Equal((fixedWant, $"SUM({fixedWant})*2"), (n.DefinedName("N_1")!.RefersTo, n.DefinedName("N_2")!.RefersTo)); Assert.Equal($"SUM({want[(want.IndexOf('!') + 1)..]})", n.Worksheet(1).CellsUsed(c => c.HasFormula).Single().FormulaA1);
     }
+    [Fact] public async Task Excel_sumif_takes_as_many_cells_as_its_criteria()
+    {
+        Book([.. Enumerable.Range(1, 6).Select(i => ($"A{i}", (object)i, (object?)null)), .. new[] { 10, 20, 30, 50 }.Select((v, i) => ($"B{i + 1}", (object)v, (object?)null)), ("D1", "=SUMIF(A1:A6,\">3\",B1:B4)", 50d), ("D2", "=1+IF(1>0,SUMIF(A1:A6,\">3\",B1),\"),(\")", 51d), ("D3", "=AVERAGEIF(A1:A6,\">3\",B1:B4)", 50d), ("D4", "=SUMIF(A1:A6,\">3\")", 15d)]);
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=1", "cell=B7"), S("excel.read", "range=D3")); Assert.Equal(50d, _l.Vars["ExcelData"]);
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=500", "cell=B5"), S("excel.read", "range=D1:D2"), S("excel.read", "range=D4").To("ExcelData", "D")); Assert.Equal([550d, 551d], Column()); Assert.Equal(15d, _l.Vars["D"]);
+        await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=500", "cell=B5"), S("excel.read", "range=D3"));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())
