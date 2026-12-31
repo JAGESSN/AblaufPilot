@@ -2,7 +2,7 @@
 
 Automatisiert Abläufe unter Windows: Programme, Webseiten, Excel, Dateien und mehr. Läuft ganz auf deinem Computer.
 
-**Frühe Version.**
+**Frühe Version.** Was geprüft wurde und was offen ist, steht im [Testprotokoll](docs/TESTPROTOKOLL.md).
 
 ![Designer mit einem Flow, der Rechnungen prüft](docs/bilder/designer.png)
 
