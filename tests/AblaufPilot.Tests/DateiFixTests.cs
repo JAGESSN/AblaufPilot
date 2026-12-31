@@ -365,6 +365,12 @@ public sealed class DateiFixTests : IDisposable
             object?[] want = [.. Enumerable.Repeat("#REF!", 5), q + "A27"]; Assert.Equal(want, Column()); Assert.Equal(want, Column("Neu")); Assert.Equal(["#REF!", "#REF!"], Column("C"));
         }
     }
+    [Fact] public async Task Excel_new_table_columns_get_a_free_name()
+    {
+        TableBook(("T!A1", "SUM(Lager[Menge])")); Step insert = S("excel.insertColumn", "column=B"), all = S("excel.read", "range=A1:E3").To("ExcelData", "Alle");
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.insertColumn", "column=C"), all, S("excel.insertColumn", "column=C"), S("excel.deleteColumn", "column=D"), insert, S("excel.insertColumn", "column=B"), all, S("excel.write", "value=4", "cell=A2"), S("excel.deleteRow", "row=9"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1"), S("excel.save", "file=b.xlsx"));
+        Assert.Equal(6d, _l.Vars["ExcelData"]); using var b = new XLWorkbook(_l.At("b.xlsx")); var names = b.Worksheet("S").Table("Lager").Fields.Select(f => f.Name).ToList(); Assert.Equal(6, names.Distinct().Count()); Assert.Equal("Menge", names[0]); Assert.Equal(names, b.Worksheet("S").Range("A1:F1").Cells().Select(c => c.GetText()));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

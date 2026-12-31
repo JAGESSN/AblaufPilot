@@ -174,7 +174,16 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     public void Shift(Action a, IXLRangeBase at, bool left, bool insert = false)
     {
         Moved(); var after = Adjust(at, left, insert);
-        try { a(); } finally { foreach (var set in after) set(); }
+        try { a(); if (insert && left) NameColumns(at.Worksheet); } finally { foreach (var set in after) set(); }
+    }
+    /// <summary>ClosedXML numbers new table columns by their position, even when another column already has that name.</summary>
+    static void NameColumns(IXLWorksheet s)
+    {
+        foreach (var t in s.Tables.Where(t => t.ShowHeaderRow))
+        {
+            var heads = s.Range(t.RangeAddress).FirstRow().Cells().ToList(); var names = heads.Select(c => c.GetString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < heads.Count; i++) if (heads[i].Value.IsBlank) { var n = i + 1; while (!names.Add("Column" + n)) n++; heads[i].Value = "Column" + n; }
+        }
     }
     /// <summary>Prepares formulas for inserting or deleting at these cells, where ClosedXML makes mistakes: references to deleted cells would point to their neighbours, whole columns and rows would not grow, array formulas would become normal ones, and names would keep only their cell references. Returns what sets them right afterwards.</summary>
     List<Action> Adjust(IXLRangeBase at, bool left, bool insert)
