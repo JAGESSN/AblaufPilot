@@ -432,8 +432,8 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     {
         foreach (var x in Val.Parts(v)) Note(x);
         if (v is not SecretText s) return;
-        _secrets.Add(s.Reveal());
-        if (s.Value is string or DateTime) _secrets.Add(Val.ToJson(s.Value)[1..^1]); // JSON writes quotes and times differently
+        foreach (var x in Val.Pieces(s).Append(s.Reveal())) { _secrets.Add(x); _secrets.Add(Val.ToJson(x)[1..^1]); } // JSON writes quotes differently
+        if (s.Value is DateTime) _secrets.Add(Val.ToJson(s.Value)[1..^1]);
     }
     /// <summary>Short secrets only count as whole words, else every "1" in a message would turn into dots.</summary>
     string Mask(string t) => _secrets.Where(s => s.Trim().Length > 0).OrderByDescending(s => s.Length).Aggregate(t, (r, s) =>
@@ -494,7 +494,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" ? Val.Hide(v) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" || v is string s && Mask(s) != s ? Val.Hide(v, _secrets) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
     }
     public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, Mask(text), level));
 

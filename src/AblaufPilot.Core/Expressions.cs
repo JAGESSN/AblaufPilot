@@ -19,15 +19,16 @@ public static class Expr
         var parts = Split(template);
         if (parts is [{ IsExpr: true } only]) return new Parser(only.Text, vars).Run();
         var sb = new StringBuilder();
-        var secret = false;
+        var secret = new List<string>();
+        var any = false;
         foreach (var p in parts)
         {
             if (!p.IsExpr) { sb.Append(p.Text); continue; }
             var v = new Parser(p.Text, vars).Run();
-            secret |= Val.HasSecret(v);
+            if (Val.HasSecret(v)) { any = true; secret.AddRange(Val.Pieces(v).Take(20)); }
             sb.Append(Val.Raw(v));
         }
-        return secret ? new SecretText(sb.ToString()) : sb.ToString();
+        return any ? new SecretText(sb.ToString(), secret) : sb.ToString();
     }
 
     /// <summary>Checks the syntax and collects the variables that are used.</summary>
@@ -187,7 +188,7 @@ public static class Expr
                     if (Dry) continue;
                     a = Val.Open(a) is double x && Val.Open(b) is double y ? Sealed(x + y, a, b)
                         : a is List<object?> l ? l.Concat(b is List<object?> m ? m : [b]).ToList()
-                        : Val.HasSecret(a) || Val.HasSecret(b) ? new SecretText(Val.Raw(a) + Val.Raw(b))
+                        : Val.HasSecret(a) || Val.HasSecret(b) ? new SecretText(Val.Raw(a) + Val.Raw(b), Val.Pieces(a).Concat(Val.Pieces(b)))
                         : Val.ToText(a) + Val.ToText(b);
                 }
                 else if (Op("-")) { var b = Mul(); if (!Dry) a = Sealed(Val.Open(a) is DateTime p && Val.Open(b) is DateTime q ? (p - q).TotalDays : Val.ToNum(a) - Val.ToNum(b), a, b); }
@@ -403,7 +404,7 @@ public static class Functions
         {
             if (number && a.Any(SecretWord)) throw new FlowException("");
             var v = Plain(name, a.Select(Val.Bare).ToList());
-            return number ? Val.Seal(v) : Val.Hide(v);
+            return number ? Val.Seal(v) : Val.Hide(v, a.SelectMany(Val.Pieces).Take(20).ToList());
         }
         // The original message may quote the secret.
         catch (Exception e) when (e is not ArgumentOutOfRangeException) { throw new FlowException(L.T($"„{name}“ ist mit diesem geheimen Wert nicht möglich.", $"\"{name}\" is not possible with this secret value.")); }

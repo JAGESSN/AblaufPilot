@@ -28,8 +28,10 @@ public sealed class Obj : OrderedDictionary<string, object?>
 }
 
 /// <summary>A secret is usable by actions but never shown in variables, logs or errors.</summary>
-public sealed class SecretText(object value)
+public sealed class SecretText(object value, IEnumerable<string>? from = null)
 {
+    /// <summary>The secrets it was put together from. A message may quote just one of them.</summary>
+    public IReadOnlyList<string> From { get; } = from is null ? [] : [.. from.Distinct().Take(20)];
     /// <summary>Text, number, yes/no or date, so that calculating with it still works.</summary>
     public object Value => value;
     public string Reveal() => Val.ToText(value);
@@ -317,6 +319,8 @@ public static partial class Val
 
     /// <summary>What a list, object, table or row holds.</summary>
     public static IEnumerable<object?> Parts(object? v) => v switch { List<object?> l => l, Obj o => o.Values, Table t => t.Rows, TableRow r => r.Cells, _ => [] };
+    /// <summary>All secrets in a value, for the secret that is made from it.</summary>
+    public static IEnumerable<string> Pieces(object? v) => v is SecretText s ? s.Reveal() is { Length: <= 8000 } own ? s.From.Append(own) : s.From : Parts(v).SelectMany(Pieces);
     public static bool HasSecret(object? v) => v is SecretText || Parts(v).Any(HasSecret);
     /// <summary>The value with its secrets revealed. Whatever is made from it has to go through Hide.</summary>
     public static object? Bare(object? v)
@@ -332,7 +336,7 @@ public static partial class Val
         }
     }
     /// <summary>Makes texts secret, also those in a list. Yes/no and numbers stay plain.</summary>
-    public static object? Hide(object? v) => Norm(v) switch { string s => new SecretText(s), DateTime d => new SecretText(d), List<object?> l => l.Select(Hide).ToList(), var x => x };
+    public static object? Hide(object? v, IEnumerable<string>? from = null) => Norm(v) switch { string s => new SecretText(s, from), DateTime d => new SecretText(d, from), List<object?> l => l.Select(x => Hide(x, from)).ToList(), var x => x };
     /// <summary>Like Bare, but leaves lists alone.</summary>
     public static object? Open(object? v) => v is SecretText s ? s.Value : v;
     /// <summary>A single value becomes secret, a number too. Lists, tables and objects stay as they are.</summary>
