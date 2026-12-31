@@ -549,4 +549,9 @@ public sealed class DateiFixTests : IDisposable
         foreach (var f in new[] { "a.txt", "b.xls", "c.xlsx", "LIESMICH" }) File.WriteAllText(_l.At(f), ""); Directory.CreateDirectory(_l.At("Unter"));
         await _l.Ok(S("folder.files", "folder=.", "filter=*.*"), S("folder.folders", "folder=.", "filter=*.*"), S("folder.files", "folder=.", "filter=*.xls;a*").To("Files", "X")); Assert.Equal((4, 1, 2), (((List<object?>)_l.Vars["Files"]!).Count, ((List<object?>)_l.Vars["Folders"]!).Count, ((List<object?>)_l.Vars["X"]!).Count));
     }
+    [Fact] public async Task Files_another_program_is_writing_can_be_read()
+    {
+        using var w = new FileStream(_l.At("a.csv"), FileMode.Create, FileAccess.Write, FileShare.Read); w.Write("a;b\r\n1;ä"u8); w.Flush();
+        await _l.Ok(S("file.read", "file=a.csv"), S("file.read", "file=a.csv", "encoding=utf8").To("FileContents", "U"), S("file.readCsv", "file=a.csv").To("CSVTable", "ExcelData"), S("file.toBase64", "file=a.csv"), S("file.toBinary", "file=a.csv")); Assert.Equal(("a;b\r\n1;ä", "a;b\r\n1;ä", "[[\"1\",\"ä\"]]"), (_l["FileContents"], _l["U"], Cells()));
+    }
 }
