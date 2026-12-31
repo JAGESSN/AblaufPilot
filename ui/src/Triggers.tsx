@@ -57,7 +57,7 @@ function HotkeyBox({ value, put }: { value: string; put: (v: string) => void }) 
 function Form({ x: start, done }: { x: Trigger; done: (l: TriggerInfo[]) => void }) {
   const [x, setX] = useState(start), flows = useStore(s => s.flows), put = (p: Partial<Trigger>) => setX(o => ({ ...o, ...p }));
   return <form className="form pad" onSubmit={async e => { e.preventDefault(); const l = await ask<TriggerInfo[]>('trigger.set', { trigger: x }); if (l) { closePop(); done(l); } }}>
-    <Field label="Flow" id="tr-flow" tour="trigger-flow"><div className="input select"><select id="tr-flow" required value={x.flow} onChange={e => put({ flow: e.target.value })}><option value="" disabled>{t('Auswählen', 'Choose')}</option>{flows.map(f => <option key={f.name}>{f.name}</option>)}</select><ChevronDown /></div></Field>
+    <Field label="Flow" id="tr-flow" tour="trigger-flow"><div className="input select"><select id="tr-flow" required value={x.flow} onChange={e => put({ flow: e.target.value })}><option value="" disabled>{t('Auswählen', 'Choose')}</option>{x.flow && !flows.some(f => f.name === x.flow) && <option disabled>{x.flow}</option>}{flows.map(f => <option key={f.name}>{f.name}</option>)}</select><ChevronDown /></div></Field>
     <Segments tour="trigger-when" label={t('Auslöser', 'Trigger')} value={x.kind} set={kind => put({ kind })} items={[['schedule', t('Zeitplan', 'Schedule')], ['file', t('Datei', 'File')], ['hotkey', t('Taste', 'Key')], ['start', 'Start']]} />
     {x.kind === 'schedule' && <Schedule x={x} put={put} />}
     {x.kind === 'hotkey' && <HotkeyBox value={x.hotkey} put={hotkey => put({ hotkey })} />}
