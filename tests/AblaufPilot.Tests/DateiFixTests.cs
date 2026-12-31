@@ -294,6 +294,26 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal(["IFERROR(#REF!,\"S!B1\")&A9", "SUM(#REF!)", "SUM(S!$B:$C)", "SUM(S!1:1)", "SUM(S!$B$1:C1)", "Rest*2", "B1", "S!#REF!+S!B1", "#REF!", "SUM(Lager[Preis])", "COUNTA(S!A1:INDEX(#REF!,2))"], Enumerable.Range(1, 11).Select(i => a.Cell(i, 1).FormulaA1));
         Assert.Equal("#REF!*2", a.Cell("C1").FormulaA1); Assert.Equal(1, Warnings("T!A12"));
     }
+    [Theory] [InlineData("excel.insertRow", "row=1", "C2:C4", "A2:A4*$E$2", 0)] [InlineData("excel.insertRow", "row=9", "C1:C3", "A1:A3*$E$1", 0)] [InlineData("excel.insertColumn", "column=B", "D1:D3", "A1:A3*$F$1", 0)] [InlineData("excel.deleteColumn", "column=B", "B1:B3", "A1:A3*$D$1", 0)] [InlineData("excel.deleteColumn", "column=E", "C1:C3", "A1:A3*#REF!", 0)]
+    [InlineData("excel.deleteCells", "range=B1:B3", "B1:B3", "A1:A3*$D$1", 0)] [InlineData("excel.insertRow", "row=2", "C1:C4", "A1:A4*$E$1", 1)] [InlineData("excel.deleteRow", "row=2", "C1:C2", "A1:A2*$E$1", 1)] [InlineData("excel.deleteCells", "range=C2", null, null, 1)]
+    public async Task Excel_array_formulas_stay_array_formulas(string action, string at, string? range, string? formula, int warnings)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); for (var i = 1; i <= 3; i++) s.Cell(i, 1).Value = i; s.Cell("E1").Value = 10; s.Range("C1:C3").FormulaArrayA1 = "A1:A3*$E$1"; s.Range("C1:C3").Style.Font.Bold = true;
+            var t = b.AddWorksheet("T"); t.Cell("A1").FormulaA1 = "SUM(S!C1:C3)"; t.Range("B1").FormulaArrayA1 = "SUM(S!A1:A3*2)"; b.SaveAs(_l.At("a.xlsx"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=C1"), action == "excel.deleteCells" && range is not null ? S(action, at, "shift=left") : S(action, at), S("excel.save"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:B1"));
+        Assert.Equal(warnings, Warnings("S!C1")); if (range is null) return;
+        var got = ((Table)_l.Vars["ExcelData"]!).Rows[0]; object sum = formula!.Contains('#') ? "#REF!" : at == "row=2" && action == "excel.deleteRow" ? 40d : 60d; Assert.Equal([sum, sum is 40d ? 8d : 12d], got);
+        using var r = new XLWorkbook(_l.At("a.xlsx")); var c = r.Worksheet("S").Range(range).FirstCell(); Assert.True(c.HasArrayFormula); Assert.Equal(range, c.FormulaReference.ToString()); Assert.Equal(formula, c.FormulaA1); Assert.True(c.Style.Font.Bold); Assert.True(r.Worksheet("T").Cell("B1").HasArrayFormula);
+    }
+    [Fact] public async Task Excel_references_over_several_sheets_that_should_move_are_reported()
+    {
+        using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("H1").FormulaA1 = "SUM(T:U!B5)"; b.AddWorksheet("T"); b.AddWorksheet("U"); b.SaveAs(_l.At("a.xlsx")); }
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=U"), S("excel.insertRow", "row=9")); Assert.Equal(0, Warnings("S!H1"));
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=U"), S("excel.insertRow", "row=2")); Assert.Equal(1, Warnings("S!H1"));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())
