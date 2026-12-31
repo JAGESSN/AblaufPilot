@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using ClosedXML.Excel;
 using static AblaufPilot.Tests.Lab;
 
 namespace AblaufPilot.Tests;
@@ -10,9 +11,60 @@ public sealed class DateiFixTests : IDisposable
     readonly Lab _l = new();
     public void Dispose() => _l.Dispose();
     string J(string v) => Val.ToJson(_l.Vars[v]);
+    /// <summary>a.xlsx as Excel leaves it: formulas with their stored results.</summary>
+    void Book(params (string Cell, object Value, object? Stored)[] cells)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S");
+            foreach (var (c, v, _) in cells) if (v is string f && f[0] == '=') s.Cell(c).FormulaA1 = f[1..]; else s.Cell(c).Value = XLCellValue.FromObject(v);
+            b.SaveAs(_l.At("a.xlsx"));
+        }
+        using var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At("a.xlsx"), true);
+        foreach (var c in d.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>())
+            if (cells.First(x => x.Cell == c.CellReference).Stored is { } v) { c.CellValue = new(Val.ToText(v)); if (v is string) c.DataType = DocumentFormat.OpenXml.Spreadsheet.CellValues.String; }
+    }
+    object?[] Column(string v = "ExcelData") => [.. ((Table)_l.Vars[v]!).Rows.Select(r => r[0])];
+    [Fact] public async Task Excel_formulas_follow_a_written_cell()
+    {
+        Book(("A1", 5, null), ("A2", "=A1*2", 10d), ("A3", "=SUM(A1:A2)", 15d), ("C1", "=SUM(A:A)", 30d));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1:A3").To("ExcelData", "Vorher"), S("excel.write", "value=100", "cell=A1"), S("excel.read", "range=A2").To("ExcelData", "Zwei"), S("excel.read", "range=A1:A3"),
+            S("excel.read", "range=A3", "text=true").To("ExcelData", "Text"), S("excel.lookup", "value=%200%", "range=A1:A3", "column=1"), S("excel.find", "find=300", "whole=true", "range=A1:A3"));
+        Assert.Equal([5d, 10d, 15d], Column("Vorher")); Assert.Equal(200d, _l.Vars["Zwei"]); Assert.Equal([100d, 200d, 300d], Column()); Assert.Equal("300", _l["Text"]); Assert.Equal("True", _l["Found"]); Assert.Equal("A3", _l["Cells"]);
+    }
+    [Fact] public async Task Excel_formulas_follow_every_kind_of_change()
+    {
+        Book(("A1", 1, null), ("A2", 2, null), ("A3", 3, null), ("B1", "=SUM(A1:A3)", 6d), ("B2", "=B1*10", 60d));
+        foreach (var (s, want) in new[] { (S("excel.append", "value=9"), 60d), (S("excel.clear", "range=A2"), 40d), (S("excel.copy", "range=A3", "target=A1"), 80d), (S("excel.fill", "source=A1", "range=A1:A3"), 60d),
+            (S("excel.find", "find=3", "whole=true", "range=A1:A3", "replace=true", "with=%30%"), 330d), (S("excel.deleteRow", "row=3"), 30d) })
+        {
+            await _l.Ok(S("excel.open", "file=a.xlsx"), s, S("excel.read", "range=B2")); Assert.True(want.Equals(_l.Vars["ExcelData"]), s.Action + ": " + _l["ExcelData"]);
+        }
+    }
+    [Fact] public async Task Excel_formulas_over_a_table_follow_a_written_cell()
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); s.Cell("A1").Value = "Menge"; s.Cell("A2").Value = 1; s.Cell("A3").Value = 2; s.Range("A1:A3").CreateTable("Lager"); s.Cell("C1").FormulaA1 = "SUM(Lager[Menge])"; b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), S("excel.read", "range=C1")); Assert.Equal(12d, _l.Vars["ExcelData"]);
+    }
+    [Fact] public async Task Excel_dates_from_formulas_stay_dates()
+    {
+        Book(("A1", new DateTime(2026, 3, 1), null), ("A2", "=A1+1", 46083d));
+        using (var b = new XLWorkbook(_l.At("a.xlsx"))) { b.Worksheet(1).Range("A1:A2").Style.NumberFormat.Format = "dd.MM.yyyy"; b.SaveAs(_l.At("a.xlsx"), false, true); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=A2").To("ExcelData", "V"), S("date.add", "date=2027-03-01", "amount=1"), S("excel.write", "value=%ResultedDate%", "cell=A1"), S("excel.read", "range=A2"));
+        Assert.Equal(new DateTime(2026, 3, 2), _l.Vars["V"]); Assert.Equal(new DateTime(2027, 3, 3), _l.Vars["ExcelData"]);
+    }
+    [Fact] public async Task A_broken_formula_is_explained_and_leaves_no_trace()
+    {
+        Book(("A1", 5, null), ("A2", "=A1*2", 10d));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value==SUMME(A1;A2)", "cell=B1").Err("continue"), S("excel.formula", "range=B1"), S("excel.write", "value=7", "cell=B1"), S("excel.write", "value=6", "cell=A1"), S("excel.read", "range=A2"));
+        Assert.Equal("", _l["CellFormula"]); Assert.Equal(12d, _l.Vars["ExcelData"]); Assert.Contains("keine gültige Formel", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value==SUMME(A1;A2)", "cell=B1")));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
-        using (var b = new ClosedXML.Excel.XLWorkbook())
+        using (var b = new XLWorkbook())
         {
             var s = b.AddWorksheet("S"); s.Cell("A1").Value = new DateTime(2026, 3, 1); s.Cell("A1").Style.DateFormat.Format = "dd.MM.yyyy";
             s.Cell("A2").Value = new DateTime(2026, 3, 1, 8, 30, 0); s.Cell("A3").Value = "2026-03-01"; s.Cell("A4").Value = new DateTime(2024, 2, 29); b.SaveAs(_l.At("a.xlsx"));
