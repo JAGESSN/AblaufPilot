@@ -380,6 +380,13 @@ public sealed class DateiFixTests : IDisposable
         using var n = new XLWorkbook(_l.At("a.xlsx")); Assert.Equal(at == "column=B", n.Worksheet(1).AutoFilter.IsEnabled); if (at != "column=B") Assert.DoesNotContain(n.Worksheet(1).RowsUsed(XLCellsUsedOptions.All), r => r.IsHidden);
         using var z = ZipFile.OpenRead(_l.At("a.xlsx")); foreach (var e in z.Entries.Where(e => e.Name.EndsWith(".xml"))) { using var r = new StreamReader(e.Open()); Assert.DoesNotContain("#REF!", r.ReadToEnd()); }
     }
+    [Theory] [InlineData("excel.deleteRow", "row=2", "")] [InlineData("excel.deleteCells", "range=A2:C2", "shift=up")] [InlineData("excel.deleteCells", "range=A2:E2", "shift=left")] public async Task Excel_tables_keep_a_data_row(string action, string at, string shift)
+    {
+        TableBook(("T!A1", "SUM(Lager[Menge])")); var delete = shift.Length > 0 ? S(action, at, shift) : S(action, at);
+        Assert.Contains("Lager", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.deleteRow", "row=3"), delete));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteRow", "row=3"), delete.Err("continue"), S("excel.read", "range=A1:C2"), S("excel.save"), S("excel.open", "file=a.xlsx"), S("excel.read", "range=E1").To("ExcelData", "E"));
+        Assert.Equal(["Menge", 1d], Column()); Assert.Equal(1d, _l.Vars["E"]); await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteCells", "range=A1:C3", "shift=up"));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

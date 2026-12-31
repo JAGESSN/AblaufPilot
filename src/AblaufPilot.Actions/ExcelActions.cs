@@ -174,6 +174,8 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For actions that insert or delete cells. What ClosedXML would adjust wrongly is worked out before and set afterwards.</summary>
     public void Shift(Action a, IXLRangeBase at, bool left, bool insert = false)
     {
+        if (!insert && at.Worksheet.Tables.FirstOrDefault(t => t.DataRange is { } r && Of(at).Covers(Of(r)) && !Of(at).Covers(Of(t))) is { } last)
+            throw new FlowException(L.T($"Die Tabelle „{last.Name}“ braucht mindestens eine Datenzeile, deshalb lässt sich die letzte nicht löschen. Zum Leeren bitte „Zellen in Excel leeren“ verwenden.", $"The table \"{last.Name}\" needs at least one data row, so the last one cannot be deleted. To empty it, use \"Clear cells in Excel worksheet\"."));
         if (!insert && at.Worksheet.AutoFilter is { IsEnabled: true } f && Of(at).Covers(Of(f.Range))) f.Clear(); // it would be saved with a broken range
         Moved(); var after = Adjust(at, left, insert);
         try { a(); if (insert && left) NameColumns(at.Worksheet); } finally { foreach (var set in after) set(); }
