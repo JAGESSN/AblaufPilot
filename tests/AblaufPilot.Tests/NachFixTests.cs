@@ -1,3 +1,4 @@
+using AblaufPilot.App;
 using static AblaufPilot.Tests.Lab;
 
 namespace AblaufPilot.Tests;
@@ -51,5 +52,12 @@ public sealed class NachFixTests : IDisposable
     public async Task A_leading_zero_is_no_thousands_group(string t, bool ok) => Assert.Equal(ok, (await _l.Try(S("text.toNumber", "text=" + t))).Ok);
     [Theory] [InlineData("%format('3.5', '0.00 \"Stück\"')%", "3,50 Stück")] [InlineData("%format('3.5', '0.0 km')%", "3,5 km")] [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('2026-12-30', '\"KW 0\" dd')%", "KW 0 30")]
     public void A_unit_in_the_pattern_is_no_date(string t, string want) => Assert.Equal(want, Ev(t));
+    [Fact] public void Text_typed_after_another_window_came_to_the_front_is_recorded()
+    {
+        Tracker.Hit H(string n) => new(null!, default, n, n, "Edit", false);
+        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "alt" }; Tracker.Hit? focus = H("A"); var take = new Take([]); var t = new Typing(take, h => text[h.Name], () => focus);
+        t.Click(H("A")); text["A"] = "eins"; t.Typed(1); focus = H("B"); text["B"] = "zwei"; t.Typed(2); t.Typed(2); t.Leave();
+        Assert.Equal(["A eins", "B zwei"], take.Done().Steps.Select(s => s.Params["element"] + " " + s.Params["text"]));
+    }
     // ----
 }

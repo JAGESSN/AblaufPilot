@@ -35,6 +35,10 @@ sealed class Hooks : IDisposable
     }
     public void Dispose() { if (_m != 0) UnhookWindowsHookEx(_m); if (_k != 0) UnhookWindowsHookEx(_k); }
     public static bool Down(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+    [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int Size, Flags; public nint Active, Focus, Capture, Menu, Move, Caret; public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO i);
+    /// <summary>The window that gets the keys now, a field of its own in older programs.</summary>
+    public static nint Focus() { var i = new GUITHREADINFO { Size = Marshal.SizeOf<GUITHREADINFO>() }; return GetGUIThreadInfo(0, ref i) ? i.Focus != 0 ? i.Focus : i.Active : 0; }
 }
 
 /// <summary>Frame around an element. Clicks go straight through it.</summary>

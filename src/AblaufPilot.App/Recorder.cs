@@ -66,16 +66,19 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         if (h.Secret) return "";
         try { return read(h); } catch (Exception e) when (Uia.Gone(e)) { return null; }
     }
+    nint _at; // the window that had the focus at the last key
     void Set(Tracker.Hit h, string? before) { _field = (h, before); _typed = _unsure = false; }
     void Sync()
     {
         _unsure = false;
         if (focused() is not { } now || now.Selector == _field?.Hit.Selector) return;
-        if (now.Type is "Edit" or "Document") Set(now, null); else _field = null;
+        Leave(); _unsure = false;
+        if (now.Type is "Edit" or "Document") Set(now, null);
     }
     public void Click(Tracker.Hit h) { Leave(); Set(h, Value(h) ?? ""); }
     /// <summary>A key that changes the text, whichever it was.</summary>
-    public void Typed() { if (_unsure) Sync(); _typed = true; }
+    /// <param name="at">the window that had the focus then</param>
+    public void Typed(nint at = 0) { _unsure |= at != _at; _at = at; if (_unsure) Sync(); _typed = true; }
     public void Leave()
     {
         var (f, typed) = (_field, _typed);
@@ -163,7 +166,7 @@ static class Recorder
                 work.Writer.TryWrite(() => typing.Tab(Tracker.About(to.Result)));
                 return false;
             }
-            if (ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) work.Writer.TryWrite(typing.Typed);
+            if (ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) { var at = Hooks.Focus(); work.Writer.TryWrite(() => typing.Typed(at)); }
             // Letters without Ctrl are typing and belong to the field, not into the recording.
             var name = vk switch { 0x0D => "Enter", 0x1B => "Esc", >= 0x70 and <= 0x7B => "F" + (vk - 0x6F), >= 0x41 and <= 0x5A when ctrl && !alt => ((char)vk).ToString(), _ => null };
             if (name is null) return false;
