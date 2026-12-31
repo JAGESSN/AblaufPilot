@@ -43,4 +43,26 @@ public sealed class DateiFixTests : IDisposable
         using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create, false, Encoding.GetEncoding(AblaufPilot.Actions.Native.GetOEMCP()))) a.CreateEntry("../für.txt");
         await _l.Fails(S("zip.extract", "archive=a.zip", "target=ziel")); Assert.False(File.Exists(_l.At("für.txt")));
     }
+    [Theory] [InlineData("file.delete", "files=d/a.txt")] [InlineData("folder.delete", "folder=d/")] public async Task Recycling_a_file_in_use_is_an_error_without_a_dialog(string action, string target)
+    {
+        Directory.CreateDirectory(_l.At("d")); File.WriteAllText(_l.At("d/a.txt"), "a");
+        // Windows shows its dialogs only to a program that has a window, as the designer does.
+        var up = new TaskCompletionSource<System.Windows.Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ui = new Thread(() => { var w = new System.Windows.Window { Title = "AblaufPilot-Test", Width = 200, Height = 100, ShowActivated = false }; w.Show(); up.SetResult(w); System.Windows.Threading.Dispatcher.Run(); });
+        ui.IsBackground = true; ui.SetApartmentState(ApartmentState.STA); ui.Start(); var win = await up.Task;
+        try
+        {
+            using (File.Open(_l.At("d/a.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var run = Task.Run(() => _l.Try(S(action, target)));
+                var hangs = await Task.WhenAny(run, Task.Delay(8000)) != run;
+                if (hangs) foreach (var h in AblaufPilot.Actions.Native.TopWindows())
+                    if (AblaufPilot.Actions.Native.GetWindowThreadProcessId(h, out var pid) > 0 && pid == Environment.ProcessId && AblaufPilot.Actions.Native.Title(h) != "AblaufPilot-Test") AblaufPilot.Actions.Native.PostMessage(h, 0x10, 0, 0);
+                Assert.False(hangs, "hangs in a dialog"); var r = await run; Assert.False(r.Ok); Assert.Contains("Papierkorb", r.Error);
+            }
+            Assert.True(File.Exists(_l.At("d/a.txt")));
+            await _l.Ok(S(action, target)); Assert.False(File.Exists(_l.At("d/a.txt")));
+        }
+        finally { win.Dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Normal); ui.Join(3000); }
+    }
 }

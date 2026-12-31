@@ -82,7 +82,7 @@ static class FileActions
             {
                 c.Ct.ThrowIfCancellationRequested();
                 if (c.Text("mode") == "permanent") File.Delete(f);
-                else Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                else Native.Recycle(f);
             }
         });
         g.Add("rename", "Datei(en) umbenennen", "Rename file(s)").P("files", "file", "Datei(en)", "File(s)", true)
@@ -171,7 +171,7 @@ static class FileActions
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d);
             if (c.Text("mode") == "permanent") Directory.Delete(d, true);
-            else Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            else Native.Recycle(d);
         });
         g.Add("empty", "Ordner leeren", "Empty folder").P("folder", "folder", "Ordner", "Folder", true).Danger().Do(c =>
         {

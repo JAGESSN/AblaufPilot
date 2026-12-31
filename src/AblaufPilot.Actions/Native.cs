@@ -102,6 +102,16 @@ public static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(nint h, uint msg, nint w, nint l);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(nint h, string? root, uint flags);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SHFILEOPSTRUCT { public nint Hwnd; public uint Func; public string From; public string? To; public ushort Flags; public int Aborted; public nint Mappings; public string? Title; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref SHFILEOPSTRUCT o);
+    /// <summary>Moves a file or folder to the recycle bin. FileSystem.DeleteFile would show a dialog on errors and wait for someone to answer.</summary>
+    public static void Recycle(string path)
+    {
+        // FO_DELETE; ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI and NO_CONNECTED_ELEMENTS. The list of paths ends with an empty one.
+        var o = new SHFILEOPSTRUCT { Func = 3, From = Path.TrimEndingDirectorySeparator(path) + '\0', Flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x2000 };
+        var e = SHFileOperationW(ref o);
+        if (e != 0 || o.Aborted != 0) throw new FlowException(L.T($"„{path}“ lässt sich nicht in den Papierkorb legen. Ist etwas davon noch geöffnet oder schreibgeschützt? (Fehler {e})", $"\"{path}\" cannot be moved to the recycle bin. Is it still open or write-protected? (Error {e})"));
+    }
     [DllImport("kernel32.dll")] public static extern int GetOEMCP();
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetDefaultPrinter(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string? device, int mode, ref DEVMODE dm);
