@@ -128,6 +128,22 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     public void RowsChanged() { foreach (var c in Formulas().Where(c => Info(c).Rows).ToList()) { Changed(c.Worksheet, c.Address.RowNumber, c.Address.ColumnNumber); Touch(c); } }
     /// <summary>For actions that move cells or change sheets. ClosedXML then treats all formulas as outdated.</summary>
     public void Moved() { FormulasChanged(); _infos.Clear(); _edited = true; }
+    /// <summary>For actions that insert or delete cells. ClosedXML keeps only the cell references of a name and stops halfway at a name without any, so such names wait as formulas on a sheet of their own, where their references move along.</summary>
+    public void Shift(Action a)
+    {
+        Moved();
+        bool Cells(Match m) => m.Groups["ref"].Success;
+        var names = wb.DefinedNames.Concat(wb.Worksheets.SelectMany(s => s.DefinedNames)).Where(n => Token.Replace(n.RefersTo, m => Cells(m) ? "" : "x").Trim(',').Length > 0).Select(n => (Name: n, Old: n.RefersTo, Moves: Token.Matches(n.RefersTo).Any(Cells))).ToList();
+        if (names.Count == 0) { a(); return; }
+        var wait = Spare();
+        try
+        {
+            for (var i = 0; i < names.Count; i++) { if (names[i].Moves) wait.Cell(i + 1, 1).FormulaA1 = names[i].Old; names[i].Name.RefersTo = wait.Name + "!$A$1"; }
+            a();
+        }
+        finally { for (var i = 0; i < names.Count; i++) names[i].Name.RefersTo = names[i].Moves && wait.Cell(i + 1, 1).FormulaA1 is { Length: > 0 } f ? f : names[i].Old; wait.Delete(); }
+    }
+    IXLWorksheet Spare() => wb.AddWorksheet("T_" + Guid.NewGuid().ToString("N")[..20]);
     /// <summary>Call at the start of an action.</summary>
     public void Begin(Action<string> warn) { Warn = warn; _alone = 0; }
 
@@ -442,11 +458,11 @@ static class ExcelActions
             var act = s.Name == x.Sheet.Name; s.Delete(); if (act) x.Sheet = x.Book.Worksheets.First();
         });
 
-        g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { Move(c).Sheet.Row(Row(c)).InsertRowsAbove(1); });
-        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => Move(c).Sheet.Row(Row(c)).Delete());
-        g.Add("insertColumn", "Spalte in Excel einfügen", "Insert column to Excel worksheet").E().Column().Do(c => { Move(c).Sheet.Column(Col(c)).InsertColumnsBefore(1); });
-        g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => Move(c).Sheet.Column(Col(c)).Delete());
-        g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { Move(c); Rng(c).Delete(c.Text("shift") == "up" ? XLShiftDeletedCells.ShiftCellsUp : XLShiftDeletedCells.ShiftCellsLeft); });
+        g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { var r = X(c).Sheet.Row(Row(c)); X(c).Shift(() => r.InsertRowsAbove(1)); });
+        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => X(c).Shift(X(c).Sheet.Row(Row(c)).Delete));
+        g.Add("insertColumn", "Spalte in Excel einfügen", "Insert column to Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(() => r.InsertColumnsBefore(1)); });
+        g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => X(c).Shift(X(c).Sheet.Column(Col(c)).Delete));
+        g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { var r = Rng(c); X(c).Shift(() => r.Delete(c.Text("shift") == "up" ? XLShiftDeletedCells.ShiftCellsUp : XLShiftDeletedCells.ShiftCellsLeft)); });
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
         g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
             X(c).Sheet = s;

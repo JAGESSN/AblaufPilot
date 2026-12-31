@@ -212,6 +212,23 @@ public sealed class DateiFixTests : IDisposable
         }
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.copy", "range=A1", "target=A2"), S("excel.read", "range=B2"), S("excel.read", "range=B2")); Assert.Equal("neu!", _l["ExcelData"]);
     }
+    [Theory] [InlineData("excel.insertColumn", "column=A", "$D")] [InlineData("excel.deleteColumn", "column=B", "$B")] [InlineData("excel.deleteCells", "range=B1:B9", "$B", "shift=left")] [InlineData("excel.insertRow", "row=1", "$C", null, 1)] [InlineData("excel.deleteRow", "row=1", "$C", null, -1)]
+    public async Task Excel_names_survive_moved_cells(string action, string at, string column, string? more = null, int down = 0)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); var t = b.AddWorksheet("T"); var old = b.AddWorksheet("Alt"); s.Cell("C3").Value = 4; s.Cell("C4").Value = 5; s.Cell("C5").Value = "x";
+            s.Range("F6:G8").CreateTable("Lager"); s.Cell("F6").Value = "Menge"; s.Cell("F7").Value = 1; s.Cell("F8").Value = 2;
+            b.DefinedNames.Add("Spalte", "Lager[Menge]"); b.DefinedNames.Add("Kette", "Spalte", "Notiz"); b.DefinedNames.Add("Satz", "0.19"); b.DefinedNames.Add("Weg", "Alt!$A$1"); b.DefinedNames.Add("Summe", "SUM(S!$C$3:$C$4)*2"); b.DefinedNames.Add("Zwei", "S!$C$3,S!$C$4");
+            t.DefinedNames.Add("Lokal", "Lager[Menge]"); b.DefinedName("Kette")!.Visible = false; old.Delete();
+            t.Cell("A1").FormulaA1 = "Summe+Satz"; t.Cell("A2").FormulaA1 = "SUM(Lager[Menge])"; b.SaveAs(_l.At("a.xlsx"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S(action, more is null ? [at] : [at, more]), S("excel.save"), S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.read", "range=A1:A2"));
+        Assert.Equal([18.19, 3d], Column());
+        using var r = new XLWorkbook(_l.At("a.xlsx")); string Name(string n) => r.DefinedName(n)!.RefersTo; Assert.Equal(["S", "T"], r.Worksheets.Select(w => w.Name));
+        Assert.Equal("Lager[Menge]", Name("Spalte")); Assert.Equal("Spalte", Name("Kette")); Assert.Equal("0.19", Name("Satz")); Assert.Contains("#REF!", Name("Weg")); Assert.Equal("Lager[Menge]", r.Worksheet("T").DefinedNames.Single().RefersTo);
+        Assert.Equal($"SUM(S!{column}${3 + down}:{column}${4 + down})*2", Name("Summe")); Assert.Equal($"S!{column}${3 + down},S!{column}${4 + down}", Name("Zwei")); Assert.False(r.DefinedName("Kette")!.Visible); Assert.Equal("Notiz", r.DefinedName("Kette")!.Comment);
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())
