@@ -581,4 +581,9 @@ public sealed class DateiFixTests : IDisposable
         File.WriteAllText(_l.At("a.zip"), "kein Archiv"); Assert.Contains("Ordner nicht gefunden", await _l.Fails(S("file.copy", "source=weg\\*.pdf", "target=z"))); Assert.Contains("Ordner nicht gefunden", await _l.Fails(S("zip.create", "files=weg\\*.pdf", "archive=z.zip"))); Assert.Contains("ZIP-Archiv", await _l.Fails(S("zip.extract", "archive=a.zip", "target=z")));
         await _l.Ok(S("file.pathPart", "path=\"C:\\x\\a.txt\"")); Assert.Equal(("C:\\x", "a", ".txt"), (_l["Directory"], _l["FileNameNoExtension"], _l["FileExtension"]));
     }
+    [Fact] public async Task Folders_that_exist_and_write_protected_workbooks_are_explained()
+    {
+        Directory.CreateDirectory(_l.At("a")); Directory.CreateDirectory(_l.At("b")); Assert.Contains("Gibt es schon", await _l.Fails(S("folder.rename", "folder=a", "name=b"))); await _l.Ok(S("folder.rename", "folder=a", "name=A")); Assert.Contains("A", Directory.GetDirectories(_l.Dir).Select(Path.GetFileName));
+        Book(("A1", 1, null)); File.SetAttributes(_l.At("a.xlsx"), FileAttributes.ReadOnly); try { Assert.Contains("schreibgeschützt", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.save"))); } finally { File.SetAttributes(_l.At("a.xlsx"), FileAttributes.Normal); }
+    }
 }

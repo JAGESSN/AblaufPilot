@@ -609,6 +609,7 @@ static class ExcelActions
             if (Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".txt" or ".tsv" or ".xls" or ".xlsb" or ".ods" or ".pdf") throw new FlowException(L.T("Excel-Mappen werden als .xlsx oder .xlsm gespeichert. Für .csv bitte „CSV-Datei schreiben“ verwenden.", "Excel workbooks are saved as .xlsx or .xlsm. For .csv, use \"Write to CSV file\"."));
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             try { x.Save(f); } catch (IOException e) { throw new FlowException(L.T($"„{f}“ ist gesperrt. Ist die Datei in Excel geöffnet?", $"\"{f}\" is locked. Is the file open in Excel?"), e); }
+            catch (UnauthorizedAccessException e) { throw new FlowException(L.T($"„{f}“ ist schreibgeschützt oder darf hier nicht gespeichert werden.", $"\"{f}\" is write-protected or may not be saved here."), e); }
             x.FilePath = f;
         }
         g.Add("save", "Excel speichern", "Save Excel").E().P("file", "save", "Speichern unter (leer = gleiche Datei)", "Save as (empty = same file)").Do(c => Save(X(c), c.Text("file").Length > 0 ? c.Path("file") : X(c).FilePath));

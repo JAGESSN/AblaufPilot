@@ -205,6 +205,7 @@ static class FileActions
         {
             var d = Path.TrimEndingDirectorySeparator(c.Path("folder")); NeedDir(d); FlowStore.CheckName(c.Text("name"));
             var t = Path.Combine(Path.GetDirectoryName(d)!, c.Text("name"));
+            if (Path.Exists(t) && !t.Equals(d, StringComparison.OrdinalIgnoreCase)) throw new FlowException(L.T($"Gibt es schon: {t}", $"Already exists: {t}"));
             Directory.Move(d, t); c.Out("RenamedFolder", new FileItem(t));
         });
         g.Add("special", "Besonderen Ordner ermitteln", "Get special folder").Enum("which", "Ordner", "Folder", "Desktop|Desktop|Desktop", "MyDocuments|Dokumente|Documents", "Downloads|Downloads|Downloads", "MyPictures|Bilder|Pictures", "MyMusic|Musik|Music", "MyVideos|Videos|Videos", "UserProfile|Benutzerordner|User profile", "ApplicationData|AppData (Roaming)|AppData (Roaming)", "LocalApplicationData|AppData (Local)|AppData (Local)", "ProgramFiles|Programme|Program files", "Startup|Autostart|Startup", "Temp|Temporär|Temporary", "Flow|Ordner dieses Flows|This flow's folder").Out("SpecialFolderPath", "Pfad", "Path").Do(c => c.Out("SpecialFolderPath", c.Text("which") switch
