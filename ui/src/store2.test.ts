@@ -122,3 +122,11 @@ test('a start right after typing a new name runs the flow under that name', asyn
   typed('C'); await S.start(); expect(ran()).toEqual(['B', 'C']);
   await S.closeFlow(); await S.start({}, 'X'); expect(ran()).toEqual(['B', 'C', 'X']);
 });
+
+test('a finished download leaves alone what was chosen meanwhile', async () => {
+  const ai = { provider: 'ollama', url: '', model: 'alt', stepwise: false } as const, put = (p: object) => set(x => ({ settings: { ...x.settings, ai: { ...ai, ...p } } })), now = () => get().settings.ai;
+  put({}); S.takeModel('neu', ai); expect(now()).toMatchObject({ model: 'neu', stepwise: true });
+  put({ model: 'meins' }); S.takeModel('neu', ai); expect(now()).toMatchObject({ model: 'meins', stepwise: false });
+  put({ provider: 'claude' }); S.takeModel('neu', ai); expect(now()).toMatchObject({ provider: 'claude', model: 'alt' });
+  put({ stepwise: false }); S.takeModel('neu', { ...ai, stepwise: true }); expect(now()).toMatchObject({ model: 'neu', stepwise: false });
+});

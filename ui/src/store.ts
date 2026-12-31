@@ -63,6 +63,11 @@ export async function setSettings(p: Partial<Settings>) {
   await ask('settings.set', { settings });
   if (p.language && get().doc) check();
 }
+/** Uses a model for the assistant. A download takes minutes, so what was chosen since then wins. was: the settings when it began */
+export function takeModel(model: string, was: Settings['ai']) {
+  const now = get().settings.ai;
+  if (now.provider === 'ollama' && now.model === was.model) void setSettings({ ai: { ...now, model, stepwise: now.stepwise === was.stepwise || now.stepwise } });
+}
 
 // ---- flows
 /** The flow whose run fills log, variables and times. Another one may run while this one is open. */

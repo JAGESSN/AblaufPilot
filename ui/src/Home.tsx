@@ -4,7 +4,7 @@ import { CalendarClock, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, Fold
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { search } from './search';
-import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, toast, useStore } from './store';
+import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, takeModel, toast, useStore } from './store';
 import type { FlowInfo, Settings } from './types';
 import { Field } from './Inspector';
 import { AssistantPanel, openAssistant } from './Assistant';
@@ -72,12 +72,10 @@ function ModelAdvice({ models, reload }: { models: string[]; reload: () => void 
   const ai = useStore(x => x.settings.ai), [a, setA] = useState<{ model: string; size: number; vram: number } | null>(null), pct = usePull(s => s.pct), setPct = (pct: number | null) => usePull.setState({ pct });
   useEffect(() => { void ask<typeof a>('ai.advice').then(v => v && setA(v)); }, []);
   if (!a) return null;
-  // A download takes minutes, so the settings are read when it is done and not when it began.
-  const use = () => { const now = useStore.getState().settings.ai; if (now.provider === 'ollama') void setSettings({ ai: { ...now, model: a.model, stepwise: true } }); };
   const gb = a.size.toLocaleString(t('de', 'en'));
   if (pct !== null) return <div className="field line"><label role="status">{t('Lädt ', 'Loading ')}{a.model} · {pct} %</label><button type="button" className="second" onClick={() => void call('ai.stopPull')}>{t('Anhalten', 'Pause')}</button></div>;
-  if (models.includes(a.model)) return ai.model === a.model ? null : <div className="field line"><label>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}</label><button type="button" className="second" onClick={use}>{t('Verwenden', 'Use')}</button></div>;
-  return <div className="field line"><label><span>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}<small className="dim">{t(`Download ${gb} GB`, `Download ${gb} GB`)}</small></span></label><button type="button" className="second" onClick={() => { setPct(0); void call<boolean>('ai.pull', { model: a.model }).then(ok => { if (ok) { use(); reload(); } }, e => toast((e as Error).message, true)).finally(() => setPct(null)); }}>{t('Laden', 'Download')}</button></div>;
+  if (models.includes(a.model)) return ai.model === a.model ? null : <div className="field line"><label>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}</label><button type="button" className="second" onClick={() => takeModel(a.model, ai)}>{t('Verwenden', 'Use')}</button></div>;
+  return <div className="field line"><label><span>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}<small className="dim">{t(`Download ${gb} GB`, `Download ${gb} GB`)}</small></span></label><button type="button" className="second" onClick={() => { setPct(0); void call<boolean>('ai.pull', { model: a.model }).then(ok => { if (ok) { takeModel(a.model, ai); reload(); } }, e => toast((e as Error).message, true)).finally(() => setPct(null)); }}>{t('Laden', 'Download')}</button></div>;
 }
 function AiPanel() {
   const ai = useStore(x => x.settings.ai), [models, setModels] = useState<string[] | null>(null), [has, setHas] = useState(false);
