@@ -160,6 +160,8 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     {
         if (_depth >= 200) throw new FlowException(L.T("Subflows rufen sich endlos gegenseitig auf.", "Subflows call each other endlessly."));
         _depth++;
+        // Every level of blocks takes a piece of the stack. Going on elsewhere begins a fresh one; an overflow would end the program.
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) await Task.Yield();
         Sig sig;
         try { var sub = FindSub(name); sig = await RunList(sub.Steps, sub, null); }
         finally { _depth--; }

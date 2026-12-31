@@ -236,4 +236,11 @@ public sealed class KernFixTests : IDisposable
     [InlineData("BE68 5390 0754 7034 AT61 1904 3002 3457 3201 DE89 3704 0044 0532 0130 00", "BE68 5390 0754 7034|AT61 1904 3002 3457 3201|DE89 3704 0044 0532 0130 00")] [InlineData("AT611904300234573201 BE68539007547034 DE89370400440532013000", "AT611904300234573201|BE68539007547034|DE89370400440532013000")]
     [InlineData("GB29 NWBK 6016 1331 9268 19.", "GB29 NWBK 6016 1331 9268 19")] [InlineData("AT61 1904 3002 3457 3202", "AT61 1904 3002 3457 3202")] [InlineData("AT61 1904 3002 3457 3202 BE68 5390 0754 7034", "AT61 1904 3002 3457 3202|BE68 5390 0754 7034")] [InlineData("nichts", "")]
     public async Task Ibans_are_found_exactly(string text, string want) { await _l.Ok(S("text.entities", "kind=iban", "text=" + text)); Assert.Equal(want, string.Join("|", ((List<object?>)_l.Vars["Entities"]!).Select(Val.ToText))); }
+    // ---- endless calls
+    [Fact] public async Task Endless_calls_inside_blocks_end_with_a_message()
+    {
+        // Used to overflow the stack, which ends the whole program.
+        var call = S("flow.runSubflow", "subflow=T"); for (var i = 0; i < 12; i++) call = (i % 2 == 0 ? S("if.if", "left=1", "right=1") : S("loop.count", "to=1")).With(call);
+        var f = F(call); f.Subflows.Add(new() { Name = "T", Steps = [call] }); Assert.Contains("endlos", (await Task.Run(() => _l.Try(f))).Error);
+    }
 }
