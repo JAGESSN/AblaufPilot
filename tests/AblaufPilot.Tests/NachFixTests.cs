@@ -47,5 +47,7 @@ public sealed class NachFixTests : IDisposable
         Assert.DoesNotContain(_l.Vars, x => Val.ToText(x.Value).Contains("4711")); Assert.Equal(2, ((Table)_l.Vars["Matches"]!).Rows.Count);
         Assert.Equal("xGeheim4711y", Val.Raw(((Table)_l.Vars["T"]!).Rows[0][0])); Assert.Equal("Geheim4711", Val.Raw(((Obj)_l.Vars["JsonObject"]!)["a"])); Assert.Equal("Geheim4711", Val.Raw(_l.Vars["XmlElementValue"]));
     }
+    [Theory] [InlineData("0.500", false)] [InlineData("0.123", false)] [InlineData("0,5", true)] [InlineData("1.500", true)] [InlineData("10.500,25", true)]
+    public async Task A_leading_zero_is_no_thousands_group(string t, bool ok) => Assert.Equal(ok, (await _l.Try(S("text.toNumber", "text=" + t))).Ok);
     // ----
 }
