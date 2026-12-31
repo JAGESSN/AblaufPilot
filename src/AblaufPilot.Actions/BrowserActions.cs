@@ -275,7 +275,10 @@ static class BrowserActions
           const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
           if (fields.length) return { rows: els.map(e => fields.map(f => { const x = f.sel ? e.querySelector(f.sel) : e; return x ? (f.attr ? x.getAttribute(f.attr) ?? '' : text(x)) : ''; })) };
           const t = els[0].closest('table') ?? els[0].querySelector('table');
-          if (t) { const rows = [...t.rows].map(r => [...r.cells].map(text)); const head = t.rows[0] && [...t.rows[0].cells].every(x => x.tagName === 'TH'); return { head: head ? rows.shift() : null, rows }; }
+          if (t) { const rows = [...t.rows].map(() => []);
+            // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
+            [...t.rows].forEach((r, y) => { let x = 0; for (const c of r.cells) { while (rows[y][x] !== undefined) x++; const s = text(c), w = r.cells.length > 1 ? c.colSpan : 1, h = c.rowSpan || rows.length; for (let i = y; i < Math.min(y + h, rows.length); i++) for (let j = x; j < x + w; j++) rows[i][j] ??= s; } });
+            rows.forEach((r, y) => rows[y] = Array.from(r, s => s ?? '')); const head = t.rows[0] && [...t.rows[0].cells].every(x => x.tagName === 'TH'); return { head: head ? rows.shift() : null, rows }; }
           const items = els.length > 1 ? els : [...els[0].children].length > 1 ? [...els[0].children] : els;
           return { list: items.map(text) };
         }

@@ -109,6 +109,11 @@ public sealed class WebFixTests : IDisposable
     {
         await _l.Ok(Open(Page("<ul><li>a<li>b</ul><button id=w>Weiter</button>")), S("browser.extract", "element=css=li", "next=#w", "timeout=2")); Assert.Equal("[\"a\",\"b\"]", J("DataFromWebPage"));
     }
+    [Fact] public async Task Merged_cells_do_not_shift_the_columns()
+    {
+        await _l.Ok(Open(Page("<table id=t><tr><th>Ort<th>Name<th>Betrag<tr><td rowspan=2>Köln<td>A<td>1<tr><td>B<td>2<tr><td colspan=2>Summe<td>3</table>")), S("browser.extract", "element=#t"));
+        Assert.Equal("[{\"Ort\":\"Köln\",\"Name\":\"A\",\"Betrag\":\"1\"},{\"Ort\":\"Köln\",\"Name\":\"B\",\"Betrag\":\"2\"},{\"Ort\":\"Summe\",\"Name\":\"Summe\",\"Betrag\":\"3\"}]", J("DataFromWebPage"));
+    }
     [Fact] public async Task Typing_breaks_each_line_once()
     {
         File.WriteAllText(_l.At("t.txt"), "a\r\nb");
