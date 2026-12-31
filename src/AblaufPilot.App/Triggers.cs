@@ -6,15 +6,15 @@ namespace AblaufPilot.App;
 
 public sealed class Trigger
 {
-    public string Id { get; set; } = Step.NewId();
-    public string Flow { get; set; } = "";
-    public string Kind { get; set; } = "schedule"; // schedule | file | hotkey | start
+    public string Id { get; set => field = value ?? Step.NewId(); } = Step.NewId();
+    public string Flow { get; set => field = value ?? ""; } = "";
+    public string Kind { get; set => field = value ?? "schedule"; } = "schedule"; // schedule | file | hotkey | start
     public bool Enabled { get; set; } = true;
-    public string Cron { get; set; } = "0 8 * * 1-5";
-    public string Folder { get; set; } = "";
-    public string Pattern { get; set; } = "*.*";
+    public string Cron { get; set => field = value ?? ""; } = "0 8 * * 1-5";
+    public string Folder { get; set => field = value ?? ""; } = "";
+    public string Pattern { get; set => field = value ?? ""; } = "*.*";
     public bool Changed { get; set; } // also when an existing file changes, not only for new ones
-    public string Hotkey { get; set; } = "";
+    public string Hotkey { get; set => field = value ?? ""; } = "";
 }
 
 public sealed record TriggerInfo(Trigger Trigger, DateTimeOffset? Next, string? Problem);
@@ -73,7 +73,7 @@ public sealed class Triggers : IDisposable
     readonly Dictionary<int, Trigger> _hot = [];
     readonly Lock _l = new();
     readonly Dictionary<string, DateTimeOffset> _next = [];
-    List<Trigger> _all = Paths.Read<List<Trigger>>(FileName);
+    List<Trigger> _all = [.. Paths.Read<List<Trigger?>>(FileName).OfType<Trigger>()];
 
     /// <param name="tell">message for the user, true when it is a problem</param>
     public Triggers(Runs runs, Action<string, bool> tell)

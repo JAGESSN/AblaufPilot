@@ -148,4 +148,7 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             File.WriteAllText(Path.Combine(_in, "b.txt"), "x"); Assert.True(await Until(() => History.All().Any(p => p.Reason == "b.txt")));
         });
     }
+
+    [Theory] [InlineData("[null]")] [InlineData("[{\"flow\":\"A\",\"kind\":\"file\",\"folder\":null,\"pattern\":null}]")] [InlineData("[{\"flow\":\"A\",\"cron\":null}]")] [InlineData("[{\"flow\":null,\"kind\":\"hotkey\",\"hotkey\":null,\"id\":null}]")]
+    public Task A_trigger_file_with_gaps_does_not_stop_the_start(string json) { Save("A", S("flow.log", "text=x")); return Desk(json, (t, _) => { t.List(); return Task.CompletedTask; }); }
 }
