@@ -2,7 +2,8 @@ import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, typ
 import { useEffect, useRef, type PointerEvent as RPointer } from 'react';
 import { create } from 'zustand';
 import { shapeOf, stepsOf, useStore } from './store';
-import { find, isBranch, type Loc } from './tree';
+import { all, edge, fit, isBranch, rows, type Loc } from './tree';
+import type { Step } from './types';
 
 /** What travels: existing steps or a new action. */
 export interface Load { ids?: string[]; action?: string; title: string; icon: React.ReactNode; count: number }
@@ -20,11 +21,11 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
   if (e.button !== 0) return;
   const el = e.currentTarget, id = e.pointerId, r = el.getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY, ox = Math.min(sx - r.left, 220), oy = sy - r.top;
-  let on: Load | null = null, branch = false, dead = false, last = { x: sx, y: sy }, raf = 0;
+  let on: Load | null = null, first: Step | undefined, dead = false, last = { x: sx, y: sy }, raf = 0;
   const trail: { x: number; y: number; at: number }[] = [];
   el.setPointerCapture(id);
 
-  const aim = () => useDrag.setState({ line: locate(last.x, last.y, branch) });
+  const aim = () => useDrag.setState({ line: locate(last.x, last.y, first) });
   const scroll = () => {
     const box = document.getElementById('steps')?.getBoundingClientRect();
     const s = document.getElementById('steps');
@@ -42,7 +43,8 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
       if (Math.hypot(last.x - sx, last.y - sy) < SLOP) return;
       on = load();
       if (!on) { dead = true; return; }
-      branch = isBranch(shapeOf(on.action ?? find(stepsOf(useStore.getState()), on.ids![0])?.step.action ?? ''));
+      const { action, ids } = on;
+      first = action ? { id: '', action, params: {} } : all(stepsOf(useStore.getState())).find(s => ids!.includes(s.id));
       useDrag.setState({ load: on });
       raf = requestAnimationFrame(scroll);
     }
@@ -71,7 +73,7 @@ export function press(e: RPointer<HTMLElement>, load: () => Load | null, o: { ta
 }
 
 /** The gap nearest to the pointer. Rows tell their place in data attributes. Only a branch fits between an If and its Else. */
-function locate(x: number, y: number, branch: boolean): Line | null {
+export function locate(x: number, y: number, first?: Step): Line | null {
   const box = document.getElementById('steps')?.getBoundingClientRect();
   if (!box || x < box.left - 20 || x > box.right + 20 || y < box.top || y > box.bottom) return null;
   const list = [...document.querySelectorAll<HTMLElement>('#steps [data-row]')];
@@ -80,7 +82,14 @@ function locate(x: number, y: number, branch: boolean): Line | null {
   while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].getBoundingClientRect().bottom < y) lo = m + 1; else hi = m; }
   const el = list[lo], r = el.getBoundingClientRect(), d = el.dataset;
   const parent = d.parent || null, index = +d.index!, inner = +d.pad!, left = r.left + inner;
-  const line = (yy: number, loc: Loc, extra = 0, inside = false) => ({ x: left + extra, y: yy, w: r.right - left - extra - 12, loc, inside });
+  const s = useStore.getState(), steps = stepsOf(s), branch = isBranch(shapeOf(first?.action ?? ''));
+  const line = (yy: number, loc: Loc, extra = 0, inside = false): Line => {
+    const to = fit(steps, loc, first, shapeOf);
+    if (to.parent === loc.parent && to.index === loc.index) return { x: left + extra, y: yy, w: r.right - left - extra - 12, loc, inside };
+    // The step will not land here, so the line goes to where it will.
+    const e = edge(rows(steps, shapeOf, s.closed), to), at = list[e.row], b = at.getBoundingClientRect(), from = b.left + +at.dataset.pad! + e.shift;
+    return { x: from, y: b.top + b.height * e.part, w: b.right - from - 12, loc: to, inside: e.part === 0.5 };
+  };
   const upper = y < r.top + r.height / 2;
   if (d.row === 'empty') return line(r.top + r.height / 2, { parent, index: 0 }, 0, true);
   const before = upper && d.branch && !branch ? list[lo - 1] : undefined;

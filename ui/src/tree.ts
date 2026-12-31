@@ -114,6 +114,15 @@ export function rows(steps: Step[], shape: (action: string) => Shape | undefined
   go(steps, null, 0);
   return r;
 }
+/** Where the line for a place is drawn: at a row, from its top (0) to its bottom (1), and how far to the right. */
+export function edge(l: Row[], { parent, index }: Loc): { row: number; part: number; shift: number } {
+  const next = l.findIndex(r => r.kind === 'step' && r.loc.parent === parent && r.loc.index === index);
+  if (next >= 0) return { row: next, part: 0, shift: 0 };
+  if (parent === null) return { row: l.length - 1, part: 1, shift: 0 };
+  // An empty block has a row of its own, a collapsed one only its head.
+  const row = l.findIndex(r => r.kind !== 'step' && r.step.id === parent);
+  return row < 0 ? { row: l.findIndex(r => r.step.id === parent), part: 1, shift: 24 } : l[row].kind === 'empty' ? { row, part: 0.5, shift: 0 } : { row, part: 0, shift: 24 };
+}
 export const count = (l: Step[]): number => l.reduce((n, s) => n + 1 + count(s.children ?? []), 0);
 export const all = (l: Step[]): Step[] => l.flatMap(s => [s, ...all(s.children ?? [])]);
 

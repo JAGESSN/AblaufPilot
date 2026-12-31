@@ -44,3 +44,22 @@ test('events of an unknown run never go into the open flow', async () => {
   event('run', { state: 'finished', flow: 'A', ok: false, error: 'kaputt', errorStep: 'a', ms: 1, at: '' });
   expect(get()).toMatchObject({ log: [], vars: {}, times: {}, result: null, sel: [] }); expect(get().toasts.at(-1)!.text).toContain('kaputt');
 });
+
+// ---- dragging: every row is 40 high, so row 2 begins at 80
+const { locate } = await import('./drag'), { rows } = await import('./tree');
+const aim = (y: number, action = 'x') => {
+  const list = rows(main(), S.shapeOf, get().closed), box = (top: number, height: number) => ({ left: 0, right: 500, top, height, bottom: top + height }) as DOMRect;
+  g.document.getElementById = () => ({ getBoundingClientRect: () => box(0, 1000) });
+  g.document.querySelectorAll = () => list.map((r, i) => ({ getBoundingClientRect: () => box(i * 40, 40), dataset: {
+    row: r.kind, step: r.step.id, parent: r.kind === 'empty' ? r.step.id : r.loc.parent ?? '', index: r.loc.index, kids: r.step.children?.length ?? 0, pad: 40 + r.depth * 24, last: r.last ? 1 : undefined,
+    open: S.shapeOf(r.step.action) !== 'step' && !get().closed.has(r.step.id) ? 1 : undefined, branch: S.shapeOf(r.step.action) === 'else' ? 1 : undefined } }));
+  return locate(10, y, s('', action))!;
+};
+test('next to a collapsed If the line shows where the step lands', async () => {
+  file('A', [s('a'), s('i', 'if', {}, [s('b')]), s('e', 'else', {}, [s('c')]), s('f')]); await S.openFlow('A'); set({ closed: new Set(['i']) });
+  // Rows: a, i (collapsed), e, c, end of e, f. Behind the If means behind the Else.
+  for (const y of [79, 81]) expect(aim(y)).toMatchObject({ y: 200, x: 40, loc: { parent: null, index: 3 } });
+  S.moveSteps(['a'], aim(79).loc); expect(ids()).toBe('i(b) e(c) a f');
+  expect(aim(39, 'else')).toMatchObject({ y: 40, loc: { parent: null, index: 1 } });
+  file('A', [s('i', 'if'), s('e', 'else')]); S.useStore.setState({ doc: files.A, closed: new Set(['i', 'e']) }); expect(aim(39)).toMatchObject({ y: 80, loc: { parent: null, index: 2 } });
+});
