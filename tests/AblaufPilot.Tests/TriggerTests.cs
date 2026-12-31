@@ -59,6 +59,14 @@ public sealed class TriggerTests : IDisposable
         Save("A", S("flow.log", "text=x")); Directory.Delete(_in, true);
         return Desk(async (_, t) => { Assert.NotNull(t.List()[0].Problem); Directory.CreateDirectory(_in); Assert.True(await Until(() => t.List()[0].Problem is null, 12)); Drop("eins.txt"); Assert.True(await Until(() => Ran("A") == 1)); }, Watch("A"));
     }
+    [Fact] public async Task The_page_hears_of_the_end_only_after_the_last_step()
+    {
+        // A slow page must not get the last lines after the end, it would drop them.
+        var seen = new List<string>(); Save("A", S("flow.log", "text=eins"), S("flow.wait", "seconds=0.1"));
+        var r = new Runs((n, d) => { if (n == "steps") Thread.Sleep(400); lock (seen) seen.Add(n + System.Text.Json.JsonSerializer.Serialize(d)); });
+        await r.TryStart("A", new(), "@manual")!; await Until(() => false, 0.6);
+        lock (seen) { Assert.Contains(seen, x => x.Contains("eins")); Assert.Contains("finished", seen[^1]); }
+    }
     [Fact] public Task A_file_renamed_away_from_the_pattern_does_not_count()
     {
         Save("A", S("flow.log", "text=x")); Drop("a.pdf");

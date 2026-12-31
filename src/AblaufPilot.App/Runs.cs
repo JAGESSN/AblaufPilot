@@ -104,7 +104,9 @@ public sealed class Runs(Action<string, object> send)
         }
         _ = Task.Delay(50).ContinueWith(_ => Flush(), TaskScheduler.Default);
     }
-    void Flush()
+    readonly Lock _sending = new();
+    void Flush() { lock (_sending) Send(); } // one after the other, so nothing arrives behind the end of the run
+    void Send()
     {
         // The last batch must be out before the end of the run is reported, because the page ignores what comes later.
         lock (_out) Batch();
