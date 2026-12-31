@@ -153,10 +153,21 @@ public sealed class SystemFixTests : IDisposable
     [Theory, Trait("Needs", "Desktop")] [InlineData("cmd")] [InlineData("cmd.exe")]
     public async Task A_console_window_is_found_by_its_program(string process)
     {
-        var title = "ap-suche-" + process.Length; await _l.Ok(S("system.run", "app=cmd.exe", Console(title)));
+        var title = "ap-suche-" + Guid.NewGuid().ToString("N")[..8]; await _l.Ok(S("system.run", "app=cmd.exe", Console(title)));
         var s = Selector.Parse($"Window[process=\"{process}\"][name*=\"{title}\"]");
         for (var i = 0; i < 50 && s.FindAll().Count == 0; i++) await Task.Delay(100);
         Assert.Single(s.FindAll());
+    }
+
+    [Fact]
+    public void A_console_belongs_to_the_program_whose_host_started_just_before()
+    {
+        var t = new DateTime(2026, 1, 1, 12, 0, 0);
+        (int, DateTime?)[] hosts = [(1, t.AddMilliseconds(-150)), (2, t.AddMilliseconds(-20)), (3, t.AddMilliseconds(90)), (4, null)];
+        Assert.Equal(2, Native.Before(t, hosts));
+        Assert.Equal(1, Native.Before(t.AddMilliseconds(-100), hosts));
+        Assert.Equal(0, Native.Before(t.AddMinutes(1), hosts));
+        Assert.Equal(0, Native.Before(null, hosts));
     }
 
     [Fact, Trait("Needs", "Desktop")] public async Task Window_titles_may_contain_brackets()

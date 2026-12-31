@@ -78,8 +78,17 @@ public static class Native
     {
         var r = new List<(int, nint)>();
         EnumWindows((h, _) => { if (Class(h) == "PseudoConsoleWindow" && GetWindow(h, 4) is var w && w != 0) { GetWindowThreadProcessId(h, out var pid); r.Add(((int)pid, w)); } return true; }, 0);
+        // On a busy PC the stand-in sometimes stays with OpenConsole. Its console was then begun by the program whose conhost started just before.
+        var lost = r.Where(c => Selector.ProcessName(c.Item1).Equals("OpenConsole", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (lost.Count == 0) return r;
+        var hosts = Processes().Where(p => p.Exe.Equals("conhost.exe", StringComparison.OrdinalIgnoreCase) && r.All(c => c.Item1 != p.Parent)).Select(p => (p.Parent, At: Started(p.Id))).ToList();
+        foreach (var c in lost) if (Before(Started(c.Item1), hosts) is var pid and not 0) r[r.IndexOf(c)] = (pid, c.Item2);
         return r;
     }
+    static DateTime? Started(int pid) { try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.StartTime; } catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; } }
+    /// <summary>The program whose console host started last before the given time, at most five seconds earlier; 0 when there is none.</summary>
+    public static int Before(DateTime? time, IEnumerable<(int Program, DateTime? At)> hosts) =>
+        hosts.Where(h => h.At <= time && time - h.At < TimeSpan.FromSeconds(5)).OrderByDescending(h => h.At).FirstOrDefault().Program;
     [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public int cb; public nint r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public nint r3, stdin, stdout, stderr, attributes; }
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(nint list, uint flags, nint attribute, nint value, nint size, nint r1, nint r2);
@@ -113,12 +122,16 @@ public static class Native
     /// <summary>All programs a process has started, and those they have started.</summary>
     public static List<int> Children(int pid)
     {
-        var all = new List<(int Id, int Parent)>(); var p = new PROCESSENTRY32 { size = Marshal.SizeOf<PROCESSENTRY32>() };
-        var snap = CreateToolhelp32Snapshot(2, 0);
-        try { for (var ok = Process32FirstW(snap, ref p); ok; ok = Process32NextW(snap, ref p)) all.Add((p.pid, p.parent)); } finally { CloseHandle(snap); }
-        List<int> res = [pid];
+        var all = Processes(); List<int> res = [pid];
         for (var i = 0; i < res.Count; i++) res.AddRange(all.Where(x => x.Parent == res[i] && !res.Contains(x.Id)).Select(x => x.Id).ToList());
         return res[1..];
+    }
+    static List<(int Id, int Parent, string Exe)> Processes()
+    {
+        var all = new List<(int, int, string)>(); var p = new PROCESSENTRY32 { size = Marshal.SizeOf<PROCESSENTRY32>() };
+        var snap = CreateToolhelp32Snapshot(2, 0);
+        try { for (var ok = Process32FirstW(snap, ref p); ok; ok = Process32NextW(snap, ref p)) all.Add((p.pid, p.parent, p.exe)); } finally { CloseHandle(snap); }
+        return all;
     }
     [DllImport("ntdll.dll")] static extern unsafe int NtQueryInformationFile(SafeHandle h, nint* status, int* info, int size, int kind);
     /// <summary>How many bytes the reader of an empty pipe is waiting for, 0 when nobody waits. A pending read lowers the write quota (FILE_PIPE_LOCAL_INFORMATION).</summary>
