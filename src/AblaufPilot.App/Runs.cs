@@ -4,7 +4,7 @@ namespace AblaufPilot.App;
 public sealed class Runs(Action<string, object> send)
 {
     readonly Lock _l = new();
-    readonly List<object> _events = [];
+    readonly List<(RunEvent E, string At)> _events = [];
     readonly Dictionary<string, object?> _vars = [];
     CancellationTokenSource? _cts;
     DebugGate? _gate;
@@ -97,12 +97,21 @@ public sealed class Runs(Action<string, object> send)
         {
             // Only the latest value of a variable matters to the screen; a fast loop would flood it otherwise.
             if (e.Kind == RunEventKind.Variable) _vars[e.Text!] = e.Value;
-            else _events.Add(new { kind = e.Kind, step = e.StepId, text = e.Text, level = e.Level, ms = Math.Round(e.Ms, 1), subflow = e.Subflow, at = Clock() });
-            if (_events.Count > 2000) _events.RemoveRange(0, 1000);
+            else _events.Add((e, Clock()));
+            if (_events.Count >= 4000) Thin();
             if (_scheduled) return;
             _scheduled = true;
         }
         _ = Task.Delay(50).ContinueWith(_ => Flush(), TaskScheduler.Default);
+    }
+    /// <summary>A fast loop reports more than the page can show. Of each step only the latest state matters, and the page keeps 2000 log lines.</summary>
+    void Thin()
+    {
+        var seen = new HashSet<(RunEventKind, string?)>(); var keep = new List<(RunEvent E, string At)>();
+        for (var i = _events.Count - 1; i >= 0; i--)
+            if (_events[i].E is var e && (e.Kind is not (RunEventKind.Step or RunEventKind.StepDone) || seen.Add((e.Kind, e.Kind == RunEventKind.Step ? null : e.StepId)))) keep.Add(_events[i]);
+        if (keep.Count > 2000) keep.RemoveRange(2000, keep.Count - 2000);
+        keep.Reverse(); _events.Clear(); _events.AddRange(keep);
     }
     readonly Lock _sending = new();
     void Flush() { lock (_sending) Send(); } // one after the other, so nothing arrives behind the end of the run
@@ -114,7 +123,7 @@ public sealed class Runs(Action<string, object> send)
     void Batch()
     {
         object[] ev; KeyValuePair<string, object?>[] vars;
-        lock (_l) { _scheduled = false; ev = [.. _events]; vars = [.. _vars]; _events.Clear(); _vars.Clear(); }
+        lock (_l) { _scheduled = false; ev = [.. _events.Select(x => new { kind = x.E.Kind, step = x.E.StepId, text = x.E.Text, level = x.E.Level, ms = Math.Round(x.E.Ms, 1), subflow = x.E.Subflow, at = x.At })]; vars = [.. _vars]; _events.Clear(); _vars.Clear(); }
         if (ev.Length + vars.Length == 0) return;
         var shown = new Dictionary<string, object>();
         foreach (var v in vars)

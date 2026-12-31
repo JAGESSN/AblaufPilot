@@ -62,10 +62,19 @@ public sealed class TriggerTests : IDisposable
     [Fact] public async Task The_page_hears_of_the_end_only_after_the_last_step()
     {
         // A slow page must not get the last lines after the end, it would drop them.
-        var seen = new List<string>(); Save("A", S("flow.log", "text=eins"), S("flow.wait", "seconds=0.1"));
-        var r = new Runs((n, d) => { if (n == "steps") Thread.Sleep(400); lock (seen) seen.Add(n + System.Text.Json.JsonSerializer.Serialize(d)); });
-        await r.TryStart("A", new(), "@manual")!; await Until(() => false, 0.6);
+        var seen = new List<string>(); var slow = 1; Save("A", S("flow.log", "text=eins"), S("flow.wait", "seconds=0.1"));
+        var r = new Runs((n, d) => { if (n == "steps" && Interlocked.Exchange(ref slow, 0) == 1) Thread.Sleep(800); lock (seen) seen.Add(n + System.Text.Json.JsonSerializer.Serialize(d)); });
+        await r.TryStart("A", new(), "@manual")!; await Until(() => false, 1.2);
         lock (seen) { Assert.Contains(seen, x => x.Contains("eins")); Assert.Contains("finished", seen[^1]); }
+    }
+    [Fact] public async Task A_fast_flow_loses_no_log_lines_and_no_times()
+    {
+        var seen = new List<string>(); Save("A", S("flow.wait", "seconds=0"), S("loop.count", "from=1", "to=1500").With(S("flow.log", "text=Zeile %LoopIndex%.")));
+        var first = Host.Store.Load("A").Subflows[0].Steps[0].Id;
+        // While the page is busy, everything gathers.
+        var r = new Runs((n, d) => { if (n != "steps") return; Thread.Sleep(1500); lock (seen) seen.Add(System.Text.Json.JsonSerializer.Serialize(d)); });
+        await r.TryStart("A", new(), "@manual")!; var all = string.Join("\n", seen);
+        Assert.Empty(Enumerable.Range(1, 1500).Where(i => !all.Contains($"Zeile {i}."))); Assert.Contains(first, all);
     }
     [Fact] public Task A_file_renamed_away_from_the_pattern_does_not_count()
     {
