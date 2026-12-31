@@ -347,10 +347,12 @@ public static partial class AiFlow
                     if (made is [var again] && raw.Changes!.Any(x => x.Do == "copy" && x.Step >= 1 && x.Step <= was.Count && was[x.Step - 1] is var o && o.Action == again.Action && Equal(o.Params, again.Params))) break;
                     count += All(made).Count() - 1;
                     // Copies of steps that exist, inside something new: the originals are meant.
-                    if (made is [{ Children: { Count: > 0 } copies } hull] && copies.All(x => x.Children is null) && copies.Any(x => x.Action != "file.info") && Row(copies) is { } row && ListWith(sub.Steps, row[0]) == l && at >= l.IndexOf(row[0]) - 1 && at <= l.IndexOf(row[0]) + row.Count)
+                    var core = made is [{ Children: not null } outer] ? outer : null;
+                    while (core?.Children is [{ Children: not null } deeper]) core = deeper;
+                    if (core?.Children is { Count: > 0 } copies && made[0] is var hull && copies.All(x => x.Children is null) && copies.Any(x => x.Action != "file.info") && Row(copies) is { } row && (c.Place == "inside" ? ListWith(sub.Steps, row[0]) == s.Children : ListWith(sub.Steps, row[0]) == l && at >= l.IndexOf(row[0]) - 1 && at <= l.IndexOf(row[0]) + row.Count))
                     {
                         var home = ListWith(sub.Steps, row[0])!; var from = home.IndexOf(row[0]);
-                        hull.Children = row; home.RemoveRange(from, row.Count); home.Insert(from, hull); break;
+                        core.Children = row; home.RemoveRange(from, row.Count); home.Insert(from, hull); break;
                     }
                     if (!Again_.IsMatch(wish) && made is [{ Children: null } only] && (c.Place == "inside" ? s.Children ?? [] : l.Skip(Math.Max(0, at - 1)).Take(3)).FirstOrDefault(x => was.Contains(x) && x.Action == only.Action && x.Params.Count > 0 && Equal(x.Params, only.Params)) is { } there) { No("step " + (was.IndexOf(there) + 1) + " already does exactly this. Add only what is missing."); break; }
                     var twice = All(made).Count(x => was.Any(y => y.Action == x.Action && y.Params.Count > 0 && Equal(x.Params, y.Params)));

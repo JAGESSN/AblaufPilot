@@ -407,4 +407,13 @@ public class AssistantRepairTests
         var a = await AiFlow.Edit(chat, "Move it instead of copying", "", Open(S("a", "file.copy", @"source=C:\a.txt|target=D:\Z")), [], [], _ => { }, default);
         Assert.Contains("file.move", asked); Assert.Equal("file.move", a.Edited!.Main.Steps[0].Action);
     }
+
+    [Theory]
+    [InlineData("after", 3)]
+    [InlineData("inside", 2)]
+    public void The_steps_inside_two_conditions_are_the_ones_that_were_there(string place, int step)
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        Assert.Equal("a b(if.if(if.if(c)))", Order(Change(o, "Fotos ignorieren, also jpg und png", """{"do":"insert","place":"PLACE","step":0,"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Name%","op":"notContains","right":".jpg"},"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Name%","op":"notContains","right":".png"},"steps":[{"action":"file.copy","params":{"source":"%CurrentItem%","target":"D:\\Out"}}]}]}]}""".Replace("PLACE", place).Replace("\"step\":0", "\"step\":" + step)).Steps));
+    }
 }
