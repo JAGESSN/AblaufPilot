@@ -73,6 +73,15 @@ public sealed class SystemFixTests : IDisposable
         Assert.Equal(["Aunter_für_2026", "BunterGröße2026 3", "C%nixG rJAHR%", "D%üunter", "D%=_G r", "D%ORT=G r", "E%nix%üG rORT%", "Funtüßnteré" + "G-ü" + "b", "G100%ü 50% %1 %unter% ä%", "Häü2026", "Hunter öü2026", "IGärG r 3", "Junter ", "ü ", "2026", "Ende"], o);
         Assert.Empty(Directory.GetFiles(_l.Dir));
     }
+    [Fact] public async Task Cmd_session_variables_with_spaces_and_characters()
+    {
+        await _l.Ok(S("cmd.open"), W("set A=un"), W("set Größe=G"), W("set Größe m=5 6"), W("set für=NEIN"), W("set a (ü), b=k"), W("cmd /c exit 3"),
+            W("echo A%%Größe m%%B %%errorlevel%%"), W("echo B%%A%% für %%A%%"), W("echo C%%Größe x%%A%%"), W("echo D%%Größe m:~0,1%%%%größe M: =ä%%"), W("echo E%%a (ü), b%%A%%Größe %%"), W("echo F%%A%% Größe%%A%%"),
+            W("md \"%%Größe m%%\""), W("echo x>\"%%Größe m%%\\ü.txt\""), W("echo Ende"), Wait("Ende", "20"), Read());
+        var o = _l["CmdOutput"].Split('\n').Select(x => x[(x.IndexOf('>') + 1)..]).Where(x => x.Length > 0).ToList();
+        Assert.Equal(["A5 6B 3", "Bun für un", "C%Größe xun", "D55ä6", "EkA%Größe %", "Fun Größeun", "Ende"], o);
+        Assert.True(File.Exists(_l.At("5 6/ü.txt")));
+    }
     [Fact] public async Task Cmd_session_lines_in_parts_without_a_prompt()
     {
         await _l.Ok(S("cmd.open"), W("@echo off&echo ü"), W("echo F1"), W("echo Sa 1", "enter=false"), S("flow.wait", "seconds=0.5"), W("über x"), W("pause"), W("ü"), W("echo F2 ä"), W("pause"), W("xy", "enter=false"), S("flow.wait", "seconds=0.5"), W("<nul 2>nul"),

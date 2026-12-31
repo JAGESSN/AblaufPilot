@@ -228,9 +228,10 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
         bool Defined(string s)
         {
             if (!Variable().IsMatch(s)) return false;
-            var name = Punctuation().Replace(s.Split(':')[0], "^$&"); int before; lock (_buf) before = _aside!.Length;
+            var name = s.Split(':')[0]; int before; lock (_buf) before = _aside!.Length;
             if (!Ascii(name)) { name = Keep(name); if (!SetParts()) return false; }
-            if (!Run($"if defined {name} echo APYES")) return false;
+            // Only out of %a "if defined" takes a name with spaces as a whole. Unlike "call" this keeps the error code.
+            if (!Run($"for /f \"delims= eol=\" %a in (\"{name}\") do @if defined %a echo APYES")) return false;
             lock (_buf) return _aside.ToString(before, _aside.Length - before).Replace("echo APYES", "").Contains("APYES");
         }
         // cmd pairs percent signs from left to right. One closes the name before it if that is a variable, otherwise it stays and begins the next name.
@@ -304,8 +305,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     [GeneratedRegex(@"\becho\s+off\b|^\s*@?prompt\b", RegexOptions.IgnoreCase)] private static partial Regex NoPrompt();
     [GeneratedRegex(@"(\. \. \. |[?)] |\): |\]\?)\z")] private static partial Regex Question();
     [GeneratedRegex(@"\becho\s+on\b", RegexOptions.IgnoreCase)] private static partial Regex PromptBack();
-    [GeneratedRegex(@"^[^\s""&|<>^:=]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
-    [GeneratedRegex(@"[!-/:-@\[-`{-~]")] private static partial Regex Punctuation();
+    [GeneratedRegex(@"^[^""&|<>^:=]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
 }
 
 static class ScriptActions
