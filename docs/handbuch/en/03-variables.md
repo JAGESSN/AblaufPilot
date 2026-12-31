@@ -29,7 +29,7 @@ You can calculate between the percent signs:
 - Compare: `=` `<>` `<` `>` `<=` `>=`
 - Combine: `and` `or` `not`, plus brackets. Once the left part settles the result, the right part is not evaluated. So `%List.Count > 0 and List[0] = 'A'%` also works with an empty list.
 - Text goes in single or double quotes: `'text'`
-- `+` adds two numbers and joins texts. Values from a CSV file or an input dialog are text: `10` and `5` would become `105`. To calculate, write `%number(A) + number(B)%`. A number you type into [Set variable](aktionen.md#set-variable) is a number.
+- `+` adds as soon as one side is a number and the other looks like one. Two texts are joined. Values from a CSV file or an input dialog are text: `10` and `5` would become `105`. To calculate with two such values, write `%number(A) + number(B)%`. A sum that starts with the number 0 counts on correctly. A number you type into [Set variable](aktionen.md#set-variable) is a number.
 - If a value is empty, `<`, `>`, `<=` and `>=` never match a number or a date.
 
 > If a number arrives as text such as "1,234.56" from a file, [Convert text to number](aktionen.md#convert-text-to-number) turns it into a real number. Thousands separators have to be in the right place, anything else is an error. Very long numbers from JSON, such as customer numbers, stay text so that no digit is lost. Set **Notation** to "English" there, because "German" is the default.

@@ -29,7 +29,7 @@ Zwischen den Prozentzeichen darf gerechnet werden:
 - Vergleichen: `=` `<>` `<` `>` `<=` `>=`
 - Verknüpfen: `and` `or` `not`, dazu Klammern. Steht das Ergebnis nach dem linken Teil fest, wird der rechte nicht mehr ausgewertet. So geht `%Liste.Count > 0 and Liste[0] = 'A'%` auch bei einer leeren Liste gut.
 - Text steht in einfachen oder doppelten Anführungszeichen: `'Text'`
-- `+` addiert zwei Zahlen und hängt Texte aneinander. Werte aus einer CSV-Datei oder einem Eingabefenster sind Text: Aus `10` und `5` würde `105`. Zum Rechnen schreibst du `%number(A) + number(B)%`. Eine Zahl, die du in [Variable setzen](aktionen.md#variable-setzen) einträgst, ist eine Zahl.
+- `+` addiert, sobald eine Seite eine Zahl ist und die andere wie eine aussieht. Zwei Texte hängt es aneinander. Werte aus einer CSV-Datei oder einem Eingabefenster sind Text: Aus `10` und `5` würde `105`. Zum Rechnen mit zwei solchen Werten schreibst du `%number(A) + number(B)%`. Eine Summe, die mit der Zahl 0 beginnt, zählt richtig weiter. Eine Zahl, die du in [Variable setzen](aktionen.md#variable-setzen) einträgst, ist eine Zahl.
 - Ist ein Wert leer, trifft `<`, `>`, `<=` oder `>=` gegen eine Zahl oder ein Datum nie zu.
 
 > Zahlen schreibst du im Ausdruck mit Punkt, also `1.19`. Kommt eine Zahl als Text wie „1.234,56“ aus einer Datei, macht [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) daraus eine echte Zahl. Tausenderpunkte müssen dabei richtig stehen: „12.5“ ist in deutscher Schreibweise ein Fehler und nicht 125. Sehr lange Zahlen aus JSON, etwa Kundennummern, bleiben Text, damit keine Ziffer verloren geht.

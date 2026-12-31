@@ -24,7 +24,7 @@ public sealed class NachFixTests : IDisposable
         f.Variables = [Hidden("Zugang"), Hidden("Liste"), Hidden("Tabelle"), Hidden("Zelle")];
         var r = await _l.Try(f); Assert.True(r.Ok, r.Error);
         Assert.DoesNotContain(_l.Vars, x => Val.ToText(x.Value).Contains("471"));
-        Assert.Equal("10", _l["Laenge"]); Assert.Equal("47111", Val.Raw(_l.Vars["Zelle"])); Assert.Equal(["a4711", "b", "c4711"], Val.ToList(_l.Vars["Liste"]).Select(Val.Raw));
+        Assert.Equal("10", _l["Laenge"]); Assert.Equal("4712", Val.Raw(_l.Vars["Zelle"])); Assert.Equal(["a4711", "b", "c4711"], Val.ToList(_l.Vars["Liste"]).Select(Val.Raw));
     }
     [Fact] public async Task Sensitive_text_works_as_list_and_path()
     {

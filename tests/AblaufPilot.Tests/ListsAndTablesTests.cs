@@ -48,4 +48,9 @@ public class ListsAndTablesTests
         var t = new Table(["A"]); t.AddRow(["1"]); t.AddRow(["2"]);
         Assert.Equal("2", Val.ToText(Expr.Eval("%T.Count%", (string _, out object? v) => { v = t; return true; })));
     }
+
+    [Theory]
+    [InlineData("%Sum + Cell%", "50")] [InlineData("%Cell + Sum%", "50")] [InlineData("%Cell + Cell%", "5050")] [InlineData("%Sum + Name%", "0Anna")] [InlineData("%Name + Sum%", "Anna0")] [InlineData("%Sum + Empty%", "0")]
+    public void A_number_plus_digits_from_a_file_is_a_sum(string text, string right) =>
+        Assert.Equal(right, Val.ToText(Expr.Eval(text, (string n, out object? v) => { v = n switch { "Sum" => 0d, "Cell" => "50", "Name" => "Anna", _ => "" }; return true; })));
 }
