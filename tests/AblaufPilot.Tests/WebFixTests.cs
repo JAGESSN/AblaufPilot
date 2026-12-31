@@ -84,6 +84,15 @@ public sealed class WebFixTests : IDisposable
         await _l.Ok(S("http.soap", "url=" + u, "body=<?xml version=\"1.0\"?>\n<Get xmlns=\"urn:x\"/>")); System.Xml.Linq.XDocument.Parse(got);
         var own = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body/></s:Envelope>"; await _l.Ok(S("http.soap", "url=" + u, "body=" + own)); Assert.Equal(own, got);
     }
+    [Theory] [InlineData("attachment; filename=\"Übersicht.pdf\"", "Übersicht.pdf")] [InlineData("attachment; filename=Meine Datei.pdf", "Meine Datei.pdf")] [InlineData("attachment; filename=\"a.pdf\"; filename*=UTF-8''%C3%9C.pdf", "Ü.pdf")] [InlineData("inline", "bericht")]
+    public async Task Downloads_get_the_name_the_server_says(string head, string want)
+    {
+        using var tcp = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); tcp.Start();
+        _ = Task.Run(async () => { using var c = await tcp.AcceptTcpClientAsync(); var n = c.GetStream(); _ = await n.ReadAsync(new byte[4096]); await n.WriteAsync(Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Disposition: " + head + "\r\n\r\nx")); await n.FlushAsync(); await Task.Delay(500); });
+        Directory.CreateDirectory(_l.At("ziel"));
+        await _l.Ok(S("http.download", $"url=http://127.0.0.1:{((IPEndPoint)tcp.LocalEndpoint).Port}/bericht", "file=" + _l.At("ziel")));
+        Assert.Equal(want, Path.GetFileName(Directory.GetFiles(_l.At("ziel")).Single()));
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {

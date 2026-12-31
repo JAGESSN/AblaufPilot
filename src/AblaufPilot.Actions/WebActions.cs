@@ -74,6 +74,10 @@ static class WebActions
         if (Directory.Exists(target) || target.EndsWith('\\'))
         {
             var n = r.Content.Headers.ContentDisposition is { } d ? (d.FileNameStar ?? d.FileName)?.Trim('"') : null;
+            // Many servers leave out the quotes around a name with spaces, which .NET does not read.
+            if (n is null && r.Content.Headers.TryGetValues("Content-Disposition", out var raw) && System.Text.RegularExpressions.Regex.Match(string.Join(";", raw), @"filename\s*=\s*""?([^"";]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } q) n = q.Groups[1].Value.Trim();
+            // Headers arrive as Latin-1, but the name in them is mostly UTF-8.
+            if (n is not null && n.All(x => x < 256)) try { n = new UTF8Encoding(false, true).GetString(Encoding.Latin1.GetBytes(n)); } catch (DecoderFallbackException) { }
             n = Path.GetFileName(n ?? Uri.UnescapeDataString(r.RequestMessage!.RequestUri!.AbsolutePath));
             foreach (var x in Path.GetInvalidFileNameChars()) n = n.Replace(x, '_');
             target = Path.Combine(target, n.Length > 0 ? n : "download");
