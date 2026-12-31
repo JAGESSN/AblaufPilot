@@ -66,4 +66,12 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         await call;
         Assert.Equal("alt", Host.Store.Load("Rechnungen verschicken").Main.Steps[0].Params["text"]);
     }
+
+    [Theory] [InlineData("Pin")] [InlineData("pin")] [InlineData("%Pin%")] public async Task A_hidden_default_stays_hidden_and_is_kept(string name)
+    {
+        var v = Version(await Ok("save_flow", new { name = "Geheim", steps = Array.Empty<object>(), variables = new[] { new { name = "Pin", @default = "4711", sensitive = true } } }));
+        await Ok("save_flow", new { name = "Geheim", version = v, steps = Array.Empty<object>(), variables = new[] { new { name, @default = "•••", sensitive = false } } });
+        Assert.DoesNotContain("4711", await Ok("get_flow", new { name = "Geheim" }));
+        Assert.Equal("4711", Host.Store.Load("Geheim").Variables[0].Default);
+    }
 }

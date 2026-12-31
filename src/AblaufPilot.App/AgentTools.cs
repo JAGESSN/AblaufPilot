@@ -169,12 +169,14 @@ public sealed partial class AgentTools(IAgentDesk desk)
         if (subs.All(s => s.Name != "Main")) flaws.Add("The subflow 'Main' is missing.");
         if (subs.GroupBy(s => s.Name.ToLowerInvariant()).Any(g => g.Count() > 1)) flaws.Add("Two subflows have the same name.");
         Reject(flaws);
+        FlowVar? Masked(NewVariable v) => v.Default == Mask ? old?.Variables.Find(x => x.Name.Equals(v.Name.Trim('%', ' '), StringComparison.OrdinalIgnoreCase)) : null;
         return new()
         {
             Name = old?.Name ?? name, Description = description ?? old?.Description ?? "", Subflows = subs, Variables = variables is null ? old?.Variables ?? [] : [.. variables.Select(v => new FlowVar
             {
-                Name = v.Name.Trim('%', ' '), Direction = v.Direction is "in" or "out" or "inout" ? v.Direction : throw new FlowException("direction must be in, out or inout."), Description = v.Description, Sensitive = v.Sensitive,
-                Default = v.Default == Mask ? old?.Variables.Find(x => x.Name == v.Name)?.Default ?? "" : v.Default,
+                Name = v.Name.Trim('%', ' '), Direction = v.Direction is "in" or "out" or "inout" ? v.Direction : throw new FlowException("direction must be in, out or inout."), Description = v.Description,
+                // An agent that only knows the mask must not be able to take it off.
+                Sensitive = v.Sensitive || Masked(v) is { Sensitive: true }, Default = v.Default == Mask ? Masked(v)?.Default ?? "" : v.Default,
             })],
         };
     }, ct);
