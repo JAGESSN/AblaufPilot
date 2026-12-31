@@ -16,5 +16,14 @@ public sealed class NachFixTests : IDisposable
         var r = await _l.Try(f); Assert.Contains("••••••", r.Error);
         lock (_l.Events) Assert.DoesNotContain(_l.Events, x => Val.ToText(x.Value).Contains("4711") || (x.Text ?? "").Contains("4711"));
     }
+    [Fact] public async Task A_sensitive_variable_hides_lists_objects_and_tables()
+    {
+        var f = F(S("json.parse", "json={\"pw\":\"Geheim4711\",\"n\":[4711,\"x4711\"]}").To("JsonObject", "Zugang"), S("var.set", "name=Liste", "value=%split('a4711;b', ';')%"),
+            S("table.fromCsv", "csv=A;B\n1;4711", "header=true").To("DataTable", "Tabelle"), S("var.set", "name=Laenge", "value=%len(Zugang.pw)%"), S("list.add", "list=Liste", "item=c4711"), S("var.set", "name=Zelle", "value=%Tabelle[0]['B'] + 1%"));
+        f.Variables = [Hidden("Zugang"), Hidden("Liste"), Hidden("Tabelle"), Hidden("Zelle")];
+        var r = await _l.Try(f); Assert.True(r.Ok, r.Error);
+        Assert.DoesNotContain(_l.Vars, x => Val.ToText(x.Value).Contains("471"));
+        Assert.Equal("10", _l["Laenge"]); Assert.Equal("47111", Val.Raw(_l.Vars["Zelle"])); Assert.Equal(["a4711", "b", "c4711"], Val.ToList(_l.Vars["Liste"]).Select(Val.Raw));
+    }
     // ----
 }

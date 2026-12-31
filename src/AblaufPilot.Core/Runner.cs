@@ -84,7 +84,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     {
         name = name.Trim().Trim('%');
         if (name.Length == 0) return;
-        v = _sensitive.Contains(name) ? Val.Seal(v) : Val.Norm(v);
+        v = _sensitive.Contains(name) ? Val.SealAll(v) : Val.Norm(v);
         lock (_varLock) _vars[name] = v;
         Emit(new(RunEventKind.Variable, Text: name, Value: v));
     }
@@ -112,7 +112,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             {
                 var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Copy(Val.Norm(given)) : v.Default;
                 if (val is string t) val = Val.Literal(t);
-                Set(v.Name, v.Sensitive && Val.Seal(val) is not SecretText ? new SecretText(Val.Raw(val)) : val);
+                Set(v.Name, v.Sensitive && val is not (List<object?> or Obj or Table or TableRow) && Val.Seal(val) is not SecretText ? new SecretText(Val.Raw(val)) : val);
             }
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;

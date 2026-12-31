@@ -272,17 +272,7 @@ public static partial class Val
     public static object? Replaced(object? old, object? now) => now is not string s ? now : old is double && TryNum(s, out var n) ? n : old is DateTime && IsDate(s, out var d) ? d : now;
 
     /// <summary>An independent copy, so changing one variable never changes another.</summary>
-    public static object? Copy(object? v)
-    {
-        switch (v)
-        {
-            case List<object?> l: return l.Select(Copy).ToList();
-            case Obj o: var res = new Obj(); foreach (var k in o) res[k.Key] = Copy(k.Value); return res;
-            case Table t: var n = new Table(t.Columns); foreach (var r in t.Rows) n.Rows.Add([.. r.Select(Copy)]); return n;
-            case TableRow r: return new TableRow(new Table(r.Table.Columns), [.. r.Cells.Select(Copy)]);
-            default: return v;
-        }
-    }
+    public static object? Copy(object? v) => Map(v, x => x);
 
     /// <summary>Equal values, as AreEqual sees them, share a hash: 1 and "1.0", a date and its text, True and "true".</summary>
     public static int Hash(object? v)
@@ -323,17 +313,25 @@ public static partial class Val
     public static IEnumerable<string> Pieces(object? v) => v is SecretText s ? s.Reveal() is { Length: <= 8000 } own ? s.From.Append(own) : s.From : Parts(v).SelectMany(Pieces);
     public static bool HasSecret(object? v) => v is SecretText || Parts(v).Any(HasSecret);
     /// <summary>The value with its secrets revealed. Whatever is made from it has to go through Hide.</summary>
-    public static object? Bare(object? v)
+    public static object? Bare(object? v) => Map(v, Open);
+    /// <summary>A copy in which every single value went through the function.</summary>
+    static object? Map(object? v, Func<object?, object?> f)
     {
         switch (v)
         {
-            case SecretText s: return s.Value;
-            case List<object?> l: return l.Select(Bare).ToList();
-            case Obj o: var res = new Obj(); foreach (var k in o) res[k.Key] = Bare(k.Value); return res;
-            case Table t: var n = new Table(t.Columns); foreach (var r in t.Rows) n.Rows.Add([.. r.Select(Bare)]); return n;
-            case TableRow r: return new TableRow(new Table(r.Table.Columns), [.. r.Cells.Select(Bare)]);
-            default: return v;
+            case List<object?> l: return l.Select(x => Map(x, f)).ToList();
+            case Obj o: var res = new Obj(); foreach (var k in o) res[k.Key] = Map(k.Value, f); return res;
+            case Table t: var n = new Table(t.Columns); foreach (var r in t.Rows) n.Rows.Add([.. r.Select(x => Map(x, f))]); return n;
+            case TableRow r: return new TableRow(new Table(r.Table.Columns), [.. r.Cells.Select(x => Map(x, f))]);
+            default: return f(v);
         }
+    }
+    /// <summary>Like Seal, but also for what lists, tables and objects hold. When all of it is secret already, the value itself comes back, so a loop keeps its rows.</summary>
+    public static object? SealAll(object? v)
+    {
+        static bool Shows(object? x) => x is string or double or bool or DateTime || Parts(x).Any(Shows);
+        v = Norm(v);
+        return Shows(v) ? Map(v, Seal) : v;
     }
     /// <summary>Makes texts secret, also those in a list. Yes/no and numbers stay plain.</summary>
     public static object? Hide(object? v, IEnumerable<string>? from = null) => Norm(v) switch { string s => new SecretText(s, from), DateTime d => new SecretText(d, from), List<object?> l => l.Select(x => Hide(x, from)).ToList(), var x => x };
