@@ -85,22 +85,31 @@ export async function createFlow() {
   const flows = await ask<FlowInfo[]>('flow.create', { name });
   if (flows) { set({ flows }); await openFlow(name, true); }
 }
-export async function renameFlow(from: string, to: string) {
-  to = to.trim();
-  if (!to || to === from) return;
-  if (!(await flush())) return toast(t('Der Flow lässt sich nicht sichern und wird deshalb nicht umbenannt. ', 'The flow cannot be saved and is therefore not renamed. ') + trouble, true);
+/** False when the last new name was refused. */
+let renaming: Promise<boolean> = Promise.resolve(true);
+export const renameFlow = (from: string, to: string) => (renaming = rename(from, to.trim()));
+async function rename(from: string, to: string) {
+  if (!to || to === from) return true;
+  if (!(await flush())) { toast(t('Der Flow lässt sich nicht sichern und wird deshalb nicht umbenannt. ', 'The flow cannot be saved and is therefore not renamed. ') + trouble, true); return false; }
   // Saving waits until the new name is known here.
   let ready = () => {};
   pending = new Promise(r => { ready = () => r(true); });
   const flows = await ask<FlowInfo[]>('flow.rename', { name: from, to });
-  if (!flows) return ready();
-  const rename = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
-  set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: rename(s.doc), past: s.past.map(rename), future: s.future.map(rename) }), ...(s.run?.flow === from && { run: { ...s.run, flow: to } }) }));
+  if (!flows) { ready(); return false; }
+  const named = (d: Doc) => ({ ...d, flow: { ...d.flow, name: to } });
+  set(s => ({ flows, ...(s.doc?.flow.name === from && { doc: named(s.doc), past: s.past.map(named), future: s.future.map(named) }), ...(s.run?.flow === from && { run: { ...s.run, flow: to } }) }));
   if (shown === from) shown = to;
   ready();
   const breaks = localStorage.getItem('breaks:' + from);
   if (breaks) localStorage.setItem('breaks:' + to, breaks);
   localStorage.removeItem('breaks:' + from);
+  return true;
+}
+/** Names count when their field loses the focus. False when the name that was being typed is refused. */
+async function commit(fields: string) {
+  const before = renaming, field = document.activeElement as HTMLElement | null;
+  if (field?.matches(fields)) field.blur();
+  return (await renaming) || renaming === before;
 }
 export async function duplicateFlow(name: string) { const flows = await ask<FlowInfo[]>('flow.duplicate', { name }); if (flows) set({ flows }); }
 export async function deleteFlow(name: string) {
@@ -154,7 +163,7 @@ async function left() {
   return false;
 }
 /** The window waits for this answer before it closes. */
-on('closing', async () => { await call('closing.done', { ok: await left() }); });
+on('closing', async () => { await call('closing.done', { ok: (await commit('input, textarea')) && (await left()) }); });
 /** Shows what was changed outside the page, as one step that can be undone. */
 async function adopt(name: string) {
   await refreshFlows();

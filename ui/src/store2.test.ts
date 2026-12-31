@@ -103,3 +103,15 @@ test('a pasted step keeps its element when another one has the same selector', a
   expect(put('OK 2', el('OK 2', 's'))).toBe('OK 2'); expect(put('Weiter', el('Weiter', 's'))).toBe('OK'); expect(put('leer', el('leer', ''))).toBe('Leer'); expect(get().doc!.elements).toHaveLength(4);
   expect(put('Neu', el('Neu', ''))).toBe('Neu'); expect(get().doc!.elements).toHaveLength(5);
 });
+
+/** The title field: its name counts when it loses the focus. */
+const typed = (to: string) => { const field = { matches: () => true, blur: () => { g.document.activeElement = null; void S.renameFlow(get().doc!.flow.name, to); } }; g.document.activeElement = field; };
+test('closing the window keeps a name that is still being typed', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); off(); typed('B');
+  wait['flow.rename'] = new Promise(r => setTimeout(r, 30));
+  event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
+  expect(Object.keys(files)).toEqual(['B']); expect(files.B.flow.subflows[0].steps[0].disabled).toBe(true);
+  // A name that is refused is told once, the second try closes.
+  fail['flow.rename'] = 'gibt es schon'; typed('C'); event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: false }]));
+  expect(get().toasts.at(-1)!.text).toBe('gibt es schon'); event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
+});
