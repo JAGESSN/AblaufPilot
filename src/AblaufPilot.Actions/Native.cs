@@ -67,16 +67,17 @@ public static class Native
     public static List<nint> TopWindows(bool hidden = false)
     {
         List<nint> r = [], off = [];
-        EnumWindows((h, _) => { var on = IsWindowVisible(h); if ((on || hidden && Title(h).Length > 0) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) (on ? r : off).Add(h); return true; }, 0);
+        EnumWindows((h, _) => { if (Class(h) == "PseudoConsoleWindow") return true; var on = IsWindowVisible(h); if ((on || hidden && Title(h).Length > 0) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) (on ? r : off).Add(h); return true; }, 0);
         return [.. r, .. off];
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint h, char[] s, int max);
     [DllImport("user32.dll")] static extern nint GetWindow(nint h, uint what);
+    static string Class(nint h) { var b = new char[64]; return new(b, 0, GetClassNameW(h, b, b.Length)); }
     /// <summary>Consoles shown by Windows Terminal: the program only owns an invisible stand-in, whose owner is the real window.</summary>
     public static List<(int Pid, nint Window)> Consoles()
     {
-        var r = new List<(int, nint)>(); var b = new char[64];
-        EnumWindows((h, _) => { if (new string(b, 0, GetClassNameW(h, b, b.Length)) == "PseudoConsoleWindow" && GetWindow(h, 4) is var w && w != 0) { GetWindowThreadProcessId(h, out var pid); r.Add(((int)pid, w)); } return true; }, 0);
+        var r = new List<(int, nint)>();
+        EnumWindows((h, _) => { if (Class(h) == "PseudoConsoleWindow" && GetWindow(h, 4) is var w && w != 0) { GetWindowThreadProcessId(h, out var pid); r.Add(((int)pid, w)); } return true; }, 0);
         return r;
     }
     [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public int cb; public nint r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public nint r3, stdin, stdout, stderr, attributes; }

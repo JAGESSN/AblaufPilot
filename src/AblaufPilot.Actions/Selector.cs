@@ -68,6 +68,8 @@ public sealed class Selector
     };
     public static string ProcessName(int pid) { try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } }
 
+    static bool IsProgram(string process, string wanted) => process.Length > 0 && (process.Equals(wanted, StringComparison.OrdinalIgnoreCase) || (process + ".exe").Equals(wanted, StringComparison.OrdinalIgnoreCase));
+
     static bool Match(AutomationElement e, Level l)
     {
         try
@@ -77,7 +79,7 @@ public sealed class Selector
             {
                 var v = Get(e, c.Attr);
                 const StringComparison ic = StringComparison.OrdinalIgnoreCase;
-                return c.Op switch { "*=" => v.Contains(c.Value, ic), "^=" => v.StartsWith(c.Value, ic), "$=" => v.EndsWith(c.Value, ic), "~=" => Regex.IsMatch(v, c.Value, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)), _ => v.Equals(c.Value, ic) };
+                return c.Op switch { "*=" => v.Contains(c.Value, ic), "^=" => v.StartsWith(c.Value, ic), "$=" => v.EndsWith(c.Value, ic), "~=" => Regex.IsMatch(v, c.Value, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)), _ => v.Equals(c.Value, ic) || c.Attr == "process" && IsProgram(v, c.Value) };
             });
         }
         catch (Exception x) when (Uia.Gone(x)) { return false; }
@@ -111,12 +113,16 @@ public sealed class Selector
     static List<AutomationElement> Windows(Level l, bool hidden)
     {
         var res = new List<AutomationElement>();
+        var p = l.Conds.FirstOrDefault(c => c is { Attr: "process", Op: "=" });
+        // A console in Windows Terminal is found by its own program too, not only as WindowsTerminal.
+        var consoles = p is null ? [] : Native.Consoles().Where(c => IsProgram(ProcessName(c.Pid), p.Value)).Select(c => c.Window).ToHashSet();
+        if (p is not null) l = l with { Conds = [.. l.Conds.Where(c => c != p)] };
         foreach (var h in Native.TopWindows(hidden))
         {
-            if (l.Conds.FirstOrDefault(c => c is { Attr: "process", Op: "=" }) is { } p)
+            if (p is not null && !consoles.Contains(h))
             {
                 Native.GetWindowThreadProcessId(h, out var pid);
-                if (!ProcessName((int)pid).Equals(p.Value, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsProgram(ProcessName((int)pid), p.Value)) continue;
             }
             if (Uia.From(h) is { } e && Match(e, l)) res.Add(e);
         }

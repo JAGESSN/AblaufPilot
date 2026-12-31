@@ -150,6 +150,15 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-versteckt"), "style=hidden", "wait=loaded", "timeout=4"));
         Assert.Equal("", _l["Window"]);
     }
+    [Theory, Trait("Needs", "Desktop")] [InlineData("cmd")] [InlineData("cmd.exe")]
+    public async Task A_console_window_is_found_by_its_program(string process)
+    {
+        var title = "ap-suche-" + process.Length; await _l.Ok(S("system.run", "app=cmd.exe", Console(title)));
+        var s = Selector.Parse($"Window[process=\"{process}\"][name*=\"{title}\"]");
+        for (var i = 0; i < 50 && s.FindAll().Count == 0; i++) await Task.Delay(100);
+        Assert.Single(s.FindAll());
+    }
+
     [Fact, Trait("Needs", "Desktop")] public async Task Window_titles_may_contain_brackets()
     {
         var id = Guid.NewGuid().ToString("N")[..8]; var title = $"Bericht {id}.docx [Schreibgeschützt] - Word"; var w = await Open(title);
