@@ -133,7 +133,6 @@ public sealed partial class AgentTools
     public Task<CallToolResult> InspectWindows(McpServer server, [Description("Name of the program, or a selector from the list of windows")] string? window = null, [Description("Only elements whose name, id or type contains this")] string? find = null, [Description("Number of elements, up to 300")] int limit = 100, CancellationToken ct = default) => Later(async () =>
     {
         var open = await Task.Run(Look.Windows, ct);
-        bool May(string process) => desk.Settings.Level == "free" || _looked.ContainsKey(process) || desk.Approvals.Remembered("look:" + process);
         // Titles can hold the subject of a mail or the name of a page, so they need the same consent as the contents.
         string Names(IEnumerable<Look.Win> l) => string.Join("\n", l.GroupBy(w => w.Process, StringComparer.OrdinalIgnoreCase).SelectMany(g => May(g.Key) ? g.Select(w => g.Key + " | " + w.Title + " | " + w.Selector) : [g.Key + " | " + g.Count() + " open, title hidden until the user agrees"]));
         if (string.IsNullOrWhiteSpace(window)) return Say(open.Count == 0 ? "No windows are open." : "Program | window\n" + Names(open) + "\nPass the name of a program as 'window' to see its elements.");
@@ -162,6 +161,15 @@ public sealed partial class AgentTools
         return Say(win.Title + ": " + fit.Count + " elements" + (fit.Count > limit ? ", the first " + limit + " (narrow down with 'find')" : "") + ". Use the selector as the element parameter, or store it under a readable name with save_element.\n" + string.Join("\n", fit.Take(limit).Select(e => e.Type + " | " + (e.Name.Length > 80 ? e.Name[..80] + "…" : e.Name).ReplaceLineEndings(" ") + " | " + e.Selector)));
     });
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _looked = new(StringComparer.OrdinalIgnoreCase);
+    bool May(string process) => desk.Settings.Level == "free" || _looked.ContainsKey(process) || desk.Approvals.Remembered("look:" + process);
+    /// <summary>How many elements a selector finds. Null when it asks about a program the user has not agreed to: even a number tells what is written in a window.</summary>
+    int? Count(string selector)
+    {
+        var s = AblaufPilot.Actions.Selector.Parse(selector);
+        var program = new AblaufPilot.Actions.Selector();
+        program.Levels.Add(new("*", [.. s.Levels[0].Conds.Where(c => c.Attr == "process")], -1, false));
+        return program.FindAll().All(w => May(AblaufPilot.Actions.Selector.ProcessName(w.Properties.ProcessId.ValueOrDefault))) ? s.FindAll().Count : null;
+    }
 
     [McpServerTool(Name = "save_element", Title = "Store a UI element", Destructive = false, Idempotent = true, OpenWorld = false), Description("Stores an element of a window or web page under a readable name in a flow, or changes it. Steps then use the name, and the user can pick the element again when the program changes.")]
     public Task<CallToolResult> SaveElement(McpServer server, [Description("Name of the flow")] string flow, [Description("Readable name, e.g. 'Save button'")] string name, [Description("For desktop: from inspect_windows, e.g. Window[process=\"notepad\"] >> Button[name=\"Save\"]. For web: a CSS selector.")] string selector, [Description("desktop or web")] string kind = "desktop", CancellationToken ct = default)
@@ -176,8 +184,7 @@ public sealed partial class AgentTools
             if (selector.Length == 0) throw new FlowException("The selector is missing.");
             if (kind == "desktop")
             {
-                var n = await Task.Run(() => AblaufPilot.Actions.Selector.Parse(selector).FindAll().Count, ct);
-                note = n switch { 0 => "\nThe selector finds nothing right now. That is fine if the window is closed.", 1 => "\nThe selector finds exactly one element.", _ => $"\nThe selector finds {n} elements; actions use the first." };
+                note = await Task.Run(() => Count(selector), ct) switch { null => "\nWhether the selector finds something is only told after the user agreed: call inspect_windows with the name of the program.", 0 => "\nThe selector finds nothing right now. That is fine if the window is closed.", 1 => "\nThe selector finds exactly one element.", { } n => $"\nThe selector finds {n} elements; actions use the first." };
             }
             l = [.. Store.LoadElements(flow)];
             if (l.Find(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } old) { old.Kind = kind; old.Selector = selector; } else l.Add(new() { Name = name, Kind = kind, Selector = selector });

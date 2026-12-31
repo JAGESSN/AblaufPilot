@@ -74,4 +74,13 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Assert.DoesNotContain("4711", await Ok("get_flow", new { name = "Geheim" }));
         Assert.Equal("4711", Host.Store.Load("Geheim").Variables[0].Default);
     }
+
+    [Fact] [Trait("Needs", "Desktop")] public async Task Storing_an_element_does_not_tell_what_is_in_a_window()
+    {
+        await Ok("save_flow", new { name = "Fenster", steps = Array.Empty<object>() });
+        var w = AblaufPilot.Actions.Look.Windows().First();
+        Assert.DoesNotContain("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector = w.Selector }));
+        Settings.Level = "free";
+        Assert.Contains("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector = w.Selector }));
+    }
 }
