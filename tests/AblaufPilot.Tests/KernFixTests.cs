@@ -288,4 +288,10 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("var.set", "name=L", "value=%[0.1 + 0.2, 0.3]%"), S("list.distinct", "list=L"), S("list.subtract", "first=%[0.1 + 0.2]%", "second=%[0.3]%")); Assert.Single((List<object?>)_l.Vars["L"]!); Assert.Empty((List<object?>)_l.Vars["ListDifference"]!);
     }
     [Theory] [InlineData("%0 * -5%")] [InlineData("%-Z%")] [InlineData("%round(-0.001, 2)%")] [InlineData("%0.3 - 0.1 - 0.2%")] public void Zero_has_no_sign(string t) => Assert.Equal("0", Val.ToText(Ev(t, ("Z", 0d))));
+    [Fact] public async Task Long_ids_never_turn_into_powers_of_ten()
+    {
+        // Which long numbers fit into a double exactly is chance, so only some of them were affected.
+        await _l.Ok(S("json.parse", "json={\"a\":120000000000000000,\"b\":1234567890123456,\"c\":-5000000000000000000,\"d\":100000000000000000000}"), S("var.set", "name=U", "value=%JsonObject.a%/%JsonObject.b%/%JsonObject.c%/%JsonObject.d%"), S("json.write", "value=%{'a': JsonObject.a}%"));
+        Assert.Equal("120000000000000000/1234567890123456/-5000000000000000000/100000000000000000000", _l["U"]); Assert.Equal("{\"a\":120000000000000000}", _l["Json"]);
+    }
 }

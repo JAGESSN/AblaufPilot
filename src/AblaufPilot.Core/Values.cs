@@ -171,7 +171,7 @@ public static partial class Val
 
     public static string ToText(object? v) => v switch
     {
-        null => "", string s => s, double d => NumText(d), bool b => b ? "True" : "False",
+        null => "", string s => s, double d => Math.Abs(d) is >= 1e15 and <= 1e22 && d == Math.Floor(d) ? d.ToString("F0", Inv) : NumText(d), bool b => b ? "True" : "False",
         DateTime t => t.ToString(t.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss", Inv),
         List<object?> l => string.Join(Environment.NewLine, l.Select(ToText)),
         Obj or Table or TableRow => ToJson(v),
@@ -385,7 +385,7 @@ public static partial class Val
         List<object?> l => l.Select(Plain).ToList(),
         Obj o => PlainObj(o),
         DateTime d => d.ToString("s"),
-        double d when d == Math.Floor(d) && Math.Abs(d) < 9e15 => (long)d,
+        double d when d == Math.Floor(d) && Math.Abs(d) < 9.2e18 => (long)d,
         double d when !double.IsFinite(d) => null,
         null or string or bool or double => v,
         _ => ToText(v),
