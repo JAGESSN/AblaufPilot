@@ -266,8 +266,8 @@ public static partial class Val
         return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
     }
 
-    /// <summary>What takes the place of a value after find and replace: a number stays a number when it can.</summary>
-    public static object? Replaced(object? old, object? now) => old is double && now is string s && TryNum(s, out var n) ? n : now;
+    /// <summary>What takes the place of a value after find and replace: a number stays a number and a date a date when it can.</summary>
+    public static object? Replaced(object? old, object? now) => now is not string s ? now : old is double && TryNum(s, out var n) ? n : old is DateTime && IsDate(s, out var d) ? d : now;
 
     /// <summary>An independent copy, so changing one variable never changes another.</summary>
     public static object? Copy(object? v)
@@ -297,7 +297,13 @@ public static partial class Val
         if (IsEmpty(v)) return new(0, 0, "");
         if (TryNum(v, out var n)) return new(1, n, "");
         var s = ToText(v);
-        return IsoDate().IsMatch(s) && DateTime.TryParse(s, s.Contains('.') ? CultureInfo.GetCultureInfo("de-DE") : Inv, DateTimeStyles.None, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
+        return IsDate(s, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
+    }
+    /// <summary>A text that is a complete date, e.g. 2026-12-30 or 30.12.2026 08:15.</summary>
+    static bool IsDate(string s, out DateTime d)
+    {
+        d = default;
+        return IsoDate().IsMatch(s) && DateTime.TryParse(s, s.Contains('.') ? CultureInfo.GetCultureInfo("de-DE") : Inv, DateTimeStyles.None, out d);
     }
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.\d{4})(\D|$)")] private static partial System.Text.RegularExpressions.Regex IsoDate();
 
