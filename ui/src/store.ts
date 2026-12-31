@@ -85,6 +85,7 @@ export async function openFlow(name: string, fresh = false) {
 }
 export async function closeFlow(view: View = 'flows') { if (!(await left())) return; await refreshFlows(); set({ view, doc: null, drawer: null }); }
 export async function createFlow() {
+  if (!(await left())) return;
   const names = new Set(get().flows.map(f => f.name.toLowerCase()));
   const name = freeName(t('Neuer Flow', 'New flow'), names);
   const flows = await ask<FlowInfo[]>('flow.create', { name });

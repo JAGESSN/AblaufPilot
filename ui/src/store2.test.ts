@@ -130,3 +130,9 @@ test('a finished download leaves alone what was chosen meanwhile', async () => {
   put({ provider: 'claude' }); S.takeModel('neu', ai); expect(now()).toMatchObject({ provider: 'claude', model: 'alt' });
   put({ stepwise: false }); S.takeModel('neu', { ...ai, stepwise: true }); expect(now()).toMatchObject({ model: 'neu', stepwise: false });
 });
+
+test('no new flow is created while the open one cannot be left', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); fail['flow.save'] = 'Datenträger voll'; off();
+  await S.createFlow(); expect(sent.some(x => x[0] === 'flow.create')).toBe(false); expect(get().doc!.flow.name).toBe('A'); expect(get().toasts.at(-1)!.action).toBeTruthy();
+  fail = {}; off(); file('Neuer Flow', []); await S.createFlow(); expect(get().doc!.flow.name).toBe('Neuer Flow');
+});
