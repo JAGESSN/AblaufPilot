@@ -157,3 +157,9 @@ test('cases and other steps that come together each go where they may stand', as
   await load(); set({ sel: ['i'] }); S.paste(turned); expect(shapes()).toBe('sw(cs(x x) cs cs) x x');
   await load(); S.moveSteps(['k2', 'm'], { parent: 'w', index: 0 }); expect(ids()).toBe('w(k2 k1(i)) m n');
 });
+
+test('a run that ends while the page starts is not shown as running', async () => {
+  let go = () => {}; wait.init = new Promise<void>(r => { go = r; });
+  const ready = start({ flow: 'A', at: '08:00:00.000' }); event('run', { state: 'finished', flow: 'A', ok: true, ms: 1, at: '' }); go(); await ready;
+  expect(get().run).toBeNull();
+});

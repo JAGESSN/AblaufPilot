@@ -46,11 +46,12 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 }
 
 // ---- start
+let told = 0; // what the host has said about runs so far
 export async function init() {
-  const d = await call<any>('init');
+  const before = told, d = await call<any>('init');
   set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home });
-  // A trigger may have started a flow before this page was ready.
-  if (d.run) { shown = d.run.flow; set({ run: { flow: d.run.flow, state: 'running' }, log: [begun(d.run.at)] }); }
+  // A trigger may have started a flow before this page was ready. What arrived since the question is newer than the answer.
+  if (d.run && told === before) { shown = d.run.flow; set({ run: { flow: d.run.flow, state: 'running' }, log: [begun(d.run.at)] }); }
   if (d.home.stuck) toast(t(`Neben der EXE darf AblaufPilot nicht schreiben. Deine Daten liegen deshalb in ${d.home.data}.`, `AblaufPilot may not write next to the EXE. Your data is therefore in ${d.home.data}.`));
   const requests = await ask<AgentRequest[]>('agent.requests');
   if (requests) set({ requests });
@@ -434,6 +435,7 @@ export const stop = () => get().run && ask('run.stop');
 const begun = (at: string): LogLine => ({ kind: 'log', text: t('Gestartet', 'Started'), level: 'info', ms: 0, at });
 on('notice', d => toast(d.text, d.bad));
 on('run', d => {
+  told++;
   const s = get();
   // The run keeps the name it started with, although the flow may have a new one by now.
   if (d.state !== 'started' && s.run) d = { ...d, flow: s.run.flow };
