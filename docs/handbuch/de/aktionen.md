@@ -2585,7 +2585,7 @@ Schneidet ab einer Position eine Anzahl Zeichen heraus.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Ab Position (ab 0)** (Zahl): Standard `0`
 - **Länge (leer = bis Ende)** (Zahl)
 
@@ -2601,7 +2601,7 @@ Holt den Text zwischen, vor oder nach bestimmten Wörtern heraus, etwa den Betra
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Bereich** (Auswahl): Zwischen zwei Markierungen · Vor der Markierung · Nach der Markierung; Standard Zwischen zwei Markierungen
 - **Startmarkierung** (Text, Pflicht), nur bei Bereich = Zwischen zwei Markierungen oder Nach der Markierung
 - **Endmarkierung** (Text, Pflicht), nur bei Bereich = Zwischen zwei Markierungen oder Vor der Markierung
@@ -2619,7 +2619,7 @@ Füllt einen Text links oder rechts auf eine feste Länge auf, etwa 7 zu 0007.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Seite** (Auswahl): Links · Rechts; Standard Links
 - **Zeichen** (Text): Standard `0`
 - **Gesamtlänge** (Zahl): Standard `10`
@@ -2636,7 +2636,7 @@ Entfernt Leerzeichen und Zeilenumbrüche am Rand eines Textes.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Wo** (Auswahl): Beidseitig · Am Anfang · Am Ende; Standard Beidseitig
 
 **Ergebnis**
@@ -2651,7 +2651,7 @@ Dreht die Reihenfolge der Zeichen um.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 
 **Ergebnis**
 
@@ -2665,7 +2665,7 @@ Wandelt in Groß- oder Kleinbuchstaben oder große Anfangsbuchstaben um.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **In** (Auswahl): GROSSBUCHSTABEN · kleinbuchstaben · Jedes Wort Groß · Satzanfang groß; Standard GROSSBUCHSTABEN
 
 **Ergebnis**
@@ -2680,7 +2680,7 @@ Macht aus Text wie 1.234,56 eine Zahl, mit der man rechnen kann.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Schreibweise** (Auswahl): Deutsch (1.234,56) · Englisch (1,234.56) · Neutral (1234.56); Standard Deutsch (1.234,56)
 
 **Ergebnis**
@@ -2712,7 +2712,7 @@ Macht aus Text ein Datum, mit dem man rechnen kann.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Format (leer = automatisch)** (Text)
 
 **Ergebnis**
@@ -2776,7 +2776,7 @@ Zerlegt einen Text an einem Trennzeichen in eine Liste, etwa in Zeilen.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Trennzeichen** (Auswahl): Neue Zeile · Leerzeichen · Tabulator · Komma · Semikolon · Ohne · Eigenes; Standard Neue Zeile
 - **Eigenes Trennzeichen** (Text, Pflicht), nur bei Trennzeichen = Eigenes
 - **Trennzeichen ist Regex** (ein oder aus): Standard aus; nur bei Trennzeichen = Eigenes
@@ -2794,7 +2794,7 @@ Sucht einen Text oder ein Muster und liefert Fundstelle und Treffer.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Suchen nach** (Text, Pflicht)
 - **Regulärer Ausdruck** (ein oder aus): Standard aus
 - **Groß-/Kleinschreibung ignorieren** (ein oder aus): Standard aus
@@ -2813,7 +2813,7 @@ Ersetzt alle Vorkommen eines Textes oder Musters.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Suchen nach** (Text, Pflicht)
 - **Ersetzen durch** (Text)
 - **Regulärer Ausdruck** (ein oder aus): Standard aus
@@ -2831,7 +2831,7 @@ Bereitet einen Text so vor, dass er in einem regulären Ausdruck wörtlich gilt.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 
 **Ergebnis**
 
@@ -2845,7 +2845,7 @@ Findet E-Mail-Adressen, Webadressen, Telefonnummern, Datumsangaben, Zahlen oder 
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Muster** (Auswahl): E-Mail-Adressen · Webadressen · Telefonnummern · Datumsangaben · Zahlen · IBAN; Standard E-Mail-Adressen
 
 **Ergebnis**
@@ -2860,7 +2860,7 @@ Wandelt Sonderzeichen für HTML oder Webadressen um und zurück.
 
 **Einstellungen**
 
-- **Text** (mehrzeiliger Text)
+- **Text** (mehrzeiliger Text, Pflicht)
 - **Umwandlung** (Auswahl): HTML kodieren · HTML dekodieren · URL kodieren · URL dekodieren; Standard HTML kodieren
 
 **Ergebnis**

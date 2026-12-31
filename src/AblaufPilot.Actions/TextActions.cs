@@ -70,7 +70,7 @@ static class TextActions
     public static void Register(Registry r)
     {
         var g = r.Group("text", "Text", "Text", "type");
-        ActionDef T(string id, string de, string en) => g.Add(id, de, en).Multi("text", "Text", "Text");
+        ActionDef T(string id, string de, string en) => g.Add(id, de, en).Multi("text", "Text", "Text", id != "append");
         T("append", "Zeile anhängen", "Append line to text").Text("line", "Neue Zeile", "New line").Out("Result", "Text", "Text").Do(c => { var t = c.Text("text"); c.Out("Result", t.Length == 0 ? c.Text("line") : t + Environment.NewLine + c.Text("line")); });
         T("sub", "Teiltext lesen", "Get subtext").Num("start", "Ab Position (ab 0)", "Start index (from 0)", "0").Num("length", "Länge (leer = bis Ende)", "Length (empty = to end)", req: false).Out("Subtext", "Teiltext", "Subtext").Do(c =>
         {

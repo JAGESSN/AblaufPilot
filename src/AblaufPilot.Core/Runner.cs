@@ -454,7 +454,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
         var v = runner.Eval(Template(p));
         Note(v);
         var d = def.Params.FirstOrDefault(x => x.Name == p);
-        if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && MayBeEmpty.Contains(def.Id + "." + p)))
+        if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && (MayBeEmpty.Contains(def.Id + "." + p) || def.Group == "text" && p == "text")))
             throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
         return v;
     }

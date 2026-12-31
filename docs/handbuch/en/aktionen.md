@@ -2585,7 +2585,7 @@ Takes a number of characters starting at a position.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Start index (from 0)** (number): default `0`
 - **Length (empty = to end)** (number)
 
@@ -2601,7 +2601,7 @@ Extracts the text between, before or after certain words, such as the amount aft
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Mode** (choice): Between two flags · Before the flag · After the flag; default Between two flags
 - **Start flag** (text, required), only with Mode = Between two flags or After the flag
 - **End flag** (text, required), only with Mode = Between two flags or Before the flag
@@ -2619,7 +2619,7 @@ Pads a text on the left or right to a fixed length, such as 7 to 0007.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Side** (choice): Left · Right; default Left
 - **Character** (text): default `0`
 - **Total length** (number): default `10`
@@ -2636,7 +2636,7 @@ Removes spaces and line breaks at the ends of a text.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Where** (choice): Both ends · Start · End; default Both ends
 
 **Result**
@@ -2651,7 +2651,7 @@ Reverses the order of the characters.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 
 **Result**
 
@@ -2665,7 +2665,7 @@ Converts to upper or lower case or capital first letters.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **To** (choice): UPPER CASE · lower case · Title Case · Sentence case; default UPPER CASE
 
 **Result**
@@ -2680,7 +2680,7 @@ Turns text such as 1,234.56 into a number you can calculate with.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Notation** (choice): German (1.234,56) · English (1,234.56) · Neutral (1234.56); default German (1.234,56)
 
 **Result**
@@ -2712,7 +2712,7 @@ Turns text into a date you can calculate with.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Format (empty = automatic)** (text)
 
 **Result**
@@ -2776,7 +2776,7 @@ Splits a text at a separator into a list, for example into lines.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Separator** (choice): New line · Space · Tab · Comma · Semicolon · None · Custom; default New line
 - **Custom separator** (text, required), only with Separator = Custom
 - **Separator is a regex** (on or off): default off; only with Separator = Custom
@@ -2794,7 +2794,7 @@ Looks for a text or pattern and returns position and matches.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Text to find** (text, required)
 - **Regular expression** (on or off): default off
 - **Ignore case** (on or off): default off
@@ -2813,7 +2813,7 @@ Replaces all occurrences of a text or pattern.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Text to find** (text, required)
 - **Replace with** (text)
 - **Regular expression** (on or off): default off
@@ -2831,7 +2831,7 @@ Prepares a text so it is taken literally in a regular expression.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 
 **Result**
 
@@ -2845,7 +2845,7 @@ Finds email addresses, web addresses, phone numbers, dates, numbers or IBANs in 
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Entity** (choice): Email addresses · URLs · Phone numbers · Dates · Numbers · IBAN; default Email addresses
 
 **Result**
@@ -2860,7 +2860,7 @@ Converts special characters for HTML or web addresses and back.
 
 **Settings**
 
-- **Text** (multi-line text)
+- **Text** (multi-line text, required)
 - **Conversion** (choice): Encode HTML · Decode HTML · Encode URL · Decode URL; default Encode HTML
 
 **Result**
