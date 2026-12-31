@@ -108,10 +108,10 @@ public sealed class Selector
     /// Windows come from Windows itself, not from UI Automation: asking the desktop for its children waits for every
     /// program, and a single slow one costs more than a second. This also finds dialogs owned by another window.
     /// </summary>
-    static List<AutomationElement> Windows(Level l)
+    static List<AutomationElement> Windows(Level l, bool hidden)
     {
         var res = new List<AutomationElement>();
-        foreach (var h in Native.TopWindows())
+        foreach (var h in Native.TopWindows(hidden))
         {
             if (l.Conds.FirstOrDefault(c => c is { Attr: "process", Op: "=" }) is { } p)
             {
@@ -123,9 +123,9 @@ public sealed class Selector
         return l.Index >= 0 ? (l.Index < res.Count ? [res[l.Index]] : []) : res;
     }
 
-    public List<AutomationElement> FindAll()
+    public List<AutomationElement> FindAll(bool hidden = false)
     {
-        var cur = Windows(Levels[0]);
+        var cur = Windows(Levels[0], hidden);
         foreach (var l in Levels.Skip(1)) cur = Step(cur, l);
         return cur;
     }

@@ -33,12 +33,12 @@ public static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint h, char[] s, int max);
     public static string Title(nint h) { var b = new char[512]; return new(b, 0, GetWindowTextW(h, b, b.Length)); }
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h, int a, out int v, int size);
-    /// <summary>Visible windows, front to back. Sleeping store apps count as visible for Windows but are cloaked.</summary>
-    public static List<nint> TopWindows()
+    /// <summary>Visible windows, front to back. Sleeping store apps count as visible for Windows but are cloaked. hidden: then also the invisible ones that have a title.</summary>
+    public static List<nint> TopWindows(bool hidden = false)
     {
-        var r = new List<nint>();
-        EnumWindows((h, _) => { if (IsWindowVisible(h) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) r.Add(h); return true; }, 0);
-        return r;
+        List<nint> r = [], off = [];
+        EnumWindows((h, _) => { var on = IsWindowVisible(h); if ((on || hidden && Title(h).Length > 0) && (DwmGetWindowAttribute(h, 14, out var c, 4) != 0 || c == 0)) (on ? r : off).Add(h); return true; }, 0);
+        return [.. r, .. off];
     }
     [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public int cb; public nint r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public nint r3, stdin, stdout, stderr, attributes; }
     [DllImport("kernel32.dll")] static extern int CreatePseudoConsole(int size, SafeHandle input, SafeHandle output, uint flags, out nint console);

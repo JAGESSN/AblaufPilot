@@ -10,7 +10,7 @@ static class UiActions
     static ActionDef Win(this ActionDef a) => a.P("window", "element", "Fenster (Element, Titel oder %Window%)", "Window (element, title or %Window%)", true);
     static ActionDef El(this ActionDef a) => a.P("element", "element", "UI-Element", "UI element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10");
 
-    static List<AutomationElement> FindAll(Ctx c, string p, bool window)
+    static List<AutomationElement> FindAll(Ctx c, string p, bool window, bool hidden = false)
     {
         var v = c.Value(p);
         if (v is WindowRef w) return Uia.From(w.Handle) is { } known ? [known] : [];
@@ -20,7 +20,7 @@ static class UiActions
         if (e.Kind == "raw" && window && !Selector.IsSelector(name))
         {
             var rx = new Regex("^" + Regex.Escape(name).Replace(@"\*", ".*") + "$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-            var all = Native.TopWindows().Select(h => (H: h, Title: Native.Title(h))).ToList();
+            var all = Native.TopWindows(hidden).Select(h => (H: h, Title: Native.Title(h))).ToList();
             var hits = all.Where(x => rx.IsMatch(x.Title)).ToList();
             if (hits.Count == 0) hits = all.Where(x => x.Title.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
             return hits.Select(x => Uia.From(x.H)).OfType<AutomationElement>().ToList();
@@ -28,18 +28,18 @@ static class UiActions
         if (e.Kind == "raw" && !name.Contains('[')) throw new FlowException(L.T($"Das UI-Element „{name}“ gibt es in diesem Flow nicht.", $"This flow has no UI element \"{name}\"."));
         var s = Selector.Parse(e.Selector);
         if (window && s.Levels.Count > 1) s.Levels.RemoveRange(1, s.Levels.Count - 1);
-        return s.FindAll();
+        return s.FindAll(hidden);
     }
 
-    static async Task<AutomationElement> Need(Ctx c, string p = "element", bool window = false)
+    static async Task<AutomationElement> Need(Ctx c, string p = "element", bool window = false, bool hidden = false)
     {
         AutomationElement? e = null;
         var secs = window ? 10 : Math.Max(0.1, c.Num("timeout"));
-        if (!await c.Until(() => Task.FromResult((e = FindAll(c, p, window).FirstOrDefault()) is not null), secs, 250))
+        if (!await c.Until(() => Task.FromResult((e = FindAll(c, p, window, hidden).FirstOrDefault()) is not null), secs, 250))
             throw new FlowException(L.T($"{(window ? "Fenster" : "UI-Element")} „{Val.Short(c.Value(p))}“ wurde nicht gefunden.", $"{(window ? "Window" : "UI element")} \"{Val.Short(c.Value(p))}\" was not found."));
         return e!;
     }
-    static async Task<WindowRef> NeedWindow(Ctx c) => c.Value("window") as WindowRef ?? new((await Need(c, "window", true)).Properties.NativeWindowHandle.Value);
+    static async Task<WindowRef> NeedWindow(Ctx c, bool hidden = false) => c.Value("window") as WindowRef ?? new((await Need(c, "window", true, hidden)).Properties.NativeWindowHandle.Value);
 
     static void Front(AutomationElement e)
     {
@@ -82,7 +82,7 @@ static class UiActions
         g.Add("active", "Aktives Fenster holen", "Get active window").Out("Window", "Fenster", "Window").Do(c => c.Out("Window", WindowRef.From(Native.GetForegroundWindow())));
         g.Add("focus", "Fenster aktivieren", "Focus window").Win().Do(async c => Focus((await NeedWindow(c)).Handle));
         g.Add("state", "Fensterzustand setzen", "Set window state").Win().Enum("state", "Zustand", "State", "9|Wiederherstellen|Restored", "3|Maximieren|Maximized", "6|Minimieren|Minimized").Do(async c => { Native.ShowWindow((await NeedWindow(c)).Handle, c.Int("state")); });
-        g.Add("visibility", "Fenster ein-/ausblenden", "Set window visibility").Win().Enum("state", "Zustand", "State", "5|Einblenden|Visible", "0|Ausblenden|Hidden").Do(async c => { Native.ShowWindow((await NeedWindow(c)).Handle, c.Int("state")); });
+        g.Add("visibility", "Fenster ein-/ausblenden", "Set window visibility").Win().Enum("state", "Zustand", "State", "5|Einblenden|Visible", "0|Ausblenden|Hidden").Do(async c => { var s = c.Int("state"); Native.ShowWindow((await NeedWindow(c, s != 0)).Handle, s); });
         g.Add("move", "Fenster verschieben", "Move window").Win().Num("x", "X", "X", "0").Num("y", "Y", "Y", "0").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, c.Int("x"), c.Int("y"), 0, 0, 0x15); });
         g.Add("resize", "Fenstergröße ändern", "Resize window").Win().Num("width", "Breite", "Width", "1200").Num("height", "Höhe", "Height", "800").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, 0, 0, c.Int("width"), c.Int("height"), 0x16); });
         g.Add("close", "Fenster schließen", "Close window").Win().Do(async c => { Native.PostMessage((await NeedWindow(c)).Handle, 0x10, 0, 0); });

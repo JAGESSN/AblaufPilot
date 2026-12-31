@@ -64,4 +64,17 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { Close(w); }
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task Hidden_windows_can_be_shown_again()
+    {
+        var title = "Versteckt " + Guid.NewGuid().ToString("N")[..8]; var w = await Open(title);
+        try
+        {
+            foreach (var t in new[] { title, title[..^1] + "*", $"Window[name=\"{title}\"]" })
+            {
+                await _l.Ok(S("window.visibility", "window=" + title, "state=0"), S("window.wait", "window=" + title, "state=closed", "timeout=5"), S("window.wait", $"window=Window[name=\"{title}\"]", "state=closed", "timeout=5"));
+                await _l.Ok(S("window.visibility", "window=" + t, "state=5"), S("window.wait", "window=" + title, "timeout=5"));
+            }
+        }
+        finally { Close(w); }
+    }
 }
