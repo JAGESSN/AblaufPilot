@@ -210,8 +210,8 @@ public sealed partial class FlowStore(string root)
             Directory.Move(tmp, Dir(to));
         }
         else Directory.Move(Dir(from), Dir(to));
-        var f = Load(to);
-        Save(f);
+        // The folder counts, so a damaged file does not get in the way.
+        try { Save(Load(to)); } catch (FlowException) { }
     }
 
     /// <summary>Never leaves a half-written file behind when the app or the machine stops.</summary>

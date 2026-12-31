@@ -267,4 +267,8 @@ public sealed class KernFixTests : IDisposable
         // What was there is still kept, and the list of versions copes with it.
         Assert.Contains(Directory.GetFiles(_l.At("A/.versionen")), x => File.ReadAllText(x) == "{\"kaputt\":"); Assert.Single(st.Versions("A"));
     }
+    [Fact] public void A_damaged_flow_can_be_renamed()
+    {
+        var st = new FlowStore(_l.Dir); st.Save(new() { Name = "A" }); File.WriteAllText(_l.At("A/flow.json"), "{"); st.Rename("A", "B"); Assert.Equal("{", File.ReadAllText(_l.At("B/flow.json"))); Assert.False(Directory.Exists(_l.At("A")));
+    }
 }
