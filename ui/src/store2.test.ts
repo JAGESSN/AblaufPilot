@@ -136,3 +136,10 @@ test('no new flow is created while the open one cannot be left', async () => {
   await S.createFlow(); expect(sent.some(x => x[0] === 'flow.create')).toBe(false); expect(get().doc!.flow.name).toBe('A'); expect(get().toasts.at(-1)!.action).toBeTruthy();
   fail = {}; off(); file('Neuer Flow', []); await S.createFlow(); expect(get().doc!.flow.name).toBe('Neuer Flow');
 });
+
+test('a flow an agent has removed no longer blocks opening and closing', async () => {
+  file('A', [s('a')]); file('B', [s('b')]); await S.openFlow('A'); fail['flow.save'] = 'Datenträger voll'; off(); await S.flush();
+  event('flow.removed', { name: 'A' }); expect(get()).toMatchObject({ doc: null, view: 'flows', saving: false });
+  event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
+  await S.openFlow('B'); expect(get().doc?.flow.name).toBe('B'); set({ toasts: [] }); S.editStep('b', x => ({ ...x, disabled: true })); await S.flush(); expect(get().toasts.at(-1)?.text).toBe('Datenträger voll');
+});

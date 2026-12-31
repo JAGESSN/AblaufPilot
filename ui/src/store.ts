@@ -162,10 +162,12 @@ function save(): Promise<boolean> {
   return pending;
 }
 export const flush = () => (timer ? save() : pending);
+/** Closes the open flow without saving it. */
+function drop() { clearTimeout(timer); timer = 0; trouble = ''; pending = Promise.resolve(true); set({ doc: null, view: 'flows', drawer: null, saving: false }); }
 /** False when the open flow holds changes that cannot be saved: then it stays open, unless the user gives them up. */
 async function left() {
   if (await flush()) return true;
-  toast(t('Der Flow ist nicht gesichert. ', 'The flow is not saved. ') + trouble, true, { label: t('Ohne Sichern schließen', 'Close without saving'), run: () => { clearTimeout(timer); timer = 0; trouble = ''; pending = Promise.resolve(true); set({ doc: null, view: 'flows', drawer: null, saving: false }); void refreshFlows(); } });
+  toast(t('Der Flow ist nicht gesichert. ', 'The flow is not saved. ') + trouble, true, { label: t('Ohne Sichern schließen', 'Close without saving'), run: () => { drop(); void refreshFlows(); } });
   return false;
 }
 /** The window waits for this answer before it closes. */
@@ -187,7 +189,7 @@ on('flow.changed', async (d: { name: string; by: string }) => {
   toast(t(`${d.by} hat „${d.name}“ geändert.`, `${d.by} changed "${d.name}".`), false, here ? { label: t('Rückgängig', 'Undo'), run: undo } : { label: t('Öffnen', 'Open'), run: () => void openFlow(d.name) });
 });
 on('flow.removed', (d: { name: string }) => {
-  if (get().doc?.flow.name === d.name) { clearTimeout(timer); timer = 0; set({ doc: null, view: 'flows', saving: false }); }
+  if (get().doc?.flow.name === d.name) drop();
   void refreshFlows();
   toast(t(`Ein Agent hat „${d.name}“ in den Papierkorb gelegt.`, `An agent moved "${d.name}" to the recycle bin.`));
 });
