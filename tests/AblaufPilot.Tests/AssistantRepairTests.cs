@@ -416,4 +416,8 @@ public class AssistantRepairTests
         var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
         Assert.Equal("a b(if.if(if.if(c)))", Order(Change(o, "Fotos ignorieren, also jpg und png", """{"do":"insert","place":"PLACE","step":0,"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Name%","op":"notContains","right":".jpg"},"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Name%","op":"notContains","right":".png"},"steps":[{"action":"file.copy","params":{"source":"%CurrentItem%","target":"D:\\Out"}}]}]}]}""".Replace("PLACE", place).Replace("\"step\":0", "\"step\":" + step)).Steps));
     }
+
+    [Fact]
+    public void An_archive_is_moved_as_a_file() =>
+        Assert.Contains(@"file.move{source=C:\%Z%|target=C:\S}", Show(AiFlow.Read("""{"steps":[{"action":"var.set","params":{"name":"Z","value":"heute.zip"}},{"action":"zip.create","params":{"files":"C:\\E","archive":"C:\\%Z%"}},{"action":"folder.move","params":{"source":"C:\\%Z%","target":"C:\\S"}}],"text":""}""", [], [], true, @"Pack C:\E als Zip nach C:\S").Answer.Steps));
 }

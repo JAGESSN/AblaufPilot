@@ -513,6 +513,10 @@ public static partial class AiFlow
         // The whole list, once for every entry of it: once is enough.
         foreach (var s in All(steps).Where(s => s.Action == "loop.foreach" && s.Children is [{ Action: "dialog.message" } all] && (New(all) || Regex.IsMatch(wish, @"\b(zusammen|einer (einzigen )?meldung|one message|single message|together)\b", RegexOptions.IgnoreCase)) && s.Params.GetValueOrDefault("list") is { Length: > 2 } list && (all.Params.GetValueOrDefault("text") ?? "").Contains(list, StringComparison.OrdinalIgnoreCase) && !all.Params.Values.SelectMany(Uses).Intersect(Sets(s), StringComparer.OrdinalIgnoreCase).Any()).ToList())
         { var row = ListWith(steps, s)!; row[row.IndexOf(s)] = s.Children![0]; }
+        // What ends like a file is no folder.
+        foreach (var s in All(steps).Where(s => New(s) && s.Action is "folder.move" or "folder.copy"))
+            if (Regex.Match(s.Params.GetValueOrDefault("source") ?? "", @"%(\w+)%$") is var x && (x.Success ? All(steps).TakeWhile(y => y != s).LastOrDefault(y => Sets(y).Contains(x.Groups[1].Value, StringComparer.OrdinalIgnoreCase)) is { Action: "var.set" } fill ? fill.Params.GetValueOrDefault("value") ?? "" : "" : s.Params.GetValueOrDefault("source") ?? "") is var end && Regex.IsMatch(end, @"\.(zip|pdf|txt|csv|xlsx|docx|json|log)$", RegexOptions.IgnoreCase))
+            { s.Action = s.Action.Replace("folder", "file"); s.Outputs = null; }
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))
