@@ -3644,7 +3644,7 @@ Id `script.python`
 
 ### Open CMD session
 
-Opens a command prompt that stays open across several steps. Its window shows commands and output. At the end of the flow it waits up to 30 seconds for running commands and then stays with a new prompt in the working folder until you close it. "Close CMD session" closes it at once.
+Opens a command prompt that stays open across several steps. You can type in the window yourself, for example in the chat of "ollama run". After the flow it stays open with everything that runs in it. "Close CMD session" closes it. The window shows everything, including passwords in commands. When hidden, the session ends with the flow, and output is read character by character.
 
 **Settings**
 
@@ -3671,7 +3671,7 @@ Id `cmd.write`
 
 ### Read from CMD session
 
-Reads what the session has printed since the last read. If a program writes without end, reading stops after the set time with what has arrived so far.
+Reads what the session has printed since the last read. With a window that is the text shown there, including the commands typed, at most 9999 lines. If a program writes without end, reading stops after the set time with what has arrived so far.
 
 **Settings**
 

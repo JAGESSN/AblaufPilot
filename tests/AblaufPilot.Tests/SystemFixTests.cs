@@ -14,17 +14,40 @@ public sealed class SystemFixTests : IDisposable
     static Step Wait(string text, string timeout = "10") => S("cmd.wait", "session=%CmdSession%", "text=" + text, "timeout=" + timeout);
     static Step Read() => S("cmd.read", "session=%CmdSession%");
 
-    [Fact] public async Task Cmd_session_has_a_window_that_stays_after_the_flow_and_closes_with_the_session()
+    static Step Shown() => S("cmd.open", "window=min");
+    static Step CloseCmd() => S("cmd.close", "session=%CmdSession%");
+    [Fact] public async Task Cmd_window_is_a_real_console_that_stays_after_the_flow()
     {
-        static HashSet<int> Shown() => Native.Consoles().Select(c => c.Pid).Concat(Process.GetProcessesByName("cmd").Where(p => p.MainWindowHandle != 0).Select(p => p.Id)).ToHashSet();
-        var before = Shown(); List<int> New() => Shown().Where(p => !before.Contains(p) && Process.GetProcessById(p).ProcessName == "cmd").ToList();
-        // The command that was written last is still finished.
-        await _l.Ok(S("cmd.open", "window=min"), W("echo Hallo ü"), Wait("Hallo ü"), W("ping -n 3 127.0.0.1>nul"), W("echo fertig>ende.txt"));
-        var left = New();
-        try { Assert.Single(left); Assert.True(File.Exists(_l.At("ende.txt"))); }
-        finally { foreach (var id in left) Process.GetProcessById(id).Kill(true); }
-        before = Shown();
-        await _l.Ok(S("cmd.open"), S("cmd.close", "session=%CmdSession%")); Assert.Empty(New());
+        // ollama and others only talk to the user when they find a keyboard and a screen.
+        await _l.Ok(Shown(), W("powershell -NoProfile -Command [Console]::IsInputRedirected,[Console]::IsOutputRedirected"), Wait("False", "30"), Read(), W("ping -n 4 127.0.0.1>nul"), W("echo fertig>ende.txt"));
+        Assert.DoesNotContain("True", _l["CmdOutput"]);
+        var id = (int)(double)((IProps)_l.Vars["CmdSession"]!).Props["ProcessId"]!; using var p = Process.GetProcessById(id);
+        try
+        {
+            Assert.False(p.HasExited);
+            for (var i = 0; i < 100 && !File.Exists(_l.At("ende.txt")); i++) await Task.Delay(100);
+            Assert.True(File.Exists(_l.At("ende.txt"))); // what was running goes on
+        }
+        finally { p.Kill(true); }
+    }
+    [Fact] public async Task Cmd_window_reads_what_is_on_the_screen()
+    {
+        var wide = new string('x', 300);
+        await _l.Ok(Shown(), W("echo Grüße Łódź"), Wait("Grüße Łódź"), Read(), W("echo " + wide), Read().To("CmdOutput", "Lang"), W("cls"), W("echo neu"), Read().To("CmdOutput", "Neu"), W("for /l %%i in (1,1,400) do @echo Zeile %%i"), Read().To("CmdOutput", "Viel"), CloseCmd());
+        Assert.Contains("\nGrüße Łódź\n", _l["CmdOutput"]); Assert.Contains("\n" + wide + "\n", _l["Lang"]); Assert.Contains("\nneu\n", _l["Neu"]); Assert.DoesNotContain("xxx", _l["Neu"]);
+        Assert.Equal(400, _l["Viel"].Split('\n').Count(x => x.StartsWith("Zeile ")));
+    }
+    [Fact] public async Task Cmd_window_does_not_take_the_command_for_its_result()
+    {
+        Assert.Contains("nicht eingetreten", await _l.Fails(Shown(), W("rem Fertig"), Wait("Fertig", "2")).ContinueWith(t => { Kill(); return t.Result; }));
+        await _l.Ok(Shown(), W("set /p N=Name?"), Wait("Name?"), W("Jörg"), W("echo [%%N%%]"), Wait("[Jörg]"), W("exit"), S("flow.wait", "seconds=1"), CloseCmd());
+        Assert.Contains("beendet", await _l.Fails(Shown(), W("exit"), S("flow.wait", "seconds=1"), W("ver")));
+        void Kill() { using var p = Process.GetProcessById((int)(double)((IProps)_l.Vars["CmdSession"]!).Props["ProcessId"]!); p.Kill(true); }
+    }
+    [Fact] public async Task Closing_the_cmd_session_closes_its_window()
+    {
+        await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(int.Parse(_l["Id"])));
     }
 
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()

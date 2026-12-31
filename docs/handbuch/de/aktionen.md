@@ -3644,7 +3644,7 @@ Kennung `script.python`
 
 ### CMD-Sitzung öffnen
 
-Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. Ihr Fenster zeigt Befehle und Ausgaben. Am Ende des Flows wartet es bis zu 30 Sekunden auf laufende Befehle und bleibt dann mit einer neuen Eingabeaufforderung im Arbeitsordner stehen, bis du es schließt. „CMD-Sitzung schließen“ schließt es sofort.
+Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. Im Fenster kannst du auch selbst tippen, zum Beispiel im Chat von „ollama run“. Nach dem Flow bleibt es offen, mit allem, was darin läuft. „CMD-Sitzung schließen“ schließt es. Das Fenster zeigt alles, auch Kennwörter in Befehlen. Unsichtbar endet die Sitzung mit dem Flow, und Ausgaben werden Zeichen für Zeichen gelesen.
 
 **Einstellungen**
 
@@ -3671,7 +3671,7 @@ Kennung `cmd.write`
 
 ### Aus CMD-Sitzung lesen
 
-Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. Schreibt ein Programm ununterbrochen, endet das Lesen nach der eingestellten Zeit mit dem, was bis dahin da war.
+Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. Mit Fenster ist das der Text, der dort steht, samt den eingegebenen Befehlen und höchstens 9999 Zeilen. Schreibt ein Programm ununterbrochen, endet das Lesen nach der eingestellten Zeit mit dem, was bis dahin da war.
 
 **Einstellungen**
 

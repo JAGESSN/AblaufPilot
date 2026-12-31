@@ -11,6 +11,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["console", var pid]) return ConsoleHelper.Run(int.Parse(pid));
         L.Lang = Paths.Read<Settings>("settings.json").Language;
         if (args is ["mcp"]) return AgentRelay.Run().GetAwaiter().GetResult();
         if (args.Length > 0 && args is not ["--tray"])
