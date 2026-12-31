@@ -159,7 +159,7 @@ static class FileActions
         static void List(Ctx c, bool dirs, string o)
         {
             var d = c.Path("folder"); NeedDir(d);
-            var opt = new EnumerationOptions { RecurseSubdirectories = c.Bool("recursive"), IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
+            var opt = new EnumerationOptions { RecurseSubdirectories = c.Bool("recursive"), IgnoreInaccessible = true, MatchType = MatchType.Win32, AttributesToSkip = FileAttributes.System };
             var pats = c.Text("filter").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).DefaultIfEmpty("*");
             var di = new DirectoryInfo(d);
             IEnumerable<FileSystemInfo> l = pats.SelectMany(p => dirs ? di.EnumerateDirectories(p, opt).Cast<FileSystemInfo>() : di.EnumerateFiles(p, opt)).DistinctBy(x => x.FullName);

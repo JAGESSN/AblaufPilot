@@ -544,4 +544,9 @@ public sealed class DateiFixTests : IDisposable
         File.WriteAllText(_l.At("a.csv"), "sep=,\r\na;x,b\r\n1,2\r\n"); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[3,4]}%", "file=a.csv", "mode=append"), S("file.readCsv", "file=a.csv").To("CSVTable", "ExcelData")); Assert.Equal("[[\"1\",\"2\"],[\"3\",\"4\"]]", Cells()); Assert.Equal(["a;x", "b"], ((Table)_l.Vars["ExcelData"]!).Columns);
     }
     [Fact] public async Task Text_in_big_endian_utf16_is_read() { File.WriteAllText(_l.At("a.txt"), "Grüße", Encoding.BigEndianUnicode); await _l.Ok(S("file.read", "file=a.txt")); Assert.Equal("Grüße", _l["FileContents"]); }
+    [Fact] public async Task Listing_everything_includes_names_without_an_extension()
+    {
+        foreach (var f in new[] { "a.txt", "b.xls", "c.xlsx", "LIESMICH" }) File.WriteAllText(_l.At(f), ""); Directory.CreateDirectory(_l.At("Unter"));
+        await _l.Ok(S("folder.files", "folder=.", "filter=*.*"), S("folder.folders", "folder=.", "filter=*.*"), S("folder.files", "folder=.", "filter=*.xls;a*").To("Files", "X")); Assert.Equal((4, 1, 2), (((List<object?>)_l.Vars["Files"]!).Count, ((List<object?>)_l.Vars["Folders"]!).Count, ((List<object?>)_l.Vars["X"]!).Count));
+    }
 }
