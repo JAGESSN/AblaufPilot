@@ -119,6 +119,13 @@ public class AppTests
     }
 
     [Fact]
+    public void Explaining_a_failed_step_hides_its_passwords()
+    {
+        var q = AiHelp.Explain(new() { Id = "a", Action = "http.request", Params = new() { ["url"] = "https://x.de", ["headers"] = "Authorization: Bearer geheim1\nAccept: text/plain", ["password"] = "geheim2" } }, "401", "");
+        Assert.DoesNotContain("geheim", q.User); Assert.Contains("https://x.de", q.User); Assert.Contains("text/plain", q.User);
+    }
+
+    [Fact]
     public async Task AFailedStepIsExplainedWithItsSettingsButWithoutValuesOfVariables()
     {
         L.Lang = "de";

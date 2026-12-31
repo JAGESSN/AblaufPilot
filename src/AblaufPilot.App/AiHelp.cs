@@ -85,7 +85,7 @@ public static class AiHelp
         {
             b.Append("Failed action: ").AppendLine(X(d.Name));
             // As written in the flow, so variables appear by name and never with their value.
-            foreach (var p in d.Params) if (step!.Params.TryGetValue(p.Name, out var v) && v.Length > 0) b.Append("  ").Append(X(p.Label)).Append(" = ").AppendLine(p.Options?.FirstOrDefault(o => o.Value == v) is { } o ? L.T(o.De, o.En) : v);
+            foreach (var p in d.Params) if (step!.Params.TryGetValue(p.Name, out var v) && v.Length > 0) b.Append("  ").Append(X(p.Label)).Append(" = ").AppendLine(p.Options?.FirstOrDefault(o => o.Value == v) is { } o ? L.T(o.De, o.En) : AiFlow.Shown(p.Name, v));
             var r = Manual.Chapters(L.Lang)[^1];
             if (r.Sections.FirstOrDefault(s => s.Action == d.Id) is { } own) used.Add((r, own));
         }
