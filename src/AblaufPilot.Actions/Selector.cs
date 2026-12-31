@@ -20,6 +20,9 @@ public sealed class Selector
 
     static FlowException Bad(string s, string de, string en) => new(L.T($"Selektor „{s}“: {de}", $"Selector \"{s}\": {en}"));
 
+    /// <summary>Tells a selector, even a faulty one, from a window title with brackets such as "Report [Read-Only]".</summary>
+    internal static bool IsSelector(string s) => Regex.IsMatch(s, @"^\s*[\w*]+(\s*>>?\s*[\w*]+)*\[\s*(name|id|class|process|index)\s*[*^$~]?=", RegexOptions.IgnoreCase);
+
     public static Selector Parse(string s)
     {
         var res = new Selector();

@@ -17,7 +17,7 @@ static class UiActions
         var name = Val.ToText(v);
         var e = c.Runner.Element(name);
         if (e.Kind == "web") throw new FlowException(L.T($"„{name}“ ist ein Web-Element. Dafür die Browser-Aktionen verwenden.", $"\"{name}\" is a web element. Use the browser actions for it."));
-        if (e.Kind == "raw" && !name.Contains('[') && window)
+        if (e.Kind == "raw" && window && !Selector.IsSelector(name))
         {
             var rx = new Regex("^" + Regex.Escape(name).Replace(@"\*", ".*") + "$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
             var all = Native.TopWindows().Select(h => (H: h, Title: Native.Title(h))).ToList();

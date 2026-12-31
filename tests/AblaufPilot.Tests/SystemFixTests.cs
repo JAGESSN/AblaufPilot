@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Windows;
+using System.Windows.Threading;
 using static AblaufPilot.Tests.Lab;
 
 namespace AblaufPilot.Tests;
@@ -30,5 +32,36 @@ public sealed class SystemFixTests : IDisposable
         Assert.Contains("nicht eingetreten", await _l.Fails(S("cmd.open"), W("echo Fertig"), Wait("Fertig"), W("ver"), Wait("Fertig", "1")));
         Assert.Contains("nicht eingetreten", await _l.Fails(S("cmd.open"), W("echo on"), W("rem Fertig"), Wait("Fertig", "1")));
         await _l.Ok(S("cmd.open"), W("echo Fertig"), S("flow.wait", "seconds=1"), Read(), Wait("Fertig", "1"));
+    }
+
+    /// <summary>A window of our own, outside the screen.</summary>
+    static async Task<Window> Open(string title)
+    {
+        var ready = new TaskCompletionSource<Window>();
+        var th = new Thread(() =>
+        {
+            var w = new Window { Title = title, Width = 200, Height = 100, Left = -5000, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+            w.Loaded += (_, _) => ready.SetResult(w); w.Closed += (_, _) => w.Dispatcher.InvokeShutdown();
+            w.Show(); Dispatcher.Run();
+        }) { IsBackground = true };
+        th.SetApartmentState(ApartmentState.STA); th.Start();
+        return await ready.Task;
+    }
+    static void Close(Window w) => w.Dispatcher.BeginInvoke(w.Close);
+
+    [Fact, Trait("Needs", "Desktop")] public async Task Window_titles_may_contain_brackets()
+    {
+        var id = Guid.NewGuid().ToString("N")[..8]; var title = $"Bericht {id}.docx [Schreibgeschützt] - Word"; var w = await Open(title);
+        try
+        {
+            foreach (var t in new[] { title, $"*{id}*[Schreibgeschützt]*", $"{id}.docx [Schreib", $"Window[name=\"{title}\"]", $"*[name*=\"{id}\"]", $"Window[name*=\"{id}\"] >> Button[index=0]", $"Window >> *[name*=\"{id}\"]" })
+            {
+                if (t.StartsWith("Window >>")) { await _l.Ok(S("window.wait", "window=" + t, "timeout=5")); continue; }
+                await _l.Ok(S("window.get", "window=" + t, "focus=false"), S("var.set", "name=Titel", "value=%Window.Title%")); Assert.Equal(title, _l["Titel"]);
+            }
+            await _l.Ok(S("window.wait", "window=[Gibt es nicht " + id, "state=closed", "timeout=1"));
+            Assert.Contains("Selektor", await _l.Fails(S("window.wait", "window=Window[name=\"offen", "timeout=1")));
+        }
+        finally { Close(w); }
     }
 }
