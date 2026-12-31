@@ -471,6 +471,8 @@ static class ExcelActions
         var t = c.Text(p).Trim();
         var s = X(c).Sheet;
         if (t.Length == 0) return s.RangeUsed() ?? s.Range("A1:A1")!;
+        // The library ignores the sheet and takes the active one.
+        if (Regex.Match(t, "^(?:'((?:[^']|'')+)'|([^'!]+))!([^!]+)$") is { Success: true } m) { s = SheetOf(X(c).Book, (m.Groups[1].Value + m.Groups[2].Value).Replace("''", "'")); t = m.Groups[3].Value; }
         FlowException Bad(Exception? e) => new(L.T($"„{t}“ ist kein gültiger Bereich. Beispiele: B2, A1:C10", $"\"{t}\" is not a valid range. Examples: B2, A1:C10"), e);
         try { return s.Range(t) ?? throw Bad(null); }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException) { throw Bad(e); }
@@ -609,8 +611,8 @@ static class ExcelActions
         {
             var o = Rng(c, "cell").FirstCell(); var x = X(c); var v = c.Value("value");
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
-            x.Changed(x.Sheet, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !c.Bool("header") ? 1 : 0), w);
-            IXLCell At(int dy, int dx) => x.Sheet.Cell(o.Address.RowNumber + dy, o.Address.ColumnNumber + dx);
+            var s = o.Worksheet; x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !c.Bool("header") ? 1 : 0), w);
+            IXLCell At(int dy, int dx) => s.Cell(o.Address.RowNumber + dy, o.Address.ColumnNumber + dx);
             switch (v)
             {
                 case Table t:
@@ -620,7 +622,7 @@ static class ExcelActions
                     break;
                 case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), tr.Cells[i]); break;
                 case List<object?> l: for (var i = 0; i < l.Count; i++) Put(x, At(i, 0), l[i]); break;
-                case string s when Val.TryNum(s, out var n) && s == Val.NumText(n): Put(x, o, n); break;
+                case string q when Val.TryNum(q, out var n) && q == Val.NumText(n): Put(x, o, n); break;
                 default: Put(x, o, v); break;
             }
         });
@@ -669,7 +671,7 @@ static class ExcelActions
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
         g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
             X(c).Sheet = s;
-            try { var to = Rng(c, "target").FirstCell(); X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
+            try { var to = Rng(c, "target").FirstCell(); s = to.Worksheet; X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
                 if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { from.CopyTo(to); return; }
                 // The library empties the target first, and with it the part of the source below it.
                 using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); held.CopyTo(to); } finally { X(c).Sheet = act; } });
@@ -708,7 +710,7 @@ static class ExcelActions
         g.Add("sort", "Zellen in Excel sortieren", "Sort cells").E().RangeOption(req: false).Num("column", "Nach Spalte Nr. im Bereich", "By column no. in range", "1").Bool("desc", "Absteigend", "Descending").Bool("header", "Erste Zeile ist Überschrift", "First row is header", true).Do(c =>
         {
             var x = Data(c);
-            if (c.Bool("header")) { if (x.RowCount() < 3) return; x = X(c).Sheet.Range(x.Cell(2, 1), x.LastCell()); }
+            if (c.Bool("header")) { if (x.RowCount() < 3) return; x = x.Worksheet.Range(x.Cell(2, 1), x.LastCell()); }
             X(c).Need(x.Column(c.Int("column")).Cells());
             X(c).Changed(x);
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);
@@ -740,7 +742,7 @@ static class ExcelActions
         });
         g.Add("resize", "Spalten oder Zeilen anpassen", "Resize columns or rows").E().Enum("what", "Anpassen", "Resize", "columns|Spalten|Columns", "rows|Zeilen|Rows").Num("size", "Größe (leer = automatisch)", "Size (empty = automatic)", req: false).RangeOption(req: false).Do(c =>
         {
-            var s = X(c).Sheet; var a = Rng(c).RangeAddress; var z = c.NumOr("size");
+            var a = Rng(c).RangeAddress; var s = a.Worksheet!; var z = c.NumOr("size");
             if (c.Text("what") == "columns") { var k = s.Columns(a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber); if (z is { } w) k.Width = w; else X(c).Keep(() => k.AdjustToContents()); }
             else { var k = s.Rows(a.FirstAddress.RowNumber, a.LastAddress.RowNumber); if (z is { } h) k.Height = h; else X(c).Keep(() => k.AdjustToContents()); }
         });

@@ -499,4 +499,12 @@ public sealed class DateiFixTests : IDisposable
     {
         Assert.Contains("CSV-Datei schreiben", await _l.Fails(S("excel.open", "mode=new"), S("excel.write", "value=1"), S("excel.save", "file=a.csv"))); Assert.False(File.Exists(_l.At("a.csv")));
     }
+    [Fact] public async Task Excel_ranges_can_name_a_sheet()
+    {
+        using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("A1").Value = "S"; var d = b.AddWorksheet("Alte Daten"); d.Cell("A1").Value = "D"; d.Cell("A2").Value = 3; d.Cell("A3").Value = 1; b.DefinedNames.Add("Ziel", "'Alte Daten'!$C$1"); b.SaveAs(_l.At("a.xlsx")); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range='Alte Daten'!A1").To("ExcelData", "D"), S("excel.write", "value=7", "cell=Alte Daten!B1"), S("excel.write", "value=8", "cell=Ziel"), S("excel.sort", "range='Alte Daten'!A1:A3"), S("excel.copy", "range='Alte Daten'!A1:A2", "target='Alte Daten'!D1"),
+            S("excel.read", "range=A1:D3").To("ExcelData", "S"), S("excel.setSheet", "sheet=Alte Daten"), S("excel.read", "range=A1:D3"));
+        Assert.Equal(("D", "[7,8,\"D\"]", "[1,\"\",\"\",1]"), (_l["D"], Val.ToJson(((Table)_l.Vars["ExcelData"]!).Rows[0][1..]), Val.ToJson(((Table)_l.Vars["ExcelData"]!).Rows[1]))); Assert.Single(((Table)_l.Vars["S"]!).Rows.SelectMany(r => r), v => !Val.IsEmpty(v));
+        Assert.Contains("Alte Daten", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.read", "range=Fehlt!A1")));
+    }
 }
