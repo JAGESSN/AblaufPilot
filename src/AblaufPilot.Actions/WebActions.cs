@@ -114,7 +114,7 @@ static class WebActions
         g.Add("soap", "SOAP-Dienst aufrufen", "Invoke SOAP web service").Text("url", "Adresse", "URL", true).Text("action", "SOAPAction", "SOAPAction").P("body", "code", "XML des Aufrufs (Umschlag wird ergänzt)", "XML of the call (envelope is added)", true).Enum("version", "Version", "Version", "1.1", "1.2").Auth().Out("SoapResponse", "Antwort (XML)", "Response (XML)").Do(async c =>
         {
             var x = c.Text("body").Trim(); var v12 = c.Text("version") == "1.2";
-            if (!x.Contains("Envelope")) x = $"<soap:Envelope xmlns:soap=\"{(v12 ? "http://www.w3.org/2003/05/soap-envelope" : "http://schemas.xmlsoap.org/soap/envelope/")}\"><soap:Body>{x}</soap:Body></soap:Envelope>";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(x, @"<([\w.-]+:)?Envelope[\s>]")) x = $"<soap:Envelope xmlns:soap=\"{(v12 ? "http://www.w3.org/2003/05/soap-envelope" : "http://schemas.xmlsoap.org/soap/envelope/")}\"><soap:Body>{System.Text.RegularExpressions.Regex.Replace(x, @"^<\?xml.*?\?>\s*", "")}</soap:Body></soap:Envelope>";
             var body = new StringContent(x, Encoding.UTF8, v12 ? "application/soap+xml" : "text/xml"); var a = c.Text("action").Trim('"');
             if (v12) { if (a.Length > 0) body.Headers.ContentType!.Parameters.Add(new("action", $"\"{a}\"")); } else body.Headers.TryAddWithoutValidation("SOAPAction", $"\"{a}\"");
             using var client = Client(); using var s = await Send(c, HttpMethod.Post, body, client); var t = await Body(c, s);

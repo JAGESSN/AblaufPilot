@@ -77,6 +77,13 @@ public sealed class WebFixTests : IDisposable
         await _l.Ok(S("http.request", "url=" + u + "/xml")); Assert.Contains("Müller", _l["WebServiceResponse"]);
         u = Serve((c, _) => Say(c, "<meta charset=windows-1250><p>Ł", "text/html", Encoding.GetEncoding(1250))); await _l.Ok(S("http.request", "url=" + u)); Assert.EndsWith("Ł", _l["WebServiceResponse"]);
     }
+    [Fact] public async Task Soap_wraps_what_is_no_envelope()
+    {
+        var got = ""; var u = Serve((c, b) => { got = Encoding.UTF8.GetString(b); return Say(c, "<ok/>", "text/xml"); });
+        await _l.Ok(S("http.soap", "url=" + u, "body=<GetEnvelope xmlns=\"urn:x\"/>")); Assert.StartsWith("<soap:Envelope", got);
+        await _l.Ok(S("http.soap", "url=" + u, "body=<?xml version=\"1.0\"?>\n<Get xmlns=\"urn:x\"/>")); System.Xml.Linq.XDocument.Parse(got);
+        var own = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body/></s:Envelope>"; await _l.Ok(S("http.soap", "url=" + u, "body=" + own)); Assert.Equal(own, got);
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {
