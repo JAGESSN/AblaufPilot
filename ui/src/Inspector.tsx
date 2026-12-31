@@ -62,6 +62,8 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
 
 const NEVER: ErrorPolicy = { retries: 0, retryDelay: 2, mode: 'stop' };
 function OnError({ s }: { s: Step }) {
+  // "1." on the way to "1.5" is no number yet, so the field keeps it and nothing is stored.
+  const [half, setHalf] = useState(false);
   // Without retries the policy is not stored, but the delay should survive retyping the number.
   const delay = useRef(NEVER.retryDelay); if (s.onError) delay.current = s.onError.retryDelay;
   const none = { ...NEVER, retryDelay: delay.current }, e = s.onError ?? none, doc = useStore(x => x.doc)!, [open, setOpen] = useState(!!s.onError);
@@ -75,7 +77,7 @@ function OnError({ s }: { s: Step }) {
           <option value="stop">{t('Flow anhalten', 'Stop flow')}</option><option value="continue">{t('Mit nächster Aktion weitermachen', 'Continue with next action')}</option><option value="goto">{t('Zu Sprungmarke gehen', 'Go to label')}</option><option value="subflow">{t('Subflow ausführen', 'Run subflow')}</option></select><ChevronDown /></div></Field>
         {(e.mode === 'goto' || e.mode === 'subflow') && <Field label={t('Ziel', 'Target')}><div className="input select"><select value={e.target ?? ''} aria-label={t('Ziel', 'Target')} onChange={x => put({ target: x.target.value })}><option value="" disabled>{t('Auswählen', 'Choose')}</option>{targets.map(n => <option key={n}>{n}</option>)}</select><ChevronDown /></div></Field>}
         <div className="pair"><Field label={t('Wiederholen', 'Retries')}><input type="number" min={0} max={100} value={e.retries} aria-label={t('Wiederholen', 'Retries')} onChange={x => put({ retries: Math.max(0, Math.min(100, +x.target.value || 0)) }, 'retries')} /></Field>
-          <Field label={t('Abstand (s)', 'Delay (s)')}><input type="number" min={0} step={0.5} value={e.retryDelay} aria-label={t('Abstand (s)', 'Delay (s)')} disabled={!e.retries} onChange={x => put({ retryDelay: Math.max(0, +x.target.value || 0) }, 'delay')} /></Field></div>
+          <Field label={t('Abstand (s)', 'Delay (s)')}><input type="number" min={0} step={0.5} value={half ? '' : e.retryDelay} aria-label={t('Abstand (s)', 'Delay (s)')} disabled={!e.retries} onBlur={() => setHalf(false)} onChange={x => { setHalf(x.target.validity.badInput); if (!x.target.validity.badInput) put({ retryDelay: Math.max(0, +x.target.value || 0) }, 'delay'); }} /></Field></div>
       </div>}
     </section>
   );
