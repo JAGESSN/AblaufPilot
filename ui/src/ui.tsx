@@ -91,9 +91,20 @@ function PopBox({ pop }: { pop: Pop }) {
   const ref = useRef<HTMLDivElement>(null), calm = useReducedMotion();
   const [at, setAt] = useState<{ left: number; top: number; origin: string } | null>(null);
   useLayoutEffect(() => {
-    const b = ref.current!, w = b.offsetWidth, h = b.offsetHeight, up = pop.y + h > innerHeight - 8 && pop.up - h > 8;
-    const left = Math.max(8, Math.min(pop.x, innerWidth - w - 8)), top = up ? pop.up - h : Math.max(8, Math.min(pop.y, innerHeight - h - 8));
-    setAt({ left, top, origin: `${pop.x - left + 12}px ${up ? 'bottom' : 'top'}` });
+    const b = ref.current!;
+    let up: boolean | undefined, h = 0;
+    const lay = () => {
+      // Getting smaller moves nothing: a search field stays under the eyes while its list shrinks.
+      const w = b.offsetWidth; h = Math.max(h, b.offsetHeight);
+      if (h) up ??= pop.y + h > innerHeight - 8 && pop.up - h > 8;
+      const left = Math.max(8, Math.min(pop.x, innerWidth - w - 8)), top = Math.max(8, up ? pop.up - h : Math.min(pop.y, innerHeight - h - 8));
+      setAt({ left, top, origin: `${pop.x - left + 12}px ${up ? 'bottom' : 'top'}` });
+    };
+    lay();
+    // A list that is still loading or another choice in a form makes it taller.
+    const size = new ResizeObserver(lay);
+    size.observe(b);
+    return () => size.disconnect();
   }, []);
   const small = calm ? { opacity: 0 } : { opacity: 0, scale: 0.92, filter: 'blur(4px)' };
   return <motion.div ref={ref} className="pop" style={{ left: at?.left ?? 0, top: at?.top ?? 0, transformOrigin: at?.origin, width: pop.w }} initial={small} animate={at ? { opacity: 1, scale: 1, filter: 'blur(0px)' } : small} exit={small} transition={{ type: 'spring', bounce: 0, duration: 0.25 }}>{pop.body}</motion.div>;
