@@ -27,6 +27,14 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("cmd.open"), S("cmd.close", "session=%CmdSession%")); Assert.Empty(New());
     }
 
+    [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
+    {
+        // ping does this in a German Windows.
+        byte[] raw = [(byte)'f', 0x81, (byte)'r', (byte)' ', .. "ü😀"u8, 0x81]; File.WriteAllBytes(_l.At("alt.txt"), raw);
+        var old = System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.InstalledUICulture.TextInfo.OEMCodePage).GetString([0x81]); var want = $"f{old}r ü😀{old}";
+        await _l.Ok(S("script.cmd", "code=type alt.txt")); Assert.Equal(want, _l["ScriptOutput"]);
+        await _l.Ok(S("cmd.open", "window=hidden"), W("type alt.txt"), Read()); Assert.Contains(want, _l["CmdOutput"]);
+    }
     [Theory] [InlineData("Müller Übersicht")] [InlineData("Łódź Привет 日本 😀")]
     public async Task Cmd_session_keeps_every_character(string text)
     {

@@ -43,7 +43,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     }
     async Task Pump()
     {
-        var raw = new byte[Portion]; var b = new char[Portion + 1]; var utf8 = Encoding.UTF8.GetDecoder();
+        var raw = new byte[Portion]; var b = new char[Portion + 1]; var utf8 = ConsoleText.Utf8.GetDecoder();
         try
         {
             for (int n; (n = await _out.ReadAsync(raw)) > 0;) lock (_buf)
@@ -386,6 +386,25 @@ sealed class CmdWindow
     public void Close() { try { _p.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
 }
 
+/// <summary>UTF-8, except for programs such as ping that keep to the old code page of Windows whatever the console is set to. Their bytes are no valid UTF-8.</summary>
+sealed class ConsoleText : DecoderFallback
+{
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern int GetOEMCP();
+    static readonly Encoding Old = Encoding.GetEncoding(GetOEMCP());
+    public static readonly Encoding Utf8 = Encoding.GetEncoding("utf-8", EncoderFallback.ReplacementFallback, new ConsoleText());
+    public override int MaxCharCount => 4;
+    public override DecoderFallbackBuffer CreateFallbackBuffer() => new Buffer();
+    sealed class Buffer : DecoderFallbackBuffer
+    {
+        string _s = ""; int _at;
+        public override int Remaining => _s.Length - _at;
+        public override bool Fallback(byte[] bytes, int index) { _s = Old.GetString(bytes); _at = 0; return _s.Length > 0; }
+        public override char GetNextChar() => _at < _s.Length ? _s[_at++] : '\0';
+        public override bool MovePrevious() { if (_at == 0) return false; _at--; return true; }
+        public override void Reset() { _s = ""; _at = 0; }
+    }
+}
+
 static class ScriptActions
 {
     static ActionDef Script(this ActionDef a, string sample) => a.P("code", "code", "Skript (%Variable% wird ersetzt, %% ergibt %)", "Script (%Variable% is replaced, %% gives %)", true, sample).P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0").Bool("fail", "Bei Fehlercode abbrechen", "Fail on error exit code", true)
@@ -456,7 +475,7 @@ static class ScriptActions
         var g = r.Group("script", "Skripte", "Scripting", "terminal");
         g.Add("powershell", "PowerShell-Skript ausführen", "Run PowerShell script").Script("Get-Date").Find("freier speicher speicherplatz festplatte laufwerk frei arbeitsspeicher akku disk drive free space ram battery").Do(c => Run(c, Sys(@"WindowsPowerShell\v1.0\powershell.exe"),
             f => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", $"[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; & '{f.Replace("'", "''")}'; exit $LASTEXITCODE"], ".ps1", new UTF8Encoding(true), new UTF8Encoding(false)));
-        g.Add("cmd", "DOS-Befehl ausführen", "Run DOS command").Script("dir").Find("cmd batch").Do(c => Run(c, Sys("cmd.exe"), f => ["/d", "/c", f], ".cmd", new UTF8Encoding(false), Encoding.UTF8, "@echo off\r\nchcp 65001>nul\r\n"));
+        g.Add("cmd", "DOS-Befehl ausführen", "Run DOS command").Script("dir").Find("cmd batch").Do(c => Run(c, Sys("cmd.exe"), f => ["/d", "/c", f], ".cmd", new UTF8Encoding(false), ConsoleText.Utf8, "@echo off\r\nchcp 65001>nul\r\n"));
         g.Add("vbs", "VBScript ausführen", "Run VBScript").Script("WScript.Echo \"Hallo\"").Do(c => Wsh(c, "VBScript", "vbscript.dll", ".vbs"));
         g.Add("js", "JScript ausführen", "Run JavaScript").Script("WScript.Echo(\"Hallo\");").Find("javascript").Do(c => Wsh(c, "JScript", "jscript.dll", ".js"));
         g.Add("python", "Python-Skript ausführen", "Run Python script").Script("print(\"Hallo\")").P("python", "file", "Python-Programm (leer = automatisch)", "Python program (empty = automatic)").Do(c => Run(c, Python(c.Text("python").Length > 0 ? c.Path("python") : ""), f => [f], ".py", new UTF8Encoding(false), Encoding.UTF8));
