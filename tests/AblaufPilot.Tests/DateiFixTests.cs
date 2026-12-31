@@ -572,4 +572,8 @@ public sealed class DateiFixTests : IDisposable
         File.WriteAllText(_l.At("x.xml"), "<r><a>1</a></r>"); File.WriteAllText(_l.At("t.txt"), "a" + (char)1); Step[] s = [S("file.read", "file=t.txt"), S("xml.read", "file=x.xml"), S("xml.setValue", "xml=%XmlDocument%", "xpath=/r/a", "value=%FileContents%"), S("xml.write", "xml=%XmlDocument%", "file=x.xml")];
         await _l.Fails(s); Assert.Equal("<r><a>1</a></r>", File.ReadAllText(_l.At("x.xml"))); File.WriteAllText(_l.At("t.txt"), "ä"); await _l.Ok(s); Assert.Contains("<a>ä</a>", File.ReadAllText(_l.At("x.xml")));
     }
+    [Theory] [InlineData("Angebot Fa.Huber", "Angebot Fa.Huber.pdf")] [InlineData("neu.txt", "neu.txt")] [InlineData("neu.TXT", "neu.TXT")] [InlineData("neu", "neu.pdf")] public async Task Renaming_keeps_the_extension_after_a_name_with_a_dot(string name, string want)
+    {
+        File.WriteAllText(_l.At("a.pdf"), ""); await _l.Ok(S("file.rename", "files=a.pdf", "text=" + name)); Assert.Equal(want, Path.GetFileName(Directory.GetFiles(_l.Dir).Single()));
+    }
 }
