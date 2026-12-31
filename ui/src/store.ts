@@ -88,7 +88,7 @@ export async function createFlow() {
 export async function renameFlow(from: string, to: string) {
   to = to.trim();
   if (!to || to === from) return;
-  if (!(await flush())) return;
+  if (!(await flush())) return toast(t('Der Flow lässt sich nicht sichern und wird deshalb nicht umbenannt. ', 'The flow cannot be saved and is therefore not renamed. ') + trouble, true);
   // Saving waits until the new name is known here.
   let ready = () => {};
   pending = new Promise(r => { ready = () => r(true); });
@@ -395,7 +395,7 @@ export function toggleBreak(id: string) {
 }
 export async function start(o: { step?: boolean; startAt?: string } = {}, name = get().doc?.flow.name) {
   if (!name || get().run) return;
-  if (!(await flush())) return;
+  if (!(await flush())) return toast(t('Der Flow lässt sich nicht sichern und startet deshalb nicht. ', 'The flow cannot be saved and therefore does not start. ') + trouble, true);
   const { breaks, sub, doc } = get();
   set({ result: null, times: {}, log: [], vars: {} });
   shown = name;

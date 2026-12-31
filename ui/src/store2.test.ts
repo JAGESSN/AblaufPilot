@@ -86,3 +86,11 @@ test('only cases are dropped directly into a switch, and the line shows it', asy
   S.moveSteps(['d'], aim(39, 'cs').loc); expect(acts()).toBe('w(d c(p)) z'); S.undo();
   S.addAction('x', { parent: 'w', index: 2 }); expect(acts()).toBe('w(c(p) d(x)) z');
 });
+
+const off = () => S.editStep('a', x => ({ ...x, disabled: !x.disabled }));
+test('a flow that cannot be saved says each time why it does not start or get its new name', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); fail['flow.save'] = 'Datenträger voll'; off(); await S.flush(); set({ toasts: [] });
+  await S.start(); expect(get().toasts.at(-1)!.text).toMatch(/startet.*nicht.*Datenträger voll/); set({ toasts: [] });
+  await S.renameFlow('A', 'B'); expect(get().toasts.at(-1)!.text).toMatch(/nicht umbenannt.*Datenträger voll/);
+  expect(sent.some(x => x[0] === 'run.start' || x[0] === 'flow.rename')).toBe(false);
+});
