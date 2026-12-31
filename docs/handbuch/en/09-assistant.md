@@ -89,7 +89,7 @@ The first question takes longer because Ollama has to load the model. Even an an
 
 | Model | Valid | Right | Usual time |
 | --- | --- | --- | --- |
-| `gemma4:e4b` | 58 of 58 | 57 of 58 | 4 seconds |
+| `gemma4:e4b` | 58 of 58 | 57 of 58 | 5 seconds |
 | `gemma4:e2b` | 49 of 54 | 43 of 54 | 2 seconds |
 
 **Changes:** `gemma4:e4b` got 64 of 68 changes right, usually in 3 seconds. We improved it with these as well. Of ten requests that were new at their first run, 7 succeeded. `gemma4:e2b` managed 37 of 58, so changing flows with it is hardly worth it.

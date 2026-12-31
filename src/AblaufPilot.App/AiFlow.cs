@@ -398,10 +398,25 @@ public static partial class AiFlow
                 var table = new OrderedDictionary<string, string>(s.Children[0].Params) { ["value"] = s.Params["list"], ["cell"] = "A1", ["header"] = "true" };
                 s.Action = "excel.write"; s.Params = table; s.Children = null; s.Outputs = null;
             }
+        // A file begun with the bare name of the list whose entries follow: the name says nothing, a CSV file gets the names of its columns.
+        foreach (var s in steps.Where(s => New(s) && s.Action == "file.write" && s.Params.GetValueOrDefault("mode") is null or "overwrite").ToList())
+            if (Bare(s.Params.GetValueOrDefault("text")) is { Length: > 0 } list && steps.SkipWhile(x => x != s).Skip(1).FirstOrDefault(x => x.Action == "loop.foreach" && Bare(x.Params.GetValueOrDefault("list")) == list) is { } round
+                && All(round.Children).FirstOrDefault(x => x.Action == "file.write" && x.Params.GetValueOrDefault("mode") == "append" && x.Params.GetValueOrDefault("file") == s.Params.GetValueOrDefault("file")) is { } line)
+            {
+                var csv = (s.Params.GetValueOrDefault("file") ?? "").EndsWith(".csv", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(line.Params.GetValueOrDefault("text") ?? "", @"^%[\w.]+%([,;]%[\w.]+%)+$");
+                s.Params["text"] = csv ? Regex.Replace(line.Params["text"], @"%(?:\w+\.)*(\w+)%", "$1") : ""; if (!csv) s.Params["newline"] = "false";
+            }
         // "Only the big ones", and the condition stands at the end of the loop with nothing in it: it belongs around the steps before it.
         if (Regex.IsMatch(wish, @"\b(nur|only|just)\b", RegexOptions.IgnoreCase))
             foreach (var s in All(steps).Where(s => New(s) && s.Action == "if.if" && s.Children is null or { Count: 0 } or [{ Action: "file.info" }]).ToList())
-                if (ListWith(steps, s) is { } row && row != steps && row[^1] == s && row.Count > 1)
+                if (ListWith(steps, s) is not { } row || row == steps) continue;
+                else if (row.IndexOf(s) + 1 is var next && next < row.Count)
+                {
+                    // Standing before the others with nothing in it, it would let everything through.
+                    if (s.Children is { Count: > 0 } || Host.Actions.Find(row[next].Action)?.Shape is Shape.Else or Shape.ElseIf) continue;
+                    s.Children = row[next..]; row.RemoveRange(next, row.Count - next);
+                }
+                else if (row.Count > 1)
                 {
                     var needs = s.Params.Values.SelectMany(Uses).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     var at = row.FindLastIndex(row.Count - 2, x => Sets(x).Any(needs.Contains)) + 1;
@@ -555,7 +570,7 @@ public static partial class AiFlow
                 if ((k is "list" or "table" || k == "left" && s.Action.StartsWith("if.")) && set.Contains(s.Params[k].Trim())) s.Params[k] = "%" + s.Params[k].Trim() + "%";
                 s.Params[k] = Regex.Replace(s.Params[k], @"%([\p{L}_]\w*)%\.(FullName|FileName|Name|NameWithoutExtension|Extension|Directory|Size|LastModified|CreationTime)\b", "%$1.$2%");
                 // Percent signs inside of a function: %upper(%Name%)% means %upper(Name)%.
-                s.Params[k] = Regex.Replace(s.Params[k], @"%([\p{L}_]\w*\((?:[^%()]|%[\p{L}_][\w.]*%)*\))%", m => m.Groups[1].Value.Contains('%') ? "%" + m.Groups[1].Value.Replace("%", "") + "%" : m.Value);
+                if (!s.Action.StartsWith("script.")) s.Params[k] = Regex.Replace(s.Params[k], @"%?\b((\w+)\((?:[^%()]|%[\p{L}_][\w.]*%)*\))%?", m => m.Groups[1].Value.Contains('%') && Functions.Names.Contains(m.Groups[2].Value) && (m.Value[0] == '%' || !m.Value.Contains(' ')) ? "%" + m.Groups[1].Value.Replace("%", "") + "%" : m.Value);
             }
             set.UnionWith(Sets(s));
         }

@@ -171,6 +171,9 @@ public class AssistantRepairTests
 
     [Theory]
     [InlineData("%T% %upper(%CurrentItem.Name%)%", "%T% %upper(CurrentItem.Name)%")]
+    [InlineData("%upper(%CurrentItem%)", "%upper(CurrentItem)%")]
+    [InlineData("upper(%CurrentItem%)", "%upper(CurrentItem)%")]
+    [InlineData("Groß (%T%) 5 %%", "Groß (%T%) 5 %%")]
     [InlineData("%upper(A)% und %lower(B)%", "%upper(A)% und %lower(B)%")]
     public void Percent_signs_inside_a_function_go(string text, string right) =>
         Assert.Equal(right, Change(Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "var.set", "name=T|value=x"))), "Alles in Großbuchstaben", """{"do":"change","step":3,"params":{"value":"TEXT"}}""".Replace("TEXT", text)).Steps[1].Children![0].Params["value"]);
@@ -185,6 +188,22 @@ public class AssistantRepairTests
         var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.info", "file=%CurrentItem%"), S("d", "file.write", @"file=C:\s.txt|text=%CurrentItem.Name%|mode=append")));
         Assert.Equal("a b(c if.if(d))", Order(Change(o, "Only files larger than 1 MB", """{"do":"insert","place":"after","step":4,"steps":[{"action":"if.if","params":{"left":"%File.Size%","op":"gt","right":"1048576"},"steps":[{"action":"file.info","params":{"file":"%CurrentItem%"}}]}]}""").Steps));
     }
+
+    [Fact]
+    public void An_empty_condition_before_the_steps_is_put_around_them()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.info", "file=%CurrentItem%"), S("d", "var.set", "name=N|value=%CurrentItem.Name%"), S("e", "file.write", @"file=C:\s.txt|text=%N%|mode=append")));
+        var (steps, wrong) = Change(o, "Nur Dateien, die größer als 100 Bytes sind", """{"do":"wrap","step":3,"with":{"action":"if.if","params":{"left":"%File.Size%","op":"gt","right":"100"}}}""");
+        Assert.Equal("a b(c if.if(d e))", Order(steps)); Assert.Empty(wrong);
+        // The same without the word "only" stays as it is.
+        Assert.NotEmpty(Change(o, "Prüfe, ob die Datei größer als 100 Bytes ist", """{"do":"wrap","step":3,"with":{"action":"if.if","params":{"left":"%File.Size%","op":"gt","right":"100"}}}""").Wrong);
+    }
+
+    [Theory]
+    [InlineData("liste.csv", "%CurrentItem.Name%,%CurrentItem.Size%", "text=Name,Size")]
+    [InlineData("liste.txt", "%CurrentItem.Name%", "text=|newline=false")]
+    public void The_name_of_a_list_is_no_first_line(string file, string line, string first) =>
+        Assert.Contains(first, Show(AiFlow.Read("""{"steps":[{"action":"folder.files","params":{"folder":"C:\\In"}},{"action":"file.write","params":{"file":"C:\\FILE","text":"Files"}},{"action":"loop.foreach","params":{"list":"%Files%"},"steps":[{"action":"file.write","params":{"file":"C:\\FILE","text":"LINE","mode":"append"}}]}],"text":""}""".Replace("FILE", file).Replace("LINE", line), [], [], true, @"Schreib alle Dateien aus C:\In nach C:\" + file).Answer.Steps));
 
     [Fact]
     public void Rows_are_collected_in_a_list()

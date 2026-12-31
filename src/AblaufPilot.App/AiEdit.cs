@@ -413,9 +413,10 @@ public static partial class AiFlow
                 default: No("this kind of change does not exist."); break;
             }
         }
-        foreach (var (box, name, nr) in hollow.Where(h => h.Box.Children!.Count == 0))
-            wrong.Add(box.Action + " looks at %" + name + "%, which step " + nr + " finds out. So it stands behind step " + nr + " and is still empty. Name the wrap again, then insert what depends on it with place \"inside\" and step " + nr + ", and what happens otherwise with place \"else\" and step " + nr + ".");
         Settle(wish, sub.Steps, was.Select(x => x.Id).ToHashSet(), flow.Variables.Select(v => v.Name));
+        // Settling may have filled it.
+        foreach (var (box, name, nr) in hollow.Where(h => h.Box.Children is null or { Count: 0 }))
+            wrong.Add(box.Action + " looks at %" + name + "%, which step " + nr + " finds out. So it stands behind step " + nr + " and is still empty. Name the wrap again, then insert what depends on it with place \"inside\" and step " + nr + ", and what happens otherwise with place \"else\" and step " + nr + ".");
         var goals = All(open.Subflow.Steps).Where(s => s.Id.Length > 0).DistinctBy(s => s.Id).ToDictionary(s => s.Id, s => s.Params);
         Spell(sub.Steps, s => !goals.TryGetValue(s.Id, out var p) || !Equal(p, s.Params), (s, k) => goals.GetValueOrDefault(s.Id)?.GetValueOrDefault(k) != s.Params[k]);
         NamesInTargets(sub.Steps, s => goals.TryGetValue(s.Id, out var p) && p.GetValueOrDefault("target") != s.Params.GetValueOrDefault("target"));

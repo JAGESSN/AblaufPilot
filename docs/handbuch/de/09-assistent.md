@@ -89,7 +89,7 @@ Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Ant
 
 | Modell | Gültig | Richtig | Dauer meist |
 | --- | --- | --- | --- |
-| `gemma4:e4b` | 58 von 58 | 57 von 58 | 4 Sekunden |
+| `gemma4:e4b` | 58 von 58 | 57 von 58 | 5 Sekunden |
 | `gemma4:e2b` | 49 von 54 | 43 von 54 | 2 Sekunden |
 
 **Änderungen:** `gemma4:e4b` setzte 64 von 68 Änderungen richtig um, meist in 3 Sekunden. Auch daran haben wir ihn verbessert. Von zehn Wünschen, die beim ersten Durchgang neu waren, gelangen 7. `gemma4:e2b` schaffte 37 von 58, damit lohnt sich das Ändern kaum.
