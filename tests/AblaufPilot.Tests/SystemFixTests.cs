@@ -96,4 +96,27 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { Blocker.Call = real; }
     }
+
+    [Theory] [InlineData(0)] [InlineData(150)] [InlineData(400)] [InlineData(800)] [InlineData(-1)]
+    public async Task An_invisible_browser_leaves_nothing_behind_when_its_start_fails(int stopAfter)
+    {
+        // -1: the browser does not answer in time. Otherwise the user stops, that many ms after the start.
+        string? tmp = Environment.GetEnvironmentVariable("TMP"); var tries = BrowserRef.Tries;
+        Environment.SetEnvironmentVariable("TMP", _l.Dir); if (stopAfter < 0) BrowserRef.Tries = 0;
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            var run = _l.Try(F(S("browser.launch", "headless=true")), ct: stop.Token);
+            if (stopAfter < 0) Assert.Contains("nicht rechtzeitig", (await run).Error);
+            else
+            {
+                while (Directory.GetDirectories(_l.Dir, "AblaufPilot-*").Length == 0 && !run.IsCompleted) await Task.Delay(5);
+                await Task.Delay(stopAfter); stop.Cancel(); await run;
+            }
+            Assert.Empty(Directory.GetDirectories(_l.Dir, "AblaufPilot-*"));
+            await Task.Delay(1000); Assert.Empty(Directory.GetDirectories(_l.Dir, "AblaufPilot-*"));
+            await _l.Ok(S("script.powershell", $"code=@(Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object CommandLine -like '*{Path.GetFileName(_l.Dir)}*').Count")); Assert.Equal("0", _l["ScriptOutput"]);
+        }
+        finally { Environment.SetEnvironmentVariable("TMP", tmp); BrowserRef.Tries = tries; }
+    }
 }

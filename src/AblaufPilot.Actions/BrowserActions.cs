@@ -17,6 +17,8 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
     Process? _owned;
     string? _tempProfile;
     bool _done;
+    /// <summary>How often a starting browser is asked, every 200 ms.</summary>
+    internal static int Tries = 150;
 
     public string Kind => "Browser";
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["Url"] = Page.Url, ["Title"] = Page.IsClosed ? "" : Page.TitleAsync().GetAwaiter().GetResult(), ["TabCount"] = (double)Page.Context.Pages.Count };
@@ -58,29 +60,30 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         var profile = temp ?? Profile(kind);
         Directory.CreateDirectory(profile);
         Process? proc = null;
-        var browser = headless ? null : await TryConnect(profile);
-        var fresh = browser is null;
-        if (browser is null)
+        BrowserRef res;
+        try
         {
-            var port = Path.Combine(profile, "DevToolsActivePort");
-            try { File.Delete(port); } catch (IOException) { }
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = true /* else it writes its messages into our console */ };
-            foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check" }) psi.ArgumentList.Add(a);
-            if (headless) psi.ArgumentList.Add("--headless=new");
-            if (maximized) psi.ArgumentList.Add("--start-maximized");
-            psi.ArgumentList.Add("about:blank");
-            proc = Process.Start(psi)!;
-            for (var i = 0; i < 150 && browser is null; i++) { await Task.Delay(200, ct); if (File.Exists(port)) browser = await TryConnect(profile); }
+            var browser = headless ? null : await TryConnect(profile).WaitAsync(ct);
+            var fresh = browser is null;
             if (browser is null)
             {
-                if (headless) try { proc.Kill(true); } catch (InvalidOperationException) { }
-                throw new FlowException(L.T("Der Browser hat nicht rechtzeitig geantwortet.", "The browser did not respond in time."));
+                var port = Path.Combine(profile, "DevToolsActivePort");
+                try { File.Delete(port); } catch (IOException) { }
+                var psi = new ProcessStartInfo(exe) { UseShellExecute = true /* else it writes its messages into our console */ };
+                foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check" }) psi.ArgumentList.Add(a);
+                if (headless) psi.ArgumentList.Add("--headless=new");
+                if (maximized) psi.ArgumentList.Add("--start-maximized");
+                psi.ArgumentList.Add("about:blank");
+                proc = Process.Start(psi)!;
+                for (var i = 0; i < Tries && browser is null; i++) { await Task.Delay(200, ct); if (File.Exists(port)) browser = await TryConnect(profile).WaitAsync(ct); }
+                if (browser is null) throw new FlowException(L.T("Der Browser hat nicht rechtzeitig geantwortet.", "The browser did not respond in time."));
             }
+            var ctx = browser.Contexts[0];
+            var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync().WaitAsync(ct);
+            res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
+            if (!headless) await page.BringToFrontAsync();
         }
-        var ctx = browser.Contexts[0];
-        var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync();
-        var res = new BrowserRef { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
-        if (!headless) await page.BringToFrontAsync();
+        catch when (temp is not null) { await End(proc, temp); throw; }
         if (url.Length > 0) try { await res.Go(url, 60, ct); } catch { await res.DisposeAsync(); throw; }
         return res;
     }
@@ -108,9 +111,24 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         if (_done) return;
         _done = true;
         try { await Browser.CloseAsync(); } catch (PlaywrightException) { }
-        if (_owned is null) return;
-        try { _owned.Kill(true); using var t = new CancellationTokenSource(5000); await _owned.WaitForExitAsync(t.Token); } catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { }
-        for (var i = 0; i < 10 && Directory.Exists(_tempProfile); i++) try { Directory.Delete(_tempProfile!, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(200); }
+        if (_owned is not null) await End(_owned, _tempProfile!);
+    }
+    /// <summary>Ends an invisible browser and removes its profile.</summary>
+    static async Task End(Process? p, string profile)
+    {
+        try { p?.Kill(true); using var t = new CancellationTokenSource(5000); if (p is not null) await p.WaitForExitAsync(t.Token); } catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception or AggregateException) { }
+        for (var i = 0; i < 10 && Directory.Exists(profile); i++) try { Directory.Delete(profile, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(200); }
+    }
+}
+
+/// <summary>A stopped flow does not wait for the browser that is just starting. So the end of the run does, and closes it.</summary>
+sealed class Starting(Task<BrowserRef> start) : IAsyncDisposable
+{
+    public async ValueTask DisposeAsync()
+    {
+        BrowserRef b;
+        try { b = await start; } catch (Exception) { return; /* the step reported it, and Launch has cleaned up */ }
+        await b.DisposeAsync();
     }
 }
 
@@ -158,8 +176,8 @@ static class BrowserActions
         var g = r.Group("browser", "Browser", "Browser automation", "globe");
         g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
         {
-            var b = await BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct);
-            c.Runner.Own(b); c.Out("Browser", b);
+            var start = BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct);
+            c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
         g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match")); c.Runner.Own(b); c.Out("Browser", b); });
         g.Add("goto", "Webseite öffnen", "Go to web page").B().Enum("action", "Navigation", "Navigate", "url|Zu Adresse|To URL", "back|Zurück|Back", "forward|Vorwärts|Forward", "reload|Neu laden|Reload").Text("url", "Adresse", "URL", true, when: "action=url").Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "60").Web(async c =>
