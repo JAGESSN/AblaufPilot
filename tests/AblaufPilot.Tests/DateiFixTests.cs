@@ -256,6 +256,44 @@ public sealed class DateiFixTests : IDisposable
         TableBook(("T!A1", "SUM(Lager[[Menge]:[Preis]])"), ("T!A2", "ROWS(Lager[[Menge]:[Preis]])"));
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", cell, value), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A2")); Assert.Equal([sum, 2d], Column());
     }
+    [Theory] [InlineData("excel.deleteColumn", "column=B", "B1:B99")] [InlineData("excel.deleteColumn", "column=A", "A1:A99")] [InlineData("excel.deleteRow", "row=2", "A2:Z2")] [InlineData("excel.deleteRow", "row=1", "A1:Z1")]
+    [InlineData("excel.deleteCells", "range=B2:C3", "B2:C3", "shift=left")] [InlineData("excel.deleteCells", "range=B2:C3", "B2:C3", "shift=up")] [InlineData("excel.deleteCells", "range=B1:C4", "B1:C4", "shift=left")] [InlineData("excel.deleteCells", "range=A2:D3", "A2:D3", "shift=up")]
+    public async Task Excel_references_to_deleted_cells_become_errors(string action, string at, string gone, string shift = "shift=up")
+    {
+        // Every cell has its own power of two, so each sum tells exactly which cells it covers.
+        var want = new List<string>(); int n = 0; bool left = action == "excel.deleteColumn" || shift == "shift=left" && action == "excel.deleteCells";
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); var t = b.AddWorksheet("T 1"); var d = s.Range(gone).RangeAddress; for (var i = 0; i < 16; i++) s.Cell(i / 4 + 1, i % 4 + 1).Value = 1 << i;
+            for (var y1 = 1; y1 <= 4; y1++) for (var y2 = y1; y2 <= 4; y2++) for (var x1 = 1; x1 <= 4; x1++) for (var x2 = x1; x2 <= 4; x2++)
+            {
+                bool rows = d.FirstAddress.RowNumber <= y1 && d.LastAddress.RowNumber >= y2, cols = d.FirstAddress.ColumnNumber <= x1 && d.LastAddress.ColumnNumber >= x2; var g = s.Range(y1, x1, y2, x2);
+                if (!(left ? rows : cols) && g.Cells().Any(c => left ? c.Address.RowNumber >= d.FirstAddress.RowNumber && c.Address.RowNumber <= d.LastAddress.RowNumber && c.Address.ColumnNumber >= d.FirstAddress.ColumnNumber : c.Address.ColumnNumber >= d.FirstAddress.ColumnNumber && c.Address.ColumnNumber <= d.LastAddress.ColumnNumber && c.Address.RowNumber >= d.FirstAddress.RowNumber)) continue; // the reference stays, but other cells move in
+                var r = x1 == x2 && y1 == y2 ? g.FirstCell().Address.ToString()! : g.RangeAddress.ToString()!; var keep = g.Cells().Where(c => !d.Contains(c.Address)).ToList(); n++;
+                s.Cell(100 + n, 30).FormulaA1 = $"SUM({r})"; t.Cell(n, 1).FormulaA1 = $"SUM(S!{r},0)"; t.Cell(n, 2).FormulaA1 = "SUM(Bezug" + n + ")"; b.DefinedNames.Add("Bezug" + n, "S!" + g.RangeAddress.ToStringFixed());
+                want.Add(keep.Count == 0 ? "#REF!" : keep.Sum(c => c.Value.GetNumber()).ToString());
+            }
+            b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1:D4"), action == "excel.deleteCells" ? S(action, at, shift) : S(action, at), S("excel.write", "value=1", "cell=H9"), S("excel.save"), S("excel.close"), S("excel.open", "file=a.xlsx", "sheet=T 1"), S("excel.read", "range=A1:B" + n)]);
+        var got = ((Table)_l.Vars["ExcelData"]!).Rows; Assert.Equal(want, got.Select(r => Val.ToText(r[0]))); Assert.Equal(want, got.Select(r => Val.ToText(r[1])));
+        using var q = new XLWorkbook(_l.At("a.xlsx")); Assert.Equal(want, q.Worksheet("S").CellsUsed(c => c.HasFormula).Select(c => c.CachedValue.ToString())); Assert.DoesNotContain(_l.Events, e => e.ToString().Contains("warn"));
+    }
+    [Fact] public async Task Excel_references_to_deleted_cells_keep_the_rest_of_the_formula()
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); var t = b.AddWorksheet("T"); b.AddWorksheet("U"); for (var i = 1; i <= 4; i++) { s.Cell(1, i).Value = i; s.Cell(2, i).Value = i; }
+            string[] f = ["IFERROR(S!$B$1,\"S!B1\")&A9", "SUM(S!B:B)", "SUM(S!$B:$D)", "SUM(S!1:1)", "SUM(S!$B$1:D1)", "Rest*2", "B1", "S!#REF!+S!C1", "Lager[Menge]", "SUM(Lager[Preis])", "COUNTA(S!A1:INDEX(S!B:B,2))", "SUM(S:U!B1)"];
+            for (var i = 0; i < f.Length; i++) t.Cell(i + 1, 1).FormulaA1 = f[i]; t.Range("C1:C2").FormulaArrayA1 = "S!B1:B2*2"; s.Range("B5:C7").CreateTable("Lager"); s.Cell("B5").Value = "Menge"; s.Cell("C5").Value = "Preis"; s.Cell("B6").Value = 1; s.Cell("C6").Value = 7;
+            b.DefinedNames.Add("Rest", "S!$B$1+S!$C$1"); b.SaveAs(_l.At("a.xlsx"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteColumn", "column=B"), S("excel.save"), S("excel.insertRow", "row=50"), S("excel.deleteRow", "row=50"), S("excel.addSheet", "name=Neu"), S("excel.deleteSheet", "sheet=Neu"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A2").To("ExcelData", "A2"), S("excel.read", "range=A10").To("ExcelData", "A10"), S("excel.write", "value=1", "cell=A2"), S("excel.sort", "range=A1:A2", "header=false"), S("excel.close"));
+        Assert.Equal("#REF!", _l["A2"]); Assert.Equal(7d, _l.Vars["A10"]);
+        using var r = new XLWorkbook(_l.At("a.xlsx")); var a = r.Worksheet("T"); Assert.Equal("#REF!+S!$B$1", r.DefinedName("Rest")!.RefersTo);
+        Assert.Equal(["IFERROR(#REF!,\"S!B1\")&A9", "SUM(#REF!)", "SUM(S!$B:$C)", "SUM(S!1:1)", "SUM(S!$B$1:C1)", "Rest*2", "B1", "S!#REF!+S!B1", "#REF!", "SUM(Lager[Preis])", "COUNTA(S!A1:INDEX(#REF!,2))"], Enumerable.Range(1, 11).Select(i => a.Cell(i, 1).FormulaA1));
+        Assert.Equal("#REF!*2", a.Cell("C1").FormulaA1); Assert.Equal(1, Warnings("T!A12"));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

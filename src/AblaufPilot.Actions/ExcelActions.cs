@@ -23,12 +23,14 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     readonly List<Area> _changes = [];
     readonly Dictionary<string, bool> _unknown = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(IXLWorksheet, int, string), FormulaInfo> _infos = [];
+    readonly Dictionary<string, (string? Sheet, (int Y1, int X1, int Y2, int X2) Box)[]> _refs = [];
     List<IXLCell>? _formulas; List<IXLCell> _clock = [], _loose = []; Dictionary<FormulaInfo, List<IXLCell>> _blind = [];
     bool _tracked, _lost, _settled, _edited, _warned; int _alone; DateTime _day;
 
     sealed record Area(IXLWorksheet S, int Y1, int X1, int Y2, int X2)
     {
         public bool Hits(Area o) => S == o.S && Y1 <= o.Y2 && o.Y1 <= Y2 && X1 <= o.X2 && o.X1 <= X2;
+        public bool Covers(Area o) => S == o.S && Y1 <= o.Y1 && o.Y2 <= Y2 && X1 <= o.X1 && o.X2 <= X2;
         public bool Has(IXLCell c) => S == c.Worksheet && c.Address is var a && a.RowNumber >= Y1 && a.RowNumber <= Y2 && a.ColumnNumber >= X1 && a.ColumnNumber <= X2;
     }
     /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance. Rows: depends on hidden rows. Missing: names a sheet that does not exist.</summary>
@@ -40,7 +42,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         public void Add(FormulaInfo o) { Areas.AddRange(o.Areas); Unknown.AddRange(o.Unknown); Blind |= o.Blind; Foreign |= o.Foreign; Clock |= o.Clock; Rows |= o.Rows; Missing |= o.Missing; Exact &= o.Exact; }
     }
     const string Name = @"[\p{L}_\\][\w.\\]*", Cells = @"(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)(?![\w.(\[!])";
-    static readonly Regex Token = new($@"""[^""]*""|\#[A-Z][A-Z/0]*[!?A]|(?<ext>(?:'[^'\[]*\[[^']*'|\[[^\]]*\][\w.]*)![\w.$:]+)|(?:(?<sheet>'(?:[^']|'')+'|[\p{{L}}_\d][\w.]*(?::[\w.]+)?)!)?(?:(?<table>{Name})(?<part>\[(?:[^\[\]]|\[[^\[\]]*\])*\])|(?<fn>{Name})\(|(?<ref>{Cells})|(?<name>{Name}))|\d[\d.]*(?:E[+-]?\d+)?", RegexOptions.Compiled);
+    static readonly Regex Token = new($@"""[^""]*""|(?:(?:'(?:[^']|'')+'|[\p{{L}}_\d][\w.]*)!)?\#[A-Z][A-Z/0]*[!?A]|(?<ext>(?:'[^'\[]*\[[^']*'|\[[^\]]*\][\w.]*)![\w.$:]+)|(?:(?<sheet>'(?:[^']|'')+'|[\p{{L}}_\d][\w.]*(?::[\w.]+)?)!)?(?:(?<table>{Name})(?<part>\[(?:[^\[\]]|\[[^\[\]]*\])*\])|(?<fn>{Name})\(|(?<ref>{Cells})|(?<name>{Name}))|\d[\d.]*(?:E[+-]?\d+)?", RegexOptions.Compiled);
 
     FormulaInfo Info(IXLCell c)
     {
@@ -138,9 +140,9 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For actions that move cells or change sheets. ClosedXML then treats all formulas as outdated.</summary>
     public void Moved() { if (_infos.Values.Any(i => i.Missing)) Forget(); FormulasChanged(); _infos.Clear(); _edited = true; }
     /// <summary>For actions that insert or delete cells. ClosedXML keeps only the cell references of a name and stops halfway at a name without any, so such names wait as formulas on a sheet of their own, where their references move along.</summary>
-    public void Shift(Action a)
+    public void Shift(Action a, IXLRangeBase? gone = null, bool left = false)
     {
-        Moved();
+        Moved(); if (gone is not null) Cut(gone, left);
         bool Cells(Match m) => m.Groups["ref"].Success;
         var names = wb.DefinedNames.Concat(wb.Worksheets.SelectMany(s => s.DefinedNames)).Where(n => Token.Replace(n.RefersTo, m => Cells(m) ? "" : "x").Trim(',').Length > 0).Select(n => (Name: n, Old: n.RefersTo, Moves: Token.Matches(n.RefersTo).Any(Cells))).ToList();
         if (names.Count == 0) { a(); return; }
@@ -151,6 +153,81 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             a();
         }
         finally { for (var i = 0; i < names.Count; i++) names[i].Name.RefersTo = names[i].Moves && wait.Cell(i + 1, 1).FormulaA1 is { Length: > 0 } f ? f : names[i].Old; wait.Delete(); }
+    }
+    /// <summary>Takes cells that are about to be deleted out of all references. ClosedXML would let the references point to the neighbours.</summary>
+    void Cut(IXLRangeBase gone, bool left)
+    {
+        var a = gone.RangeAddress; var d = new Area(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.LastAddress.RowNumber, a.LastAddress.ColumnNumber);
+        var open = new List<string>(); var free = false; var tables = d.S.Tables.Any();
+        foreach (var c in wb.Worksheets.SelectMany(s => s.CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula)).Where(c => !d.Has(c)).ToList())
+        {
+            var old = c.FormulaA1; if (!Names(c.Worksheet, old, d, tables)) continue;
+            var array = c.HasArrayFormula ? c.FormulaReference : null; if (array is not null && !array.FirstAddress.Equals(c.Address)) continue;
+            var ok = true; var f = Cut(c.Worksheet, old, d, left, ref ok);
+            if (f != old)
+            {
+                if (!free) { Forget(); free = true; }
+                try { if (array is null) c.FormulaA1 = f; else c.Worksheet.Range(array).FormulaArrayA1 = f; } catch (Exception e) when (e is not OutOfMemoryException) { ok = false; }
+            }
+            if (!ok) open.Add($"{c.Worksheet.Name}!{c.Address}");
+        }
+        foreach (var n in wb.DefinedNames.Concat(wb.Worksheets.SelectMany(s => s.DefinedNames)))
+        {
+            var ok = true; var f = Cut(d.S, n.RefersTo, d, left, ref ok);
+            if (f != n.RefersTo) n.RefersTo = f;
+            if (!ok) open.Add(n.Name);
+        }
+        if (open.Count == 0) return;
+        var all = string.Join(", ", open.Take(10)) + (open.Count > 10 ? " …" : "");
+        Warn?.Invoke(L.T($"Bezüge auf gelöschte Zellen ließen sich nicht überall anpassen. Bitte diese Formeln prüfen: {all}", $"References to deleted cells could not be adjusted everywhere. Please check these formulas: {all}"));
+    }
+    static string SheetIn(Match m) => m.Groups["sheet"].Value is ['\'', ..] s ? s[1..^1].Replace("''", "'") : m.Groups["sheet"].Value;
+    static readonly Regex Ends = new(@"^(\$?)([A-Za-z]*)(\$?)(\d*)(:?)(\$?)([A-Za-z]*)(\$?)(\d*)$", RegexOptions.Compiled);
+    static (int Y1, int X1, int Y2, int X2) Box(GroupCollection p)
+    {
+        int X(int i, int none) => p[i].Length > 0 ? XLHelper.GetColumnNumberFromLetter(p[i].Value.ToUpperInvariant()) : none; int Y(int i, int none) => p[i].Length > 0 ? int.Parse(p[i].Value) : none;
+        var (y, x) = (Y(4, 1), X(2, 1)); return p[5].Length == 0 ? (y, x, y, x) : (y, x, Y(9, XLHelper.MaxRowNumber), X(7, XLHelper.MaxColumnNumber));
+    }
+    /// <summary>Whether a formula can refer to d at all. What it says is remembered, so deleting many single rows stays fast.</summary>
+    bool Names(IXLWorksheet s, string f, Area d, bool tables)
+    {
+        if (!_refs.TryGetValue(f, out var refs))
+        {
+            if (_refs.Count > 100000) _refs.Clear();
+            _refs[f] = refs = [.. Token.Matches(f).Where(m => m.Groups["ref"].Success || m.Groups["table"].Success || m.Groups["name"].Success).Select(m => m.Groups["ref"].Success ? (SheetIn(m), Box(Ends.Match(m.Groups["ref"].Value).Groups)) : ((string?)null, default))];
+        }
+        foreach (var (sheet, (y1, x1, y2, x2)) in refs)
+            if (sheet is null ? tables : (sheet.Length == 0 ? s == d.S : sheet.Contains(':') || sheet.Equals(d.S.Name, StringComparison.OrdinalIgnoreCase)) && Math.Min(y1, y2) <= d.Y2 && Math.Max(y1, y2) >= d.Y1 && Math.Min(x1, x2) <= d.X2 && Math.Max(x1, x2) >= d.X1) return true;
+        return false;
+    }
+    /// <summary>The formula without the cells of d: a reference completely inside becomes #REF!, others keep the rest. ok: false when a reference to d stays as it is.</summary>
+    string Cut(IXLWorksheet s, string f, Area d, bool left, ref bool ok)
+    {
+        var fine = true;
+        var r = Token.Replace(f, m =>
+        {
+            string G(string g) => m.Groups[g].Value;
+            if (m.Groups["table"].Success || m.Groups["name"].Success)
+            {
+                if (Table(G("table") + G("name")) is not { } t || t.Worksheet != d.S) return m.Value;
+                IXLRangeAddress whole = t.RangeAddress, part = Part(t, m.Groups["part"].Success ? G("part") : "[]", 0, out _).RangeAddress;
+                return d.Covers(new(d.S, whole.FirstAddress.RowNumber, part.FirstAddress.ColumnNumber, whole.LastAddress.RowNumber, part.LastAddress.ColumnNumber)) ? "#REF!" : m.Value;
+            }
+            if (!m.Groups["ref"].Success) return m.Value;
+            var sheet = SheetIn(m); var ends = sheet.Length == 0 ? [s] : sheet.Split(':').Select(n => wb.TryGetWorksheet(n, out var w) ? w : null).ToList();
+            if (ends.Contains(null) || !(ends.Min(e => e!.Position) <= d.S.Position && ends.Max(e => e!.Position) >= d.S.Position)) return m.Value;
+            var p = Ends.Match(G("ref")).Groups; var (y1, x1, y2, x2) = Box(p);
+            if (!d.Hits(new(d.S, Math.Min(y1, y2), Math.Min(x1, x2), Math.Max(y1, y2), Math.Max(x1, x2)))) return m.Value;
+            // Several sheets, or an end of a range such as A1:INDEX(B:B,2), whose other end is not known here.
+            if (ends.Count > 1 || x1 > x2 || y1 > y2 || f[..m.Index].TrimEnd().EndsWith(':') || f[(m.Index + m.Length)..].TrimStart().StartsWith(':')) { fine = false; return m.Value; }
+            if (d.Covers(new(d.S, y1, x1, y2, x2))) return "#REF!";
+            if (sheet.Contains('\'')) { fine = false; return m.Value; } // ClosedXML does not move references to such a sheet
+            if (left && p[2].Length > 0 && d.Y1 <= y1 && d.Y2 >= y2) { if (d.X1 <= x1) x1 = d.X2 + 1; else if (d.X2 >= x2) x2 = d.X1 - 1; }
+            else if (!left && p[4].Length > 0 && d.X1 <= x1 && d.X2 >= x2) { if (d.Y1 <= y1) y1 = d.Y2 + 1; else if (d.Y2 >= y2) y2 = d.Y1 - 1; }
+            string Col(int i, int x) => p[i].Length > 0 ? XLHelper.GetColumnLetterFromNumber(x) : ""; string Row(int i, int y) => p[i].Length > 0 ? y.ToString() : "";
+            return m.Value[..^G("ref").Length] + p[1].Value + Col(2, x1) + p[3].Value + Row(4, y1) + ":" + p[6].Value + Col(7, x2) + p[8].Value + Row(9, y2);
+        });
+        ok &= fine; return r;
     }
     IXLWorksheet Spare() => wb.AddWorksheet("T_" + Guid.NewGuid().ToString("N")[..20]);
     /// <summary>Call at the start of an action.</summary>
@@ -468,10 +545,10 @@ static class ExcelActions
         });
 
         g.Add("insertRow", "Zeile in Excel einfügen", "Insert row to Excel worksheet").E().Num("row", "Vor Zeile", "Before row", "1").Do(c => { var r = X(c).Sheet.Row(Row(c)); X(c).Shift(() => r.InsertRowsAbove(1)); });
-        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => X(c).Shift(X(c).Sheet.Row(Row(c)).Delete));
+        g.Add("deleteRow", "Zeile in Excel löschen", "Delete row from Excel worksheet").E().Num("row", "Zeile", "Row", "1").Do(c => { var r = X(c).Sheet.Row(Row(c)); X(c).Shift(r.Delete, r); });
         g.Add("insertColumn", "Spalte in Excel einfügen", "Insert column to Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(() => r.InsertColumnsBefore(1)); });
-        g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => X(c).Shift(X(c).Sheet.Column(Col(c)).Delete));
-        g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { var r = Rng(c); X(c).Shift(() => r.Delete(c.Text("shift") == "up" ? XLShiftDeletedCells.ShiftCellsUp : XLShiftDeletedCells.ShiftCellsLeft)); });
+        g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(r.Delete, r, true); });
+        g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { var r = Rng(c); var left = c.Text("shift") != "up"; X(c).Shift(() => r.Delete(left ? XLShiftDeletedCells.ShiftCellsLeft : XLShiftDeletedCells.ShiftCellsUp), r, left); });
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
         g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
             X(c).Sheet = s;
