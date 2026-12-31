@@ -144,6 +144,8 @@ public sealed class WebFixTests : IDisposable
         var u = Serve((c, _) => Say(c, c.Request.Url!.AbsolutePath == "/2" ? "<p>zwei</p>" : "<p><a id=weiter href=/2>Weiter</a></p>"));
         for (var i = 0; i < 5; i++) Assert.Equal(["browser.click #weiter "], await Record(u, p => p.ClickAsync("a")));
     }
+    [Fact] public async Task Fields_with_an_input_mask_are_recorded() =>
+        Assert.Equal(["browser.fill #i 12 34", "browser.click #b "], await Record(Page("<input id=i oninput=\"this.value = this.value.replace(/\\D/g, '').replace(/(..)(?=.)/g, '$1 ')\"><button id=b>x</button>"), async p => { await p.ClickAsync("#i"); await p.Keyboard.TypeAsync("1234"); await p.ClickAsync("#b"); }));
     [Fact] public async Task A_double_click_is_recorded_as_one() =>
         Assert.Equal(["browser.click #b ", "browser.click #a double"], await Record(Page("<button id=a>x</button><button id=b>y</button>"), async p => { await p.ClickAsync("#b"); await p.DblClickAsync("#a"); }));
     [Fact] public async Task Several_chosen_entries_are_all_recorded()
@@ -151,4 +153,13 @@ public sealed class WebFixTests : IDisposable
         var r = await Record(Page("<select id=s multiple><option>a<option>b<option>c</select>"), p => p.SelectOptionAsync("#s", ["a", "c"])); Assert.Equal("browser.select #s", r.Single()[..17]);
         await _l.Ok(Open(_l.At("s.html")), S("browser.select", "element=#s", "option=" + r[0][18..]), S("browser.js", "code=() => [...s.selectedOptions].map(o => o.label).join()")); Assert.Equal("a,c", _l["Result"]);
     }
+    [Fact] public async Task Text_typed_last_is_recorded()
+    {
+        await using var b = await BrowserRef.Launch("edge", Page("<input id=i><input id=k type=password>"), true, false, default);
+        var t = new Take([]); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t));
+        await b.Page.ClickAsync("#k"); await b.Page.Keyboard.TypeAsync("geheim"); await b.Page.ClickAsync("#i"); await b.Page.Keyboard.TypeAsync("abc"); await Recorder.Quiet(b.Page.Context);
+        var s = Seen(t); Assert.Equal(["browser.fill #k ", "browser.fill #i abc"], s.Skip(1)); Assert.DoesNotContain("geheim", string.Join("|", s));
+    }
+    [Fact] public async Task Editable_text_is_recorded() =>
+        Assert.Equal(["browser.click #e ", "browser.fill #e abc", "browser.click #b "], await Record(Page("<div contenteditable id=e></div><button id=b>x</button>"), async p => { await p.ClickAsync("#e"); await p.Keyboard.TypeAsync("abc"); await p.ClickAsync("#b"); }));
 }

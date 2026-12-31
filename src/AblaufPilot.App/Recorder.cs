@@ -202,7 +202,8 @@ static class Recorder
           // Checked right now too, because the click may remove the element. A text counts as Playwright's :text-is does.
           const flat = e => e.textContent.trim().replace(/\s+/g, ' ');
           const one = (s, e) => { try { const r = e.getRootNode(), m = s.match(/^([a-z0-9]+):text-is\(/), x = text(e), is = y => flat(y) === x && ![...y.children].some(k => flat(k) === x); return m ? is(e) && [...r.querySelectorAll(m[1])].filter(is).length === 1 : r.querySelectorAll(s).length === 1; } catch { return false; } };
-          const send = (kind, e, o) => { const all = tries(e); return window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ...o })); };
+          let sent; window.__apFlush = null;
+          const send = (kind, e, o) => { const all = tries(e); sent = window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ...o })); sent.catch(() => {}); };
           const near = e => e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
           on('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); });
@@ -211,11 +212,15 @@ static class Recorder
             for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) on(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); });
             return;
           }
+          // "change" only comes when the field is left, never for editable text. So what was typed last is kept in mind.
+          let typed; const flush = () => { const e = typed; typed = null; if (!e) return; if (e.isContentEditable) { if (e.innerText.trim()) send('fill', e, { value: e.innerText }); } else if (e.type === 'password') send('secret', e); else send('fill', e, { value: e.value }); };
+          on('input', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && (e.isContentEditable || e.matches?.('input:not([type=checkbox], [type=radio], [type=file]), textarea'))) typed = e; });
+          on('focusout', flush); window.__apFlush = () => { flush(); return sent; };
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
           let enter = false; on('keyup', () => enter = false);
           for (const n of ['click', 'dblclick']) on(n, ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
-          on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
-          on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } });
+          on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
+          on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { typed = null; if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } });
         })();
         """;
 
@@ -231,7 +236,7 @@ static class Recorder
         {
             try
             {
-                await p.ExposeBindingAsync("__ap", (BindingSource s, string j) => { _ = got(s.Frame, JsonDocument.Parse(j).RootElement); });
+                await p.ExposeBindingAsync("__ap", async (BindingSource s, string j) => { await got(s.Frame, JsonDocument.Parse(j).RootElement); return true; });
                 await p.AddInitScriptAsync(script);
                 foreach (var f in p.Frames) try { await f.EvaluateAsync("() => {" + script + "}"); } catch (PlaywrightException) { /* frame just went away */ }
             }
@@ -240,10 +245,10 @@ static class Recorder
         ctx.Page += (_, p) => _ = Hook(p);
         foreach (var p in ctx.Pages) await Hook(p);
     }
-    /// <summary>Without a reload the frame would keep following the pointer.</summary>
-    static async Task Quiet(IBrowserContext ctx)
+    /// <summary>Takes over what was typed last. Without the rest the frame would keep following the pointer until a reload.</summary>
+    internal static async Task Quiet(IBrowserContext ctx)
     {
-        foreach (var f in ctx.Pages.SelectMany(p => p.Frames).ToList()) try { await f.EvaluateAsync("() => { window.__apRun = ''; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.remove()); }"); } catch (PlaywrightException) { /* closed meanwhile */ }
+        foreach (var f in ctx.Pages.SelectMany(p => p.Frames).ToList()) try { await f.EvaluateAsync("async () => { try { await window.__apFlush?.(); } catch { } window.__apRun = ''; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.remove()); }").WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception e) when (e is PlaywrightException or TimeoutException) { /* closed meanwhile, or a question of the page is open */ }
     }
     /// <summary>The first suggestion that finds exactly one element.</summary>
     static async Task<string> Best(IFrame p, JsonElement m)
