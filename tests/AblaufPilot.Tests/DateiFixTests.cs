@@ -180,6 +180,38 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.write", "value=100", "cell=A2"), S("excel.read", "range=B5").To("ExcelData", "B5"), S("excel.read", "range=C5").To("ExcelData", "C5"), S("excel.write", "value=0", "cell=A2"), S("excel.read", "range=B200").To("ExcelData", "B200"), S("excel.read", "range=B1:C200")]);
         Assert.Equal(113d, _l.Vars["B5"]); Assert.Equal("113 Stück", _l["C5"]); Assert.Equal(20098d, _l.Vars["B200"]); Assert.Equal(20098d, Column()[199]);
     }
+    [Theory] [InlineData("excel.sort", "range=A1:C6")] [InlineData("excel.sort", "range=A:C")] public async Task Excel_formulas_follow_sorting(string action, string range)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); var t = b.AddWorksheet("T"); int[] n = [5, 1, 8, 4, 11, 7];
+            for (var i = 1; i <= 6; i++) { s.Cell(i, 1).Value = n[i - 1]; s.Cell(i, 2).FormulaA1 = $"A{i}*10"; s.Cell(i, 3).Value = "w" + n[i - 1]; }
+            s.Cell("I2").FormulaA1 = "A5*1"; s.Cell("I3").FormulaA1 = "I2+1"; s.Cell("I4").FormulaA1 = "VLOOKUP(8,A2:C5,3,FALSE)"; s.Cell("I5").FormulaA1 = "B5";
+            t.Cell("A1").FormulaA1 = "S!A5"; t.Cell("A2").FormulaA1 = "SUMIF(S!A2:A3,\">2\")"; t.Cell("A3").FormulaA1 = "A1+S!I3"; b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=I2"), S(action, range), S("excel.read", "range=I2").To("ExcelData", "I2"), S("excel.save"), S("excel.read", "range=I2:I5"));
+        Assert.Equal(8d, _l.Vars["I2"]); Assert.Equal([8d, 9d, "w8", 80d], Column());
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.read", "range=A1:A3")); Assert.Equal([8d, 4d, 17d], Column());
+        using var r = new XLWorkbook(_l.At("a.xlsx")); Assert.Equal(8, r.Worksheet("S").Cell("I2").CachedValue); Assert.Equal(8, r.Worksheet("T").Cell("A1").CachedValue);
+    }
+    [Fact] public async Task Excel_formulas_follow_the_filter()
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); s.Cell("A1").Value = "Wert"; for (var i = 2; i <= 5; i++) s.Cell(i, 1).Value = i;
+            s.Cell("C10").FormulaA1 = "SUBTOTAL(109,A2:A5)"; s.Cell("C11").FormulaA1 = "C10*2"; b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "range=A1:A5", "op=gt", "value=3"), S("excel.read", "range=C10:C11").To("ExcelData", "F"), S("excel.clearFilter"), S("excel.read", "range=C10:C11"));
+        Assert.Equal("[{\"Column1\":9},{\"Column1\":18}]", J("F")); Assert.Equal([14d, 28d], Column());
+    }
+    [Fact] public async Task Excel_formulas_follow_copied_rich_text()
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); s.Cell("A1").CreateRichText().AddText("neu").SetBold(); s.Cell("A2").Value = "alt"; s.Cell("B2").FormulaA1 = "A2&\"!\""; b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.copy", "range=A1", "target=A2"), S("excel.read", "range=B2"), S("excel.read", "range=B2")); Assert.Equal("neu!", _l["ExcelData"]);
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

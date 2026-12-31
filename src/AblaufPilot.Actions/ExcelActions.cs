@@ -31,13 +31,13 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         public bool Hits(Area o) => S == o.S && Y1 <= o.Y2 && o.Y1 <= Y2 && X1 <= o.X2 && o.X1 <= X2;
         public bool Has(IXLCell c) => S == c.Worksheet && c.Address is var a && a.RowNumber >= Y1 && a.RowNumber <= Y2 && a.ColumnNumber >= X1 && a.ColumnNumber <= X2;
     }
-    /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance.</summary>
+    /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance. Rows: depends on hidden rows.</summary>
     sealed class FormulaInfo
     {
         public string Text = ""; public readonly List<Area> Areas = []; public readonly List<string> Unknown = [];
-        public bool Blind, Foreign, Clock, Exact = true;
+        public bool Blind, Foreign, Clock, Rows, Exact = true;
         public bool Loose => Unknown.Count > 0 && (Clock || Unknown.Exists(u => u.ToUpperInvariant() is "INDIRECT" or "OFFSET"));
-        public void Add(FormulaInfo o) { Areas.AddRange(o.Areas); Unknown.AddRange(o.Unknown); Blind |= o.Blind; Foreign |= o.Foreign; Clock |= o.Clock; Exact &= o.Exact; }
+        public void Add(FormulaInfo o) { Areas.AddRange(o.Areas); Unknown.AddRange(o.Unknown); Blind |= o.Blind; Foreign |= o.Foreign; Clock |= o.Clock; Rows |= o.Rows; Exact &= o.Exact; }
     }
     const string Name = @"[\p{L}_\\][\w.\\]*", Cells = @"(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)(?![\w.(\[!])";
     static readonly Regex Token = new($@"""[^""]*""|\#[A-Z][A-Z/0]*[!?A]|(?<ext>(?:'[^'\[]*\[[^']*'|\[[^\]]*\][\w.]*)![\w.$:]+)|(?:(?<sheet>'(?:[^']|'')+'|[\p{{L}}_\d][\w.]*(?::[\w.]+)?)!)?(?:(?<table>{Name})(?<part>\[(?:[^\[\]]|\[[^\[\]]*\])*\])|(?<fn>{Name})\(|(?<ref>{Cells})|(?<name>{Name}))|\d[\d.]*(?:E[+-]?\d+)?", RegexOptions.Compiled);
@@ -63,7 +63,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             if (Is("ext")) r.Exact = false;
             else if (Is("fn"))
             {
-                r.Clock |= G("fn").ToUpperInvariant() is "TODAY" or "NOW" or "RAND" or "RANDBETWEEN";
+                r.Clock |= G("fn").ToUpperInvariant() is "TODAY" or "NOW" or "RAND" or "RANDBETWEEN"; r.Rows |= G("fn").ToUpperInvariant() is "SUBTOTAL" or "AGGREGATE";
                 if (Unknown(s, G("fn"))) r.Unknown.Add(Regex.Replace(G("fn"), @"^(_xlfn\.|_xlws\.)+", ""));
             }
             else if (Is("table"))
@@ -122,6 +122,10 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     public void Changed(IXLWorksheet s, int row, int column, int rows = 1, int columns = 1) { Track(); _changes.Add(new(s, row, column, row + rows - 1, column + columns - 1)); _edited = true; _settled = false; }
     public void Changed(IXLRangeBase r, bool formulas = true) { var a = r.RangeAddress; Changed(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.RowSpan, a.ColumnSpan); if (formulas) FormulasChanged(); }
     public void FormulasChanged() { _formulas = null; _settled = false; }
+    /// <summary>Call it after sorting, which swaps cells without telling the formulas over them.</summary>
+    public void Sorted(IXLRange r) { foreach (var c in r.Cells()) Touch(c); }
+    /// <summary>For actions that hide or show rows. ClosedXML does not notice that at all.</summary>
+    public void RowsChanged() { foreach (var c in Formulas().Where(c => Info(c).Rows).ToList()) { Changed(c.Worksheet, c.Address.RowNumber, c.Address.ColumnNumber); Touch(c); } }
     /// <summary>For actions that move cells or change sheets. ClosedXML then treats all formulas as outdated.</summary>
     public void Moved() { FormulasChanged(); _infos.Clear(); _edited = true; }
     /// <summary>Call at the start of an action.</summary>
@@ -486,6 +490,7 @@ static class ExcelActions
             X(c).Need(x.Column(c.Int("column")).Cells());
             X(c).Changed(x);
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);
+            X(c).Sorted(x);
         });
         g.Add("filter", "Zellen in Excel filtern", "Filter cells").E().RangeOption(req: false).Num("column", "Spalte Nr. im Bereich", "Column no. in range", "1").Enum("op", "Vergleich", "Operator", "eq|ist gleich|equals", "ne|ist nicht gleich|does not equal", "gt|ist größer als|is greater than", "lt|ist kleiner als|is less than", "contains|enthält|contains", "starts|beginnt mit|starts with").Text("value", "Wert", "Value", true).Do(c =>
         {
@@ -500,8 +505,9 @@ static class ExcelActions
                 case "starts": f.BeginsWith(t); break;
                 default: if (num) f.EqualTo(n); else f.EqualTo(t); break;
             }
+            X(c).RowsChanged();
         });
-        g.Add("clearFilter", "Filter in Excel aufheben", "Clear filters").E().Do(c => { var s = X(c).Sheet; if (s.AutoFilter.IsEnabled) s.AutoFilter.Clear(); foreach (var row in s.RowsUsed(XLCellsUsedOptions.All)) row.Unhide(); });
+        g.Add("clearFilter", "Filter in Excel aufheben", "Clear filters").E().Do(c => { var s = X(c).Sheet; if (s.AutoFilter.IsEnabled) s.AutoFilter.Clear(); foreach (var row in s.RowsUsed(XLCellsUsedOptions.All)) row.Unhide(); X(c).RowsChanged(); });
         g.Add("format", "Zellen formatieren", "Format cells").E().RangeOption().Text("fill", "Füllfarbe, z. B. #FFF2CC", "Fill color, e.g. #FFF2CC").Text("color", "Schriftfarbe", "Font color").Bool("bold", "Fett", "Bold").Text("number", "Zahlenformat, z. B. #,##0.00", "Number format, e.g. #,##0.00").Find("farbe color").Do(c =>
         {
             var s = Rng(c).Style;
