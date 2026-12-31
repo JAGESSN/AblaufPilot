@@ -294,7 +294,9 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             {
                 if (Table(G("table") + G("name")) is not { } t || t.Worksheet != d.S || insert) return m.Value;
                 IXLRangeAddress whole = t.RangeAddress, part = Part(t, m.Groups["part"].Success ? G("part") : "[]", 0, out _).RangeAddress;
-                return d.Covers(new(d.S, whole.FirstAddress.RowNumber, part.FirstAddress.ColumnNumber, whole.LastAddress.RowNumber, part.LastAddress.ColumnNumber)) ? "#REF!" : m.Value;
+                bool Gone(int x1, int x2) => d.Covers(new(d.S, whole.FirstAddress.RowNumber, x1, whole.LastAddress.RowNumber, x2)); int first = part.FirstAddress.ColumnNumber, last = part.LastAddress.ColumnNumber;
+                var named = Regex.IsMatch(Regex.Replace(G("part"), @"\[#[^\]]*\]", ""), @"[^\[\],:@\s]"); // [[A]:[C]] needs both columns
+                return named ? Gone(first, first) || Gone(last, last) ? "#REF!" : m.Value : Gone(first, last) ? "#REF!" : m.Value;
             }
             if (!m.Groups["ref"].Success) return m.Value;
             var sheet = SheetIn(m); var ends = sheet.Length == 0 ? [s] : sheet.Split(':').Select(n => wb.TryGetWorksheet(n, out var w) ? w : null).ToList();

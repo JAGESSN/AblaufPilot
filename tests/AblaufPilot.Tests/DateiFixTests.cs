@@ -414,6 +414,11 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "range=A1:C6", "op=gt", "value=3", "column=" + column), action == "excel.deleteCells" ? S(action, at, shift) : S(action, at), S("excel.save"), S("excel.open", "file=a.xlsx"), S("excel.save"));
         using var n = new XLWorkbook(_l.At("a.xlsx")); var f = n.Worksheet(1).AutoFilter; Assert.Equal(want, f.Range.RangeAddress + " " + string.Join(",", Enumerable.Range(1, 9).Where(i => f.Column(i).FilterType != XLFilterType.None)));
     }
+    [Theory] [InlineData("Menge", "A")] [InlineData("Summe", "C")] public async Task Excel_formulas_over_table_columns_show_when_an_outer_one_is_deleted(string name, string column)
+    {
+        TableBook(("T!A1", "SUM(Lager[[Menge]:[Summe]])"), ("S!H1", "SUM(Lager[[Menge]:[Preis]])")); var preis = name == "Menge" ? "#REF!" : (object)33d;
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteColumn", "column=" + column), S("excel.read", "range=G1"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1").To("ExcelData", "T"), S("excel.formula", "range=A1")); Assert.Equal((preis, "#REF!", "=SUM(#REF!)"), (_l.Vars["ExcelData"], _l.Vars["T"], _l["CellFormula"]));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())
