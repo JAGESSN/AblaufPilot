@@ -481,4 +481,10 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.copy", "range=" + range, "target=" + target), S("excel.read", "range=A1:D4"), S("excel.copy", "range=F1:F2", "target=F2"), S("excel.formula", "range=F3"), S("excel.read", "range=F3").To("ExcelData", "F"));
         Assert.Equal(want, string.Join("|", ((Table)_l.Vars["ExcelData"]!).Rows.Select(r => string.Join(",", r.Select(v => Val.IsEmpty(v) ? "-" : Val.ToText(v)))))); Assert.Equal(("=F2+1", 8d), (_l["CellFormula"], _l.Vars["F"]));
     }
+    [Theory] [InlineData("mode=new")] [InlineData("file=a.xlsx")] public async Task Excel_can_be_saved_again_after_the_last_file_was_moved(string open)
+    {
+        Book(("A1", 1, null), ("B1", "=A1*2", 2d));
+        await _l.Ok(S("excel.open", open), S("excel.write", "value=5", "cell=A1"), S("excel.save", "file=R1.xlsx"), S("file.move", "source=R1.xlsx", "target=archiv"), S("excel.write", "value=6", "cell=A1"), S("excel.save", "file=R2.xlsx"), S("excel.open", "file=R2.xlsx"), S("excel.read", "range=A1"), S("excel.open", "file=archiv\\R1.xlsx"), S("excel.read", "range=A1").To("ExcelData", "Alt"));
+        Assert.Equal((6d, 5d), (_l.Vars["ExcelData"], _l.Vars["Alt"]));
+    }
 }

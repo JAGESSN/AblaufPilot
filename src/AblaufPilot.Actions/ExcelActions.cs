@@ -428,10 +428,16 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     {
         if (Formulas().Count > 0) wb.FullCalculationOnLoad = true;
         // Without evaluating, ClosedXML writes no results at all. Those that are not valid are taken out again.
-        var drop = Keep(() => wb.SaveAs(f, false, true)).ToLookup(c => c.Worksheet.Name, c => c.Address.ToString());
+        // In memory, because the library would otherwise need the file it saved last again for the next save.
+        var m = new MemoryStream();
+        var drop = Keep(() => wb.SaveAs(m, false, true)).ToLookup(c => c.Worksheet.Name, c => c.Address.ToString());
         var back = _swaps.ToLookup(x => x.Cell.Worksheet.Name, x => (At: x.Cell.Address.ToString()!, x.Formula));
-        if (drop.Count == 0 && back.Count == 0) return;
-        using var d = SpreadsheetDocument.Open(f, true); var book = d.WorkbookPart!;
+        if (drop.Count > 0 || back.Count > 0) { var own = new MemoryStream(); m.WriteTo(own); m = own; Clean(m, drop, back); }
+        using var file = File.Create(f); m.WriteTo(file);
+    }
+    static void Clean(MemoryStream m, ILookup<string, string?> drop, ILookup<string, (string At, string Formula)> back)
+    {
+        using var d = SpreadsheetDocument.Open(m, true); var book = d.WorkbookPart!;
         foreach (var s in book.Workbook!.Descendants<Xl.Sheet>().Where(s => drop.Contains(s.Name!.Value!) || back.Contains(s.Name!.Value!)))
         {
             var cells = drop[s.Name!.Value!].ToHashSet(); var formulas = back[s.Name!.Value!].ToDictionary(x => x.At, x => x.Formula);
