@@ -67,7 +67,7 @@ public sealed class Host : IRunHost
     public static void Recycle(string flow)
     {
         if (!Store.Exists(flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
-        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(Store.Dir(flow), Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        Native.Recycle(Store.Dir(flow));
     }
     /// <summary>Flows that call this one keep working.</summary>
     public static void Rename(string from, string to)
