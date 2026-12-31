@@ -387,4 +387,15 @@ public class AssistantRepairTests
         Assert.Contains(AiFlow.Slips("Ask me for the folder", [S("x", "dialog.folder", "title=Target"), S("y", "file.copy", @"source=C:\a|target=D:\Out")], [], []), w => w.Contains("no step uses"));
         Assert.DoesNotContain(AiFlow.Slips("Ask me for the folder", [S("x", "dialog.folder", "title=Target"), S("y", "file.copy", @"source=C:\a|target=%SelectedFolder%")], [], []), w => w.Contains("no step uses"));
     }
+
+    [Fact]
+    public void Steps_that_come_before_their_values_are_sent_back()
+    {
+        var o = Open(S("a", "file.readCsv", @"file=C:\k.csv"), S("b", "loop.foreach", "list=%CSVTable%", S("c", "flow.log", "text=%CurrentItem%")));
+        Assert.Contains(Change(o, "Vertausche die Schritte", """{"do":"move","step":2,"place":"before","to":1}""").Wrong, w => w.Contains("CSVTable"));
+        Assert.Contains(AiFlow.Slips("Sortier vorher", [S("s", "table.sort", "table=%CSVTable%|column=x"), S("a", "file.readCsv", @"file=C:\k.csv")], ["a"], []), w => w.Contains("CSVTable") && w.Contains("later step"));
+        // The same flow, already wrong before: that is not what the wish is about.
+        o = Open(S("b", "flow.log", "text=%CSVTable%"), S("a", "file.readCsv", @"file=C:\k.csv"), S("d", "flow.wait", "seconds=1"));
+        Assert.Empty(Change(o, "Warte 2 Sekunden", """{"do":"change","step":3,"params":{"seconds":"2"}}""").Wrong);
+    }
 }

@@ -449,6 +449,16 @@ public static partial class AiFlow
             wrong.Add("What happens otherwise belongs into the condition: insert it with place \"else\" and the number of the condition.");
         var values = string.Join("\n", open.Flow.Subflows.Concat(flow.Subflows).SelectMany(x => All(x.Steps)).SelectMany(x => x.Params.Values));
         foreach (Match m in Paths_.Matches(wish)) if (Tidy(m.Value) is var v && !Mentions(values, v)) wrong.Add("The request mentions " + v + ", but no step uses it.");
+        // A step that moved in front of the one that fills its variable.
+        static HashSet<string> Late(IEnumerable<Step> x, IEnumerable<string> given)
+        {
+            var q = x.ToList(); var have = given.ToHashSet(StringComparer.OrdinalIgnoreCase); var r = new HashSet<string>();
+            foreach (var s in q) { foreach (var v in s.Params.Values.SelectMany(Uses)) if (!have.Contains(v) && q.Any(y => Sets(y).Contains(v, StringComparer.OrdinalIgnoreCase))) r.Add(s.Id + "|" + v); have.UnionWith(Sets(s)); }
+            return r;
+        }
+        var given = open.Flow.Variables.Select(v => v.Name).Concat(open.Flow.Subflows.Where(x => x != open.Subflow).SelectMany(x => All(x.Steps)).SelectMany(Sets)).ToList();
+        foreach (var x in Late(All(sub.Steps), given).Except(Late(All(open.Subflow.Steps), given)))
+            if (x.Split('|') is [var id, var v] && was.FindIndex(w => w.Id == id) is >= 0 and var nr) wrong.Add("Step " + (nr + 1) + " " + was[nr].Action + " uses %" + v + "%, but now it only gets its value in a later step. What fills it has to stay before it: move that too.");
         bool Unsaved(IEnumerable<Step> x) => x.ToList() is var q && q.Any(s => s.Action is "excel.write" or "excel.append" or "excel.format" or "excel.sort" or "excel.fill") && q.All(s => s.Action != "excel.save" && !(s.Action == "excel.close" && s.Params.GetValueOrDefault("save") == "true"));
         if (Unsaved(All(sub.Steps)) && !Unsaved(All(open.Subflow.Steps))) wrong.Add("The Excel file is changed but never saved. excel.save belongs after the changes.");
         return (new(ignored ? "" : raw.Text ?? "", [], [], notes, All(sub.Steps).Any(s => fresh.Contains(s) && Host.Actions.Find(s.Action)?.Risky == true)) { Edited = same ? null : flow }, wrong, count, stuck);

@@ -712,8 +712,12 @@ public static partial class AiFlow
             if (Sets(s).FirstOrDefault() is { } answer && !all.SelectMany(x => x.Params.Values).SelectMany(Uses).Contains(answer, StringComparer.OrdinalIgnoreCase)) yield return "The user is asked for %" + answer + "%, but no step uses it. Put it into the step it is meant for.";
         // A variable that is only filled further down has no value the first time.
         var from = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < all.Count; i++) foreach (var v in Sets(all[i])) from.TryAdd(v, i);
+        // Sorting or extending a list needs one that is there.
+        static bool Fills(Step s, string v) => s.Action.StartsWith("var.") || !(Host.Actions.Find(s.Action)?.Params ?? []).Any(p => p.Type == "variable" && s.Params.GetValueOrDefault(p.Name)?.Trim('%', ' ').Equals(v, StringComparison.OrdinalIgnoreCase) == true);
+        for (var i = 0; i < all.Count; i++) foreach (var v in Sets(all[i])) if (Fills(all[i], v)) from.TryAdd(v, i);
         foreach (var v in set) from.Remove(v);
+        for (var i = 0; i < all.Count; i++)
+            if (!known.Contains(all[i].Id)) foreach (var v in Sets(all[i])) if (!Fills(all[i], v) && from.TryGetValue(v, out var at) && at > i) yield return all[i].Action + " uses %" + v + "%, but it only gets its value in a later step, " + all[at].Action + ".";
         for (var i = 0; i < all.Count; i++)
             if (!known.Contains(all[i].Id))
                 foreach (var v in all[i].Params.Where(p => Host.Actions.Find(all[i].Action)?.Params.Find(q => q.Name == p.Key)?.Type != "variable").SelectMany(p => Uses(p.Value)).Distinct(StringComparer.OrdinalIgnoreCase))
