@@ -232,11 +232,22 @@ static class FileActions
                 return x;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(z)!);
-            using (var a = new ZipArchive(File.Create(z), ZipArchiveMode.Create))
+            var part = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp"); // a failure must not cost the archive that is already there
+            try
             {
-                foreach (var d in empty.Distinct(StringComparer.OrdinalIgnoreCase)) a.CreateEntry(d);
-                foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase))) { c.Ct.ThrowIfCancellationRequested(); a.CreateEntryFromFile(f, Free(e), lv); }
+                using (var a = new ZipArchive(File.Create(part), ZipArchiveMode.Create))
+                {
+                    foreach (var d in empty.Distinct(StringComparer.OrdinalIgnoreCase)) a.CreateEntry(d);
+                    foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        c.Ct.ThrowIfCancellationRequested();
+                        using var from = Shared(f); var n = a.CreateEntry(Free(e), lv); if (File.GetLastWriteTime(f) is { Year: >= 1980 and <= 2107 } w) n.LastWriteTime = w;
+                        using var to = n.Open(); from.CopyTo(to);
+                    }
+                }
+                File.Copy(part, z, true); // moving would bring along the access rights of the temporary folder
             }
+            finally { File.Delete(part); }
             c.Out("ZipFile", new FileItem(z));
         });
         g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c =>

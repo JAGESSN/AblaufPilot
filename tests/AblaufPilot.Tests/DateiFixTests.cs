@@ -554,4 +554,12 @@ public sealed class DateiFixTests : IDisposable
         using var w = new FileStream(_l.At("a.csv"), FileMode.Create, FileAccess.Write, FileShare.Read); w.Write("a;b\r\n1;ä"u8); w.Flush();
         await _l.Ok(S("file.read", "file=a.csv"), S("file.read", "file=a.csv", "encoding=utf8").To("FileContents", "U"), S("file.readCsv", "file=a.csv").To("CSVTable", "ExcelData"), S("file.toBase64", "file=a.csv"), S("file.toBinary", "file=a.csv")); Assert.Equal(("a;b\r\n1;ä", "a;b\r\n1;ä", "[[\"1\",\"ä\"]]"), (_l["FileContents"], _l["U"], Cells()));
     }
+    [Fact] public async Task A_failed_zip_keeps_the_old_archive_and_open_files_are_packed()
+    {
+        File.WriteAllText(_l.At("alt.txt"), "alt"); File.WriteAllText(_l.At("a.txt"), "a"); File.SetLastWriteTime(_l.At("a.txt"), new(2020, 5, 6, 7, 8, 10)); await _l.Ok(S("zip.create", "files=alt.txt", "archive=z.zip")); var old = File.ReadAllBytes(_l.At("z.zip"));
+        using (new FileStream(_l.At("b.txt"), FileMode.Create, FileAccess.Write, FileShare.None)) await _l.Fails(S("zip.create", "files=a.txt\nb.txt", "archive=z.zip"));
+        Assert.Equal(old, File.ReadAllBytes(_l.At("z.zip"))); Assert.Empty(Directory.GetFiles(_l.Dir, "*.tmp"));
+        using (var w = new FileStream(_l.At("b.txt"), FileMode.Create, FileAccess.Write, FileShare.Read)) { w.Write("offen"u8); w.Flush(); await _l.Ok(S("zip.create", "files=a.txt\nb.txt", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=raus")); }
+        Assert.Equal("offen", File.ReadAllText(_l.At("raus/b.txt"))); Assert.Equal(new(2020, 5, 6, 7, 8, 10), File.GetLastWriteTime(_l.At("raus/a.txt")));
+    }
 }
