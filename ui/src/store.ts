@@ -49,6 +49,8 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 export async function init() {
   const d = await call<any>('init');
   set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home });
+  // A trigger may have started a flow before this page was ready.
+  if (d.run) { shown = d.run.flow; set({ run: { flow: d.run.flow, state: 'running' }, log: [begun(d.run.at)] }); }
   if (d.home.stuck) toast(t(`Neben der EXE darf AblaufPilot nicht schreiben. Deine Daten liegen deshalb in ${d.home.data}.`, `AblaufPilot may not write next to the EXE. Your data is therefore in ${d.home.data}.`));
   const requests = await ask<AgentRequest[]>('agent.requests');
   if (requests) set({ requests });
@@ -405,20 +407,22 @@ export function playPause() {
 export const stepOnce = () => { const { run, doc } = get(); return !run ? start({ step: true }) : run.flow === doc?.flow.name ? ask('run.step') : undefined; };
 export const stop = () => get().run && ask('run.stop');
 
+const begun = (at: string): LogLine => ({ kind: 'log', text: t('Gestartet', 'Started'), level: 'info', ms: 0, at });
 on('notice', d => toast(d.text, d.bad));
 on('run', d => {
   const s = get();
   // The run keeps the name it started with, although the flow may have a new one by now.
   if (d.state !== 'started' && s.run) d = { ...d, flow: s.run.flow };
-  const here = s.doc?.flow.name === d.flow;
+  // Without its start this page knows nothing about a run, so it only tells how it ended.
+  const known = d.state === 'started' || !!s.run, here = known && s.doc?.flow.name === d.flow;
   // The log tells the whole story of a run: start, whatever it reports, and how it ended.
   const line = (text: string, level = 'info', step?: string): LogLine => ({ kind: 'log', text, level, step, ms: 0, at: d.at });
   if (d.state === 'started') {
     if (here || !s.doc) shown = d.flow;
-    return set({ run: { flow: d.flow, state: 'running' }, ...(shown === d.flow && { result: null, times: {}, vars: {}, log: [line(t('Gestartet', 'Started'))] }) });
+    return set({ run: { flow: d.flow, state: 'running' }, ...(shown === d.flow && { result: null, times: {}, vars: {}, log: [begun(d.at)] }) });
   }
   const end = d.ok ? line(t('Fertig in ', 'Finished in ') + secs(d.ms)) : d.cancelled ? line(t('Gestoppt nach ', 'Stopped after ') + secs(d.ms), 'warn') : line(d.error ?? t('Fehlgeschlagen', 'Failed'), 'error', d.errorStep);
-  set({ run: null, ...(shown === d.flow && { result: d, log: [...s.log, end].slice(-2000) }) });
+  set({ run: null, ...(known && shown === d.flow && { result: d, log: [...s.log, end].slice(-2000) }) });
   if (d.ok || d.cancelled) { if (!here) toast(d.ok ? t(`„${d.flow}“ ist fertig.`, `"${d.flow}" finished.`) : t(`„${d.flow}“ wurde gestoppt.`, `"${d.flow}" was stopped.`)); return; }
   if (!here) return toast(`${d.flow}: ${d.error}`, true);
   const at = d.errorStep && s.doc!.flow.subflows.find(x => find(x.steps, d.errorStep));
@@ -427,6 +431,7 @@ on('run', d => {
 on('steps', (d: { events: LogLine[]; vars: Record<string, Preview> }) => {
   const s = get(), times = { ...s.times }, log: LogLine[] = [];
   let run = s.run;
+  if (!run) return;
   for (const e of d.events) {
     if (e.kind === 'log') log.push(e);
     else if (e.kind === 'stepDone') times[e.step!] = e.ms;

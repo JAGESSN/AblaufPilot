@@ -8,10 +8,16 @@ public sealed class Runs(Action<string, object> send)
     readonly Dictionary<string, object?> _vars = [];
     CancellationTokenSource? _cts;
     DebugGate? _gate;
+    Going? _now;
+    readonly Lock _out = new();
     bool _scheduled, _over;
     Task _last = Task.CompletedTask;
 
     public bool Busy { get { lock (_l) return _cts is not null; } }
+
+    public sealed record Going(string Flow, string At);
+    /// <summary>What is running, for a page that opens later than the run began.</summary>
+    public Going? Now { get { lock (_l) return _now; } }
 
     /// <summary>A run began (true) or ended.</summary>
     public event Action<bool>? Changed;
@@ -39,7 +45,9 @@ public sealed class Runs(Action<string, object> send)
         r.Event += Collect;
         if (watch is not null) r.Event += watch;
         var at = DateTime.Now;
-        send("run", new { state = "started", flow = name, at = Clock() });
+        var now = new Going(name, Clock());
+        lock (_l) _now = now;
+        send("run", new { state = "started", flow = name, at = now.At });
         Changed?.Invoke(true);
         var run = Task.Run(async () =>
         {
@@ -51,6 +59,7 @@ public sealed class Runs(Action<string, object> send)
                 {
                     Flush();
                     History.Add(new(name, at, res?.Duration.TotalMilliseconds ?? 0, res is { Ok: true } ? "ok" : res is { Cancelled: true } ? "stopped" : "failed", res?.Error, res?.ErrorStep, reason));
+                    lock (_l) _now = null;
                     send("run", new { state = "finished", flow = name, ok = res?.Ok ?? false, cancelled = res?.Cancelled ?? false, error = res?.Error, errorStep = res?.ErrorStep, ms = res?.Duration.TotalMilliseconds ?? 0, at = Clock() });
                 }
                 finally { Done(); Changed?.Invoke(false); }
@@ -67,7 +76,7 @@ public sealed class Runs(Action<string, object> send)
         try { _last.Wait(patience); } catch (AggregateException) { }
     }
     static string Clock() => DateTime.Now.ToString("HH:mm:ss.fff");
-    void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; } }
+    void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; _now = null; } }
     public void Stop() { lock (_l) _cts?.Cancel(); }
     public void Pause() { lock (_l) _gate?.Pause(); }
     public void Resume() { lock (_l) _gate?.Resume(); }
@@ -88,6 +97,11 @@ public sealed class Runs(Action<string, object> send)
         _ = Task.Delay(50).ContinueWith(_ => Flush(), TaskScheduler.Default);
     }
     void Flush()
+    {
+        // The last batch must be out before the end of the run is reported, because the page ignores what comes later.
+        lock (_out) Batch();
+    }
+    void Batch()
     {
         object[] ev; KeyValuePair<string, object?>[] vars;
         lock (_l) { _scheduled = false; ev = [.. _events]; vars = [.. _vars]; _events.Clear(); _vars.Clear(); }
