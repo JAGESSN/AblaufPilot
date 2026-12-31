@@ -8,12 +8,12 @@ static class WebActions
 {
     static ActionDef Auth(this ActionDef a) => a.Multi("headers", "Kopfzeilen (Name: Wert je Zeile)", "Headers (Name: Value per line)").Text("user", "Benutzername (optional)", "User name (optional)").Text("password", "Kennwort (optional)", "Password (optional)").Num("timeout", "Höchstens warten (s)", "Timeout (s)", "30");
 
-    static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client)
+    static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client, Uri? moved = null)
     {
         var u = c.Text("url").Trim();
         if (!BrowserRef.HasScheme(u)) u = "https://" + u;
         if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new FlowException(L.T($"„{u}“ ist keine gültige Webadresse.", $"\"{u}\" is not a valid web address."));
-        var q = new HttpRequestMessage(m, uri) { Content = body };
+        var q = new HttpRequestMessage(m, moved ?? uri) { Content = body };
         if (c.Text("user").Length > 0) q.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(c.Text("user") + ":" + c.Text("password"))));
         foreach (var line in c.Text("headers").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -24,8 +24,16 @@ static class WebActions
             if (q.Content is null) continue;
             q.Content.Headers.Remove(n); q.Content.Headers.TryAddWithoutValidation(n, v);
         }
-        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400));
-        try { return await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, c.Ct); }
+        var signed = q.Headers.Contains("Authorization");
+        if (moved is null) client.Timeout = TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400));
+        try
+        {
+            var s = await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, c.Ct);
+            // .NET drops the sign-in with every redirect. It may go to the same server again, but to no other.
+            if (moved is not null || !signed || s.StatusCode != HttpStatusCode.Unauthorized || q.RequestUri is not { } to || to == uri || to.Host != uri.Host || to.Authority != uri.Authority && !(to.IsDefaultPort && uri.IsDefaultPort)) return s;
+            s.Dispose();
+            return await Send(c, q.Method, q.Content, client, to);
+        }
         catch (TaskCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time."), e); }
         catch (HttpRequestException e) { throw new FlowException(L.T($"{uri.Host} ist nicht erreichbar: ", $"{uri.Host} cannot be reached: ") + (e.InnerException?.Message ?? e.Message), e); }
     }

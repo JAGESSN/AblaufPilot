@@ -51,6 +51,25 @@ public sealed class WebFixTests : IDisposable
         Assert.Equal(Encoding.Latin1.GetBytes("ort=Köln"), got);
         await _l.Ok(S("http.request", "url=" + u, "method=POST", "body=ort=Köln", "contentType=text/plain; Charset=utf-8")); Assert.Equal("text/plain; Charset=utf-8", type); Assert.Equal("ort=Köln"u8.ToArray(), got);
     }
+    [Fact] public async Task Sign_in_survives_a_redirect_on_the_same_server()
+    {
+        var seen = new List<string>();
+        var u = Serve((c, b) =>
+        {
+            lock (seen) seen.Add(c.Request.HttpMethod + " " + c.Request.RawUrl + " " + c.Request.Headers["Authorization"]);
+            if (c.Request.RawUrl == "/api") { c.Response.StatusCode = 307; c.Response.RedirectLocation = "/api/"; return Task.CompletedTask; }
+            if (c.Request.Headers["Authorization"] is null) { c.Response.StatusCode = 401; return Task.CompletedTask; }
+            return Say(c, "drin " + Encoding.UTF8.GetString(b));
+        });
+        await _l.Ok(S("http.request", "url=" + u + "/api", "method=POST", "body=x", "user=a", "password=b")); Assert.True("drin x" == _l["WebServiceResponse"], string.Join(" | ", seen));
+        await _l.Ok(S("http.request", "url=" + u + "/api", "headers=Authorization: Bearer t")); Assert.True("drin " == _l["WebServiceResponse"], string.Join(" | ", seen));
+    }
+    [Fact] public async Task Sign_in_is_not_passed_on_to_another_server()
+    {
+        string? auth = "?"; var other = Serve((c, _) => { auth = c.Request.Headers["Authorization"]; c.Response.StatusCode = 401; return Task.CompletedTask; });
+        var u = Serve((c, _) => { c.Response.Redirect(other + "/x"); return Task.CompletedTask; });
+        await _l.Ok(S("http.request", "url=" + u, "user=a", "password=b")); Assert.Null(auth); Assert.Equal("401", _l["StatusCode"]);
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {
