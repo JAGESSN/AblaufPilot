@@ -13,4 +13,12 @@ public class ListsAndTablesTests
         flow.Subflows[0].Steps[0].Params["text"] = "%Empty%"; flow.Variables.Add(new() { Name = "Empty" });
         Assert.DoesNotContain(Validator.Check(Host.Actions, flow, []), x => x.Level == "error");
     }
+
+    [Fact]
+    public void The_last_line_break_is_no_line()
+    {
+        Assert.Equal(["a", "b"], Val.ToList("a\r\nb\r\n"));
+        Assert.Equal(["a", "", "b"], Val.ToList("a\n\nb"));
+        Assert.Empty(Val.ToList(""));
+    }
 }

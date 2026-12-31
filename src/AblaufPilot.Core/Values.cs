@@ -240,7 +240,8 @@ public static partial class Val
         TableRow r => r.Cells,
         Obj o => o.Values.ToList(),
         null or "" => [],
-        string s => s.Split('\n').Select(x => (object?)x.TrimEnd('\r')).ToList(),
+        // The line break at the end of a file begins no further line.
+        string s => (s.EndsWith('\n') ? s[..^1] : s).Split('\n').Select(x => (object?)x.TrimEnd('\r')).ToList(),
         SecretText { Value: string s } x => ToList(s).Select(l => (object?)new SecretText(l!, Pieces(x))).ToList(),
         _ => [v],
     };
