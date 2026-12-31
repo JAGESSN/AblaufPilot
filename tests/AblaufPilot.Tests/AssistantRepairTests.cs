@@ -434,4 +434,12 @@ public class AssistantRepairTests
     [Fact]
     public void The_sentence_for_the_user_has_an_end() =>
         Assert.Equal(400, (int)AiFlow.TightSchema([Host.Actions.Find("file.read")!])["properties"]!["text"]!["maxLength"]!);
+
+    [Theory]
+    [InlineData("A\\n%X%\\nB", "A\n%X%\nB")]
+    [InlineData("%X%\\n", "%X%\n")]
+    [InlineData("C:\\Neu\\n%X%", "C:\\Neu\\n%X%")]
+    [InlineData("%X%\\neu.txt", "%X%\\neu.txt")]
+    public void A_line_break_in_a_text_is_a_line_break(string text, string right) =>
+        Assert.Equal(right, Change(Open(S("a", "var.set", "name=X|value=1"), S("b", "flow.log", "text=x")), "Ändere den Text", """{"do":"change","step":2,"params":{"text":TEXT}}""".Replace("TEXT", System.Text.Json.JsonSerializer.Serialize(text))).Steps[1].Params["text"]);
 }

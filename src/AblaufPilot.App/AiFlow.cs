@@ -866,6 +866,8 @@ public static partial class AiFlow
             v = Regex.Replace(v, @"^[:>=~]+ ?(\d+)$", "$1");                       // :1, >10
             // %A% + %B% would be put together as text, a calculation is meant.
             if (k is "value" or "left" or "right" && s.Action is "var.set" or "if.if" or "loop.while" && Regex.IsMatch(v, @"^(%[^%]+%|\d+(\.\d+)?)( [-+*/] (%[^%]+%|\d+(\.\d+)?))+$") && v.Contains('%')) v = "%" + v.Replace("%", "") + "%";
+            // A line break written as two signs. In a path the same signs begin a name.
+            if (k is "text" or "value" or "line" && s.Action is "file.write" or "var.set" or "dialog.message" or "flow.log" or "text.append" && !Regex.IsMatch(v, @"[A-Za-z]:\\|\\\\")) v = Regex.Replace(v, @"\\r?\\?n(?=$|[%\s\d\-]|\p{Lu})", "\n");
             // An empty text instead of leaving the parameter out.
             if (v.Length == 0 && Host.Actions.Find(s.Action)?.Params.Find(p => p.Name == k) is { Required: true, Default.Length: > 0 }) s.Params.Remove(k); else s.Params[k] = v;
         }
