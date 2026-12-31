@@ -3658,7 +3658,7 @@ Id `cmd.open`
 
 ### Write to CMD session
 
-Sends a command to the open session.
+Sends a command to the open session. A line can have at most 8190 characters. Blocks in brackets only run once the last bracket is closed.
 
 **Settings**
 

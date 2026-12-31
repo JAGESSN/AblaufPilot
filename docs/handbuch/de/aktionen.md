@@ -3658,7 +3658,7 @@ Kennung `cmd.open`
 
 ### In CMD-Sitzung schreiben
 
-Schickt einen Befehl an die offene Sitzung.
+Schickt einen Befehl an die offene Sitzung. Eine Zeile darf höchstens 8190 Zeichen lang sein. Blöcke in Klammern laufen erst, wenn die letzte Klammer geschlossen ist.
 
 **Einstellungen**
 

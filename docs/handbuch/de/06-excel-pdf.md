@@ -38,6 +38,8 @@ AblaufPilot berechnet Formeln selbst neu, sobald sich ihre Zellen ändern. Einig
 - Neuere Funktionen wie `XLOOKUP`, `FILTER` und `LAMBDA` und Formeln über mehrere Blätter hinweg (`Jan:Dez!A1`) behalten das Ergebnis vom letzten Speichern in Excel. Ändert sich etwas, wovon sie abhängen, oder fügst du Zeilen, Spalten oder Blätter ein oder löschst welche, meldet das Lesen einen Fehler. Öffne und speichere die Mappe dann einmal in Excel.
 - Ergebnisse von `INDIRECT` und `OFFSET` (INDIREKT und BEREICH.VERSCHIEBEN) stammen immer vom letzten Speichern in Excel. Nach einer Änderung weist das Protokoll einmal darauf hin.
 
+Löschst du Zellen, auf die eine Formel verweist, zeigt sie wie in Excel `#REF!` (im deutschen Excel `#BEZUG!`).
+
 Beim Suchen und Ersetzen lässt AblaufPilot Zellen mit solchen Formeln aus und nennt sie im Protokoll.
 
 ## Makros
