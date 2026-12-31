@@ -148,7 +148,7 @@ public sealed class Triggers : IDisposable
     {
         if (!t.Enabled) return; // switching off must always work, also when the folder or the flow is gone
         if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
-        if (t.Kind == "schedule") Cron(t.Cron);
+        if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is null) throw new FlowException(L.T($"Der Zeitplan „{t.Cron}“ trifft nie zu. Bitte Tag und Monat prüfen.", $"The schedule \"{t.Cron}\" never comes true. Please check day and month."));
         if (t.Kind == "hotkey") Hotkey(t.Hotkey);
         if (t.Kind == "file" && !Directory.Exists(t.Folder)) throw new FlowException(L.T($"Den Ordner „{t.Folder}“ gibt es nicht.", $"The folder \"{t.Folder}\" does not exist."));
     }

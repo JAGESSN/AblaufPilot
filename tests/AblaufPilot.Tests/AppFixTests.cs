@@ -159,4 +159,11 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         var t = System.Diagnostics.Stopwatch.StartNew(); await Ok("list_flows", new { });
         Assert.True(t.Elapsed.TotalSeconds < 5, t.Elapsed.ToString());
     }
+
+    [Fact] public void A_schedule_that_never_comes_is_refused()
+    {
+        Save("A", S("flow.log", "text=x"));
+        Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Check(new() { Flow = "A", Cron = "0 0 31 2 *" }));
+        AblaufPilot.App.Triggers.Check(new() { Flow = "A", Cron = "0 0 29 2 *" });
+    }
 }
