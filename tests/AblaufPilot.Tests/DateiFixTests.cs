@@ -229,6 +229,28 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal("Lager[Menge]", Name("Spalte")); Assert.Equal("Spalte", Name("Kette")); Assert.Equal("0.19", Name("Satz")); Assert.Contains("#REF!", Name("Weg")); Assert.Equal("Lager[Menge]", r.Worksheet("T").DefinedNames.Single().RefersTo);
         Assert.Equal($"SUM(S!{column}${3 + down}:{column}${4 + down})*2", Name("Summe")); Assert.Equal($"S!{column}${3 + down},S!{column}${4 + down}", Name("Zwei")); Assert.False(r.DefinedName("Kette")!.Visible); Assert.Equal("Notiz", r.DefinedName("Kette")!.Comment);
     }
+    [Theory] [InlineData("excel.insertRow", "row=5")] [InlineData("excel.deleteRow", "row=5")] [InlineData("excel.insertColumn", "column=C")] [InlineData("excel.write", "cell=B1", "value=7")] [InlineData("excel.write", "cell=B1", "value==A1+3")] [InlineData("excel.clear", "range=B1")] [InlineData("excel.copy", "range=A1", "target=B1")] [InlineData("excel.sort", "range=A1:B3", "header=false", "desc=true")]
+    public async Task Excel_formulas_over_a_deleted_sheet_stop_nothing(string action, params string[] p)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); b.AddWorksheet("Alt").Cell("A1").Value = 2; for (var i = 1; i <= 3; i++) s.Cell(i, 1).Value = i; s.Cell("B1").FormulaA1 = "Alt!A1+A1"; s.Cell("E1").FormulaA1 = "SUM(A1:A3)"; b.SaveAs(_l.At("a.xlsx"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=Alt"), S("excel.read", "range=B1:E1"), S(action, p), S("excel.write", "value=10", "cell=A1"), S("excel.read", "range=A1:G3").To("ExcelData", "All"), S("excel.save"), S("excel.close"));
+        Assert.Equal(action == "excel.sort" ? 13d : 15d, ((Table)_l.Vars["All"]!).Rows[0][action == "excel.insertColumn" ? 5 : 4]);
+        if (p[^1] == "value==A1+3") Assert.Equal(13d, ((Table)_l.Vars["All"]!).Rows[0][1]);
+    }
+    [Fact] public async Task Excel_formulas_find_a_replaced_sheet_again()
+    {
+        using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("B1").FormulaA1 = "Alt!A1*2"; b.AddWorksheet("Alt").Cell("A1").Value = 2; b.AddWorksheet("Neu").Cell("A1").Value = 5; b.SaveAs(_l.At("a.xlsx"), false, true); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=Alt"), S("excel.read", "range=B1"), S("excel.renameSheet", "sheet=Neu", "name=Alt"), S("excel.read", "range=B1"), S("excel.write", "value==Fehlt!A1", "cell=C1"), S("excel.write", "value=1", "cell=C1")); Assert.Equal(10d, _l.Vars["ExcelData"]);
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=B1"), S("excel.write", "value==Fehlt!A1", "cell=C1"), S("excel.write", "value=1", "cell=C1"), S("excel.read", "range=C1")); Assert.Equal(1d, _l.Vars["ExcelData"]);
+    }
+    [Fact] public async Task Excel_names_of_deleted_cells_stop_nothing()
+    {
+        using (var b = new XLWorkbook()) { var s = b.AddWorksheet("S"); s.Cell("D1").Value = 3; b.DefinedNames.Add("Eins", "S!$B$1"); b.DefinedNames.Add("Zwei", "S!$B$1,S!$D$1"); b.DefinedNames.Add("Mal", "S!$B$1*2+S!$D$1"); s.Cell("F1").FormulaA1 = "SUM(D1)"; b.SaveAs(_l.At("a.xlsx")); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteColumn", "column=B"), S("excel.deleteColumn", "column=B"), S("excel.insertRow", "row=1"), S("excel.insertColumn", "column=A"), S("excel.save"), S("excel.read", "range=E2")); Assert.Equal(3d, _l.Vars["ExcelData"]);
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

@@ -31,13 +31,13 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         public bool Hits(Area o) => S == o.S && Y1 <= o.Y2 && o.Y1 <= Y2 && X1 <= o.X2 && o.X1 <= X2;
         public bool Has(IXLCell c) => S == c.Worksheet && c.Address is var a && a.RowNumber >= Y1 && a.RowNumber <= Y2 && a.ColumnNumber >= X1 && a.ColumnNumber <= X2;
     }
-    /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance. Rows: depends on hidden rows.</summary>
+    /// <summary>What a formula depends on. Text: the formula with tables and names replaced by their cells. Blind: ClosedXML does not notice changes. Foreign: ClosedXML would look on the wrong sheet. Exact: all cells it reads are known. Clock: depends on time or chance. Rows: depends on hidden rows. Missing: names a sheet that does not exist.</summary>
     sealed class FormulaInfo
     {
         public string Text = ""; public readonly List<Area> Areas = []; public readonly List<string> Unknown = [];
-        public bool Blind, Foreign, Clock, Rows, Exact = true;
+        public bool Blind, Foreign, Clock, Rows, Missing, Exact = true;
         public bool Loose => Unknown.Count > 0 && (Clock || Unknown.Exists(u => u.ToUpperInvariant() is "INDIRECT" or "OFFSET"));
-        public void Add(FormulaInfo o) { Areas.AddRange(o.Areas); Unknown.AddRange(o.Unknown); Blind |= o.Blind; Foreign |= o.Foreign; Clock |= o.Clock; Rows |= o.Rows; Exact &= o.Exact; }
+        public void Add(FormulaInfo o) { Areas.AddRange(o.Areas); Unknown.AddRange(o.Unknown); Blind |= o.Blind; Foreign |= o.Foreign; Clock |= o.Clock; Rows |= o.Rows; Missing |= o.Missing; Exact &= o.Exact; }
     }
     const string Name = @"[\p{L}_\\][\w.\\]*", Cells = @"(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)(?![\w.(\[!])";
     static readonly Regex Token = new($@"""[^""]*""|\#[A-Z][A-Z/0]*[!?A]|(?<ext>(?:'[^'\[]*\[[^']*'|\[[^\]]*\][\w.]*)![\w.$:]+)|(?:(?<sheet>'(?:[^']|'')+'|[\p{{L}}_\d][\w.]*(?::[\w.]+)?)!)?(?:(?<table>{Name})(?<part>\[(?:[^\[\]]|\[[^\[\]]*\])*\])|(?<fn>{Name})\(|(?<ref>{Cells})|(?<name>{Name}))|\d[\d.]*(?:E[+-]?\d+)?", RegexOptions.Compiled);
@@ -76,6 +76,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             else if (Is("ref"))
             {
                 var ends = sheet.Length == 0 ? [s] : sheet.Split(':').Select(n => wb.TryGetWorksheet(n, out var w) ? w : null).ToList();
+                r.Missing |= ends.Contains(null);
                 if (ends.Contains(null) || ends.Count > 2) { r.Exact = false; return m.Value; }
                 if (ends.Count == 2) { r.Blind = true; r.Exact = false; }
                 foreach (var w in wb.Worksheets.Where(w => w.Position >= ends.Min(e => e!.Position) && w.Position <= ends.Max(e => e!.Position))) Cell(w.Range(G("ref"))!);
@@ -119,7 +120,14 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     }
 
     /// <summary>For actions that change the content of these cells. Call it before the change.</summary>
-    public void Changed(IXLWorksheet s, int row, int column, int rows = 1, int columns = 1) { Track(); _changes.Add(new(s, row, column, row + rows - 1, column + columns - 1)); _edited = true; _settled = false; }
+    public void Changed(IXLWorksheet s, int row, int column, int rows = 1, int columns = 1) 
+    {
+        Track(); int y = Math.Clamp(row + rows - 1, row, XLHelper.MaxRowNumber), x = Math.Clamp(column + columns - 1, column, XLHelper.MaxColumnNumber);
+        if (s.Range(row, column, y, x).CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula && Info(c).Missing).Any()) Forget();
+        _changes.Add(new(s, row, column, y, x)); _edited = true; _settled = false;
+    }
+    /// <summary>ClosedXML fails when it is to move or replace a formula it follows and whose sheet does not exist. A sheet that comes and goes makes it follow none and treat all as outdated until the next calculation.</summary>
+    void Forget() => Spare().Delete();
     public void Changed(IXLRangeBase r, bool formulas = true) { var a = r.RangeAddress; Changed(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.RowSpan, a.ColumnSpan); if (formulas) FormulasChanged(); }
     public void FormulasChanged() { _formulas = null; _settled = false; }
     /// <summary>Call it after sorting, which swaps cells without telling the formulas over them.</summary>
@@ -127,7 +135,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For actions that hide or show rows. ClosedXML does not notice that at all.</summary>
     public void RowsChanged() { foreach (var c in Formulas().Where(c => Info(c).Rows).ToList()) { Changed(c.Worksheet, c.Address.RowNumber, c.Address.ColumnNumber); Touch(c); } }
     /// <summary>For actions that move cells or change sheets. ClosedXML then treats all formulas as outdated.</summary>
-    public void Moved() { FormulasChanged(); _infos.Clear(); _edited = true; }
+    public void Moved() { if (_infos.Values.Any(i => i.Missing)) Forget(); FormulasChanged(); _infos.Clear(); _edited = true; }
     /// <summary>For actions that insert or delete cells. ClosedXML keeps only the cell references of a name and stops halfway at a name without any, so such names wait as formulas on a sheet of their own, where their references move along.</summary>
     public void Shift(Action a)
     {
