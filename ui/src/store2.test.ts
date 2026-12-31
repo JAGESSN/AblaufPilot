@@ -163,3 +163,10 @@ test('a run that ends while the page starts is not shown as running', async () =
   const ready = start({ flow: 'A', at: '08:00:00.000' }); event('run', { state: 'finished', flow: 'A', ok: true, ms: 1, at: '' }); go(); await ready;
   expect(get().run).toBeNull();
 });
+
+test('a flow that calls itself keeps doing so under its new name', async () => {
+  set({ defs: { ...defs, run: def('step', [{ name: 'flow', type: 'flow' }]) } });
+  file('Alt', [s('r', 'run', { flow: ' alt' }), s('q', 'run', { flow: 'Anderer' })]); await S.openFlow('Alt'); S.editStep('q', x => ({ ...x, disabled: true }));
+  await S.renameFlow('Alt', 'Neu'); S.editStep('q', x => ({ ...x, params: { flow: 'Dritter' } })); expect(main().map(x => x.params.flow)).toEqual(['Neu', 'Dritter']);
+  S.undo(); S.undo(); expect(main().map(x => x.params.flow)).toEqual(['Neu', 'Anderer']);
+});
