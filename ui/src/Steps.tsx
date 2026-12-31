@@ -2,7 +2,7 @@ import { ChevronRight, CirclePlay, ClipboardCopy, ClipboardPaste, CopyPlus, Eye,
 import { memo, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { press } from './drag';
 import { addAction, deleteSteps, duplicateSteps, edit, moveSteps, nudge, paste, reveal, secs, shapeOf, start, stepsOf, t, toast, toggleBreak, toggleSteps, tx, useStore, veil } from './store';
-import { all, holds, insert, isActive, isBranch, newId, rows, span, type Row } from './tree';
+import { all, find, holds, insert, isActive, isBranch, newId, rows, span, type Row } from './tree';
 import type { ActionDef, Step } from './types';
 import { ActionIcon, menuAt } from './ui';
 
@@ -69,7 +69,13 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
   );
 });
 
-function fold(id: string) { const closed = new Set(useStore.getState().closed); if (!closed.delete(id)) closed.add(id); set({ closed }); }
+function fold(id: string) {
+  const s = useStore.getState(), closed = new Set(s.closed);
+  if (closed.delete(id)) return set({ closed });
+  // What is hidden stays not selected, otherwise Del would remove something out of sight.
+  const inner = new Set(all(find(stepsOf(s), id)?.step.children ?? []).map(x => x.id));
+  set({ closed: closed.add(id), ...(s.sel.some(i => inner.has(i)) && { sel: [...new Set(s.sel.map(i => (inner.has(i) ? id : i)))] }) });
+}
 
 function stepMenu(id: string) {
   const s = useStore.getState(), off = s.sel.every(i => all(stepsOf(s)).find(x => x.id === i)?.disabled);
