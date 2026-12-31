@@ -62,6 +62,53 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value==SUMME(A1;A2)", "cell=B1").Err("continue"), S("excel.formula", "range=B1"), S("excel.write", "value=7", "cell=B1"), S("excel.write", "value=6", "cell=A1"), S("excel.read", "range=A2"));
         Assert.Equal("", _l["CellFormula"]); Assert.Equal(12d, _l.Vars["ExcelData"]); Assert.Contains("keine gültige Formel", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value==SUMME(A1;A2)", "cell=B1")));
     }
+    // XLOOKUP is a function ClosedXML cannot calculate. IFERROR would hide that and give a wrong 0.
+    void LookupBook() => Book(("A1", 1, null), ("A2", 2, null), ("B1", 10, null), ("B2", 20, null), ("C1", "=XLOOKUP(2,A1:A2,B1:B2)", 20d), ("D1", "=IFERROR(C1*2,0)", 40d), ("E1", 5, null), ("F1", "=E1+1", 6d));
+    string SheetXml(string file) { using var z = ZipFile.OpenRead(_l.At(file)); using var r = new StreamReader(z.Entries.Single(e => e.FullName == "xl/worksheets/sheet1.xml").Open()); return r.ReadToEnd(); }
+    [Fact] public async Task Excel_results_of_unknown_functions_are_kept_while_they_are_valid()
+    {
+        LookupBook();
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=7", "cell=E1"), S("excel.resize"), S("excel.read", "range=C1:F1"), S("excel.save", "file=b.xlsx"), S("excel.read", "range=C1:F1").To("ExcelData", "Danach"), S("excel.close"),
+            S("excel.open", "file=b.xlsx"), S("excel.read", "range=C1:F1").To("ExcelData", "Neu"), S("excel.formula", "range=C1"));
+        foreach (var v in new[] { "ExcelData", "Danach", "Neu" }) Assert.Equal([20d, 40d, 7d, 8d], ((Table)_l.Vars[v]!).Rows[0]);
+        Assert.Contains("XLOOKUP", _l["CellFormula"]); Assert.Contains("<x:v>40</x:v>", SheetXml("b.xlsx"));
+    }
+    [Theory] [InlineData("excel.write", "value=5", "cell=A1")] [InlineData("excel.insertRow", "row=2")] [InlineData("excel.deleteRow", "row=2")] [InlineData("excel.addSheet", "name=Neu", "at=start")] public async Task Excel_results_that_cannot_be_renewed_are_an_error(string action, params string[] p)
+    {
+        LookupBook();
+        Step[] change = [S("excel.open", "file=a.xlsx"), S(action, p), S("excel.setSheet", "sheet=S"), S("excel.resize"), S("excel.write", "value=8", "cell=E1")];
+        foreach (var cell in new[] { "C1", "D1" })
+            foreach (var more in new Step[][] { [], [S("excel.save", "file=b.xlsx")], [S("excel.save", "file=b.xlsx"), S("excel.close"), S("excel.open", "file=b.xlsx", "sheet=S")] })
+            {
+                await _l.Ok([.. change, .. more, S("excel.read", "range=F1")]); Assert.Equal(9d, _l.Vars["ExcelData"]);
+                var e = await _l.Fails([.. change, .. more, S("excel.read", "range=" + cell)]); Assert.Contains(cell == "C1" ? "XLOOKUP" : "D1", e); Assert.Contains("in Excel", e);
+                Assert.Contains("in Excel", await _l.Fails([.. change, .. more, S("excel.read", "range=" + cell, "text=true")]));
+            }
+        using var z = ZipFile.OpenRead(_l.At("b.xlsx")); foreach (var x in z.Entries.Where(x => x.FullName.StartsWith("xl/worksheets/sheet"))) { using var r = new StreamReader(x.Open()); Assert.DoesNotContain("#NAME?", r.ReadToEnd()); }
+    }
+    [Fact] public async Task Excel_formulas_with_unknown_functions_can_still_be_written_and_searched_around()
+    {
+        LookupBook(); Assert.Contains("XLOOKUP", await _l.Fails(S("excel.open", "mode=new"), S("excel.write", "value==XLOOKUP(1,A1:A2,B1:B2)", "cell=C1"), S("excel.read", "range=C1")));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1"), S("excel.find", "find=10", "whole=true", "replace=true", "with=%11%"), S("excel.read", "range=B1")); Assert.Equal("B1", _l["Cells"]); Assert.Equal(11d, _l.Vars["ExcelData"]);
+        Assert.Contains("in Excel", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1"), S("excel.find", "find=10")));
+    }
+    [Fact] public async Task Excel_saves_results_but_not_the_current_date()
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=2", "cell=A1"), S("excel.write", "value==A1*21", "cell=A2"), S("excel.write", "value==TODAY()", "cell=A3"), S("excel.save", "file=b.xlsx"), S("excel.close"), S("excel.open", "file=b.xlsx"), S("excel.read", "range=A3"));
+        Assert.Matches("A1\\*21</x:f><x:v>42</x:v>", SheetXml("b.xlsx")); Assert.Matches("TODAY\\(\\)</x:f></x:c>", SheetXml("b.xlsx")); Assert.Equal(DateTime.Today.ToOADate(), _l.Vars["ExcelData"]);
+    }
+    [Theory] [InlineData("=_xlfn.XLOOKUP(2,A1:A2,B1:B2)")] [InlineData("=_xlfn.LAMBDA(_xlpm.x,_xlpm.x+A1)(19)")] [InlineData("=_xlfn._xlws.FILTER(A1:A2,B1:B2)")] [InlineData("=C1+[1]Tabelle1!A1")] public async Task Excel_formulas_of_newer_versions_do_not_disturb_others(string formula)
+    {
+        Book(("A1", 1, null), ("B1", "=A1+1", 2d), ("C1", "=1", 20d));
+        using (var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At("a.xlsx"), true))
+            d.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>().Single(c => c.CellReference == "C1").CellFormula!.Text = formula[1..];
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1:C1"), S("excel.save", "file=b.xlsx"), S("excel.open", "file=b.xlsx"), S("excel.read", "range=A1:C1").To("ExcelData", "Neu"));
+        foreach (var v in new[] { "ExcelData", "Neu" }) Assert.Equal([1d, 2d, 20d], ((Table)_l.Vars[v]!).Rows[0]);
+        Step[] change = [S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1")];
+        Assert.Contains("C1", await _l.Fails([.. change, S("excel.write", "value=3", "cell=D1"), .. formula.Contains("LAMBDA") ? Array.Empty<Step>() : [S("excel.deleteRow", "row=9")], S("excel.read", "range=C1")]));
+        if (!formula.Contains("LAMBDA")) { await _l.Ok([.. change, S("excel.read", "range=B1")]); Assert.Equal(6d, _l.Vars["ExcelData"]); }
+        else Assert.Contains("in Excel", await _l.Fails([.. change, S("excel.read", "range=B1")]));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

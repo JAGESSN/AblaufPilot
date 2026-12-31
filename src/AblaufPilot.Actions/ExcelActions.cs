@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Packaging;
+using Xl = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace AblaufPilot.Actions;
 
@@ -17,7 +19,8 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
 
     /// <summary>Set by actions that change cells, for the formulas ClosedXML does not follow.</summary>
     public bool Changed { get; set; }
-    bool _tracked, _blind;
+    bool _tracked, _blind, _lost;
+    readonly Dictionary<string, bool> _unknown = new(StringComparer.OrdinalIgnoreCase);
     List<IXLCell> Formulas => [.. wb.Worksheets.SelectMany(s => s.CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula))];
     /// <summary>ClosedXML knows no dependencies for table references, sheet ranges and references made at run time.</summary>
     static readonly Regex Blind = new(@"\w\[|\b(INDIRECT|OFFSET)\(|:[\w.]+!|:[^'!]*'!", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -28,10 +31,56 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         var all = Formulas;
         if (all.Count == 0) return;
         if (!_tracked) Track(all);
-        else if (Changed) foreach (var c in all.Where(c => Blind.IsMatch(c.FormulaA1))) Touch(c);
-        (_blind, Changed) = (all.Any(c => Blind.IsMatch(c.FormulaA1)), false);
-        // Reading one outdated cell calculates the whole workbook.
-        if (all.FirstOrDefault(c => c.NeedsRecalculation) is { } old) Run(old);
+        else if (Changed) foreach (var c in all.Where(c => _lost || Blind.IsMatch(c.FormulaA1))) Touch(c);
+        (_blind, Changed) = (_lost || all.Any(c => Blind.IsMatch(c.FormulaA1)), false);
+        // Reading one outdated cell calculates the whole workbook. After an error the next attempt goes on behind the failed cell.
+        var old = all.Where(c => c.NeedsRecalculation).ToList();
+        for (var i = 0; i <= old.Count && !_lost && old.FirstOrDefault(c => c.NeedsRecalculation) is { } o; i++) Run(o);
+        // Formulas that cannot be calculated stay outdated together with their dependents, otherwise #NAME? would pass for a result.
+        foreach (var c in old.Where(c => c.NeedsRecalculation || c.CachedValue.IsError && c.CachedValue.GetError() == XLError.NameNotRecognized || Unknown(c).Any()).ToList()) Touch(c);
+    }
+    /// <summary>Functions ClosedXML cannot calculate, and tables on other sheets, which it looks up on the wrong one.</summary>
+    IEnumerable<string> Unknown(IXLCell c)
+    {
+        var f = Regex.Replace(c.FormulaA1, "\"[^\"]*\"|'[^']*'", "");
+        foreach (Match m in Regex.Matches(f, @"([\p{L}_][\w.]*)\("))
+        {
+            var n = m.Groups[1].Value;
+            if (!_unknown.TryGetValue(n, out var u))
+            {
+                try { u = c.Worksheet.Evaluate(n + "()") is { IsError: true } v && v.GetError() == XLError.NameNotRecognized; } catch (Exception e) when (e is not OutOfMemoryException) { } // known, only the arguments are missing
+                _unknown[n] = u;
+            }
+            if (u) yield return Regex.Replace(n, @"^(_xlfn\.|_xlws\.)+", "");
+        }
+        foreach (Match m in Regex.Matches(f, @"([\p{L}_][\w.]*)\[")) if (!c.Worksheet.Tables.Any(t => t.Name.Equals(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase))) yield return m.Groups[1].Value;
+    }
+    /// <summary>Throws when one of the cells has no valid result.</summary>
+    public void Need(IEnumerable<IXLCell> cells)
+    {
+        if (cells.FirstOrDefault(c => c.NeedsRecalculation) is not { } c) return;
+        var why = string.Join(", ", Unknown(c).Distinct()) is { Length: > 0 } u ? $" ({u})" : "";
+        throw new FlowException(L.T($"Die Formel in {c.Address} lässt sich hier nicht berechnen{why}, und ein gültiges gespeichertes Ergebnis gibt es nicht. Bitte die Mappe einmal in Excel öffnen und speichern.", $"The formula in {c.Address} cannot be calculated here{why}, and there is no valid stored result. Please open and save the workbook in Excel once."));
+    }
+    /// <summary>For library calls that calculate on their own: what cannot be calculated is outdated again afterwards. Returns these cells.</summary>
+    public List<IXLCell> Keep(Action a)
+    {
+        Calc(); var open = Formulas.Where(c => c.NeedsRecalculation).ToList();
+        try { a(); } finally { foreach (var c in open) Touch(c); }
+        return open;
+    }
+    public void Save(string f)
+    {
+        var all = Formulas; if (all.Count > 0) wb.FullCalculationOnLoad = true;
+        // Without evaluating, ClosedXML writes no results at all. Those that are not valid or change by themselves are taken out again.
+        var drop = Keep(() => wb.SaveAs(f, false, true)).Concat(all.Where(c => Regex.IsMatch(c.FormulaA1, @"\b(TODAY|NOW|RAND|RANDBETWEEN)\(", RegexOptions.IgnoreCase))).ToLookup(c => c.Worksheet.Name, c => c.Address.ToString());
+        if (drop.Count == 0) return;
+        using var d = SpreadsheetDocument.Open(f, true); var book = d.WorkbookPart!;
+        foreach (var s in book.Workbook!.Descendants<Xl.Sheet>().Where(s => drop.Contains(s.Name!.Value!)))
+        {
+            var cells = drop[s.Name!.Value!].ToHashSet();
+            foreach (var c in ((WorksheetPart)book.GetPartById(s.Id!.Value!)).Worksheet!.Descendants<Xl.Cell>().Where(c => cells.Contains(c.CellReference!.Value!))) { c.CellValue = null; c.DataType = null; }
+        }
     }
     /// <summary>Call before reading. A single outdated cell is noticed while reading, only blind formulas are not.</summary>
     public void Refresh() { if (Changed && _blind) Calc(); }
@@ -42,10 +91,12 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         var old = all.Where(c => c.NeedsRecalculation).ToList();
         var s = all[0].Worksheet; var far = s.Cell(XLHelper.MaxRowNumber, Math.Min((s.LastColumnUsed(XLCellsUsedOptions.All)?.ColumnNumber() ?? 0) + 1, XLHelper.MaxColumnNumber));
         far.FormulaA1 = "0"; Run(far); far.Clear(XLClearOptions.Contents);
+        if (_lost && Changed) old = all;
         foreach (var c in old) Touch(c);
         _tracked = true;
     }
-    static void Run(IXLCell c) { try { _ = c.Value; } catch (Exception e) when (e is not OutOfMemoryException) { } }
+    /// <summary>One formula ClosedXML cannot even parse stops it from following any.</summary>
+    void Run(IXLCell c) { try { _ = c.Value; } catch (Exception e) when (e is not OutOfMemoryException) { _lost |= e.GetType().Name.Contains("Pars"); } }
     /// <summary>Marks a formula and everything that depends on it as outdated. Inserting no data changes nothing but tells the dependents.</summary>
     static void Touch(IXLCell c) { c.InvalidateFormula(); c.InsertData(Array.Empty<object[]>()); }
 }
@@ -97,7 +148,7 @@ static class ExcelActions
     }
     static object? Read(ExcelRef x, IXLCell c, bool text)
     {
-        if (c.NeedsRecalculation) x.Calc();
+        if (c.NeedsRecalculation) { x.Calc(); x.Need([c]); }
         if (text) return c.GetFormattedString();
         var v = c.CachedValue;
         // A calculated date is a plain number, while a stored one is a date.
@@ -181,7 +232,7 @@ static class ExcelActions
         {
             if (f.Length == 0) throw new FlowException(L.T("Die Mappe ist neu und braucht einen Dateinamen.", "The workbook is new and needs a file name."));
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-            try { x.Book.SaveAs(f); } catch (IOException e) { throw new FlowException(L.T($"„{f}“ ist gesperrt. Ist die Datei in Excel geöffnet?", $"\"{f}\" is locked. Is the file open in Excel?"), e); }
+            try { x.Save(f); } catch (IOException e) { throw new FlowException(L.T($"„{f}“ ist gesperrt. Ist die Datei in Excel geöffnet?", $"\"{f}\" is locked. Is the file open in Excel?"), e); }
             x.FilePath = f;
         }
         g.Add("save", "Excel speichern", "Save Excel").E().P("file", "save", "Speichern unter (leer = gleiche Datei)", "Save as (empty = same file)").Do(c => Save(X(c), c.Text("file").Length > 0 ? c.Path("file") : X(c).FilePath));
@@ -273,9 +324,11 @@ static class ExcelActions
         });
         g.Add("find", "In Excel suchen oder ersetzen", "Find and replace cells").E().Text("find", "Suchen nach", "Text to find", true).Bool("whole", "Ganze Zelle", "Whole cell").Bool("matchCase", "Groß-/Kleinschreibung beachten", "Match case").Bool("replace", "Ersetzen", "Replace").Text("with", "Ersetzen durch", "Replace with", when: "replace=true").RangeOption(req: false).Out("Cells", "Gefundene Zellen", "Cells found").Do(c =>
         {
-            var f = c.Text("find"); var cmp = c.Bool("matchCase") ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; var hits = new List<object?>(); var x = X(c); x.Refresh();
+            var f = c.Text("find"); var cmp = c.Bool("matchCase") ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; var hits = new List<object?>(); var x = X(c); x.Calc(); var cells = Rng(c).CellsUsed().ToList();
+            if (!c.Bool("replace")) x.Need(cells);
+            else if (cells.RemoveAll(cell => cell.NeedsRecalculation) is > 0 and var skipped) c.Log(L.T($"{skipped} Formeln lassen sich hier nicht berechnen und wurden nicht durchsucht.", $"{skipped} formulas cannot be calculated here and were not searched."), "warn");
             // Everything is read before the first replacement, which can outdate formulas further down.
-            foreach (var (cell, v) in Rng(c).CellsUsed().Select(cell => (cell, Read(x, cell, false))).ToList())
+            foreach (var (cell, v) in cells.Select(cell => (cell, Read(x, cell, false))).ToList())
             {
                 var t = Val.ToText(v);
                 if (c.Bool("whole") ? !t.Equals(f, cmp) : !t.Contains(f, cmp)) continue;
@@ -294,11 +347,12 @@ static class ExcelActions
         {
             var x = Data(c); Edit(c).Calc();
             if (c.Bool("header")) { if (x.RowCount() < 3) return; x = X(c).Sheet.Range(x.Cell(2, 1), x.LastCell()); }
+            X(c).Need(x.Column(c.Int("column")).Cells());
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending); Edit(c);
         });
         g.Add("filter", "Zellen in Excel filtern", "Filter cells").E().RangeOption(req: false).Num("column", "Spalte Nr. im Bereich", "Column no. in range", "1").Enum("op", "Vergleich", "Operator", "eq|ist gleich|equals", "ne|ist nicht gleich|does not equal", "gt|ist größer als|is greater than", "lt|ist kleiner als|is less than", "contains|enthält|contains", "starts|beginnt mit|starts with").Text("value", "Wert", "Value", true).Do(c =>
         {
-            X(c).Calc();
+            X(c).Calc(); X(c).Need(Data(c).Column(c.Int("column")).Cells());
             var f = Rng(c).SetAutoFilter().Column(c.Int("column")); var t = c.Text("value"); var num = Val.TryNum(t, out var n);
             switch (c.Text("op"))
             {
@@ -322,8 +376,8 @@ static class ExcelActions
         g.Add("resize", "Spalten oder Zeilen anpassen", "Resize columns or rows").E().Enum("what", "Anpassen", "Resize", "columns|Spalten|Columns", "rows|Zeilen|Rows").Num("size", "Größe (leer = automatisch)", "Size (empty = automatic)", req: false).RangeOption(req: false).Do(c =>
         {
             var s = X(c).Sheet; var a = Rng(c).RangeAddress; var z = c.NumOr("size");
-            if (c.Text("what") == "columns") { var k = s.Columns(a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber); if (z is { } w) k.Width = w; else k.AdjustToContents(); }
-            else { var k = s.Rows(a.FirstAddress.RowNumber, a.LastAddress.RowNumber); if (z is { } h) k.Height = h; else k.AdjustToContents(); }
+            if (c.Text("what") == "columns") { var k = s.Columns(a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber); if (z is { } w) k.Width = w; else X(c).Keep(() => k.AdjustToContents()); }
+            else { var k = s.Rows(a.FirstAddress.RowNumber, a.LastAddress.RowNumber); if (z is { } h) k.Height = h; else X(c).Keep(() => k.AdjustToContents()); }
         });
         g.Add("macro", "Excel-Makro ausführen (braucht Excel)", "Run Excel macro (needs Excel)").P("file", "file", "Datei (.xlsm)", "File (.xlsm)", true).Text("macro", "Makro", "Macro", true).Multi("args", "Argumente (eines je Zeile)", "Arguments (one per line)").Bool("save", "Danach speichern", "Save afterwards", true).Out("MacroResult", "Rückgabe", "Return value").Do(async c =>
         {
