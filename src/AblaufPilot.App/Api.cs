@@ -92,7 +92,17 @@ public sealed class Api : IAgentDesk, IDisposable
         On("flow.versions", a => store.Versions(S(a, "name")));
         On("flow.restore", a => { lock (Host.Writing) store.Restore(S(a, "name"), S(a, "id")); return true; });
         On("flow.check", a => Validator.Check(Host.Actions, a.GetProperty("flow").Deserialize<Flow>(Paths.Json)!, a.GetProperty("elements").Deserialize<List<UiElement>>(Paths.Json)!));
-        On("flow.rename", a => { Host.Rename(S(a, "name"), S(a, "to").Trim()); Triggers.Renamed(S(a, "name"), S(a, "to").Trim()); return Flows(); });
+        On("flow.rename", a =>
+        {
+            string from = S(a, "name"), to = S(a, "to").Trim();
+            lock (Host.Writing)
+            {
+                // The run keeps looking for elements, files and called flows under the old names.
+                if (Runs.Now is { } run && new Frozen(run.Flow).Uses(from)) throw new FlowException(L.T($"„{run.Flow}“ läuft gerade. „{from}“ lässt sich erst danach umbenennen.", $"\"{run.Flow}\" is running. \"{from}\" can only be renamed afterwards."));
+                Host.Rename(from, to);
+            }
+            Triggers.Renamed(from, to); return Flows();
+        });
         On("flow.duplicate", a =>
         {
             string from = S(a, "name"), to = from + L.T(" Kopie", " copy");

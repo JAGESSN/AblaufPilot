@@ -39,15 +39,23 @@ public sealed class Runs(Action<string, object> send)
             _cts = cts; _gate = new();
         }
         Runner r;
-        try { var f = host.LoadFlow(name); if (f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) name = f.Name; r = new(Host.Actions, f, host, o) { Gate = _gate }; }
+        try
+        {
+            // Nobody renames the flow between loading it and saying that it runs.
+            lock (Host.Writing)
+            {
+                var f = host.LoadFlow(name);
+                if (f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) name = f.Name;
+                r = new(Host.Actions, f, host, o) { Gate = _gate };
+                lock (_l) _now = new(name, Clock());
+            }
+        }
         // Who looked in the meantime saw a run that never began.
         catch { Done(); Changed?.Invoke(false); throw; }
         r.Event += Collect;
         if (watch is not null) r.Event += watch;
         var at = DateTime.Now;
-        var now = new Going(name, Clock());
-        lock (_l) _now = now;
-        send("run", new { state = "started", flow = name, at = now.At });
+        send("run", new { state = "started", flow = name, at = Clock() });
         Changed?.Invoke(true);
         var run = Task.Run(async () =>
         {

@@ -45,4 +45,17 @@ public sealed class UiFixTests : IDisposable
             Assert.False((await Ask(api, "init", new { })).GetProperty("result").TryGetProperty("run", out var none) && none.ValueKind != JsonValueKind.Null);
         }, new Trigger { Id = "s", Flow = "lang", Kind = "start" });
     }
+    [Fact] public Task A_running_flow_and_what_it_calls_keep_their_names()
+    {
+        Save("Lang", S("flow.wait", "seconds=60"), S("flow.runFlow", "flow=kind")); Save("Kind", S("flow.log", "text=x")); Save("Frei", S("flow.log", "text=x"));
+        return Desk(async api =>
+        {
+            api.Runs.Start("Lang", new());
+            foreach (var n in new[] { "LANG", "Kind" }) Assert.Contains("„Lang“ läuft", (await Ask(api, "flow.rename", new { name = n, to = "Neu" })).GetProperty("error").GetString());
+            Assert.True(Host.Store.Exists("Lang") && Host.Store.Exists("Kind") && !Host.Store.Exists("Neu"));
+            Assert.True((await Ask(api, "flow.rename", new { name = "Frei", to = "Neu" })).TryGetProperty("result", out _));
+            api.Runs.Stop(); Assert.True(await Until(() => !api.Runs.Busy));
+            Assert.True((await Ask(api, "flow.rename", new { name = "Lang", to = "Kurz" })).TryGetProperty("result", out _));
+        });
+    }
 }
