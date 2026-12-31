@@ -6,9 +6,9 @@ static class VariableActions
 {
     static string Name(Ctx c, string p) => c.Template(p).Trim().Trim('%');
     static T Var<T>(Ctx c, string p, string de, string en) where T : class => c.Runner.TryGet(Name(c, p), out var v) && v is T t ? t
-        : throw new FlowException(L.T($"„{Name(c, p)}“ ist keine {de}.", $"\"{Name(c, p)}\" is not a {en}."));
-    static List<object?> ListVar(Ctx c) => Var<List<object?>>(c, "list", "Liste", "list");
-    static Table TableVar(Ctx c) => Var<Table>(c, "table", "Tabelle", "table");
+        : throw new FlowException(L.T($"„{Name(c, p)}“ ist {de}.", $"\"{Name(c, p)}\" is not {en}."));
+    static List<object?> ListVar(Ctx c) => Var<List<object?>>(c, "list", "keine Liste", "a list");
+    static Table TableVar(Ctx c) => Var<Table>(c, "table", "keine Tabelle", "a table");
     /// <summary>Re-publishes a value that was changed in place, so the variables pane updates.</summary>
     static void Touch(Ctx c, string p, object v) => c.Runner.Set(Name(c, p), v);
     static readonly IEqualityComparer<object?> Same = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b), Val.Hash);
@@ -31,7 +31,7 @@ static class VariableActions
         j.Add("parse", "JSON in Objekt umwandeln", "Convert JSON to object").Multi("json", "JSON", "JSON", true).Out("JsonObject", "Objekt", "Object").Do(c => c.Out("JsonObject", Val.ParseJson(c.Text("json"))));
         j.Add("write", "Objekt in JSON umwandeln", "Convert object to JSON").Text("value", "Objekt", "Object", true).Bool("indent", "Eingerückt", "Indented").Out("Json", "JSON", "JSON").Do(c => c.Out("Json", Val.ToJson(Val.Bare(c.Value("value")), c.Bool("indent"))));
         j.Add("setField", "Feld im Objekt setzen", "Set object field").P("object", "variable", "Objekt", "Object", true).Text("field", "Feld", "Field", true).Text("value", "Wert", "Value")
-            .Do(c => { var o = c.Runner.TryGet(Name(c, "object"), out var v) && v is Obj x ? x : new Obj(); o[c.Text("field")] = Val.Copy(c.Value("value")); Touch(c, "object", o); });
+            .Do(c => { var o = c.Runner.TryGet(Name(c, "object"), out var v) && v is not (null or "") ? Var<Obj>(c, "object", "kein Objekt", "an object") : new Obj(); o[c.Text("field")] = Val.Copy(c.Value("value")); Touch(c, "object", o); });
 
         Lists(r.Group("list", "Listen", "Lists", "list"));
         Tables(r.Group("table", "Datentabellen", "Data tables", "table"));

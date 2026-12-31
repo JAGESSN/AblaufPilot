@@ -249,4 +249,13 @@ public sealed class KernFixTests : IDisposable
         var s = where == "if.switch" ? S(where, "value=a").With(S("if.case", "op=matches", "value=(%Wort%").With(body)) : S(where, "left=a", "op=matches", "right=(%Wort%").With(body);
         var r = await _l.Try(Pins(s)); Assert.Contains("••••••", r.Error); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("4711"));
     }
+    // ---- objects
+    [Theory] [InlineData("%['a', 'b']%")] [InlineData("{\"a\":1}")] [InlineData("%{^['a','b'],[1,2]}[0]%")] public async Task Setting_a_field_never_throws_other_data_away(string value)
+    {
+        var e = await _l.Fails(S("var.set", "name=O", "value=" + value), S("json.setField", "object=O", "field=b", "value=9")); Assert.Contains("„O“ ist kein Objekt", e); Assert.IsNotType<Obj>(_l.Vars["O"]);
+    }
+    [Fact] public async Task Setting_a_field_still_begins_a_new_object()
+    {
+        await _l.Ok(S("var.set", "name=Leer", "value="), S("json.setField", "object=Leer", "field=a", "value=1"), S("json.setField", "object=Neu", "field=a", "value=1"), S("json.setField", "object=Neu", "field=b", "value=2")); Assert.Equal("{\"a\":\"1\"}{\"a\":\"1\",\"b\":\"2\"}", _l["Leer"] + _l["Neu"]);
+    }
 }
