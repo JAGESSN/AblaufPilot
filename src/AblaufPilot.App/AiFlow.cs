@@ -796,7 +796,7 @@ public static partial class AiFlow
             catch (FlowException) when (i < rounds || best is not null) { wrong = ["The answer was not complete JSON. Write it again, shorter."]; }
             if (a is not null && wrong.Count < least) { best = a; least = wrong.Count; }
             if (wrong.Count == 0) return best!;
-            if (i >= rounds) return remark.Length == 0 || best!.Notes.Count > 0 ? best! : best with { Notes = [L.T("Ganz sicher ist sich der Assistent hier nicht. Geh die markierten Schritte vor dem Start genau durch.", "The assistant is not quite sure about this one. Go through the marked steps carefully before you run it.")] };
+            if (i >= rounds) return best!.Notes.Count > 0 ? best! : best with { Notes = [L.T("Ganz sicher ist sich der Assistent hier nicht. Geh die markierten Schritte vor dem Start genau durch.", "The assistant is not quite sure about this one. Go through the marked steps carefully before you run it.")] };
             stage("repair");
             // Only the last attempt stays, a small context has no room for a history.
             turns = [turns[0], new("assistant", text), new("user", "The program found these mistakes:\n" + string.Join("\n", wrong.Distinct().Take(10).Select(w => "- " + w)) + "\n" + remark.TrimStart() + (remark.Length > 0 ? " " : "") + "Write the whole corrected JSON again. " + (text == last ? "Your last two answers were the same and both wrong, so do it in another way." : "Change nothing else."))]; last = text;

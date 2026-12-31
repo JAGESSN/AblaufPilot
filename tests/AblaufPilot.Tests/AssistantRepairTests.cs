@@ -342,4 +342,12 @@ public class AssistantRepairTests
         Assert.Contains(Wrong(@"Kopiere alles nach D:\Z", S("a", "folder.files", @"folder=D:\Z"), S("b", "file.copy", @"source=%Files%|target=D:\Z")), w => w.Contains("same folder"));
         Assert.DoesNotContain(Wrong(@"Undo the message and write a line to C:\d.txt instead", S("a", "file.write", @"file=C:\d.txt|text=x")), w => w.Contains("Nothing shows"));
     }
+
+    [Fact]
+    public async Task What_could_not_be_cleared_up_is_said()
+    {
+        AiChat chat = (_, _, schema, _) => Task.FromResult(schema["properties"]!["steps"]!["items"]!["type"]?.ToString() == "string" ? """{"steps":["copy the file"]}""" : """{"steps":[{"action":"file.copy","params":{"source":"C:\\a.txt","target":"D:\\Z"}}],"text":"ok"}""");
+        Assert.NotEmpty((await AiFlow.Small(chat, @"Kopiere C:\a.txt nach D:\Z und C:\b.txt nach E:\Y", "", [], [], _ => { }, default)).Notes);
+        Assert.Empty((await AiFlow.Small(chat, @"Kopiere C:\a.txt nach D:\Z", "", [], [], _ => { }, default)).Notes);
+    }
 }
