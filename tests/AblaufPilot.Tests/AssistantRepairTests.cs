@@ -424,4 +424,10 @@ public class AssistantRepairTests
     [Fact]
     public void The_first_of_a_sorted_list_is_taken() =>
         Assert.Contains("var.set{name=N|value=%Files[0]%} file.copy", Show(AiFlow.Read("""{"steps":[{"action":"folder.files","params":{"folder":"C:\\E","sort":"modified","desc":"true"}},{"action":"loop.foreach","params":{"list":"%Files%"},"steps":[{"action":"var.set","params":{"name":"N","value":"%CurrentItem%"}}]},{"action":"file.copy","params":{"source":"%N%","target":"C:\\L"}}],"text":""}""", [], [], true, @"Copy the newest file from C:\E to C:\L").Answer.Steps));
+
+    [Theory]
+    [InlineData("Change the message to All done and wait 1 second before it", "a flow.wait b")]
+    [InlineData("Change the message to All done and wait 1 second after it", "a b flow.wait")]
+    public void Waiting_before_something_is_not_the_last_step(string wish, string order) =>
+        Assert.Equal(order, Order(Change(Open(S("a", "flow.log", "text=x"), S("b", "dialog.message", "text=Kopiert")), wish, """{"do":"change","step":2,"params":{"text":"All done"}},{"do":"insert","place":"after","step":2,"steps":[{"action":"flow.wait","params":{"seconds":"1"}}]}""").Steps));
 }

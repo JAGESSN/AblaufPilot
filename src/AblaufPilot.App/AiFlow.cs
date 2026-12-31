@@ -521,6 +521,8 @@ public static partial class AiFlow
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "loop.foreach" && s.Children is [{ Action: "var.set" } take] && take.Params.GetValueOrDefault("value") == "%" + Sets(s).First() + "%").ToList())
             if (Bare(s.Params.GetValueOrDefault("list")) is { Length: > 0 } list && All(steps).TakeWhile(x => x != s).LastOrDefault(x => Sets(x).Contains(list, StringComparer.OrdinalIgnoreCase)) is { Action: "folder.files" } sorted && sorted.Params.GetValueOrDefault("desc") == "true")
             { var row = ListWith(steps, s)!; s.Children![0].Params["value"] = "%" + list + "[0]%"; row[row.IndexOf(s)] = s.Children[0]; }
+        // Waiting as the very last step helps nobody who said "before it".
+        if (steps is [.., { } goal, { Action: "flow.wait" } pause] && New(pause) && !New(goal) && Regex.IsMatch(wish, @"\b(wait|pause)\w*\b[^.;]*\bbefore (it|that|this)\b|\b(warte|pause)\w*\b[^.;]*\b(davor|vorher)\b|\b(davor|vorher)\b[^.;]*\b(warte|pause)", RegexOptions.IgnoreCase) && Host.Actions.Find(goal.Action)?.Shape is not (Shape.Else or Shape.ElseIf)) { steps.Remove(pause); steps.Insert(steps.Count - 1, pause); }
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))
