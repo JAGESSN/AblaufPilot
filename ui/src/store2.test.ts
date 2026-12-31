@@ -63,3 +63,26 @@ test('next to a collapsed If the line shows where the step lands', async () => {
   expect(aim(39, 'else')).toMatchObject({ y: 40, loc: { parent: null, index: 1 } });
   file('A', [s('i', 'if'), s('e', 'else')]); S.useStore.setState({ doc: files.A, closed: new Set(['i', 'e']) }); expect(aim(39)).toMatchObject({ y: 80, loc: { parent: null, index: 2 } });
 });
+
+const SW = () => [s('w', 'sw', {}, [s('c', 'cs', {}, [s('p')]), s('d', 'cs')]), s('z')];
+const clip = (...steps: object[]) => JSON.stringify({ ablaufpilot: 1, steps, elements: [] });
+/** New ids are random, so only the actions are compared. */
+const acts = (l = main()): string => l.map(x => (x.id.length === 1 ? x.id : x.action) + (x.children?.length ? '(' + acts(x.children) + ')' : '')).join(' ');
+test('pasted and recorded steps go into the selected case or behind the switch', async () => {
+  file('A', SW()); await S.openFlow('A');
+  set({ sel: ['c'], closed: new Set(['c']) }); S.paste(clip({ action: 'x' }, { action: 'if' })); expect(acts()).toBe('w(c(x if p) d) z'); expect(get().closed.has('c')).toBe(false); S.undo();
+  set({ sel: ['w'] }); S.paste(clip({ action: 'x' })); expect(acts()).toBe('w(c(p) d) x z'); S.undo();
+  say.record = { steps: [s('n1')], elements: [] }; set({ sel: ['d'] }); await S.record('desktop'); expect(acts()).toBe('w(c(p) d(x)) z'); S.undo();
+  set({ sel: ['c'] }); S.paste(clip({ action: 'cs' })); expect(acts()).toBe('w(c(p) cs d) z'); S.undo();
+  set({ sel: ['c'] }); S.duplicateSteps(); expect(acts()).toBe('w(c(p) cs(x) d) z');
+});
+test('only cases are dropped directly into a switch, and the line shows it', async () => {
+  file('A', SW()); await S.openFlow('A');
+  // Rows: w, c, p, end of c, d, hole of d, end of d, end of w, z.
+  expect(aim(39)).toMatchObject({ y: 320, loc: { parent: null, index: 1 } }); expect(aim(39, 'cs')).toMatchObject({ y: 40, loc: { parent: 'w', index: 0 } });
+  expect(aim(159)).toMatchObject({ y: 120, x: 88, loc: { parent: 'c', index: 1 } }); expect(aim(281)).toMatchObject({ y: 220, inside: true, loc: { parent: 'd', index: 0 } });
+  S.moveSteps(['z'], aim(159).loc); expect(acts()).toBe('w(c(p z) d)'); S.undo();
+  S.moveSteps(['z'], { parent: 'w', index: 1 }); expect(acts()).toBe('w(c(p z) d)'); S.undo(); S.moveSteps(['p'], { parent: 'w', index: 0 }); expect(acts()).toBe('w(c d) p z'); S.undo();
+  S.moveSteps(['d'], aim(39, 'cs').loc); expect(acts()).toBe('w(d c(p)) z'); S.undo();
+  S.addAction('x', { parent: 'w', index: 2 }); expect(acts()).toBe('w(c(p) d(x)) z');
+});

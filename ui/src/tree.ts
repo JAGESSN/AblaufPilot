@@ -58,10 +58,19 @@ export function contains(steps: Step[], ids: Set<string>, id: string): boolean {
 
 type ShapeOf = (action: string) => Shape | undefined;
 export const isBranch = (s?: Shape) => s === 'else' || s === 'elseIf';
-/** Nothing may stand between an If and its Else, so a place there moves behind the last branch. */
+const isCase = (s?: Shape) => s === 'case' || s === 'default';
+/**
+ * Nothing may stand between an If and its Else, so a place there moves behind the last branch.
+ * Only cases may stand directly in a switch, so a place there moves into the case before it, or behind the switch when there is none.
+ */
 export function fit(steps: Step[], loc: Loc, first: Step | undefined, shape: ShapeOf): Loc {
-  if (!first || !loc.index || isBranch(shape(first.action))) return loc;
-  const l = loc.parent === null ? steps : find(steps, loc.parent)?.step.children ?? [];
+  if (!first) return loc;
+  const own = shape(first.action), box = loc.parent === null ? null : find(steps, loc.parent), l = box?.step.children ?? (loc.parent === null ? steps : []);
+  if (box && shape(box.step.action) === 'switch' && !isCase(own)) {
+    const c = l.slice(0, loc.index).findLast(x => isCase(shape(x.action)));
+    return c ? { parent: c.id, index: c.children?.length ?? 0 } : fit(steps, { parent: box.loc.parent, index: box.loc.index + 1 }, first, shape);
+  }
+  if (!loc.index || isBranch(own)) return loc;
   let index = loc.index;
   while (isBranch(shape(l[index]?.action ?? ''))) index++;
   return { ...loc, index };
@@ -132,10 +141,10 @@ export function placeFor(steps: Step[], selected: string | undefined, add: Actio
   if (!f) return { parent: null, index: steps.length };
   const sh = shape(f.step.action);
   const branch = add.shape === 'else' || add.shape === 'elseIf';
-  const isCase = add.shape === 'case' || add.shape === 'default';
-  if (isCase && sh === 'switch') return { parent: f.step.id, index: f.step.children?.length ?? 0 };
+  const more = isCase(add.shape);
+  if (more && sh === 'switch') return { parent: f.step.id, index: f.step.children?.length ?? 0 };
   // Only cases may stand directly in a switch.
-  if (holds(sh) && sh !== 'switch' && !(branch && (sh === 'if' || sh === 'elseIf')) && !(isCase && (sh === 'case' || sh === 'default'))) return { parent: f.step.id, index: 0 };
+  if (holds(sh) && sh !== 'switch' && !(branch && (sh === 'if' || sh === 'elseIf')) && !(more && isCase(sh))) return { parent: f.step.id, index: 0 };
   let i = f.loc.index + 1;
   // Nothing may stand between an If and its Else.
   if (!branch) while (['else', 'elseIf'].includes(shape(f.siblings[i]?.action ?? '') ?? '')) i++;

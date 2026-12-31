@@ -226,7 +226,7 @@ function open(ids: string[]) {
   if (closed.size !== s.closed.size) set({ closed });
 }
 const branches = (ids: string[]) => withBranches(stepsOf(get()), new Set(ids), shapeOf);
-export const moveSteps = (ids: string[], to: Loc) => edit(l => move(l, branches(ids), to, shapeOf));
+export function moveSteps(ids: string[], to: Loc) { edit(l => move(l, branches(ids), to, shapeOf)); open(ids); }
 export function deleteSteps(ids = get().sel) {
   if (!ids.length) return;
   const l = stepsOf(get()), gone = branches(ids), f = find(l, ids[0])!;
@@ -299,10 +299,13 @@ function place(steps: Step[], chosen: string[], elements: UiElement[] = [], vari
       if (x.name !== sub) return x;
       const at = after.length ? [...withBranches(x.steps, new Set(after), shapeOf)].map(i => find(x.steps, i)!.loc).filter(l => l.parent === find(x.steps, after[0])!.loc.parent) : [];
       const loc = at.length ? { parent: at[0].parent, index: Math.max(...at.map(l => l.index)) + 1 } : { parent: null, index: x.steps.length };
-      return { ...x, steps: insert(x.steps, fit(x.steps, loc, items[0], shapeOf), items) };
+      const to = fit(x.steps, loc, items[0], shapeOf), into = to.parent !== loc.parent && to.parent && find(x.steps, to.parent)?.loc.parent === loc.parent;
+      // Behind a selected case means into it, at its beginning like a new action.
+      return { ...x, steps: insert(x.steps, into ? { ...to, index: 0 } : to, items) };
     }) },
   }));
   set({ sel: items.map(i => i.id) });
+  open(items.map(i => i.id));
 }
 
 export function insertAnswer(a: AiAnswer) {
