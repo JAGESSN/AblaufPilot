@@ -39,5 +39,13 @@ public sealed class NachFixTests : IDisposable
         var w = System.Diagnostics.Stopwatch.StartNew(); for (var i = 0; i < 2000; i++) Assert.Equal(20_000d, Ev("%len(T)%", ("T", t))); Assert.False((bool)Ev("%isEmpty(T)%", ("T", t))!);
         Assert.True(w.ElapsedMilliseconds < 1500, w.ElapsedMilliseconds + " ms");
     }
+    [Fact] public async Task Values_taken_from_a_secret_stay_secret()
+    {
+        var f = F(S("table.fromCsv", "csv=A;B\nx{PW}y;1\n{PW};2").To("DataTable", "T"), S("table.find", "table=T", "find={PW}", "replace=true", "with=%P%"), S("table.find", "table=T", "find=4711", "replace=false"),
+            S("json.parse", "json={\"a\":\"%P%\"}"), S("table.fromCsv", "csv=A;B\n%P%;1"), S("xml.getValue", "xml=<a><b>%P%</b></a>", "xpath=/a/b"));
+        f.Variables = [Hidden("P", "Geheim4711")]; var r = await _l.Try(f); Assert.True(r.Ok, r.Error);
+        Assert.DoesNotContain(_l.Vars, x => Val.ToText(x.Value).Contains("4711")); Assert.Equal(2, ((Table)_l.Vars["Matches"]!).Rows.Count);
+        Assert.Equal("xGeheim4711y", Val.Raw(((Table)_l.Vars["T"]!).Rows[0][0])); Assert.Equal("Geheim4711", Val.Raw(((Obj)_l.Vars["JsonObject"]!)["a"])); Assert.Equal("Geheim4711", Val.Raw(_l.Vars["XmlElementValue"]));
+    }
     // ----
 }

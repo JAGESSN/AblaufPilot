@@ -151,10 +151,13 @@ static class VariableActions
                 for (var y = 0; y < t.Rows.Count; y++)
                     for (var x = 0; x < t.Columns.Count; x++)
                     {
-                        var s = Val.ToText(t.Rows[y][x]);
+                        var (old, s) = (t.Rows[y][x], Val.Raw(t.Rows[y][x]));
                         if (whole ? !s.Equals(find, cmp) : !s.Contains(find, cmp)) continue;
                         hits.AddRow([(double)y, t.Columns[x]]);
-                        if (rep) t.Rows[y][x] = Val.Replaced(t.Rows[y][x], whole ? c.Value("with") : s.Replace(find, c.Text("with"), cmp));
+                        if (!rep) continue;
+                        var with = c.Value("with");
+                        var now = Val.Replaced(Val.Open(old), whole ? with : s.Replace(find, Val.Raw(with), cmp));
+                        t.Rows[y][x] = !whole && (old is SecretText || Val.HasSecret(with)) ? Val.Seal(now) : now;
                     }
                 if (rep) Touch(c, "table", t);
                 c.Out("Matches", hits);
@@ -177,7 +180,7 @@ static class VariableActions
             t.Rows.Clear(); t.Rows.AddRange(s);
             Touch(c, "table", t);
         });
-        T1("deleteEmpty", "Leere Zeilen löschen", "Delete empty rows").Do(c => { var t = TableVar(c); t.Rows.RemoveAll(x => x.All(v => string.IsNullOrWhiteSpace(Val.ToText(v)))); Touch(c, "table", t); });
+        T1("deleteEmpty", "Leere Zeilen löschen", "Delete empty rows").Do(c => { var t = TableVar(c); t.Rows.RemoveAll(x => x.All(v => string.IsNullOrWhiteSpace(Val.Raw(v)))); Touch(c, "table", t); });
         T1("deleteDuplicates", "Doppelte Zeilen löschen", "Delete duplicate rows").Do(c => { var t = TableVar(c); var seen = new HashSet<string>(); t.Rows.RemoveAll(x => !seen.Add(Val.ToJson(Val.Bare(x)))); Touch(c, "table", t); });
         T1("clear", "Tabelle leeren", "Clear table").Do(c => { var t = TableVar(c); t.Rows.Clear(); Touch(c, "table", t); });
         g.Add("merge", "Tabellen zusammenführen", "Merge tables").Text("first", "Erste Tabelle", "First table", true).Text("second", "Zweite Tabelle", "Second table", true).Out("MergedTable", "Tabelle", "Table").Do(c =>

@@ -494,7 +494,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" || v is string s && Mask(s) != s ? Val.Hide(v, _secrets) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" || v is string s && Mask(s) != s ? Val.Hide(v, _secrets) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : def.Id is "json.parse" or "table.fromCsv" || def.Group == "xml" ? Val.SealAll(v) : v);
     }
     public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, Mask(text), level));
 
