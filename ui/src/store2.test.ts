@@ -205,3 +205,10 @@ test('a password in a step is hidden in lists, a variable is not', () => {
   expect(S.veil('password', 'Geheim1')).toBe('•••'); expect(S.veil('password', 'a%X%')).toBe('•••');
   expect(S.veil('password', '%Kennwort%')).toBe('%Kennwort%'); expect(S.veil('password', '')).toBe(''); expect(S.veil('text', 'Geheim1')).toBe('Geheim1');
 });
+
+test('undoing the rename of a subflow keeps that subflow open', async () => {
+  file('A', [s('a')]); files.A.flow.subflows.push({ name: 'S1', steps: [s('b')] });
+  await S.openFlow('A'); set({ sub: 'S1', sel: ['b'] }); S.renameSubflow('S1', 'Neu'); expect(get().sub).toBe('Neu');
+  S.undo(); expect(get()).toMatchObject({ sub: 'S1', sel: ['b'] }); S.redo(); expect(get().sub).toBe('Neu');
+  S.addSubflow(); S.undo(); expect(get().sub).toBe('Main');
+});

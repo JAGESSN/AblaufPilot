@@ -212,7 +212,8 @@ function step(from: 'past' | 'future', to: 'past' | 'future') {
   const d = s[from].at(-1);
   if (!d || !s.doc) return;
   lastKey = ''; claim(s.doc.flow.name);
-  const sub = d.flow.subflows.some(x => x.name === s.sub) ? s.sub : 'Main';
+  // As many as before: then only the name is another one.
+  const l = d.flow.subflows, old = s.doc.flow.subflows, sub = l.some(x => x.name === s.sub) ? s.sub : l.length === old.length ? l[old.findIndex(x => x.name === s.sub)]?.name ?? 'Main' : 'Main';
   const steps = d.flow.subflows.find(x => x.name === sub)!.steps;
   set({ doc: d, [from]: s[from].slice(0, -1), [to]: [...s[to], s.doc], sub, sel: s.sel.filter(i => find(steps, i)), saving: true } as Partial<State>);
   later();
