@@ -514,4 +514,9 @@ public sealed class DateiFixTests : IDisposable
         foreach (var r in new[] { "A0", "$A$0", "A0:B2", "A1:B0", "A1048577" }) Assert.Contains("kein gültiger Bereich", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=weg", "cell=" + r)));
         foreach (var r in new[] { "B2:A1", "A2:B1", "B1:A2" }) { await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=" + r)); Assert.Equal("[[1,2],[3,4]]", Cells()); }
     }
+    [Fact] public async Task Excel_takes_collected_rows_and_lists_of_lists()
+    {
+        await _l.Ok(S("var.set", "name=T", "value=%{^['a','b'],[1,'x'],[2,'y'],[3,'z']}%"), S("excel.open", "mode=new"), S("excel.write", "value=%[T[0], T[2]]%", "header=true"), S("excel.append", "value=%[T[1], T[2]]%"), S("excel.append", "value=%[[8,'l'],[9,'m']]%"), S("excel.write", "value=%[['p','q'],['r','s']]%", "cell=D1", "header=true"), S("excel.read", "range=A1:B7"), S("excel.read", "range=D1:E2").To("ExcelData", "L"));
+        Assert.Equal("[[\"a\",\"b\"],[1,\"x\"],[3,\"z\"],[2,\"y\"],[3,\"z\"],[8,\"l\"],[9,\"m\"]]", Cells()); Assert.Equal("[[\"p\",\"q\"],[\"r\",\"s\"]]", Cells("L"));
+    }
 }

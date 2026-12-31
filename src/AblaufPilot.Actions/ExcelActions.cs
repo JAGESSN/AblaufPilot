@@ -532,6 +532,12 @@ static class ExcelActions
         var m = Regex.Match(Regex.Replace(n.Format.ToLowerInvariant(), "\"[^\"]*\"|\\[[^]]*]", ""), "[0#?ydhs]|m+([^a-z0-9]*s)?");
         return m.Value switch { "y" or "d" => XLDataType.DateTime, "h" or "s" => XLDataType.TimeSpan, ['m', ..] v => v[^1] == 's' ? XLDataType.TimeSpan : XLDataType.DateTime, _ => XLDataType.Number };
     }
+    /// <summary>Rows collected in a list are a table, not one cell each.</summary>
+    static object? Rows(object? v)
+    {
+        if (v is not List<object?> { Count: > 0 } l || !l.All(x => x is TableRow or List<object?>)) return v;
+        var t = new Table(l[0] is TableRow r ? r.Table.Columns : []); foreach (var x in l) t.AddRow(Val.ToList(x)); return t;
+    }
     static void Put(ExcelRef x, IXLCell c, object? v)
     {
         var formula = v is string { Length: > 1 } f && f[0] == '='; if (formula || c.HasFormula) x.FormulasChanged();
@@ -614,15 +620,15 @@ static class ExcelActions
         });
         g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Do(c =>
         {
-            var o = Rng(c, "cell").FirstCell(); var x = X(c); var v = c.Value("value");
+            var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not TableRow);
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
-            var s = o.Worksheet; x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !c.Bool("header") ? 1 : 0), w);
+            var s = o.Worksheet; x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !head ? 1 : 0), w);
             IXLCell At(int dy, int dx) => s.Cell(o.Address.RowNumber + dy, o.Address.ColumnNumber + dx);
             switch (v)
             {
                 case Table t:
                     var y = 0;
-                    if (c.Bool("header")) { for (var i = 0; i < t.Columns.Count; i++) Put(x, At(0, i), t.Columns[i]); y = 1; }
+                    if (head) { for (var i = 0; i < t.Columns.Count; i++) Put(x, At(0, i), t.Columns[i]); y = 1; }
                     foreach (var row in t.Rows) { for (var i = 0; i < row.Count; i++) Put(x, At(y, i), row[i]); y++; }
                     break;
                 case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), tr.Cells[i]); break;
@@ -635,7 +641,7 @@ static class ExcelActions
         {
             var x = X(c); var s = x.Sheet; var y = (s.LastRowUsed()?.RowNumber() ?? 0) + 1;
             c.Out("FirstRow", y);
-            List<List<object?>> rows = c.Value("value") switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.ToList(v)] };
+            List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.ToList(v)] };
             x.Changed(s, y, 1, rows.Count, rows.Select(r => r.Count).DefaultIfEmpty().Max());
             foreach (var row in rows) { for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), row[i]); y++; }
         });
