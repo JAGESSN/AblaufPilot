@@ -208,7 +208,7 @@ static class BrowserActions
         });
         g.Add("fill", "Webformular-Feld ausfüllen", "Populate text field on web page").B().El().Multi("text", "Text", "Text").Enum("mode", "Eingabe", "Input", "replace|Inhalt ersetzen|Replace content", "type|Zeichenweise tippen|Type characters").Web(async c =>
         {
-            var t = c.Text("text");
+            var t = c.Text("text").Replace("\r\n", "\n"); // else each line break is typed twice
             if (c.Text("mode") == "type") await (await Loc(c)).PressSequentiallyAsync(t, new() { Delay = 15, Timeout = Ms(c) + t.Length * 40 });
             else await (await Loc(c)).FillAsync(t, new() { Timeout = Ms(c) });
         });
