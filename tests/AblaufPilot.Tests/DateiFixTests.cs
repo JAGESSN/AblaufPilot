@@ -251,6 +251,11 @@ public sealed class DateiFixTests : IDisposable
         using (var b = new XLWorkbook()) { var s = b.AddWorksheet("S"); s.Cell("D1").Value = 3; b.DefinedNames.Add("Eins", "S!$B$1"); b.DefinedNames.Add("Zwei", "S!$B$1,S!$D$1"); b.DefinedNames.Add("Mal", "S!$B$1*2+S!$D$1"); s.Cell("F1").FormulaA1 = "SUM(D1)"; b.SaveAs(_l.At("a.xlsx")); }
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteColumn", "column=B"), S("excel.deleteColumn", "column=B"), S("excel.insertRow", "row=1"), S("excel.insertColumn", "column=A"), S("excel.save"), S("excel.read", "range=E2")); Assert.Equal(3d, _l.Vars["ExcelData"]);
     }
+    [Theory] [InlineData("cell=A2", "value=11", 43d)] [InlineData("cell=B3", "value=3", 16d)] public async Task Excel_formulas_over_several_table_columns_follow_on_another_sheet(string cell, string value, double sum)
+    {
+        TableBook(("T!A1", "SUM(Lager[[Menge]:[Preis]])"), ("T!A2", "ROWS(Lager[[Menge]:[Preis]])"));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", cell, value), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A2")); Assert.Equal([sum, 2d], Column());
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

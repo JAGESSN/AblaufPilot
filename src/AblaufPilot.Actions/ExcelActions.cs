@@ -106,12 +106,13 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         return _unknown[name] = u;
     }
     IXLTable? Table(string name) => wb.Worksheets.SelectMany(s => s.Tables).FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-    /// <summary>The cells of Table[Column]. Other forms may give more cells than needed. plain: exactly these cells.</summary>
+    /// <summary>The cells of Table[Column] or Table[[A]:[B]]. Other forms may give more cells than needed. plain: exactly these cells.</summary>
     static IXLRangeBase Part(IXLTable t, string part, int row, out bool plain)
     {
         var a = t.RangeAddress; int X(string n) => t.Fields.FirstOrDefault(f => f.Name.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)) is { } f ? a.FirstAddress.ColumnNumber + f.Index : 0;
-        var one = X(part[1..^1]); plain = one > 0 || part == "[]";
-        if (plain && t.DataRange is { } d) return one > 0 ? t.Worksheet.Range(d.RangeAddress.FirstAddress.RowNumber, one, d.RangeAddress.LastAddress.RowNumber, one) : d;
+        var ends = Regex.Match(part, @"^\[\[([^\[\]#@]+)\]:\[([^\[\]#@]+)\]\]$") is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : (part[1..^1], part[1..^1]);
+        var (one, two) = (X(ends.Item1), X(ends.Item2)); plain = one > 0 && two > 0 || part == "[]";
+        if (plain && t.DataRange is { } d) return one > 0 ? t.Worksheet.Range(d.RangeAddress.FirstAddress.RowNumber, Math.Min(one, two), d.RangeAddress.LastAddress.RowNumber, Math.Max(one, two)) : d;
         plain = false;
         var cols = Regex.Matches(part, @"\[@?([^\[\]@]+)\]|@([^\[\]]+)").Select(m => m.Groups[1].Value + m.Groups[2].Value).Where(n => !n.StartsWith('#')).Select(X).ToList();
         if (cols.Count == 0 || cols.Contains(0)) cols = [a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber];
