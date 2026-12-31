@@ -104,13 +104,13 @@ static class InputActions
         g.Add("block", "Maus und Tastatur sperren", "Block input").Enum("state", "Eingaben", "Input", "on|Sperren|Block", "off|Freigeben|Unblock").Do(c =>
         {
             var on = c.Text("state") == "on";
-            if (!Native.BlockInput(on)) throw new FlowException(L.T("Dafür muss AblaufPilot als Administrator laufen.", "AblaufPilot must run as administrator for this."));
+            if (!Blocker.Set(on)) throw new FlowException(L.T("Dafür muss AblaufPilot als Administrator laufen.", "AblaufPilot must run as administrator for this."));
             if (on) c.Runner.Own(new Unblock());
         });
     }
     /// <summary>Nothing stays pressed when a flow ends or stops between pressing and releasing.</summary>
     sealed class Held(int vk, Action release) : IAsyncDisposable { public ValueTask DisposeAsync() { if (Native.GetAsyncKeyState(vk) < 0) release(); return default; } }
-    sealed class Unblock : IAsyncDisposable { public ValueTask DisposeAsync() { Native.BlockInput(false); return default; } }
+    sealed class Unblock : IAsyncDisposable { public ValueTask DisposeAsync() { Blocker.Set(false); return default; } }
 
     static bool CursorBusy()
     {

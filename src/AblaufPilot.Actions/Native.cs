@@ -1,9 +1,39 @@
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace AblaufPilot.Actions;
+
+/// <summary>Blocks mouse and keyboard. Windows only lets the thread that blocked release them again, and a flow changes its thread at every wait.</summary>
+static class Blocker
+{
+    internal static Func<bool, bool> Call = Native.BlockInput;
+    static readonly Lazy<BlockingCollection<Action>> Jobs = new(() =>
+    {
+        var q = new BlockingCollection<Action>();
+        new Thread(() => { foreach (var job in q.GetConsumingEnumerable()) job(); }) { IsBackground = true, Name = "Blocker" }.Start();
+        return q;
+    });
+    static volatile bool _on;
+    /// <summary>False when Windows refuses to block.</summary>
+    public static bool Set(bool on) => On(() =>
+    {
+        // Windows also says no when input is blocked already, or when Ctrl+Alt+Del has released it.
+        var ok = Call(on) || !on || _on;
+        _on = on && ok;
+        return ok;
+    });
+    /// <summary>While input is blocked, only what the blocking thread sends still arrives.</summary>
+    public static T Send<T>(Func<T> f) => _on ? On(f) : f();
+    static T On<T>(Func<T> f)
+    {
+        var t = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Jobs.Value.Add(() => { try { t.SetResult(f()); } catch (Exception e) { t.SetException(e); } });
+        return t.Task.GetAwaiter().GetResult();
+    }
+}
 
 public static class Native
 {
@@ -90,7 +120,7 @@ public static class Native
 
     static void Send(params INPUT[] i)
     {
-        if (SendInput((uint)i.Length, i, Marshal.SizeOf<INPUT>()) != i.Length)
+        if (Blocker.Send(() => SendInput((uint)i.Length, i, Marshal.SizeOf<INPUT>())) != i.Length)
             throw new FlowException(L.T("Windows hat die Eingabe blockiert. Läuft das Zielfenster als Administrator oder ist der Bildschirm gesperrt?", "Windows blocked the input. Does the target window run as administrator, or is the screen locked?"));
     }
 

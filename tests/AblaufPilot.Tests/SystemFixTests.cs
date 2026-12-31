@@ -77,4 +77,23 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { Close(w); }
     }
+
+    [Fact] public async Task Input_is_blocked_and_released_by_the_same_thread()
+    {
+        // Never blocks for real: the call to Windows is replaced and behaves like it, only the blocking thread can release.
+        var real = Blocker.Call; var calls = new List<(bool On, int Thread)>(); int? owner = null;
+        Blocker.Call = on => { var me = Environment.CurrentManagedThreadId; lock (calls) calls.Add((on, me)); if (on) { if (owner is not null) return false; owner = me; return true; } if (owner != me) return false; owner = null; return true; };
+        try
+        {
+            Step on = S("keys.block", "state=on"), off = S("keys.block", "state=off"), wait = S("flow.wait", "seconds=0.05");
+            for (var i = 0; i < 5; i++) await _l.Ok(on, wait, on, wait, off, wait, off, wait, on, wait);
+            Assert.Null(owner); await _l.Fails(on, wait, S("flow.throw", "message=x")); Assert.Null(owner);
+            using var stop = new CancellationTokenSource(300); Assert.True((await _l.Try(F(on, S("flow.wait", "seconds=30")), ct: stop.Token)).Cancelled); Assert.Null(owner);
+            Assert.Single(calls.Select(c => c.Thread).Distinct());
+            var sender = 0; Blocker.Set(true); Blocker.Send(() => sender = Environment.CurrentManagedThreadId); Assert.Equal(calls[0].Thread, sender);
+            Blocker.Set(false); Blocker.Send(() => sender = Environment.CurrentManagedThreadId); Assert.Equal(Environment.CurrentManagedThreadId, sender);
+            Blocker.Call = _ => false; Assert.Contains("Administrator", await _l.Fails(on));
+        }
+        finally { Blocker.Call = real; }
+    }
 }
