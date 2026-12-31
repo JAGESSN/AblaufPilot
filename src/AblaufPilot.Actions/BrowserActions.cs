@@ -220,7 +220,14 @@ static class BrowserActions
         {
             var t = c.Text("text").Replace("\r\n", "\n"); // else each line break is typed twice
             if (c.Text("mode") == "type") await (await Loc(c)).PressSequentiallyAsync(t, new() { Delay = 15, Timeout = Ms(c) + t.Length * 40 });
-            else await (await Loc(c)).FillAsync(t, new() { Timeout = Ms(c) });
+            else
+            {
+                var l = await Loc(c);
+                // These fields only take one spelling and silently stay empty with any other.
+                var (shape, format) = await l.EvaluateAsync<string>("e => e.type ?? ''") switch { "date" => (@"^\d{4}-\d\d-\d\d$", "yyyy-MM-dd"), "datetime-local" => (@"^\d{4}-\d\d-\d\dT\d\d:\d\d", "yyyy-MM-ddTHH:mm"), "time" => (@"^\d\d:\d\d", "HH:mm"), _ => ("", "") };
+                if (format.Length > 0 && t.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(t, shape)) t = c.Date("text").ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+                await l.FillAsync(t, new() { Timeout = Ms(c) });
+            }
         });
         g.Add("keys", "Taste im Web-Element drücken", "Press key on web element").B().El().Text("key", "Taste, z. B. Enter oder Control+A", "Key, e.g. Enter or Control+A", true, "Enter").Web(async c => await (await Loc(c)).PressAsync(c.Text("key"), new() { Timeout = Ms(c) }));
         g.Add("focus", "Web-Element fokussieren", "Focus text field on web page").B().El().Web(async c => await (await Loc(c)).FocusAsync(new() { Timeout = Ms(c) }));

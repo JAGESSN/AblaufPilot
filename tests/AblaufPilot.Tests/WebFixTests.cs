@@ -171,4 +171,11 @@ public sealed class WebFixTests : IDisposable
     }
     [Fact] public async Task Editable_text_is_recorded() =>
         Assert.Equal(["browser.click #e ", "browser.fill #e abc", "browser.click #b "], await Record(Page("<div contenteditable id=e></div><button id=b>x</button>"), async p => { await p.ClickAsync("#e"); await p.Keyboard.TypeAsync("abc"); await p.ClickAsync("#b"); }));
+    [Fact] public async Task Date_fields_take_dates_as_people_write_them()
+    {
+        await _l.Ok(Open(Page("<input type=date id=d><input type=datetime-local id=z><input type=time id=u><input type=date id=l value=2026-01-01>")), S("browser.fill", "element=#d", "text=31.12.2026"), S("browser.fill", "element=#z", "text=31.12.2026 08:05"), S("browser.fill", "element=#u", "text=8:05"), S("browser.fill", "element=#l"), S("browser.js", "code=() => [d.value, z.value, u.value, l.value].join('|')"));
+        Assert.Equal("2026-12-31|2026-12-31T08:05|08:05|", _l["Result"]);
+        await _l.Ok(Open(_l.At("s.html")), S("browser.fill", "element=#d", "text=2026-12-31"), S("browser.fill", "element=#u", "text=08:05:07"), S("browser.js", "code=() => [d.value, u.value].join('|')")); Assert.Equal("2026-12-31|08:05:07", _l["Result"]);
+        Assert.Contains("kein Datum", await _l.Fails(Open(_l.At("s.html")), S("browser.fill", "element=#d", "text=bald")));
+    }
 }
