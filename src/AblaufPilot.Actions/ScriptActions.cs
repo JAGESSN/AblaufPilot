@@ -304,7 +304,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     [GeneratedRegex(@"\becho\s+off\b|^\s*@?prompt\b", RegexOptions.IgnoreCase)] private static partial Regex NoPrompt();
     [GeneratedRegex(@"(\. \. \. |[?)] |\): |\]\?)\z")] private static partial Regex Question();
     [GeneratedRegex(@"\becho\s+on\b", RegexOptions.IgnoreCase)] private static partial Regex PromptBack();
-    [GeneratedRegex(@"^[^\s""&|<>^:]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
+    [GeneratedRegex(@"^[^\s""&|<>^:=]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
     [GeneratedRegex(@"[!-/:-@\[-`{-~]")] private static partial Regex Punctuation();
 }
 

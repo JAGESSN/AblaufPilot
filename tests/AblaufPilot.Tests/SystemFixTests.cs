@@ -65,12 +65,12 @@ public sealed class SystemFixTests : IDisposable
     }
     [Fact] public async Task Cmd_session_characters_between_variables()
     {
-        await _l.Ok(S("cmd.open"), W("set ORT=unter"), W("set JAHR=2026"), W("set Größe=G r"), W("set Leer=ab"), W("md unter\\Köln"), W("echo x>%%ORT%%\\Köln\\%%JAHR%%.txt"), W("cmd /c exit 3"),
-            W("echo A%%ORT%%_für_%%JAHR%%"), W("echo B%%ORT%%Größe%%JAHR%% %%errorlevel%%"), W("echo C%%nix%%Größe%%JAHR%%"), W("echo D%%ü%%ORT%%"), W("echo E%%nix%%ü%%Größe%%ORT%%"), W("echo F%%ORT:~0,3%%ü%%ORT:u=ß%%é%%Größe:~0,1%%-%%Leer:ab=%%ü%%Leer:~1%%"),
+        await _l.Ok(S("cmd.open"), W("set ORT=unter"), W("set JAHR=2026"), W("set _=x"), W("set Größe=G r"), W("set Leer=ab"), W("md unter\\Köln"), W("echo x>%%ORT%%\\Köln\\%%JAHR%%.txt"), W("cmd /c exit 3"),
+            W("echo A%%ORT%%_für_%%JAHR%%"), W("echo B%%ORT%%Größe%%JAHR%% %%errorlevel%%"), W("echo C%%nix%%Größe%%JAHR%%"), W("echo D%%ü%%ORT%%"), W("echo D%%=_%%Größe%%"), W("echo D%%ORT=%%Größe%%"), W("echo E%%nix%%ü%%Größe%%ORT%%"), W("echo F%%ORT:~0,3%%ü%%ORT:u=ß%%é%%Größe:~0,1%%-%%Leer:ab=%%ü%%Leer:~1%%"),
             W("echo G100%%ü 50%% %%1 %%%%ORT%%%% ä%%"), W("for %%i in (ä \"%%ORT%% ö\") do @echo H%%~iü%%JAHR%%"), W("echo I%%Größe: =ä%%%%Größe%% %%errorlevel%%"), W("echo J%%ORT%% & echo ü & echo %%JAHR%%"), W("echo Ende"), Wait("Ende", "20"), Read());
         Assert.True(File.Exists(_l.At("unter/Köln/2026.txt")));
         var o = _l["CmdOutput"].Split('\n').Select(x => x[(x.IndexOf('>') + 1)..]).Where(x => x.Length > 0).ToList();
-        Assert.Equal(["Aunter_für_2026", "BunterGröße2026 3", "C%nixG rJAHR%", "D%üunter", "E%nix%üG rORT%", "Funtüßnteré" + "G-ü" + "b", "G100%ü 50% %1 %unter% ä%", "Häü2026", "Hunter öü2026", "IGärG r 3", "Junter ", "ü ", "2026", "Ende"], o);
+        Assert.Equal(["Aunter_für_2026", "BunterGröße2026 3", "C%nixG rJAHR%", "D%üunter", "D%=_G r", "D%ORT=G r", "E%nix%üG rORT%", "Funtüßnteré" + "G-ü" + "b", "G100%ü 50% %1 %unter% ä%", "Häü2026", "Hunter öü2026", "IGärG r 3", "Junter ", "ü ", "2026", "Ende"], o);
         Assert.Empty(Directory.GetFiles(_l.Dir));
     }
     [Fact] public async Task Cmd_session_lines_in_parts_without_a_prompt()
