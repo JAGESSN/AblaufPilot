@@ -86,7 +86,15 @@ public sealed partial class FlowStore(string root)
         return n;
     }
 
-    public string Dir(string name) { CheckName(name); return Path.Combine(Root, name); }
+    public string Dir(string name)
+    {
+        CheckName(name);
+        var d = Path.Combine(Root, name);
+        // Windows also opens a folder by its short name, RECHNU~1. A flow must not have a second name that triggers and approvals do not know.
+        if (name.Contains('~') && Directory.Exists(d) && !Directory.EnumerateDirectories(Root).Any(x => Path.GetFileName(x).Equals(name, StringComparison.OrdinalIgnoreCase)))
+            throw new FlowException(L.T($"„{name}“ ist nur der Kurzname eines anderen Flows. Bitte seinen vollen Namen benutzen.", $"\"{name}\" is only the short name of another flow. Please use its full name."));
+        return d;
+    }
     string FileOf(string name) => Path.Combine(Dir(name), "flow.json");
     public bool Exists(string name) => File.Exists(FileOf(name));
 

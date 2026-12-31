@@ -1,0 +1,69 @@
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Threading;
+using AblaufPilot.App;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using static AblaufPilot.Tests.Lab;
+
+namespace AblaufPilot.Tests;
+
+/// <summary>Bugs found in the app itself: agents, triggers, history.</summary>
+public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
+{
+    public AgentSettings Settings { get; } = new() { Enabled = true };
+    public bool Editing(string flow) => false;
+    public Runs Runs { get; } = new((_, _) => { });
+    public Approvals Approvals { get; } = new();
+    readonly List<TriggerInfo> _triggers = [];
+    public IReadOnlyList<TriggerInfo> Triggers => _triggers;
+    public Task SetTrigger(Trigger t, Action check) { _triggers.Add(new(t, null, null)); return Task.CompletedTask; }
+    public void Changed(string flow, string by) { }
+    public void Removed(string flow) { }
+
+    readonly CancellationTokenSource _end = new();
+    readonly string _in = Directory.CreateTempSubdirectory("ablaufpilot-watch-").FullName;
+    McpClient _c = null!;
+    static void Clean() { foreach (var f in new[] { "triggers.json", "history.json", "approvals.json" }) File.Delete(Paths.In(f)); if (Directory.Exists(Home.Flows)) Directory.Delete(Home.Flows, true); }
+    public async Task InitializeAsync()
+    {
+        L.Lang = "de"; Clean();
+        var name = "ablaufpilot-test-" + Guid.NewGuid().ToString("N");
+        var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await Task.WhenAll(server.WaitForConnectionAsync(), client.ConnectAsync());
+        _ = AgentHost.Serve(server, server, new AgentTools(this), _end.Token);
+        _c = await McpClient.CreateAsync(new StreamClientTransport(client, client), new() { ClientInfo = new() { Name = "Probe-Agent", Version = "1" } });
+    }
+    public async Task DisposeAsync() { await _c.DisposeAsync(); _end.Cancel(); Clean(); Directory.Delete(_in, true); }
+
+    async Task<(string Text, bool Error)> Call(string tool, object args)
+    {
+        var r = await _c.CallToolAsync(tool, args.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(args)));
+        return (string.Concat(r.Content.OfType<TextContentBlock>().Select(c => c.Text)), r.IsError == true);
+    }
+    async Task<string> Ok(string tool, object args) { var (t, e) = await Call(tool, args); Assert.False(e, t); return t; }
+    static string Version(string t) => Regex.Match(t, "version\\W+([0-9a-f]{12})").Groups[1].Value;
+    static object Log(string text) => new { action = "flow.log", @params = new { text } };
+    static void Save(string name, params Step[] s) { var f = F(s); f.Name = name; Host.Store.Save(f); }
+    static async Task<bool> Until(Func<bool> f, double secs = 8) { for (var i = 0; i < secs * 20; i++) { if (f()) return true; await Task.Delay(50); } return f(); }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetShortPathName(string path, StringBuilder to, int size);
+
+    [Fact] public async Task A_short_file_name_is_no_way_around_the_question()
+    {
+        Save("Rechnungen verschicken", S("flow.log", "text=alt"));
+        _triggers.Add(new(new() { Flow = "Rechnungen verschicken" }, null, null));
+        var b = new StringBuilder(500); GetShortPathName(Host.Store.Dir("Rechnungen verschicken"), b, 500);
+        var alias = Path.GetFileName(b.ToString());
+        if (alias == "Rechnungen verschicken") return; // this drive has no short names
+        var (t, _) = await Call("get_flow", new { name = alias });
+        var call = Call("save_flow", new { name = alias, version = Version(t), steps = new[] { Log("neu") } });
+        await Until(() => call.IsCompleted || Approvals.Open.Count > 0);
+        foreach (var q in Approvals.Open) Approvals.Answer(q.Id, "no");
+        await call;
+        Assert.Equal("alt", Host.Store.Load("Rechnungen verschicken").Main.Steps[0].Params["text"]);
+    }
+}
