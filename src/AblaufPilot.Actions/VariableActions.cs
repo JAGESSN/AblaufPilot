@@ -228,8 +228,11 @@ static class Csv
     public static ActionDef CsvOptions(this ActionDef a) => a.Enum("separator", "Trennzeichen", "Separator", "auto|Automatisch|Automatic", "semicolon|Semikolon|Semicolon", "comma|Komma|Comma", "tab|Tabulator|Tab", "pipe|Senkrechter Strich|Pipe").Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names", true);
     public static char Sep(Ctx c) => c.Text("separator") switch { "semicolon" => ';', "comma" => ',', "tab" => '\t', "pipe" => '|', _ => '\0' };
 
+    /// <summary>Excel's own way to name the separator, a first line such as sep=;</summary>
+    static bool SepLine(string s) => s.Length > 5 && s.StartsWith("sep=", StringComparison.OrdinalIgnoreCase) && s[5] is '\r' or '\n';
     public static char Detect(string s)
     {
+        if (SepLine(s)) return s[4];
         // Separators inside quotes are text, and a quoted title may span lines.
         var found = new Dictionary<char, int> { [';'] = 0, [','] = 0, ['\t'] = 0, ['|'] = 0 };
         s = s.TrimStart('\r', '\n');
@@ -250,6 +253,7 @@ static class Csv
     {
         if (s.Length > 0 && s[0] == (char)0xFEFF) s = s[1..];
         if (sep == '\0') sep = Detect(s);
+        if (SepLine(s)) s = s[5..];
         var rows = new List<List<object?>>();
         var row = new List<object?>();
         var cell = new StringBuilder();

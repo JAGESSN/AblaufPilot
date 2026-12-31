@@ -539,4 +539,8 @@ public sealed class DateiFixTests : IDisposable
     }
     [Theory] [InlineData("1,50;2,30\n3,10;4,20", "[[\"1,50\",\"2,30\"],[\"3,10\",\"4,20\"]]")] [InlineData("1,2,3\n4,5,6", "[[\"1\",\"2\",\"3\"],[\"4\",\"5\",\"6\"]]")] [InlineData("7,5\t8,5\t9", "[[\"7,5\",\"8,5\",\"9\"]]")]
     public async Task Csv_commas_in_numbers_do_not_separate(string csv, string want) { await _l.Ok(S("table.fromCsv", "csv=" + csv, "header=false").To("DataTable", "ExcelData")); Assert.Equal(want, Cells()); }
+    [Fact] public async Task Csv_may_name_its_separator_in_the_first_line()
+    {
+        File.WriteAllText(_l.At("a.csv"), "sep=,\r\na;x,b\r\n1,2\r\n"); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[3,4]}%", "file=a.csv", "mode=append"), S("file.readCsv", "file=a.csv").To("CSVTable", "ExcelData")); Assert.Equal("[[\"1\",\"2\"],[\"3\",\"4\"]]", Cells()); Assert.Equal(["a;x", "b"], ((Table)_l.Vars["ExcelData"]!).Columns);
+    }
 }
