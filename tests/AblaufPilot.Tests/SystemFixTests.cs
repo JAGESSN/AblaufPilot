@@ -73,6 +73,12 @@ public sealed class SystemFixTests : IDisposable
         Assert.Equal(["Aunter_für_2026", "BunterGröße2026 3", "C%nixG rJAHR%", "D%üunter", "E%nix%üG rORT%", "Funtüßnteré" + "G-ü" + "b", "G100%ü 50% %1 %unter% ä%", "Häü2026", "Hunter öü2026", "IGärG r 3", "Junter ", "ü ", "2026", "Ende"], o);
         Assert.Empty(Directory.GetFiles(_l.Dir));
     }
+    [Fact] public async Task Cmd_session_lines_in_parts_without_a_prompt()
+    {
+        await _l.Ok(S("cmd.open"), W("@echo off&echo ü"), W("echo F1"), W("echo Sa 1", "enter=false"), S("flow.wait", "seconds=0.5"), W("über x"), W("pause"), W("ü"), W("echo F2 ä"), W("pause"), W("xy", "enter=false"), S("flow.wait", "seconds=0.5"), W("<nul 2>nul"),
+            W("ping -n 2 127.0.0.1>nul"), W("echo F", "enter=false"), S("flow.wait", "seconds=0.5"), W("3 ö"), W("<nul set /p =Name: "), W("echo F4 ö"), Wait("F4 ö", "20"), Read());
+        Assert.Matches(@"F1\nSa 1über x\n.*\. \. \. \nF2 ä\n.*\. \. \. \nF3 ö\nName: F4 ö", _l["CmdOutput"]);
+    }
     [Fact] public async Task Reading_a_cmd_session_ends_even_when_a_program_never_stops()
     {
         await _l.Ok(S("cmd.open"), W("for /l %%i in (0,0,1) do @echo Zeile"), S("cmd.read", "session=%CmdSession%", "settle=0.2", "timeout=2")).WaitAsync(TimeSpan.FromSeconds(30));

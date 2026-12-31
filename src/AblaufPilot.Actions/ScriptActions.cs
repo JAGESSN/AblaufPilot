@@ -113,16 +113,15 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
         {
             // Perhaps the rest of the line is on its way. cmd needs the whole line anyway, a waiting program does not.
             if (More(t.Length, 200)) return;
-            if (Ask(false, Ascii(t) ? 200 : int.MaxValue) == Who.Cmd) More(t.Length, -1); else Send(t, t.Length);
+            var who = Ask(t.Length);
+            if (who == Who.Cmd) More(t.Length, -1); else if (who != Who.Nobody) Answer(who, t);
             return;
         }
         var line = t[..n];
         if (_depth > 0) { _depth = Math.Max(0, _depth + Depth(line)); Send(line, n); return; }
-        if (Ascii(line) && !Opens(line)) { Plain(line); return; }
-        var reader = Ask(true);
-        // pause takes a single character and leaves the rest of the line to cmd.
-        if (reader == Who.Key && line[0] < 128) { Send(line[..1], 1); return; }
-        if (reader != Who.Cmd) { Send(line, n); return; }
+        if (Ascii(line) && !Opens(line)) { Command(line); return; }
+        var reader = Ask();
+        if (reader != Who.Cmd) { Answer(reader, line); return; }
         // A block is parsed as a whole, so its characters must be there before its first line.
         while (Opens(t[..n]) && !_done)
         {
@@ -131,22 +130,31 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             else { _depth = Math.Max(0, Depth(t[..n])); break; }
         }
         if (_done) return;
-        line = t[..n];
-        if (Ascii(line)) Plain(line); else Send(Store(line), n);
+        Command(t[..n]);
     }
-    void Plain(string line)
+    void Command(string line)
     {
+        var cmd = Ascii(line) ? line : Store(line);
         if (NoPrompt().IsMatch(line)) _noPrompt = true; else if (PromptBack().IsMatch(line)) _noPrompt = false;
-        Send(line, line.Length);
+        Send(cmd, line.Length);
+    }
+    void Answer(Who who, string t)
+    {
+        // pause and the questions of cmd itself take a single byte and leave the rest to cmd. Any key will do for pause, and no answer has an umlaut.
+        if (who != Who.Key || t[0] > 127 && Children(p => p.ProcessName != "conhost")) Send(t, t.Length);
+        else if (t[0] < 128) Send(t[..1], 1);
+        else Send("?", char.IsSurrogatePair(t, 0) ? 2 : 1);
     }
 
     /// <summary>Who waits for input? cmd reads commands byte by byte, "set /p" and most programs ask for more at once.</summary>
-    Who Ask(bool wholeLine, int ms = int.MaxValue)
+    /// <param name="unfinished">Length of a line without its end. Nobody is the answer when more of it comes.</param>
+    Who Ask(int unfinished = 0, int ms = int.MaxValue)
     {
         var res = Who.Nobody; long one = 0, none = 0;
         Until(() =>
         {
             if (_done) return true;
+            if (unfinished > 0) lock (_todo) if (_todo.Length != unfinished) return true;
             var wanted = Native.Wanted(_in.SafePipeHandle);
             if (wanted > 1) { res = Who.Program; return true; }
             if (wanted == 1)
@@ -154,7 +162,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
                 none = 0; if (one == 0) one = Stopwatch.GetTimestamp();
                 // Whoever waits has written its question before, but we may not have read it yet. A program in the background can write all the time.
                 if (Native.Wanted(_out.ClientSafePipeHandle) != Portion && Stopwatch.GetElapsedTime(one).TotalMilliseconds < 500) return false;
-                if (Prompt() is not null || _noPrompt && wholeLine) { res = Who.Cmd; return true; }
+                if (Prompt() is not null || _noPrompt && !Asks()) { res = Who.Cmd; return true; }
                 res = Who.Key; return true; // choice, pause or another program that reads single characters
             }
             one = 0; if (none == 0) none = Stopwatch.GetTimestamp();
@@ -167,13 +175,17 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
         return res;
     }
     /// <summary>Git Bash and other Cygwin programs never wait in the pipe, they only look from time to time.</summary>
-    bool Polls() => Native.Children(_p.Id).Any(id =>
+    bool Polls() => Children(p => p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName is "msys-2.0.dll" or "cygwin1.dll"));
+    bool Children(Func<Process, bool> any) => Native.Children(_p.Id).Any(id =>
     {
-        try { using var p = Process.GetProcessById(id); return p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName is "msys-2.0.dll" or "cygwin1.dll"); }
+        try { using var p = Process.GetProcessById(id); return any(p); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     });
     /// <summary>The prompt cmd has shown since the last line, null when there is none.</summary>
     string? Prompt() { lock (_buf) { var t = _tail.ToString(); return t.EndsWith('>') ? t[(t.LastIndexOf('\n') + 1)..] : null; } }
+
+    /// <summary>After "echo off" cmd waits without a prompt. pause and questions such as "(J/N)? " or "[J,N]?" end like this.</summary>
+    bool Asks() { lock (_buf) return Question().IsMatch(_tail.ToString()); }
 
     /// <summary>Puts the non-ASCII parts into variables of the session and returns the command that uses them. cmd replaces them before it looks at the command.</summary>
     string Store(string text)
@@ -193,7 +205,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             }
             return res;
         }
-        bool Run(string s) { Send(s + "\n"); sent.Add(s); shown++; return Ask(true, 10_000) == Who.Cmd; }
+        bool Run(string s) { Send(s + "\n"); sent.Add(s); shown++; return Ask(ms: 10_000) == Who.Cmd; }
         bool SetParts()
         {
             for (; set < parts.Count; set++)
@@ -262,6 +274,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     }
     [GeneratedRegex(@"^\s*@?\(|\b(do|else|if)\b.*\(", RegexOptions.IgnoreCase)] private static partial Regex Block();
     [GeneratedRegex(@"\becho\s+off\b|^\s*@?prompt\b", RegexOptions.IgnoreCase)] private static partial Regex NoPrompt();
+    [GeneratedRegex(@"(\. \. \. |[?)] |\): |\]\?)\z")] private static partial Regex Question();
     [GeneratedRegex(@"\becho\s+on\b", RegexOptions.IgnoreCase)] private static partial Regex PromptBack();
     [GeneratedRegex(@"^[^\s""&|<>^:]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
     [GeneratedRegex(@"[!-/:-@\[-`{-~]")] private static partial Regex Punctuation();
