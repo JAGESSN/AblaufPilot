@@ -148,3 +148,12 @@ test('a doubled percent sign is shown as one and marks no variable', async () =>
   const { rich } = await import('./Steps'), show = (x: string) => rich(x).map((p: any) => (typeof p === 'string' ? p : '[' + p.props.children + ']')).join('');
   expect(show('C:\\50%% A\\20%% B.txt')).toBe('C:\\50% A\\20% B.txt'); expect(show('%Ordner%\\100%%%Name%%%')).toBe('[Ordner]\\100%[Name]%'); expect(show('5 % offen')).toBe('5 % offen');
 });
+
+test('cases and other steps that come together each go where they may stand', async () => {
+  const load = async () => { file('A', [s('w', 'sw', {}, [s('k1', 'cs', {}, [s('i')]), s('k2', 'cs')]), s('n'), s('m')]); set({ doc: null }); await S.openFlow('A'); };
+  const shapes = (l = main()): string => l.map(x => x.action + (x.children?.length ? '(' + shapes(x.children) + ')' : '')).join(' ');
+  await load(); const both = JSON.stringify(S.pack(['k2', 'n'])), turned = JSON.stringify({ ablaufpilot: 1, steps: [s('n'), s('k', 'cs')], elements: [] });
+  set({ sel: ['k1'] }); S.paste(both); expect(shapes()).toBe('sw(cs(x x) cs cs) x x');
+  await load(); set({ sel: ['i'] }); S.paste(turned); expect(shapes()).toBe('sw(cs(x x) cs cs) x x');
+  await load(); S.moveSteps(['k2', 'm'], { parent: 'w', index: 0 }); expect(ids()).toBe('w(k2 k1(i)) m n');
+});

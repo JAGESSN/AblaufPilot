@@ -76,6 +76,19 @@ export function fit(steps: Step[], loc: Loc, first: Step | undefined, shape: Sha
   return { ...loc, index };
 }
 
+/** Inserts steps where they may stand. Cases go into the switch, what comes along with them into the case before the place or behind the switch. begin: into a case at its beginning */
+export function put(steps: Step[], loc: Loc, items: Step[], shape: ShapeOf, begin = false): Step[] {
+  const is = (s: Step) => isCase(shape(s.action)), cases = items.filter(is), rest = items.filter(s => !is(s));
+  const add = (l: Step[]) => {
+    const to = fit(steps, loc, l[0], shape), into = begin && to.parent !== null && to.parent !== loc.parent && find(steps, to.parent)?.loc.parent === loc.parent;
+    return insert(steps, into ? { ...to, index: 0 } : to, l);
+  };
+  if (!cases.length || !rest.length) return add(items);
+  const box = loc.parent === null ? null : find(steps, loc.parent), at = box && isCase(shape(box.step.action)) ? { parent: box.loc.parent, index: box.loc.index + 1 } : loc;
+  // The rest never lands in front of a case in the same switch, so the place for the cases stays valid.
+  return at.parent !== null && shape(find(steps, at.parent)!.step.action) === 'switch' ? insert(add(rest), at, cases) : add(items);
+}
+
 /** Returns the same list when the target lies inside the moved steps. */
 export function move(steps: Step[], ids: Set<string>, loc: Loc, shape: ShapeOf = () => undefined): Step[] {
   if (loc.parent !== null && contains(steps, ids, loc.parent)) return steps;
@@ -83,7 +96,7 @@ export function move(steps: Step[], ids: Set<string>, loc: Loc, shape: ShapeOf =
   const [rest, moved] = remove(insert(steps, loc, [mark]), ids);
   const at = find(rest, '~')!.loc;
   const clean = remove(rest, new Set(['~']))[0];
-  return insert(clean, fit(clean, at, moved[0], shape), moved);
+  return put(clean, at, moved, shape);
 }
 
 export const copyOf = (s: Step): Step => ({ ...s, id: newId(), ...(s.children && { children: s.children.map(copyOf) }) });

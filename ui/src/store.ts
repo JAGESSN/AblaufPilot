@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
-import { all, copyOf, find, fit, insert, isBranch, move, newId, placeFor, remove, update, withBranches, type Loc } from './tree';
+import { all, copyOf, find, fit, insert, isBranch, move, newId, placeFor, put, remove, update, withBranches, type Loc } from './tree';
 import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
@@ -317,9 +317,8 @@ function place(steps: Step[], chosen: string[], elements: UiElement[] = [], vari
       if (x.name !== sub) return x;
       const at = after.length ? [...withBranches(x.steps, new Set(after), shapeOf)].map(i => find(x.steps, i)!.loc).filter(l => l.parent === find(x.steps, after[0])!.loc.parent) : [];
       const loc = at.length ? { parent: at[0].parent, index: Math.max(...at.map(l => l.index)) + 1 } : { parent: null, index: x.steps.length };
-      const to = fit(x.steps, loc, items[0], shapeOf), into = to.parent !== loc.parent && to.parent && find(x.steps, to.parent)?.loc.parent === loc.parent;
       // Behind a selected case means into it, at its beginning like a new action.
-      return { ...x, steps: insert(x.steps, into ? { ...to, index: 0 } : to, items) };
+      return { ...x, steps: put(x.steps, loc, items, shapeOf, true) };
     }) },
   }));
   set({ sel: items.map(i => i.id) });
