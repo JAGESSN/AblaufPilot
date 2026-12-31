@@ -593,11 +593,15 @@ public static partial class AiFlow
         foreach (var round in All(steps).Where(s => s.Action == "loop.foreach").ToList())
             if (All(steps).Any(s => s.Action == "folder.files" && "%" + Sets(s).FirstOrDefault() + "%" == round.Params.GetValueOrDefault("list")) && Sets(round).FirstOrDefault() is { } item)
                 foreach (var s in All(round.Children).Where(mine)) foreach (var k in s.Params.Keys.Where(k => own is null || own(s, k)).ToList())
+                {
+                    // The item is a whole path, behind a folder only its name makes sense.
+                    if (k is "file" or "files" or "target" or "source" or "folder" or "archive") s.Params[k] = Regex.Replace(s.Params[k], @"(?<=[^%\\/][\\/][^%\\/]*(?:%[^%]*%[^%\\/]*)*)%" + Regex.Escape(item) + "%", "%" + item + ".Name%");
                     s.Params[k] = Regex.Replace(s.Params[k], @"%[^%]+%", m => Regex.Replace(m.Value, @"\b" + Regex.Escape(item) + @"\.(\w+)\b(?!\s*\()", p => item + "." + p.Groups[1].Value.ToLowerInvariant() switch
                     {
                         "filename" => "Name", "basename" or "filenamewithoutextension" or "filenamenoextension" or "stem" => "NameWithoutExtension", "path" or "fullpath" or "filepath" => "FullName",
                         "folder" or "directoryname" or "parent" => "Directory", "length" or "filesize" => "Size", "lastwritetime" or "modified" or "lastmodifieddate" or "modifieddate" => "LastModified", "created" or "creationdate" => "CreationTime", _ => p.Groups[1].Value,
                     }));
+                }
     }
 
     /// <summary>Copying and moving go into a folder. A file name at the end of the target would become a folder too, so it turns into a rename.</summary>

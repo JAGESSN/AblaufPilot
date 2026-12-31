@@ -249,4 +249,13 @@ public class AssistantRepairTests
         var (l, wrong) = Change(o, "Skip the name Ben", """{"do":"replace","step":3,"steps":[{"action":"if.if","params":{"left":"%CurrentItem%","op":"eq","right":"Ben"},"steps":[{"action":"flow.log","params":{"text":"Ben"}}]}]}""");
         Assert.NotEmpty(wrong); Assert.Contains("c", Order(l));
     }
+
+    [Fact]
+    public void The_path_of_a_file_never_ends_up_inside_another_path()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        Assert.Equal(@"D:\Out\%CurrentItem.Name%", Change(o, "Kopiere nur, was es in D:/Out noch nicht gibt", """{"do":"wrap","step":3,"to":3,"with":{"action":"file.if","params":{"file":"D:\\Out\\%CurrentItem%","state":"missing"}}}""").Steps[1].Children![0].Params["file"]);
+        // The entries of a text file are no paths.
+        Assert.Contains(@"folder=C:\K\%CurrentItem%", Show(AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\n.txt","as":"list"}},{"action":"loop.foreach","params":{"list":"%FileContents%"},"steps":[{"action":"folder.empty","params":{"folder":"C:\\K\\%CurrentItem%"}}]}],"text":""}""", [], [], true, @"Leere für jeden Namen in C:\n.txt den Ordner unter C:\K").Answer.Steps));
+    }
 }
