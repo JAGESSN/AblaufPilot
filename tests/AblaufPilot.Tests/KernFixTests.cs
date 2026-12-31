@@ -316,4 +316,10 @@ public sealed class KernFixTests : IDisposable
     {
         await _l.Ok(S("text.fromDate", "date=2026-12-31 14:05", "format=" + format)); Assert.Equal(want, _l["FormattedDateTime"]); Assert.Equal(want, Ev("%format('2026-12-31 14:05', '" + format + "')%"));
     }
+    [Theory] [InlineData("de", "en-US")] [InlineData("en", "de-DE")] public async Task Month_names_can_be_read_back(string lang, string windows)
+    {
+        var was = System.Globalization.CultureInfo.CurrentCulture; L.Lang = lang; System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(windows);
+        try { await _l.Ok(S("text.fromDate", "date=2026-12-31", "format=d MMMM yyyy"), S("text.toDate", "text=%FormattedDateTime%", "format=d MMMM yyyy")); Assert.Equal("2026-12-31", _l["TextAsDateTime"]); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = was; L.Lang = "de"; }
+    }
 }

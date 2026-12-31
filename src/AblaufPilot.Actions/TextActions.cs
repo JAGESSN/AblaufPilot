@@ -109,7 +109,7 @@ static class TextActions
                 catch (FlowException) { throw new FlowException(L.T($"„{shown}“ ist kein Datum.", $"\"{shown}\" is not a date.")); }
             }
             bool ok; DateTime d;
-            try { ok = DateTime.TryParseExact(t, f, CultureInfo.CurrentCulture, DateTimeStyles.None, out d); }
+            try { ok = DateTime.TryParseExact(t, f, CultureInfo.CurrentCulture, DateTimeStyles.None, out d) || DateTime.TryParseExact(t, f, CultureInfo.GetCultureInfo(L.Lang), DateTimeStyles.None, out d); }
             catch (FormatException e) { throw new FlowException(L.T($"„{f}“ ist kein gültiges Format. Beispiel: dd.MM.yyyy", $"\"{f}\" is not a valid format. Example: yyyy-MM-dd"), e); }
             c.Out("TextAsDateTime", ok ? d : throw new FlowException(L.T($"„{shown}“ passt nicht zum Format „{f}“.", $"\"{shown}\" does not match the format \"{f}\".")));
         });
