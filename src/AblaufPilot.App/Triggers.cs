@@ -61,7 +61,7 @@ public sealed class Triggers : IDisposable
     readonly BlockingCollection<(Trigger T, string Reason, string? File)> _queue = [];
     readonly ConcurrentDictionary<string, byte> _waiting = new();
     readonly Dictionary<string, string> _problems = [];
-    readonly List<FileSystemWatcher> _watch = [];
+    readonly Dictionary<string, FileSystemWatcher> _watch = []; // by trigger id
     readonly Dictionary<int, Trigger> _hot = [];
     readonly Lock _l = new();
     readonly Dictionary<string, DateTimeOffset> _next = [];
@@ -85,6 +85,7 @@ public sealed class Triggers : IDisposable
         _runs.Changed += _ => _keys.Dispatcher.BeginInvoke(() => { if (_runs.Busy) RegisterHotKey(_keys.Handle, StopKey, 0x4006, 0x7B); else UnregisterHotKey(_keys.Handle, StopKey); });
         Apply();
         _ = Task.Run(Clock);
+        _ = Task.Run(Rewatch);
         _ = Task.Factory.StartNew(Work, TaskCreationOptions.LongRunning);
         foreach (var t in _all.Where(t => t.Enabled && t.Kind == "start")) Queue(t, "@start");
     }
@@ -144,10 +145,10 @@ public sealed class Triggers : IDisposable
     void Apply()
     {
         foreach (var id in _hot.Keys) UnregisterHotKey(_keys.Handle, id);
-        foreach (var w in _watch) w.Dispose();
+        Unwatch();
         lock (_l)
         {
-            _hot.Clear(); _watch.Clear(); _problems.Clear(); _next.Clear();
+            _hot.Clear(); _problems.Clear(); _next.Clear();
             var n = 10;
             foreach (var t in _all.Where(t => t.Enabled))
                 try
@@ -166,6 +167,24 @@ public sealed class Triggers : IDisposable
         }
     }
 
+    void Unwatch() { List<FileSystemWatcher> l; lock (_l) { l = [.. _watch.Values]; _watch.Clear(); } foreach (var w in l) w.Dispose(); }
+    /// <summary>A stick, network drive or folder that was gone may be back.</summary>
+    async Task Rewatch()
+    {
+        while (!_end.IsCancellationRequested)
+        {
+            await Task.Delay(5000);
+            List<Trigger> l; lock (_l) l = _all.FindAll(t => t.Enabled && t.Kind == "file" && !_watch.ContainsKey(t.Id));
+            foreach (var t in l)
+                try
+                {
+                    // Asking for a lost network drive takes long, so nothing else waits for it.
+                    if (!Directory.Exists(t.Folder) || !Host.Store.Exists(t.Flow)) continue;
+                    lock (_l) if (!_end.IsCancellationRequested && Now(t) is not null && !_watch.ContainsKey(t.Id)) { Watch(t); _problems.Remove(t.Id); }
+                }
+                catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { /* stays shown as a problem, the next round tries again */ }
+        }
+    }
     void Watch(Trigger t)
     {
         var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
@@ -174,9 +193,15 @@ public sealed class Triggers : IDisposable
         // Windows also reports files that only fitted under their old name.
         w.Renamed += (_, e) => { if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath))) Hit(e.FullPath); };
         if (t.Changed) w.Changed += (_, e) => Hit(e.FullPath);
-        w.Error += (_, e) => { lock (_l) _problems[t.Id] = e.GetException().Message; _tell(t.Flow + ": " + e.GetException().Message, true); };
+        w.Error += (_, e) =>
+        {
+            // Too many files at once: Windows has dropped some, but goes on reporting.
+            if (e.GetException() is InternalBufferOverflowException) { _tell(t.Flow + ": " + L.T("Es kamen so viele Dateien auf einmal, dass Windows nicht alle gemeldet hat.", "So many files came at once that Windows did not report all of them."), true); return; }
+            lock (_l) { if (_watch.GetValueOrDefault(t.Id) != w) return; _watch.Remove(t.Id); _problems[t.Id] = e.GetException().Message; }
+            w.Dispose(); _tell(t.Flow + ": " + e.GetException().Message, true);
+        };
         w.EnableRaisingEvents = true;
-        _watch.Add(w);
+        _watch[t.Id] = w;
     }
     /// <summary>The trigger as it is now, null when it is gone, paused or meant for something else by now.</summary>
     Trigger? Now(Trigger t) { lock (_l) return _all.Find(x => x.Id == t.Id && x.Enabled && x.Kind == t.Kind && (t.Kind != "file" || x.Folder == t.Folder && x.Pattern == t.Pattern)); }
@@ -241,5 +266,5 @@ public sealed class Triggers : IDisposable
         catch (OperationCanceledException) { }
     }
 
-    public void Dispose() { _end.Cancel(); foreach (var w in _watch) w.Dispose(); foreach (var id in _hot.Keys) UnregisterHotKey(_keys.Handle, id); _keys.Dispose(); }
+    public void Dispose() { _end.Cancel(); Unwatch(); foreach (var id in _hot.Keys) UnregisterHotKey(_keys.Handle, id); _keys.Dispose(); }
 }

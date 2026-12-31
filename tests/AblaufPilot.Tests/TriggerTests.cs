@@ -44,6 +44,21 @@ public sealed class TriggerTests : IDisposable
         Save("A", S("flow.log", "text=%TriggerFile%"));
         return Desk(async (_, _) => { Drop("eins.txt"); Assert.True(await Until(() => Ran("A") == 1)); }, Watch("A"));
     }
+    [Fact] public Task A_folder_that_comes_back_is_watched_again()
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk(async (_, t) =>
+        {
+            Directory.Delete(_in, true); Assert.True(await Until(() => t.List()[0].Problem is not null));
+            Directory.CreateDirectory(_in); Assert.True(await Until(() => t.List()[0].Problem is null, 12));
+            Drop("eins.txt"); Assert.True(await Until(() => Ran("A") == 1));
+        }, Watch("A"));
+    }
+    [Fact] public Task A_folder_missing_at_the_start_is_watched_once_it_is_there()
+    {
+        Save("A", S("flow.log", "text=x")); Directory.Delete(_in, true);
+        return Desk(async (_, t) => { Assert.NotNull(t.List()[0].Problem); Directory.CreateDirectory(_in); Assert.True(await Until(() => t.List()[0].Problem is null, 12)); Drop("eins.txt"); Assert.True(await Until(() => Ran("A") == 1)); }, Watch("A"));
+    }
     [Fact] public Task A_file_renamed_away_from_the_pattern_does_not_count()
     {
         Save("A", S("flow.log", "text=x")); Drop("a.pdf");
