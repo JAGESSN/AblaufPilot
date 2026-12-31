@@ -329,6 +329,21 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=U"), S("excel.insertRow", "row=9")); Assert.Equal(0, Warnings("S!H1"));
         await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=U"), S("excel.insertRow", "row=2")); Assert.Equal(1, Warnings("S!H1"));
     }
+    [Theory] [InlineData("S", "column=A", "S!A:C", "S!B:D")] [InlineData("S", "column=B", "S!A:C", "S!A:D")] [InlineData("S", "column=C", "S!$A:C", "S!$A:D")] [InlineData("S", "column=D", "S!A:C", "S!A:C")] [InlineData("Mein Blatt", "column=B", "'Mein Blatt'!$A:$B", "'Mein Blatt'!$A:$C")] [InlineData("O'Neil", "column=B", "'O''Neil'!A:B", "'O''Neil'!A:C")]
+    [InlineData("S", "row=2", "S!$2:$3", "S!$3:$4")] [InlineData("S", "row=3", "S!$2:$3", "S!$2:$4")] [InlineData("S", "row=4", "S!$2:$3", "S!$2:$3")] [InlineData("Mein Blatt", "row=3", "'Mein Blatt'!2:3", "'Mein Blatt'!2:4")]
+    public async Task Excel_whole_columns_and_rows_grow_when_something_is_inserted_inside(string sheet, string at, string area, string want)
+    {
+        var fixd = area.Contains('$') ? area : area[..(area.IndexOf('!') + 1)] + string.Join(":", area[(area.IndexOf('!') + 1)..].Split(':').Select(p => "$" + p)); var fixedWant = area.Contains('$') ? want : want[..(want.IndexOf('!') + 1)] + string.Join(":", want[(want.IndexOf('!') + 1)..].Split(':').Select(p => "$" + p));
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet(sheet); var t = b.AddWorksheet("T"); for (var i = 0; i < 9; i++) s.Cell(i / 3 + 1, i % 3 + 1).Value = 1 << i; var own = area[(area.IndexOf('!') + 1)..];
+            t.Cell("A1").FormulaA1 = $"SUM({area})+{area.Split('!')[0]}!$C$3"; t.Cell("A2").FormulaA1 = "SUM(N_1)"; t.Cell("A3").FormulaA1 = "N_2"; s.Cell("H9").FormulaA1 = $"SUM({own})"; b.DefinedNames.Add("N_1", fixd); b.DefinedNames.Add("N_2", $"SUM({fixd})*2");
+            b.SaveAs(_l.At("a.xlsx"), false, true);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.read", "range=A1:A3").To("ExcelData", "Vorher"), S("excel.setSheet", "sheet=1"), S(at[0] == 'c' ? "excel.insertColumn" : "excel.insertRow", at), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A3"), S("excel.save"));
+        Assert.Equal(Column("Vorher"), Column()); using var n = new XLWorkbook(_l.At("a.xlsx")); Assert.StartsWith($"SUM({want})+", n.Worksheet("T").Cell("A1").FormulaA1);
+        Assert.Equal((fixedWant, $"SUM({fixedWant})*2"), (n.DefinedName("N_1")!.RefersTo, n.DefinedName("N_2")!.RefersTo)); Assert.Equal($"SUM({want[(want.IndexOf('!') + 1)..]})", n.Worksheet(1).CellsUsed(c => c.HasFormula).Single().FormulaA1);
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())

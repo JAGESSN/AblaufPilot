@@ -139,31 +139,18 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     public void RowsChanged() { foreach (var c in Formulas().Where(c => Info(c).Rows).ToList()) { Changed(c.Worksheet, c.Address.RowNumber, c.Address.ColumnNumber); Touch(c); } }
     /// <summary>For actions that move cells or change sheets. ClosedXML then treats all formulas as outdated.</summary>
     public void Moved() { if (_infos.Values.Any(i => i.Missing)) Forget(); FormulasChanged(); _infos.Clear(); _edited = true; }
-    /// <summary>For actions that insert or delete cells. ClosedXML keeps only the cell references of a name and stops halfway at a name without any, so such names wait as formulas on a sheet of their own, where their references move along.</summary>
+    /// <summary>For actions that insert or delete cells. What ClosedXML would adjust wrongly is worked out before and set afterwards.</summary>
     public void Shift(Action a, IXLRangeBase at, bool left, bool insert = false)
     {
-        Moved(); var arrays = Adjust(at, left, insert);
-        try { ShiftNames(a); } finally { foreach (var (g, f) in arrays) g.S.Range(g.Y1, g.X1, g.Y2, g.X2).FormulaArrayA1 = f; }
+        Moved(); var after = Adjust(at, left, insert);
+        try { a(); } finally { foreach (var set in after) set(); }
     }
-    void ShiftNames(Action a)
-    {
-        bool Cells(Match m) => m.Groups["ref"].Success;
-        var names = wb.DefinedNames.Concat(wb.Worksheets.SelectMany(s => s.DefinedNames)).Where(n => Token.Replace(n.RefersTo, m => Cells(m) ? "" : "x").Trim(',').Length > 0).Select(n => (Name: n, Old: n.RefersTo, Moves: Token.Matches(n.RefersTo).Any(Cells))).ToList();
-        if (names.Count == 0) { a(); return; }
-        var wait = Spare();
-        try
-        {
-            for (var i = 0; i < names.Count; i++) { if (names[i].Moves) wait.Cell(i + 1, 1).FormulaA1 = names[i].Old; names[i].Name.RefersTo = wait.Name + "!$A$1"; }
-            a();
-        }
-        finally { for (var i = 0; i < names.Count; i++) names[i].Name.RefersTo = names[i].Moves && wait.Cell(i + 1, 1).FormulaA1 is { Length: > 0 } f ? f : names[i].Old; wait.Delete(); }
-    }
-    /// <summary>Prepares formulas for inserting or deleting at these cells, where ClosedXML makes mistakes: references to deleted cells would point to their neighbours, and array formulas would become normal ones. Those are taken out and returned as they have to be afterwards.</summary>
-    List<(Area At, string Formula)> Adjust(IXLRangeBase at, bool left, bool insert)
+    /// <summary>Prepares formulas for inserting or deleting at these cells, where ClosedXML makes mistakes: references to deleted cells would point to their neighbours, whole columns and rows would not grow, array formulas would become normal ones, and names would keep only their cell references. Returns what sets them right afterwards.</summary>
+    List<Action> Adjust(IXLRangeBase at, bool left, bool insert)
     {
         var a = at.RangeAddress; var d = new Area(a.Worksheet!, a.FirstAddress.RowNumber, a.FirstAddress.ColumnNumber, a.LastAddress.RowNumber, a.LastAddress.ColumnNumber);
         var beyond = left ? d with { X2 = XLHelper.MaxColumnNumber } : d with { Y2 = XLHelper.MaxRowNumber };
-        var open = new List<string>(); var tables = d.S.Tables.Any(); IXLWorksheet? spare = null; var arrays = new List<(Area At, string Formula)>(); var taken = new List<IXLCell>();
+        var open = new List<string>(); var tables = d.S.Tables.Any(); IXLWorksheet? spare = null; var after = new List<Action>(); var taken = new List<IXLCell>();
         foreach (var c in wb.Worksheets.SelectMany(s => s.CellsUsed(XLCellsUsedOptions.Contents, c => c.HasFormula)).ToList())
         {
             var old = c.FormulaA1; var ok = true;
@@ -179,16 +166,17 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
                 }
                 if (ok)
                 {
-                    var f = Adjust(c.Worksheet, old, d, beyond, left, insert, true, ref ok); spare ??= Spare();
-                    try { spare.Range("A1").FormulaArrayA1 = f; arrays.Add((to, f)); taken.AddRange(cells.Cells()); } catch (Exception e) when (e is not OutOfMemoryException) { ok = false; }
+                    var f = Adjust(c.Worksheet, old, d, beyond, left, insert, ref ok); spare ??= Spare();
+                    try { spare.Range("A1").FormulaArrayA1 = f; after.Add(() => to.S.Range(to.Y1, to.X1, to.Y2, to.X2).FormulaArrayA1 = f); taken.AddRange(cells.Cells()); } catch (Exception e) when (e is not OutOfMemoryException) { ok = false; }
                     ok &= to.Y2 - to.Y1 == g.Y2 - g.Y1 && to.X2 - to.X1 == g.X2 - g.X1;
                 }
             }
             else if (!d.Has(c) || insert)
             {
-                if (!Names(c.Worksheet, old, d, beyond, insert, tables)) continue;
-                var f = Adjust(c.Worksheet, old, d, beyond, left, insert, false, ref ok);
-                if (f != old) { spare ??= Spare(); c.FormulaA1 = f; }
+                if (!Names(c.Worksheet, old, d, beyond, left, insert, tables)) continue;
+                var f = Adjust(c.Worksheet, old, d, beyond, left, insert, ref ok); int y = c.Address.RowNumber, x = c.Address.ColumnNumber;
+                if (beyond.Has(c)) { if (left) x = Slide(x, x, d.X1, d.X2, insert, XLHelper.MaxColumnNumber).Item1; else y = Slide(y, y, d.Y1, d.Y2, insert, XLHelper.MaxRowNumber).Item1; }
+                after.Add(() => c.Worksheet.Cell(y, x).FormulaA1 = f);
             }
             if (!ok) open.Add($"{c.Worksheet.Name}!{c.Address}");
         }
@@ -196,14 +184,14 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         spare?.Delete();
         foreach (var n in wb.DefinedNames.Concat(wb.Worksheets.SelectMany(s => s.DefinedNames)))
         {
-            var ok = true; var f = Adjust(d.S, n.RefersTo, d, beyond, left, insert, false, ref ok);
-            if (f != n.RefersTo) n.RefersTo = f;
+            var ok = true; var f = Adjust(d.S, n.RefersTo, d, beyond, left, insert, ref ok);
+            n.RefersTo = $"'{d.S.Name.Replace("'", "''")}'!$A$1"; after.Add(() => n.RefersTo = f); // it stops halfway at a name without any cell
             if (!ok) open.Add(n.Name);
         }
-        if (open.Count == 0) return arrays;
+        if (open.Count == 0) return after;
         var all = string.Join(", ", open.Take(10)) + (open.Count > 10 ? " …" : "");
         Warn?.Invoke(L.T($"Nach dem Einfügen oder Löschen sind diese Formeln möglicherweise nicht richtig angepasst. Bitte prüfen: {all}", $"After inserting or deleting, these formulas may not be adjusted correctly. Please check: {all}"));
-        return arrays;
+        return after;
     }
     /// <summary>Where a to b end up after inserting or deleting p to q.</summary>
     static (int, int) Slide(int a, int b, int p, int q, bool insert, int max)
@@ -218,7 +206,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         var (y, x) = (Y(4, 1), X(2, 1)); return p[5].Length == 0 ? (y, x, y, x) : (y, x, Y(9, XLHelper.MaxRowNumber), X(7, XLHelper.MaxColumnNumber));
     }
     /// <summary>Whether a formula can need a change. What it says is remembered, so deleting many single rows stays fast.</summary>
-    bool Names(IXLWorksheet s, string f, Area d, Area beyond, bool insert, bool tables)
+    bool Names(IXLWorksheet s, string f, Area d, Area beyond, bool left, bool insert, bool tables)
     {
         if (!_refs.TryGetValue(f, out var refs))
         {
@@ -228,15 +216,15 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         foreach (var (sheet, (y1, x1, y2, x2)) in refs)
         {
             if (sheet is null) { if (tables && !insert) return true; continue; }
-            var own = Own(sheet) || sheet.Contains(':'); if (insert && !own || !(sheet.Length == 0 ? s == d.S : sheet.Contains(':') || sheet.Equals(d.S.Name, StringComparison.OrdinalIgnoreCase))) continue;
+            var own = Own(sheet) || sheet.Contains(':') || insert && (left ? y1 == 1 && y2 == XLHelper.MaxRowNumber : x1 == 1 && x2 == XLHelper.MaxColumnNumber); if (insert && !own || !(sheet.Length == 0 ? s == d.S : sheet.Contains(':') || sheet.Equals(d.S.Name, StringComparison.OrdinalIgnoreCase))) continue;
             var w = own ? beyond : d; if (Math.Min(y1, y2) <= w.Y2 && Math.Max(y1, y2) >= w.Y1 && Math.Min(x1, x2) <= w.X2 && Math.Max(x1, x2) >= w.X1) return true;
         }
         return false;
     }
     /// <summary>ClosedXML does not move references to a sheet with an apostrophe in its name.</summary>
     static bool Own(string sheet) => sheet.Contains('\'');
-    /// <summary>The formula without deleted cells: a reference completely inside becomes #REF!, others keep the rest. ClosedXML then moves them, except with all, which gives the final references. ok: false when a reference would need a change that is not known here.</summary>
-    string Adjust(IXLWorksheet s, string f, Area d, Area beyond, bool left, bool insert, bool all, ref bool ok)
+    /// <summary>The formula as it has to be afterwards: a reference to deleted cells only becomes #REF!, others keep the rest and move along. ok: false when a reference would need a change that is not known here.</summary>
+    string Adjust(IXLWorksheet s, string f, Area d, Area beyond, bool left, bool insert, ref bool ok)
     {
         var fine = true;
         var r = Token.Replace(f, m =>
@@ -253,13 +241,13 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             if (ends.Contains(null) || !(ends.Min(e => e!.Position) <= d.S.Position && ends.Max(e => e!.Position) >= d.S.Position)) return m.Value;
             var p = Ends.Match(G("ref")).Groups; var (y1, x1, y2, x2) = Box(p);
             var g = new Area(d.S, Math.Min(y1, y2), Math.Min(x1, x2), Math.Max(y1, y2), Math.Max(x1, x2)); var hit = !insert && d.Hits(g);
-            if (ends.Count > 1) { if (hit || ends[1] == d.S && beyond.Hits(g)) fine = false; return m.Value; } // ClosedXML looks only at the last sheet
-            var final = all || Own(sheet); if (!hit && !(final && beyond.Hits(g))) return m.Value;
+            if (ends.Count > 1) { if (hit || ends[1] == d.S && beyond.Hits(g)) fine = false; return m.Value; }
+            if (!beyond.Hits(g)) return m.Value;
             // An end of a range such as A1:INDEX(B:B,2), whose other end is not known here.
             if (hit && (x1 > x2 || y1 > y2 || f[..m.Index].TrimEnd().EndsWith(':') || f[(m.Index + m.Length)..].TrimStart().StartsWith(':'))) { fine = false; return m.Value; }
             if (hit && d.Covers(g)) return "#REF!";
-            if (left && p[2].Length > 0 && d.Y1 <= g.Y1 && d.Y2 >= g.Y2) { if (final) (x1, x2) = Slide(x1, x2, d.X1, d.X2, insert, XLHelper.MaxColumnNumber); else if (d.X1 <= x1) x1 = d.X2 + 1; else if (d.X2 >= x2) x2 = d.X1 - 1; }
-            else if (!left && p[4].Length > 0 && d.X1 <= g.X1 && d.X2 >= g.X2) { if (final) (y1, y2) = Slide(y1, y2, d.Y1, d.Y2, insert, XLHelper.MaxRowNumber); else if (d.Y1 <= y1) y1 = d.Y2 + 1; else if (d.Y2 >= y2) y2 = d.Y1 - 1; }
+            if (left && p[2].Length > 0 && d.Y1 <= g.Y1 && d.Y2 >= g.Y2) (x1, x2) = Slide(x1, x2, d.X1, d.X2, insert, XLHelper.MaxColumnNumber);
+            else if (!left && p[4].Length > 0 && d.X1 <= g.X1 && d.X2 >= g.X2) (y1, y2) = Slide(y1, y2, d.Y1, d.Y2, insert, XLHelper.MaxRowNumber);
             string Col(int i, int x) => p[i].Length > 0 ? XLHelper.GetColumnLetterFromNumber(x) : ""; string Row(int i, int y) => p[i].Length > 0 ? y.ToString() : "";
             return m.Value[..^G("ref").Length] + p[1].Value + Col(2, x1) + p[3].Value + Row(4, y1) + p[5].Value + p[6].Value + Col(7, x2) + p[8].Value + Row(9, y2);
         });
