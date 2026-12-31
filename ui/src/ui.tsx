@@ -82,7 +82,7 @@ export function PopLayer() {
     const down = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.pop, .tour')) closePop(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
     // A form stays, because the user may be fetching a value from another program.
-    const away = () => { if (!document.querySelector('.pop form')) closePop(); };
+    const away = () => { if (!document.querySelector('.pop .form')) closePop(); };
     window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', away);
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', away); };
   }, [pop]);
