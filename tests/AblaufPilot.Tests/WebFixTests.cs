@@ -146,4 +146,9 @@ public sealed class WebFixTests : IDisposable
     }
     [Fact] public async Task A_double_click_is_recorded_as_one() =>
         Assert.Equal(["browser.click #b ", "browser.click #a double"], await Record(Page("<button id=a>x</button><button id=b>y</button>"), async p => { await p.ClickAsync("#b"); await p.DblClickAsync("#a"); }));
+    [Fact] public async Task Several_chosen_entries_are_all_recorded()
+    {
+        var r = await Record(Page("<select id=s multiple><option>a<option>b<option>c</select>"), p => p.SelectOptionAsync("#s", ["a", "c"])); Assert.Equal("browser.select #s", r.Single()[..17]);
+        await _l.Ok(Open(_l.At("s.html")), S("browser.select", "element=#s", "option=" + r[0][18..]), S("browser.js", "code=() => [...s.selectedOptions].map(o => o.label).join()")); Assert.Equal("a,c", _l["Result"]);
+    }
 }
