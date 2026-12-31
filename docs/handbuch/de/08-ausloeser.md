@@ -44,7 +44,7 @@ Mit **Auch bei Änderungen** startet der Flow auch, wenn sich eine vorhandene Da
 
 ## Taste
 
-Mit einer Tastenkombination kannst du den Flow starten, egal welches Programm gerade vorn ist, zum Beispiel `Strg+Alt+R`. Nötig sind Strg, Alt oder Win und eine weitere Taste. Benutzt schon ein anderes Programm die Kombination, zeigt AblaufPilot das an.
+Mit einer Tastenkombination kannst du den Flow starten, egal welches Programm gerade vorn ist, zum Beispiel `Strg+Alt+R`. Nötig sind Strg, Alt oder Win und eine weitere Taste. Benutzt schon ein anderes Programm die Kombination, zeigt AblaufPilot das an. `Strg+Umschalt+F12` ist vergeben, damit stoppst du laufende Flows.
 
 ## Start
 

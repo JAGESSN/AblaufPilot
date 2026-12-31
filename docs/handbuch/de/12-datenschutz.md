@@ -9,11 +9,13 @@ Kennwörter gehören nicht in einen Flow, sondern in die Zugangsdaten:
 3. Füg im Flow [Zugangsdaten lesen](aktionen.md#zugangsdaten-lesen) ein und wähl den Namen aus.
 4. Benutz `%UserName%` und `%Password%` in den folgenden Aktionen.
 
+Änderst du später nur den Benutzernamen, lass das Kennwortfeld leer: Dann bleibt das alte Kennwort.
+
 Windows verschlüsselt die Kennwörter für dein Benutzerkonto. Im Protokoll und bei den Variablen steht nur `••••••`.
 
 > Auf einem anderen PC oder in einem anderen Windows-Konto lassen sie sich nicht öffnen. Dort gibst du sie neu ein.
 
-Schreibt ein Flow ein Kennwort selbst in eine Datei oder in ein sichtbares Feld, steht es dort lesbar.
+Schreibt ein Flow ein Kennwort selbst in eine Datei oder in ein sichtbares Feld, steht es dort lesbar. Wird aus vertraulichen Werten ein Text gebildet, etwa JSON, ist der ganze Text vertraulich.
 
 ## Was deinen PC verlässt
 

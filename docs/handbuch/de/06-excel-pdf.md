@@ -31,6 +31,15 @@ Einzelne Werte findest du ohne Schleife mit [Wert nachschlagen (SVERWEIS)](aktio
 - [Zeilen in Excel anhängen](aktionen.md#zeilen-in-excel-anhängen) setzt eine Zeile unter die letzte benutzte. Mehrere Werte gibst du als Liste an: `%['Apfel', 3, today()]%`.
 - [Zellen formatieren](aktionen.md#zellen-formatieren) und [Spalten oder Zeilen anpassen](aktionen.md#spalten-oder-zeilen-anpassen) kümmern sich ums Aussehen.
 
+## Formeln
+
+AblaufPilot berechnet Formeln selbst neu, sobald sich ihre Zellen ändern. Einige kann es nicht berechnen:
+
+- Neuere Funktionen wie `XLOOKUP`, `FILTER` und `LAMBDA` und Formeln über mehrere Blätter hinweg (`Jan:Dez!A1`) behalten das Ergebnis vom letzten Speichern in Excel. Ändert sich etwas, wovon sie abhängen, oder fügst du Zeilen, Spalten oder Blätter ein oder löschst welche, meldet das Lesen einen Fehler. Öffne und speichere die Mappe dann einmal in Excel.
+- Ergebnisse von `INDIRECT` und `OFFSET` (INDIREKT und BEREICH.VERSCHIEBEN) stammen immer vom letzten Speichern in Excel. Nach einer Änderung weist das Protokoll einmal darauf hin.
+
+Beim Suchen und Ersetzen lässt AblaufPilot Zellen mit solchen Formeln aus und nennt sie im Protokoll.
+
 ## Makros
 
 [Excel-Makro ausführen (braucht Excel)](aktionen.md#excel-makro-ausführen-braucht-excel) ist die einzige Aktion, die ein installiertes Excel braucht.

@@ -5,7 +5,7 @@
 - `F5` runs, pauses and resumes.
 - `F10` runs exactly one action and pauses again.
 - `F9` or a click on the line number sets a **breakpoint**. The flow pauses before it.
-- `Alt+F5` runs from the selected action.
+- `Alt+F5` runs from the selected action. Inside a switch, only that case runs.
 - `Ctrl+Shift+F12` stops the flow from anywhere, even while it is using the mouse and keyboard.
 
 While the flow is paused, the current values are on the right under **Variables**. This is the fastest way to find a mistake.
@@ -14,7 +14,7 @@ While the flow is paused, the current values are on the right under **Variables*
 
 > "Run from here" skips everything before. Variables from earlier actions are then empty.
 
-If the flow is too fast to follow, set a **Delay between actions** in the **Settings**.
+If the flow is too fast to follow, set a **Delay between actions** in the **Settings**. It also applies in flows that your flow calls. If you pause there, the calling action is marked. `F10` runs a called flow in one go.
 
 ## The log
 
@@ -34,6 +34,8 @@ Every action has **On error** in its settings:
 | Run subflow | First the subflow, then the next action. |
 
 With **Retries** AblaufPilot tries again a few times first. For networks and web pages this is often the best solution.
+
+On a **case** the setting applies to everything inside it. If the comparison itself cannot be evaluated, the setting of the **switch** counts.
 
 ## Catching errors of a whole section
 

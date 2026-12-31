@@ -2122,7 +2122,7 @@ Kennung `excel.resize`
 
 ### Excel-Makro ausführen (braucht Excel)
 
-Führt ein Makro einer .xlsm-Datei aus. Nur hierfür muss Excel installiert sein.
+Führt ein Makro einer .xlsm-Datei aus. Nur hierfür muss Excel installiert sein. Stoppst du den Flow, gehen nicht gespeicherte Änderungen verloren.
 
 **Einstellungen**
 
@@ -3685,7 +3685,7 @@ Kennung `cmd.read`
 
 ### Auf Text in CMD-Sitzung warten
 
-Wartet, bis die Sitzung einen bestimmten Text ausgibt.
+Wartet, bis die Sitzung einen bestimmten Text ausgibt. Es zählt nur, was seit dem letzten Schreiben kam.
 
 **Einstellungen**
 

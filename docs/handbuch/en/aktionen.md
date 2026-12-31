@@ -2122,7 +2122,7 @@ Id `excel.resize`
 
 ### Run Excel macro (needs Excel)
 
-Runs a macro of an .xlsm file. Only this action needs Excel to be installed.
+Runs a macro of an .xlsm file. Only this action needs Excel to be installed. If you stop the flow, unsaved changes are lost.
 
 **Settings**
 
@@ -3685,7 +3685,7 @@ Id `cmd.read`
 
 ### Wait for text on CMD session
 
-Waits until the session prints a certain text.
+Waits until the session prints a certain text. Only output since the last write counts.
 
 **Settings**
 

@@ -10,7 +10,7 @@ The fastest way to a flow that operates a program:
 2. Do the steps once. A bar at the bottom of the screen counts along.
 3. Click **Done**. The steps are now in the flow, the elements on the right under **Elements**.
 
-AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, Esc, the F keys and key combinations with Ctrl. A text field is read once, when you leave it.
+AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, Esc, the F keys and key combinations with Ctrl. A text field is read once, when you leave it, also with `Alt+Tab`.
 
 > Passwords are never recorded. A note and an empty field take their place. Put [credentials](12-privacy.md#credentials) there.
 

@@ -44,7 +44,7 @@ With **Also on changes** the flow also starts when an existing file changes.
 
 ## Key
 
-You can start the flow with a keyboard shortcut, whatever program is in front, for example `Ctrl+Alt+R`. It needs Ctrl, Alt or Win and one more key. If another program already uses the shortcut, AblaufPilot tells you.
+You can start the flow with a keyboard shortcut, whatever program is in front, for example `Ctrl+Alt+R`. It needs Ctrl, Alt or Win and one more key. If another program already uses the shortcut, AblaufPilot tells you. `Ctrl+Shift+F12` is taken, it stops running flows.
 
 ## Start
 

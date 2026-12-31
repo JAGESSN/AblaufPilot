@@ -164,7 +164,7 @@ excel.filter | Setzt einen Filter im Blatt, sodass nur passende Zeilen sichtbar 
 excel.clearFilter | Hebt den Filter auf und zeigt wieder alle Zeilen. | Removes the filter and shows all rows again.
 excel.format | Setzt Füllfarbe, Schriftfarbe, Fettdruck und Zahlenformat. | Sets fill colour, font colour, bold and number format.
 excel.resize | Passt Spaltenbreite oder Zeilenhöhe an, automatisch oder auf ein festes Maß. | Adjusts column width or row height, automatically or to a fixed size.
-excel.macro | Führt ein Makro einer .xlsm-Datei aus. Nur hierfür muss Excel installiert sein. | Runs a macro of an .xlsm file. Only this action needs Excel to be installed.
+excel.macro | Führt ein Makro einer .xlsm-Datei aus. Nur hierfür muss Excel installiert sein. Stoppst du den Flow, gehen nicht gespeicherte Änderungen verloren. | Runs a macro of an .xlsm file. Only this action needs Excel to be installed. If you stop the flow, unsaved changes are lost.
 file.if | Führt die Schritte darin aus, wenn es eine Datei gibt oder nicht gibt. | Runs the steps inside when a file exists or does not exist.
 file.wait | Wartet, bis eine Datei erscheint oder verschwindet. | Waits until a file appears or disappears.
 file.copy | Kopiert eine oder mehrere Dateien in einen Ordner. Platzhalter wie *.pdf sind erlaubt. | Copies one or more files to a folder. Wildcards such as *.pdf are allowed.
@@ -263,7 +263,7 @@ script.python | Führt ein Python-Skript aus. Python muss installiert sein. | Ru
 cmd.open | Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. | Opens a command prompt that stays open across several steps.
 cmd.write | Schickt einen Befehl an die offene Sitzung. | Sends a command to the open session.
 cmd.read | Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. | Reads what the session has printed since the last read.
-cmd.wait | Wartet, bis die Sitzung einen bestimmten Text ausgibt. | Waits until the session prints a certain text.
+cmd.wait | Wartet, bis die Sitzung einen bestimmten Text ausgibt. Es zählt nur, was seit dem letzten Schreiben kam. | Waits until the session prints a certain text. Only output since the last write counts.
 cmd.close | Beendet die Sitzung. | Ends the session.
 system.run | Startet ein Programm oder öffnet ein Dokument oder eine Adresse mit dem passenden Programm. | Starts a program or opens a document or address with its default program.
 system.kill | Beendet einen Prozess sofort. Nicht gespeicherte Arbeit darin geht verloren. | Ends a process at once. Unsaved work in it is lost.

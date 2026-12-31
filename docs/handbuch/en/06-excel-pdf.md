@@ -31,6 +31,15 @@ Without a loop, [Lookup range](aktionen.md#lookup-range) finds single values and
 - [Append cells in Excel worksheet](aktionen.md#append-cells-in-excel-worksheet) adds a row below the last used one. Give several values as a list: `%['Apple', 3, today()]%`.
 - [Format cells](aktionen.md#format-cells) and [Resize columns or rows](aktionen.md#resize-columns-or-rows) take care of the looks.
 
+## Formulas
+
+AblaufPilot recalculates formulas itself as soon as their cells change. There are some it cannot calculate:
+
+- Newer functions such as `XLOOKUP`, `FILTER` and `LAMBDA`, and formulas across several sheets (`Jan:Dec!A1`), keep the result of the last save in Excel. If something they depend on changes, or if you insert or delete rows, columns or sheets, reading them gives an error. Open and save the workbook in Excel once in that case.
+- Results of `INDIRECT` and `OFFSET` always come from the last save in Excel. After a change, the log points this out once.
+
+Find and replace skips cells with such formulas and names them in the log.
+
 ## Macros
 
 [Run Excel macro (needs Excel)](aktionen.md#run-excel-macro-needs-excel) is the only action that needs an installed Excel.

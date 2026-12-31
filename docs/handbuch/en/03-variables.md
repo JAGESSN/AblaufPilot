@@ -29,8 +29,10 @@ You can calculate between the percent signs:
 - Compare: `=` `<>` `<` `>` `<=` `>=`
 - Combine: `and` `or` `not`, plus brackets. Once the left part settles the result, the right part is not evaluated. So `%List.Count > 0 and List[0] = 'A'%` also works with an empty list.
 - Text goes in single or double quotes: `'text'`
+- `+` adds two numbers and joins texts. Values from a CSV file or an input dialog are text: `10` and `5` would become `105`. To calculate, write `%number(A) + number(B)%`. A number you type into [Set variable](aktionen.md#set-variable) is a number.
+- If a value is empty, `<`, `>`, `<=` and `>=` never match a number or a date.
 
-> If a number arrives as text such as "1,234.56" from a file, [Convert text to number](aktionen.md#convert-text-to-number) turns it into a real number. Set **Notation** to "English" there, because "German" is the default.
+> If a number arrives as text such as "1,234.56" from a file, [Convert text to number](aktionen.md#convert-text-to-number) turns it into a real number. Thousands separators have to be in the right place, anything else is an error. Very long numbers from JSON, such as customer numbers, stay text so that no digit is lost. Set **Notation** to "English" there, because "German" is the default.
 
 ## Lists and tables
 
@@ -77,7 +79,7 @@ Example: `%CurrentItem.NameWithoutExtension%` in a loop over files.
 | `round(n, digits)` `floor(n)` `ceil(n)` `abs(n)` | round, round down, round up, absolute value |
 | `min(...)` `max(...)` | smallest, largest value |
 | `now()` `today()` | now, today |
-| `format(x, pattern)` | date or number as text |
+| `format(x, pattern)` | date or number as text, even if the number is text |
 | `if(condition, then, else)` | one of two values |
 | `isEmpty(x)` | empty? |
 | `number(x)` `text(x)` | turn into a number or text |
@@ -93,6 +95,6 @@ Subtracting one date from another gives days. [Add to datetime](aktionen.md#add-
 Under **Variables** you decide which values a flow receives at the start and which it returns at the end. You need this when another flow, the [command line](11-command-line.md), a trigger or an agent starts it.
 
 - **Default value** applies when nothing else is given at the start.
-- **Sensitive** hides the value on screen and in the log.
+- **Sensitive** hides the value on screen and in the log, even when the flow sets it itself. You can compare it and calculate with it, and the result stays hidden. In lists, tables and objects every value is hidden then, only XML documents stay readable.
 
 > The default value is readable in the flow file, even with "Sensitive". Passwords belong in the [credentials](12-privacy.md#credentials).

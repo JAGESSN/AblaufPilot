@@ -5,7 +5,7 @@
 - `F5` startet, hält an und setzt fort.
 - `F10` führt genau eine Aktion aus und hält dann wieder.
 - `F9` oder ein Klick auf die Zeilennummer setzt einen **Haltepunkt**. Der Flow hält davor an.
-- `Alt+F5` startet ab der gewählten Aktion.
+- `Alt+F5` startet ab der gewählten Aktion. In einer Fallunterscheidung läuft dann nur dieser Fall.
 - `Strg+Umschalt+F12` stoppt den Flow von überall, auch wenn er gerade Maus und Tastatur bedient.
 
 Solange der Flow steht, siehst du rechts unter **Variablen** die aktuellen Werte. Das ist der schnellste Weg, einen Fehler zu finden.
@@ -14,7 +14,7 @@ Solange der Flow steht, siehst du rechts unter **Variablen** die aktuellen Werte
 
 > „Ab hier ausführen“ überspringt alles davor. Variablen aus früheren Aktionen sind dann leer.
 
-Läuft der Flow zu schnell zum Zuschauen, stell unter **Einstellungen** eine **Pause zwischen Aktionen** ein.
+Läuft der Flow zu schnell zum Zuschauen, stell unter **Einstellungen** eine **Pause zwischen Aktionen** ein. Sie gilt auch in Flows, die dein Flow aufruft. Hältst du dort an, ist die aufrufende Aktion markiert. `F10` führt einen aufgerufenen Flow in einem Zug aus.
 
 ## Das Protokoll
 
@@ -34,6 +34,8 @@ In den Einstellungen jeder Aktion steht **Bei Fehler**:
 | Subflow ausführen | Erst der Subflow, dann die nächste Aktion. |
 
 Mit **Wiederholen** versucht es AblaufPilot vorher noch einige Male. Das ist oft die beste Lösung bei Netzwerk und Webseiten.
+
+An einem **Fall** gilt die Einstellung für alles, was darin steht. Lässt sich schon der Vergleich nicht auswerten, zählt die Einstellung der **Fallunterscheidung**.
 
 ## Fehler in einem ganzen Abschnitt abfangen
 

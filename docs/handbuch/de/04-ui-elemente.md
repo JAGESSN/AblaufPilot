@@ -10,7 +10,7 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 2. Mach die Schritte einmal vor. Unten am Bildschirm zählt eine Leiste mit.
 3. Klick auf **Fertig**. Die Schritte stehen im Flow, die Elemente rechts unter **Elemente**.
 
-Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt.
+Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
 > Kennwörter werden nie aufgezeichnet. An ihrer Stelle steht ein Hinweis und ein leeres Feld. Setz dort [Zugangsdaten](12-datenschutz.md#zugangsdaten) ein.
 

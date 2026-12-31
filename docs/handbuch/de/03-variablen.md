@@ -29,8 +29,10 @@ Zwischen den Prozentzeichen darf gerechnet werden:
 - Vergleichen: `=` `<>` `<` `>` `<=` `>=`
 - Verknüpfen: `and` `or` `not`, dazu Klammern. Steht das Ergebnis nach dem linken Teil fest, wird der rechte nicht mehr ausgewertet. So geht `%Liste.Count > 0 and Liste[0] = 'A'%` auch bei einer leeren Liste gut.
 - Text steht in einfachen oder doppelten Anführungszeichen: `'Text'`
+- `+` addiert zwei Zahlen und hängt Texte aneinander. Werte aus einer CSV-Datei oder einem Eingabefenster sind Text: Aus `10` und `5` würde `105`. Zum Rechnen schreibst du `%number(A) + number(B)%`. Eine Zahl, die du in [Variable setzen](aktionen.md#variable-setzen) einträgst, ist eine Zahl.
+- Ist ein Wert leer, trifft `<`, `>`, `<=` oder `>=` gegen eine Zahl oder ein Datum nie zu.
 
-> Zahlen schreibst du im Ausdruck mit Punkt, also `1.19`. Kommt eine Zahl als Text wie „1.234,56“ aus einer Datei, macht [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) daraus eine echte Zahl.
+> Zahlen schreibst du im Ausdruck mit Punkt, also `1.19`. Kommt eine Zahl als Text wie „1.234,56“ aus einer Datei, macht [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) daraus eine echte Zahl. Tausenderpunkte müssen dabei richtig stehen: „12.5“ ist in deutscher Schreibweise ein Fehler und nicht 125. Sehr lange Zahlen aus JSON, etwa Kundennummern, bleiben Text, damit keine Ziffer verloren geht.
 
 ## Listen und Tabellen
 
@@ -77,7 +79,7 @@ Beispiel: `%CurrentItem.NameWithoutExtension%` in einer Schleife über Dateien.
 | `round(z, stellen)` `floor(z)` `ceil(z)` `abs(z)` | runden, abrunden, aufrunden, Betrag |
 | `min(...)` `max(...)` | kleinster, größter Wert |
 | `now()` `today()` | jetzt, heute |
-| `format(x, muster)` | Datum oder Zahl als Text |
+| `format(x, muster)` | Datum oder Zahl als Text, auch wenn die Zahl als Text vorliegt |
 | `if(bedingung, dann, sonst)` | einer von zwei Werten |
 | `isEmpty(x)` | leer? |
 | `number(x)` `text(x)` | in Zahl oder Text umwandeln |
@@ -93,6 +95,6 @@ Zieht man zwei Daten voneinander ab, kommen Tage heraus. Mit [Zu Datum addieren]
 Unter **Variablen** legst du fest, welche Werte ein Flow beim Start bekommt und welche er am Ende zurückgibt. Gebraucht wird das, wenn ein anderer Flow, die [Kommandozeile](11-kommandozeile.md), ein Auslöser oder ein Agent ihn startet.
 
 - **Standardwert** gilt, wenn beim Start nichts anderes angegeben ist.
-- **Vertraulich** verdeckt den Wert in Anzeige und Protokoll.
+- **Vertraulich** verdeckt den Wert in Anzeige und Protokoll, auch wenn der Flow ihn selbst setzt. Vergleichen und rechnen geht damit, das Ergebnis bleibt verdeckt. In Listen, Tabellen und Objekten ist dann jeder Wert verdeckt, nur XML-Dokumente bleiben lesbar.
 
 > Der Standardwert steht lesbar in der Flow-Datei, auch bei „Vertraulich“. Kennwörter gehören in die [Zugangsdaten](12-datenschutz.md#zugangsdaten).

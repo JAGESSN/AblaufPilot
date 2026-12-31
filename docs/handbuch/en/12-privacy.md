@@ -9,11 +9,13 @@ Passwords don't belong in a flow but in the credentials:
 3. In the flow, add [Get credential](aktionen.md#get-credential) and choose the name.
 4. Use `%UserName%` and `%Password%` in the actions that follow.
 
+If you only change the user name later, leave the password field empty: the old password then stays.
+
 Windows encrypts the passwords for your user account. The log and the variables only show `••••••`.
 
 > They cannot be opened on another PC or in another Windows account. Enter them again there.
 
-If a flow itself writes a password to a file or into a visible field, it is readable there.
+If a flow itself writes a password to a file or into a visible field, it is readable there. Text made from sensitive values, such as JSON, is sensitive as a whole.
 
 ## What leaves your PC
 

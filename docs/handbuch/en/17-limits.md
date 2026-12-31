@@ -31,6 +31,7 @@ AblaufPilot works locally. SharePoint, Azure, AWS and other cloud services will 
 - Flows from other automation programs cannot be imported.
 - The browser is always Edge or Chrome with its own profile.
 - Text recognition needs the matching language pack in Windows.
+- Some Excel formulas [cannot be recalculated](06-excel-pdf.md#formulas).
 
 ## Included, but not tried out by us
 
