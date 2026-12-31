@@ -420,4 +420,8 @@ public class AssistantRepairTests
     [Fact]
     public void An_archive_is_moved_as_a_file() =>
         Assert.Contains(@"file.move{source=C:\%Z%|target=C:\S}", Show(AiFlow.Read("""{"steps":[{"action":"var.set","params":{"name":"Z","value":"heute.zip"}},{"action":"zip.create","params":{"files":"C:\\E","archive":"C:\\%Z%"}},{"action":"folder.move","params":{"source":"C:\\%Z%","target":"C:\\S"}}],"text":""}""", [], [], true, @"Pack C:\E als Zip nach C:\S").Answer.Steps));
+
+    [Fact]
+    public void The_first_of_a_sorted_list_is_taken() =>
+        Assert.Contains("var.set{name=N|value=%Files[0]%} file.copy", Show(AiFlow.Read("""{"steps":[{"action":"folder.files","params":{"folder":"C:\\E","sort":"modified","desc":"true"}},{"action":"loop.foreach","params":{"list":"%Files%"},"steps":[{"action":"var.set","params":{"name":"N","value":"%CurrentItem%"}}]},{"action":"file.copy","params":{"source":"%N%","target":"C:\\L"}}],"text":""}""", [], [], true, @"Copy the newest file from C:\E to C:\L").Answer.Steps));
 }
