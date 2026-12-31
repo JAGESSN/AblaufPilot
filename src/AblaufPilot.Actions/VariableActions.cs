@@ -232,13 +232,17 @@ static class Csv
     {
         // Separators inside quotes are text, and a quoted title may span lines.
         var found = new Dictionary<char, int> { [';'] = 0, [','] = 0, ['\t'] = 0, ['|'] = 0 };
-        var inside = false;
-        foreach (var ch in s.TrimStart('\r', '\n'))
+        s = s.TrimStart('\r', '\n');
+        var inside = false; var decimals = 0;
+        for (var i = 0; i < s.Length; i++)
         {
+            var ch = s[i];
+            if (ch == ',' && !inside && i > 0 && i + 1 < s.Length && char.IsAsciiDigit(s[i - 1]) && char.IsAsciiDigit(s[i + 1])) decimals++;
             if (ch == '"') inside = !inside;
             else if (!inside && ch == '\n') break;
             else if (!inside && found.ContainsKey(ch)) found[ch]++;
         }
+        if (found[';'] + found['\t'] + found['|'] > 0) found[','] -= decimals;
         return found.MaxBy(x => x.Value).Key;
     }
 
