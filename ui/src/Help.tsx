@@ -146,8 +146,13 @@ function Reader() {
 
   useEffect(() => {
     const goal = at.slug && page.current?.querySelector<HTMLElement>(`[data-slug="${CSS.escape(at.slug)}"]`);
-    if (goal) goal.scrollIntoView({ block: 'start' }); else page.current!.scrollTop = 0;
     setHere(at.slug);
+    if (!goal) { page.current!.scrollTop = 0; return; }
+    // Sections have a guessed height until they are drawn, so the first jump only comes close.
+    let left = 8, id = 0;
+    const jump = () => { goal.scrollIntoView({ block: 'start' }); if (left--) id = requestAnimationFrame(jump); };
+    jump();
+    return () => cancelAnimationFrame(id);
   }, [at, chapter]);
   useEffect(() => { list.current?.querySelector('[aria-selected=true], [aria-current=location]')?.scrollIntoView({ block: 'nearest' }); }, [mark, here]);
   const spy = () => {
