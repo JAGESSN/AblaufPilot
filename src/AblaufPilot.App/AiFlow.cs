@@ -273,6 +273,17 @@ public static partial class AiFlow
                 && All(steps).FirstOrDefault(s => s.Action == "folder.files" && New(s) && "%" + (s.Outputs?.GetValueOrDefault("Files") ?? "Files") + "%" == e.Params.GetValueOrDefault("list")) is { } list && list.Params.GetValueOrDefault("filter") is null or "" or "*" or "*.*" && All(steps).Count(x => x.Action == "loop.foreach" && x.Params.GetValueOrDefault("list") == e.Params.GetValueOrDefault("list")) == 1)
             { list.Params["filter"] = "*." + ending.Groups[1].Value; e.Children = kids; }
 
+        // Only loop.count has a number of its own. Entries of a list are counted along.
+        foreach (var round in All(steps).Where(s => s.Action == "loop.foreach" && New(s) && !free.Contains("LoopIndex")).ToList())
+        {
+            var asks = All(round.Children).Where(s => New(s) && s.Params.Values.SelectMany(Uses).Contains("LoopIndex", StringComparer.OrdinalIgnoreCase)).ToList();
+            if (asks.Count == 0 || All(steps).Any(s => s.Action != "loop.foreach" && Sets(s).Contains("LoopIndex", StringComparer.OrdinalIgnoreCase)) || All(round.Children).Any(s => s.Action == "loop.foreach")) continue;
+            var number = "Number"; for (var i = 2; free.Contains(number) || All(steps).Any(s => Sets(s).Contains(number, StringComparer.OrdinalIgnoreCase)); i++) number = "Number" + i;
+            foreach (var s in asks) foreach (var k in s.Params.Keys.ToList()) s.Params[k] = Regex.Replace(s.Params[k], @"%[^%]+%", m => Regex.Replace(m.Value, @"\bLoopIndex\b", number, RegexOptions.IgnoreCase));
+            round.Children!.Insert(0, new() { Action = "var.increase", Params = new() { ["name"] = number } });
+            ListWith(steps, round)!.Insert(ListWith(steps, round)!.IndexOf(round), new() { Action = "var.set", Params = new() { ["name"] = number, ["value"] = "0" } });
+        }
+
         // "How many were copied" inside a loop is always the number of this one round, so it is added up.
         foreach (var round in All(steps).Where(s => Host.Actions.Find(s.Action)?.Shape == Shape.Loop).ToList())
             foreach (var s in All(round.Children).Where(s => New(s) && s.Action == "var.set").ToList())

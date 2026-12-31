@@ -289,4 +289,13 @@ public class AssistantRepairTests
     [Fact]
     public void A_new_workbook_gets_its_name_when_it_is_saved() =>
         Assert.Contains(@"excel.save{file=C:\neu.xlsx", Show(AiFlow.Read("""{"steps":[{"action":"excel.open","params":{"mode":"new","file":"C:\\neu.xlsx"}},{"action":"excel.write","params":{"value":"Hallo","cell":"A1"}},{"action":"excel.save","params":{}}],"text":""}""", [], [], true, @"Schreib Hallo in eine neue Excel-Datei C:\neu.xlsx").Answer.Steps));
+
+    [Fact]
+    public void The_number_of_an_entry_is_counted()
+    {
+        var (a, wrong) = AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\n.txt","as":"list"}},{"action":"loop.foreach","params":{"list":"%FileContents%"},"steps":[{"action":"file.write","params":{"file":"C:\\o.txt","text":"%LoopIndex%. %CurrentItem%","mode":"append"}}]}],"text":""}""", [], [], true, @"Nummeriere die Zeilen aus C:\n.txt und schreib sie nach C:\o.txt");
+        Assert.Empty(wrong);
+        Assert.Equal("file.read var.set loop.foreach(var.increase file.write)", Order(a.Steps));
+        Assert.Equal("%Number%. %CurrentItem%", a.Steps[2].Children![1].Params["text"]);
+    }
 }
