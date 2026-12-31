@@ -189,7 +189,12 @@ public sealed partial class FlowStore(string root)
     {
         var s = id == Path.GetFileName(id) && File.Exists(Path.Combine(VersionDir(name), id + ".json")) ? ReadVersion(Path.Combine(VersionDir(name), id + ".json")) : null;
         if (s is null) throw new FlowException(L.T("Diese Version gibt es nicht mehr.", "This version no longer exists."));
-        Backup(name, "@restore");
+        try { Backup(name, "@restore"); }
+        catch (FlowException)
+        {
+            // Damaged, so it cannot become a version. The files themselves are kept beside the versions.
+            foreach (var f in new[] { "flow.json", "elements.json" }.Where(f => File.Exists(Path.Combine(Dir(name), f)))) File.Copy(Path.Combine(Dir(name), f), Path.Combine(VersionDir(name), $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{f}.defekt"));
+        }
         s.Flow.Name = name;
         Save(s.Flow); SaveElements(name, s.Elements);
     }

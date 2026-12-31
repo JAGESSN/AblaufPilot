@@ -258,4 +258,13 @@ public sealed class KernFixTests : IDisposable
     {
         await _l.Ok(S("var.set", "name=Leer", "value="), S("json.setField", "object=Leer", "field=a", "value=1"), S("json.setField", "object=Neu", "field=a", "value=1"), S("json.setField", "object=Neu", "field=b", "value=2")); Assert.Equal("{\"a\":\"1\"}{\"a\":\"1\",\"b\":\"2\"}", _l["Leer"] + _l["Neu"]);
     }
+    // ---- flow files
+    [Theory] [InlineData("flow.json")] [InlineData("elements.json")] public void A_damaged_flow_can_go_back_to_an_earlier_version(string file)
+    {
+        var st = new FlowStore(_l.Dir); var f = F(S("flow.log", "text=alt")); f.Name = "A"; st.Save(f); st.SaveElements("A", [new() { Name = "Knopf", Selector = "x" }]); st.Backup("A", "x");
+        File.WriteAllText(_l.At("A/" + file), "{\"kaputt\":"); st.Restore("A", Assert.Single(st.Versions("A")).Id);
+        Assert.Equal("alt", st.Load("A").Main.Steps[0].Params["text"]); Assert.Equal("Knopf", Assert.Single(st.LoadElements("A")).Name);
+        // What was there is still kept, and the list of versions copes with it.
+        Assert.Contains(Directory.GetFiles(_l.At("A/.versionen")), x => File.ReadAllText(x) == "{\"kaputt\":"); Assert.Single(st.Versions("A"));
+    }
 }
