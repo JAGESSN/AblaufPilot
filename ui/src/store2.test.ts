@@ -143,3 +143,8 @@ test('a flow an agent has removed no longer blocks opening and closing', async (
   event('closing', {}); await vi.waitFor(() => expect(sent.at(-1)).toEqual(['closing.done', { ok: true }]));
   await S.openFlow('B'); expect(get().doc?.flow.name).toBe('B'); set({ toasts: [] }); S.editStep('b', x => ({ ...x, disabled: true })); await S.flush(); expect(get().toasts.at(-1)?.text).toBe('Datenträger voll');
 });
+
+test('a doubled percent sign is shown as one and marks no variable', async () => {
+  const { rich } = await import('./Steps'), show = (x: string) => rich(x).map((p: any) => (typeof p === 'string' ? p : '[' + p.props.children + ']')).join('');
+  expect(show('C:\\50%% A\\20%% B.txt')).toBe('C:\\50% A\\20% B.txt'); expect(show('%Ordner%\\100%%%Name%%%')).toBe('[Ordner]\\100%[Name]%'); expect(show('5 % offen')).toBe('5 % offen');
+});

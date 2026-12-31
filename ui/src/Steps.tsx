@@ -8,8 +8,8 @@ import { ActionIcon, menuAt } from './ui';
 
 const set = useStore.setState;
 
-/** %Variables% stand out, everything else is plain text. */
-export const rich = (s: string): ReactNode[] => s.split(/(%[^%\n]+%)/).map((p, i) => (i % 2 ? <code key={i}>{p.slice(1, -1)}</code> : p));
+/** %Variables% stand out, %% is a percent sign, everything else is plain text. */
+export const rich = (s: string): ReactNode[] => s.split(/(%%|%[^%\n]+%)/).map((p, i) => (p === '%%' ? '%' : i % 2 ? <code key={i}>{p.slice(1, -1)}</code> : p));
 
 export function summary(s: Step, d: ActionDef): ReactNode[] {
   const val = (n: string) => s.params[n] ?? d.params.find(p => p.name === n)?.default ?? '';
