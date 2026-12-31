@@ -48,9 +48,11 @@ function Bar() {
 }
 
 function Tabs() {
-  const { doc, sub, issues } = useStore(), [edit, setEdit] = useState<string | null>(null);
+  const { doc, sub, issues } = useStore(), [edit, setEdit] = useState<string | null>(null), row = useRef<HTMLDivElement>(null);
+  // An issue, a breakpoint or a new subflow can choose a tab that is out of sight.
+  useEffect(() => { row.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [sub]);
   return (
-    <div className="subs" role="tablist" aria-label="Subflows">
+    <div className="subs" role="tablist" aria-label="Subflows" ref={row}>
       {doc!.flow.subflows.map(x => edit === x.name
         ? <input key={x.name} autoFocus defaultValue={x.name} size={Math.max(6, x.name.length)} spellCheck={false} onFocus={e => e.target.select()} onBlur={e => { renameSubflow(x.name, e.target.value); setEdit(null); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = x.name; e.currentTarget.blur(); } }} />
         : <button key={x.name} type="button" role="tab" aria-selected={x.name === sub} className={issues.some(i => i.subflow === x.name && i.level === 'error') ? 'bad' : ''} onClick={() => x.name !== sub && goTo(x.name)} onDoubleClick={() => x.name !== 'Main' && setEdit(x.name)}
