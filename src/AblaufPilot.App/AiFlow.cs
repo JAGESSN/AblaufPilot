@@ -204,7 +204,7 @@ public static partial class AiFlow
     }
 
     /// <summary>Paths and addresses from the wish that occur nowhere in the flow, and an "otherwise" without its steps.</summary>
-    static IEnumerable<string> Forgotten(string wish, List<Step> steps)
+    internal static IEnumerable<string> Forgotten(string wish, List<Step> steps)
     {
         if (steps.Count == 0) yield break;
         var all = All(steps).ToList();

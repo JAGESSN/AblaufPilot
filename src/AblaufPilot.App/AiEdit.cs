@@ -431,7 +431,9 @@ public static partial class AiFlow
         {
             var s = by[x.StepId]; var a = Host.Actions.Find(s.Action);
             notes.Add((a is null ? s.Action : L.T(a.Name.De, a.Name.En) + (a.Params.Find(p => p.Name == x.Param) is { } p ? " (" + L.T(p.Label.De, p.Label.En) + ")" : "")) + ": " + x.Message);
-            wrong.Add((was.FindIndex(w => w.Id == s.Id) is >= 0 and var nr ? "Step " + (nr + 1) + " " : "New step ") + s.Action + (x.Param is null ? "" : ", " + x.Param + (s.Params.GetValueOrDefault(x.Param) is { } v ? " = " + JsonSerializer.Serialize(v, Json) : "")) + ": " + x.Message + Source(x.Message, All(sub.Steps)));
+            wrong.Add((was.FindIndex(w => w.Id == s.Id) is >= 0 and var nr ? "Step " + (nr + 1) + " " : "New step ") + s.Action + (x.Param is null ? "" : ", " + x.Param + (s.Params.GetValueOrDefault(x.Param) is { } v ? " = " + JsonSerializer.Serialize(Shown(x.Param, v), Json) : ""))
+                // The message may quote a piece of the hidden value.
+                + ": " + (x.Param is not null && s.Params.GetValueOrDefault(x.Param) is { } h && Shown(x.Param, h) != h ? "the hidden value uses a variable that is not set or is written wrong." : x.Message + Source(x.Message, All(sub.Steps))));
         }
         var same = JsonSerializer.Serialize(flow, Paths.Json) == JsonSerializer.Serialize(open.Flow, Paths.Json);
         if (same && wrong.Count == 0) { wrong.Add("Nothing in the flow has changed."); wrong.AddRange(still); wrong.Add("Name at least one change that does what the user wants."); notes.Add(L.T("Daran würde sich im Flow nichts ändern.", "This would not change anything in the flow.")); }

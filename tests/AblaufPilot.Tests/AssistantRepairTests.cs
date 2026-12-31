@@ -219,4 +219,15 @@ public class AssistantRepairTests
         Assert.Equal("file.copy", Assert.Single(AiFlow.Read(answer, [], [], true, @"Kopiere die Datei C:\a.txt nach D:\Ziel").Answer.Steps).Action);
     }
 
+    [Fact]
+    public void Hidden_values_stay_hidden_in_what_goes_back_to_the_model()
+    {
+        var o = Open(S("v", "var.set", "name=Jahr|value=2026"), S("a", "http.request", "url=https://x.de|user=u|password=geheim%Jahr%|headers=X-Api-Key: abc123%Jahr%"));
+        var wrong = string.Join("\n", Change(o, "Entferne Schritt 1", """{"do":"remove","step":1}""").Wrong);
+        Assert.Contains("password", wrong); Assert.Contains("headers", wrong);
+        Assert.DoesNotContain("geheim", wrong); Assert.DoesNotContain("abc123", wrong);
+        // A copy has the same mistakes as the step it comes from, and they are new.
+        wrong = string.Join("\n", Change(Open(S("a", "http.request", "url=https://x.de|user=u|password=ge%heim%1")), "Kopier den Schritt", """{"do":"copy","step":1,"place":"after","to":1}""").Wrong);
+        Assert.DoesNotContain("heim", wrong);
+    }
 }
