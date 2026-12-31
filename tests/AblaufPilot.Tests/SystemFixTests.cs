@@ -122,6 +122,14 @@ public sealed class SystemFixTests : IDisposable
         File.WriteAllText(_l.At("mein lauf.cmd"), "@exit 9");
         await _l.Ok(S("system.run", "app=mein lauf.cmd", "style=hidden", "wait=exit")); Assert.Equal("9", _l["AppExitCode"]);
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task A_form_takes_a_boolean_variable_as_the_default_of_a_checkbox()
+    {
+        var title = "ap-form-" + Path.GetFileName(_l.Dir);
+        var run = _l.Try(S("var.set", "name=An", "value=%True%"), S("dialog.form", "title=" + title, "top=False", "fields=A | check | A | %An%\nB | check | B | ja\nC | check | C | False\nD | check | D"));
+        nint h = 0; for (var i = 0; i < 100 && h == 0 && !run.IsCompleted; i++) { await Task.Delay(100); h = Native.TopWindows().FirstOrDefault(x => Native.Title(x) == title); }
+        await Task.Delay(300); Uia.From(h)!.FindFirstDescendant(f => f.ByName("OK"))!.Patterns.Invoke.Pattern.Invoke();
+        Assert.True((await run).Ok); Assert.Equal("{\"A\":true,\"B\":true,\"C\":false,\"D\":false}", _l["CustomFormData"]);
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.

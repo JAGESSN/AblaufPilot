@@ -65,7 +65,7 @@ static class DialogActions
     {
         switch (f.Type)
         {
-            case "check": { var x = new CheckBox { Content = f.Label, IsChecked = f.Extra is "true" or "1" }; return (x, () => x.IsChecked == true); }
+            case "check": { var x = new CheckBox { Content = f.Label, IsChecked = f.Extra.ToLowerInvariant() is "true" or "1" or "ja" or "yes" or "wahr" }; return (x, () => x.IsChecked == true); }
             case "password": { var x = new PasswordBox { MinWidth = 340 }; return (x, () => new SecretText(x.Password)); }
             case "date": { var x = new DatePicker { SelectedDate = f.Extra.Length > 0 ? Val.ToDate(f.Extra) : DateTime.Today }; return (x, () => x.SelectedDate ?? DateTime.Today); }
             case "list": { var x = new ComboBox { MinWidth = 340, ItemsSource = f.Extra.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), SelectedIndex = 0 }; return (x, () => x.SelectedItem as string ?? ""); }
