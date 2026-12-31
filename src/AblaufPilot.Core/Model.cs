@@ -98,7 +98,7 @@ public sealed partial class FlowStore(string root)
             var f = Path.Combine(d, "flow.json");
             if (!File.Exists(f)) continue;
             string desc; int n;
-            try { var flow = Parse(File.ReadAllText(f)); desc = flow.Description; n = flow.Subflows.Sum(s => Count(s.Steps)); }
+            try { var flow = Parse(Read(f)); desc = flow.Description; n = flow.Subflows.Sum(s => Count(s.Steps)); }
             catch (Exception e) when (e is FlowException or IOException or UnauthorizedAccessException) { desc = "⚠ " + e.Message; n = 0; }
             yield return (Path.GetFileName(d), desc, n, File.GetLastWriteTime(f));
         }
@@ -145,7 +145,7 @@ public sealed partial class FlowStore(string root)
     public Flow Load(string name)
     {
         if (!Exists(name)) throw new FlowException(L.T($"Flow „{name}“ gibt es nicht.", $"Flow \"{name}\" does not exist."));
-        var f = Parse(File.ReadAllText(FileOf(name)));
+        var f = Parse(Read(FileOf(name)));
         // Windows ignores the case. The open designer compares names, so it needs the real one.
         f.Name = new DirectoryInfo(Root).GetDirectories(name).FirstOrDefault()?.Name ?? name;
         return f;
@@ -156,7 +156,7 @@ public sealed partial class FlowStore(string root)
     public List<UiElement> LoadElements(string name)
     {
         var f = Path.Combine(Dir(name), "elements.json");
-        try { return File.Exists(f) ? [.. (JsonSerializer.Deserialize<List<UiElement>>(File.ReadAllText(f), Val.Json) ?? []).Where(e => e is { Name: not null, Selector: not null })] : []; }
+        try { return File.Exists(f) ? [.. (JsonSerializer.Deserialize<List<UiElement>>(Read(f), Val.Json) ?? []).Where(e => e is { Name: not null, Selector: not null })] : []; }
         catch (JsonException e) { throw new FlowException(L.T("Die Datei elements.json mit den UI-Elementen ist beschädigt: ", "The file elements.json with the UI elements is damaged: ") + e.Message, e); }
     }
     public void SaveElements(string name, List<UiElement> e) => WriteAtomic(Path.Combine(Dir(name), "elements.json"), JsonSerializer.Serialize(e, Val.Json));
@@ -212,6 +212,14 @@ public sealed partial class FlowStore(string root)
         else Directory.Move(Dir(from), Dir(to));
         // The folder counts, so a damaged file does not get in the way.
         try { Save(Load(to)); } catch (FlowException) { }
+    }
+
+    /// <summary>While a file is being replaced, Windows refuses to open it for a moment.</summary>
+    static string Read(string path)
+    {
+        for (var i = 0; ; i++)
+            try { return File.ReadAllText(path); }
+            catch (Exception e) when (i < 20 && e is (IOException and not (FileNotFoundException or DirectoryNotFoundException)) or UnauthorizedAccessException) { Thread.Sleep(5 + i * 5); }
     }
 
     /// <summary>Never leaves a half-written file behind when the app or the machine stops.</summary>

@@ -334,4 +334,11 @@ public sealed class KernFixTests : IDisposable
         var f = F(S("flow.log", "text=zeile")); f.Variables.Add(new() { Name = "L", Direction = "in" }); _l.Flows["Test"] = f;
         await r.TryStart("Test", new() { Inputs = new() { ["L"] = new List<object?> { new Shrinking() } } }, "@test", _l)!; await Task.Delay(300); Assert.Contains("zeile", seen);
     }
+    [Fact] public async Task A_flow_can_be_read_while_it_is_saved()
+    {
+        var st = new FlowStore(_l.Dir); var f = F([.. Enumerable.Range(0, 200).Select(_ => S("flow.log", "text=x"))]); f.Name = "A"; st.Save(f); var stop = false;
+        var readers = Enumerable.Range(0, 3).Select(_ => Task.Run(() => { while (!Volatile.Read(ref stop)) st.Load("A"); })).ToArray();
+        try { for (var i = 0; i < 200; i++) st.Save(f); } finally { Volatile.Write(ref stop, true); }
+        await Task.WhenAll(readers);
+    }
 }
