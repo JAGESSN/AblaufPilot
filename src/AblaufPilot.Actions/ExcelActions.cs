@@ -653,7 +653,10 @@ static class ExcelActions
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
         g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
             X(c).Sheet = s;
-            try { var to = Rng(c, "target").FirstCell(); X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); from.CopyTo(to); } finally { X(c).Sheet = act; } });
+            try { var to = Rng(c, "target").FirstCell(); X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
+                if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { from.CopyTo(to); return; }
+                // The library empties the target first, and with it the part of the source below it.
+                using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); held.CopyTo(to); } finally { X(c).Sheet = act; } });
         g.Add("fill", "Zellen automatisch ausfüllen", "Auto fill cells").E().Text("source", "Ausgangszelle", "Source cell", true).RangeOption().Do(c =>
         {
             var s = Rng(c, "source").FirstCell(); var a = s.Address; X(c).Changed(Rng(c));

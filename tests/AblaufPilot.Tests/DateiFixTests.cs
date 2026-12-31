@@ -474,4 +474,11 @@ public sealed class DateiFixTests : IDisposable
         }
         finally { win.Dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Normal); ui.Join(3000); }
     }
+    [Theory] [InlineData("A1:B3", "A2", "1,2,-,-|1,2,-,-|3,4,-,-|5,6,-,-")] [InlineData("A2:B3", "A1", "3,4,-,-|5,6,-,-|5,6,-,-|-,-,-,-")] [InlineData("A1:B3", "B1", "1,1,2,-|3,3,4,-|5,5,6,-|-,-,-,-")]
+    public async Task Excel_cells_can_be_copied_over_themselves(string range, string target, string want)
+    {
+        Book(("A1", 1, null), ("B1", 2, null), ("A2", 3, null), ("B2", 4, null), ("A3", 5, null), ("B3", 6, null), ("F1", 7, null), ("F2", "=F1+1", 8d));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.copy", "range=" + range, "target=" + target), S("excel.read", "range=A1:D4"), S("excel.copy", "range=F1:F2", "target=F2"), S("excel.formula", "range=F3"), S("excel.read", "range=F3").To("ExcelData", "F"));
+        Assert.Equal(want, string.Join("|", ((Table)_l.Vars["ExcelData"]!).Rows.Select(r => string.Join(",", r.Select(v => Val.IsEmpty(v) ? "-" : Val.ToText(v)))))); Assert.Equal(("=F2+1", 8d), (_l["CellFormula"], _l.Vars["F"]));
+    }
 }
