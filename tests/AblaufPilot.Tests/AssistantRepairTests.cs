@@ -230,4 +230,15 @@ public class AssistantRepairTests
         wrong = string.Join("\n", Change(Open(S("a", "http.request", "url=https://x.de|user=u|password=ge%heim%1")), "Kopier den Schritt", """{"do":"copy","step":1,"place":"after","to":1}""").Wrong);
         Assert.DoesNotContain("heim", wrong);
     }
+
+    [Theory]
+    [InlineData("Nur PDFs bitte", "eq", "a b(if.if(c))", "eq")]
+    [InlineData("Lass die PDF-Dateien weg", "eq", "a b(if.if(loop.next) c)", "eq")]
+    [InlineData("Ignore the pdfs", "ne", "a b(if.if(c))", "ne")]
+    public void A_condition_with_a_step_that_does_nothing_is_put_around_the_copying(string wish, string op, string order, string then)
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        var l = Change(o, wish, """{"do":"insert","place":"after","step":3,"steps":[{"action":"if.if","params":{"left":"%CurrentItem.Extension%","op":"OP","right":".pdf"},"steps":[{"action":"file.rename","params":{"files":"%CurrentItem%","mode":"replace","text":"a","with":"a"}}]}]}""".Replace("OP", op)).Steps;
+        Assert.Equal(order, Order(l)); Assert.Equal(then, l[1].Children![0].Params.GetValueOrDefault("op") ?? "eq");
+    }
 }

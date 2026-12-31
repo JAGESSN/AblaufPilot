@@ -228,6 +228,7 @@ public static partial class AiFlow
     static readonly string[] Verbs = ["kopier|\\bcop(y|ie)", "verschieb|\\bmove", "lösch|entfern|delete|remove|\\bleer|\\bempty", "benenn|rename", "zip|entpack|extract", "druck|\\bprint", "öffne|\\bopen|start", "zeig|show|meld|display|\\bsag|\\btell", "schreib|write|append", "\\blies|\\bread|zähl|count", "\\bwart|\\bwait",
         "\\b(wenn|falls|if|jede\\w*|alle|each|every|all|sonst|dann|then|danach|afterwards|außer|nur|only)\\b"];
     static readonly Regex Skips = new(@"skip|überspring|\b(auslassen|lass\w* .* aus|außer|except)\b", RegexOptions.IgnoreCase);
+    static readonly Regex Drops = new(@"\b(lass\w*\b.*\b(weg|aus)|weglassen|auslassen|ignorier\w*|überspring\w*|leave out|leave\b.*\bout|ignore|skip)\b", RegexOptions.IgnoreCase);
     static readonly Regex AtEnd = new(@"\b(am (ende|schluss)|zum schluss|(letzte\w*|last) (zeile|line)|abschließend|at the end|finally|in the end)\b(?! (jede|von jede|of each|of every|de[rs] (datei|liste|tabelle|zeile|text|dokument)|einer datei|of (the|a) (file|list|table|line|text|document)))", RegexOptions.IgnoreCase);
 
     /// <summary>
@@ -276,6 +277,20 @@ public static partial class AiFlow
                 if (Regex.Match(s.Params.GetValueOrDefault("value") ?? "", @"^%(\w+)\.Count%$") is { Success: true } sum && All(round.Children).Any(x => x.Action.StartsWith("file.") && Sets(x).Contains(sum.Groups[1].Value))
                     && Bare(s.Params.GetValueOrDefault("name")) is var v && !All(round.Children).Any(x => x != s && x.Params.Values.SelectMany(Uses).Contains(v, StringComparer.OrdinalIgnoreCase)) && !All(steps).Any(x => x != s && Sets(x).Contains(v, StringComparer.OrdinalIgnoreCase)))
                 { s.Action = "var.increase"; s.Params = new() { ["name"] = v, ["by"] = s.Params["value"] }; }
+
+        // A new name that is the old one does nothing. Models put it into a condition that would be empty otherwise.
+        foreach (var s in All(steps).Where(s => New(s) && s.Action == "file.rename").ToList())
+            if ((s.Params.GetValueOrDefault("text") ?? "") is var text && (s.Params.GetValueOrDefault("mode") == "replace" ? text == (s.Params.GetValueOrDefault("with") ?? "") || text.Length == 0 && All(steps).Any(x => x.Action == "if.if" && New(x) && x.Children is [var only] && only == s) : s.Params.GetValueOrDefault("mode") is null or "name" && (text.Trim().Length == 0 || text == s.Params.GetValueOrDefault("files") || Regex.IsMatch(text, @"^%CurrentItem(\.Name)?%$") && s.Params.GetValueOrDefault("files") == "%CurrentItem%"))
+                && !All(steps).Any(x => x != s && x.Params.Values.SelectMany(Uses).Intersect(Sets(s), StringComparer.OrdinalIgnoreCase).Any())) ListWith(steps, s)!.Remove(s);
+        // "Leave out the pictures" with an empty condition that asks for a picture: those are skipped.
+        if (Drops.IsMatch(wish) && !Regex.IsMatch(wish, @"\b(nur|only|außer|except)\b", RegexOptions.IgnoreCase))
+            foreach (var round in All(steps).Where(s => s.Action == "loop.foreach" && s.Children is { Count: > 1 }).ToList())
+                if (round.Children!.Where(s => s.Action == "if.if" && New(s) && s.Children is null or { Count: 0 }).ToList() is [var test] && (test.Params.GetValueOrDefault("left") ?? "").Contains("CurrentItem") && round.Children!.All(s => Host.Actions.Find(s.Action)?.Shape is not (Shape.Else or Shape.ElseIf)))
+                {
+                    round.Children!.Remove(test);
+                    if (test.Params.GetValueOrDefault("op") == "ne") { test.Children = [.. round.Children]; round.Children = [test]; }
+                    else { test.Children = [new() { Action = "loop.next" }]; round.Children.Insert(0, test); }
+                }
 
         // "Only those that ..." as an empty condition next to the steps it is about.
         if (Regex.IsMatch(wish, @"\b(nur|only|außer|except)\b", RegexOptions.IgnoreCase))
