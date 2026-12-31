@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using static AblaufPilot.Tests.Lab;
 
 namespace AblaufPilot.Tests;
@@ -25,5 +27,20 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal([new DateTime(2027, 2, 1), "2027-02-01"], ((Table)_l.Vars["T"]!).Rows.Select(r => r[0]));
         await _l.Ok(S("date.add", "date=2026-01-31", "amount=1"), S("var.set", "name=T", "value=%{^['a'],[ResultedDate]}%"), S("table.find", "table=T", "find=2026-02-01", "whole=true", "replace=true", "with=offen"));
         Assert.Equal("[{\"a\":\"offen\"}]", J("T"));
+    }
+    [Theory] [InlineData(true)] [InlineData(false)] public async Task Unzipping_keeps_umlauts(bool utf8)
+    {
+        // Explorer writes names in the OEM code page and without the UTF-8 flag. Other programs leave out the flag although the name is UTF-8.
+        var enc = utf8 ? Encoding.Latin1 : Encoding.GetEncoding(AblaufPilot.Actions.Native.GetOEMCP());
+        var name = "Übergröße/Änderung für Müller.txt";
+        using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create, false, enc)) a.CreateEntry(utf8 ? Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(name)) : name);
+        using (var a = new ZipArchive(File.Create(_l.At("b.zip")), ZipArchiveMode.Create)) a.CreateEntry(name);
+        await _l.Ok(S("zip.extract", "archive=a.zip", "target=a"), S("zip.extract", "archive=b.zip", "target=b"));
+        Assert.True(File.Exists(_l.At("a/" + name)), string.Join(", ", Directory.GetFileSystemEntries(_l.At("a"), "*", SearchOption.AllDirectories))); Assert.True(File.Exists(_l.At("b/" + name)));
+    }
+    [Fact] public async Task Unzipping_stays_inside_the_target()
+    {
+        using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create, false, Encoding.GetEncoding(AblaufPilot.Actions.Native.GetOEMCP()))) a.CreateEntry("../für.txt");
+        await _l.Fails(S("zip.extract", "archive=a.zip", "target=ziel")); Assert.False(File.Exists(_l.At("für.txt")));
     }
 }

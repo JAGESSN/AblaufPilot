@@ -102,6 +102,7 @@ public static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(nint h, uint msg, nint w, nint l);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(nint h, string? root, uint flags);
+    [DllImport("kernel32.dll")] public static extern int GetOEMCP();
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetDefaultPrinter(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string? device, int mode, ref DEVMODE dm);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, uint flags);

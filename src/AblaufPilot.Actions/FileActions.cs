@@ -237,7 +237,13 @@ static class FileActions
             }
             c.Out("ZipFile", new FileItem(z));
         });
-        g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c => ZipFile.ExtractToDirectoryAsync(c.Path("archive"), c.Path("target"), c.Bool("overwrite"), c.Ct));
+        g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c =>
+        {
+            var z = c.Path("archive");
+            // Explorer writes names in the OEM code page and does not mark them. Read as UTF-8 they contain replacement characters.
+            bool oem; using (var a = ZipFile.OpenRead(z)) oem = a.Entries.Any(e => e.FullName.Contains('\uFFFD'));
+            return ZipFile.ExtractToDirectoryAsync(z, c.Path("target"), oem ? Encoding.GetEncoding(Native.GetOEMCP()) : null, c.Bool("overwrite"), c.Ct);
+        });
     }
 
     static bool EndsLine(string f)
