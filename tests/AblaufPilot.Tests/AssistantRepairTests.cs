@@ -331,4 +331,15 @@ public class AssistantRepairTests
         var o = Open(S("a", "file.read", @"file=C:\n.txt|as=list"), S("b", "loop.foreach", "list=%FileContents%", S("c", "dialog.message", "text=%CurrentItem%")));
         Assert.Equal("a c", Order(Change(o, "Nicht einzeln, sondern alle zusammen in einer Meldung", """{"do":"change","step":3,"params":{"text":"Alle: %FileContents%"}}""").Steps));
     }
+
+    [Fact]
+    public void What_the_wish_names_and_the_flow_misses_is_sent_back()
+    {
+        List<string> Wrong(string wish, params Step[] l) => [.. AiFlow.Forgotten(wish, [.. l]), .. AiFlow.Slips(wish, AiFlow.All(l.ToList()), [], [])];
+        Assert.Contains(Wrong(@"Kopiere alle jpg und png aus C:\B nach D:\Z", S("a", "folder.files", @"folder=C:\B"), S("b", "file.copy", @"source=%Files%|target=D:\Z")), w => w.Contains("jpg") && w.Contains("png"));
+        Assert.Contains(Wrong("x", S("a", "var.set", "name=%CurrentItem.UpperName%|value=1")), w => w.Contains("no name for a variable"));
+        Assert.Contains(Wrong("Wenn der Ordner leer ist, zeig Nichts zu tun und hör auf", S("a", "folder.files", @"folder=C:\B"), S("b", "if.if", "left=%Files.Count%|op=eq|right=0", S("c", "dialog.message", "text=Nichts zu tun"))), w => w.Contains("flow.stop"));
+        Assert.Contains(Wrong(@"Kopiere alles nach D:\Z", S("a", "folder.files", @"folder=D:\Z"), S("b", "file.copy", @"source=%Files%|target=D:\Z")), w => w.Contains("same folder"));
+        Assert.DoesNotContain(Wrong(@"Undo the message and write a line to C:\d.txt instead", S("a", "file.write", @"file=C:\d.txt|text=x")), w => w.Contains("Nothing shows"));
+    }
 }
