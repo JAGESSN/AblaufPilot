@@ -415,7 +415,7 @@ static class ScriptActions
     {
         var g = r.Group("script", "Skripte", "Scripting", "terminal");
         g.Add("powershell", "PowerShell-Skript ausführen", "Run PowerShell script").Script("Get-Date").Find("freier speicher speicherplatz festplatte laufwerk frei arbeitsspeicher akku disk drive free space ram battery").Do(c => Run(c, Sys(@"WindowsPowerShell\v1.0\powershell.exe"),
-            f => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", $"[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; & '{f.Replace("'", "''")}'; exit $LASTEXITCODE"], ".ps1", new UTF8Encoding(true), new UTF8Encoding(false)));
+            f => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", $"[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; $APErrors=$null; $null=[Management.Automation.Language.Parser]::ParseFile('{f.Replace("'", "''")}',[ref]$null,[ref]$APErrors); & '{f.Replace("'", "''")}'; if (!$? -and $APErrors) {{ exit 1 }}; exit $LASTEXITCODE"], ".ps1", new UTF8Encoding(true), new UTF8Encoding(false)));
         g.Add("cmd", "DOS-Befehl ausführen", "Run DOS command").Script("dir").Find("cmd batch").Do(c => Run(c, Sys("cmd.exe"), _ => ["/d", "/c", "%APFILE%"], ".cmd", new UTF8Encoding(false), ConsoleText.Utf8, "@echo off\r\nchcp 65001>nul\r\n"));
         g.Add("vbs", "VBScript ausführen", "Run VBScript").Script("WScript.Echo \"Hallo\"").Do(c => Wsh(c, "VBScript", "vbscript.dll", ".vbs"));
         g.Add("js", "JScript ausführen", "Run JavaScript").Script("WScript.Echo(\"Hallo\");").Find("javascript").Do(c => Wsh(c, "JScript", "jscript.dll", ".js"));

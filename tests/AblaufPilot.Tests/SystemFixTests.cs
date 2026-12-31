@@ -107,6 +107,11 @@ public sealed class SystemFixTests : IDisposable
         try { await _l.Ok(S("script.cmd", "code=echo da! & cd", "folder=" + _l.Dir)); Assert.Equal("da! \n" + _l.Dir, _l["ScriptOutput"]); }
         finally { Environment.SetEnvironmentVariable("TMP", old); }
     }
+    [Fact] public async Task A_PowerShell_script_with_a_typing_error_fails()
+    {
+        Assert.Contains("Code 1", await _l.Fails(S("script.powershell", "code='da'\nif (")));
+        await _l.Ok(S("script.powershell", "code=try { Invoke-Expression 'if (' } catch { }\n'weiter'")); Assert.Equal("weiter", _l["ScriptOutput"]); // its own business
+    }
     [Fact] public async Task Programs_that_write_in_the_old_code_page_keep_their_umlauts()
     {
         // ping does this in a German Windows.
