@@ -90,4 +90,19 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         await Runs.TryStart("A", new(), "@schedule")!;
         Assert.InRange(new FileInfo(Paths.In("history.json")).Length, 10, 20_000);
     }
+
+    /// <summary>The program itself, as a script or the Task Scheduler starts it.</summary>
+    static async Task<(int Code, string Text)> Cli(params string[] args)
+    {
+        var i = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "AblaufPilot.exe"), args) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+        using var p = System.Diagnostics.Process.Start(i)!;
+        var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync(); await p.WaitForExitAsync();
+        return (p.ExitCode, await o + await e);
+    }
+    [Fact] public async Task A_mistyped_input_on_the_command_line_is_reported()
+    {
+        var f = F(S("flow.log", "text=Grenze %Grenze%")); f.Name = "A"; f.Variables.Add(new() { Name = "Grenze", Default = "100" }); Host.Store.Save(f);
+        var (code, text) = await Cli("run", "A", "--input", "Grnze=200"); Assert.Equal(2, code); Assert.Contains("Grnze", text); Assert.DoesNotContain("Grenze 100", text);
+        (code, text) = await Cli("run", "A", "--input", "grenze=200"); Assert.Equal(0, code); Assert.Contains("Grenze 200", text);
+    }
 }

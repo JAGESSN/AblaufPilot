@@ -50,6 +50,13 @@ static class Program
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
         Flow flow;
         try { flow = Host.Store.Load(a[1]); } catch (Exception e) { Console.Error.WriteLine(Runner.Describe(e)); return 2; }
+        // A typing mistake would otherwise run the flow with its default values.
+        if (inputs.Keys.FirstOrDefault(k => !flow.Variables.Any(v => v.Name.Equals(k, StringComparison.OrdinalIgnoreCase))) is { } wrong)
+        {
+            var names = string.Join(", ", flow.Variables.Where(v => v.Direction != "out").Select(v => v.Name));
+            Console.Error.WriteLine(L.T($"Die Eingabe „{wrong}“ gibt es in „{flow.Name}“ nicht. Vorhanden: {names}", $"\"{flow.Name}\" has no input \"{wrong}\". Available: {names}"));
+            return 2;
+        }
         var r = new Runner(Host.Actions, flow, new Host(), new() { Inputs = inputs });
         if (!quiet) r.Event += e => { if (e.Kind == RunEventKind.Log) Console.WriteLine($"{DateTime.Now:HH:mm:ss} {e.Level,-5} {e.Text}"); };
         var at = DateTime.Now;
