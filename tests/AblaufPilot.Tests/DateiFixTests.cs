@@ -92,10 +92,10 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1"), S("excel.find", "find=10", "whole=true", "replace=true", "with=%11%"), S("excel.read", "range=B1")); Assert.Equal("B1", _l["Cells"]); Assert.Equal(11d, _l.Vars["ExcelData"]);
         Assert.Contains("in Excel", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1"), S("excel.find", "find=10")));
     }
-    [Fact] public async Task Excel_saves_results_but_not_the_current_date()
+    [Fact] public async Task Excel_saves_results_for_other_programs()
     {
         await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=2", "cell=A1"), S("excel.write", "value==A1*21", "cell=A2"), S("excel.write", "value==TODAY()", "cell=A3"), S("excel.save", "file=b.xlsx"), S("excel.close"), S("excel.open", "file=b.xlsx"), S("excel.read", "range=A3"));
-        Assert.Matches("A1\\*21</x:f><x:v>42</x:v>", SheetXml("b.xlsx")); Assert.Matches("TODAY\\(\\)</x:f></x:c>", SheetXml("b.xlsx")); Assert.Equal(DateTime.Today.ToOADate(), _l.Vars["ExcelData"]);
+        Assert.Matches("A1\\*21</x:f><x:v>42</x:v>", SheetXml("b.xlsx")); Assert.Matches("TODAY\\(\\)</x:f><x:v>\\d", SheetXml("b.xlsx")); Assert.Equal(DateTime.Today.ToOADate(), _l.Vars["ExcelData"]);
     }
     [Theory] [InlineData("=_xlfn.XLOOKUP(2,A1:A2,B1:B2)")] [InlineData("=_xlfn.LAMBDA(_xlpm.x,_xlpm.x+A1)(19)")] [InlineData("=_xlfn._xlws.FILTER(A1:A2,B1:B2)")] [InlineData("=C1+[1]Tabelle1!A1")] public async Task Excel_formulas_of_newer_versions_do_not_disturb_others(string formula)
     {
@@ -106,8 +106,79 @@ public sealed class DateiFixTests : IDisposable
         foreach (var v in new[] { "ExcelData", "Neu" }) Assert.Equal([1d, 2d, 20d], ((Table)_l.Vars[v]!).Rows[0]);
         Step[] change = [S("excel.open", "file=a.xlsx"), S("excel.write", "value=5", "cell=A1")];
         Assert.Contains("C1", await _l.Fails([.. change, S("excel.write", "value=3", "cell=D1"), .. formula.Contains("LAMBDA") ? Array.Empty<Step>() : [S("excel.deleteRow", "row=9")], S("excel.read", "range=C1")]));
-        if (!formula.Contains("LAMBDA")) { await _l.Ok([.. change, S("excel.read", "range=B1")]); Assert.Equal(6d, _l.Vars["ExcelData"]); }
-        else Assert.Contains("in Excel", await _l.Fails([.. change, S("excel.read", "range=B1")]));
+        await _l.Ok([.. change, S("excel.read", "range=B1")]); Assert.Equal(6d, _l.Vars["ExcelData"]);
+    }
+    /// <summary>a.xlsx with the table Lager (A1:C3) on sheet S and the given formulas on sheet T, all with stored results.</summary>
+    void TableBook(params (string Cell, string Formula)[] formulas)
+    {
+        using var b = new XLWorkbook(); var s = b.AddWorksheet("S"); var t = b.AddWorksheet("T");
+        s.Cell("A1").InsertData(new object[][] { ["Menge", "Preis", "Summe"], [1, 10], [2, 20] }); s.Range("A1:C3").CreateTable("Lager"); s.Cell("E1").Value = 1;
+        s.Cell("C2").FormulaA1 = "A2*B2*E1"; s.Cell("C3").FormulaA1 = "A3*B3*E1"; b.DefinedNames.Add("NT", "Lager[Menge]"); b.DefinedNames.Add("NN", "NT");
+        foreach (var (c, f) in formulas) (c[0] == 'S' ? s : t).Cell(c[2..]).FormulaA1 = f;
+        b.SaveAs(_l.At("a.xlsx"), false, true);
+        using var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At("a.xlsx"), true);
+        foreach (var c in d.WorkbookPart!.WorksheetParts.SelectMany(p => p.Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>()).Where(c => c.CellFormula?.Text is "SUM(NT)" or "SUM(NN)" or "SUM(Lager[Menge])")) { c.CellValue = new("3"); c.DataType = null; }
+    }
+    int Warnings(string part) => _l.Events.Count(e => e.ToString().Contains("warn") && e.ToString().Contains(part));
+    [Theory] [InlineData("=INDIRECT(\"A1\")*2", "INDIRECT")] [InlineData("=OFFSET(A1,0,0)*2", "OFFSET")] public async Task Excel_results_with_unknowable_cells_stay_readable_with_one_warning(string formula, string name)
+    {
+        Book(("A1", 5, null), ("B1", formula, 10d), ("B2", "=B1+1", 11d));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=B1")); Assert.Equal(0, Warnings(name));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=9", "cell=H1"), S("excel.read", "range=B2"), S("excel.write", "value=8", "cell=H1"), S("excel.read"), S("excel.save"), S("excel.read", "range=B1"));
+        Assert.Equal(10d, _l.Vars["ExcelData"]); Assert.Equal(1, Warnings(name));
+    }
+    [Fact] public async Task Excel_formulas_over_a_table_on_another_sheet_follow_only_the_table()
+    {
+        TableBook(("T!A1", "SUM(Lager[Menge])"), ("T!A2", "SUM(NT)"), ("T!A3", "SUM(NN)"), ("T!A4", "A1*2"), ("S!H1", "SUM(NN)"));
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.write", "value=9", "cell=B1"), S("excel.read", "range=A1:A3"), S("excel.setSheet", "sheet=S"), S("excel.write", "value=9", "cell=B2"), S("excel.read", "range=H1").To("ExcelData", "H"));
+        Assert.Equal([3d, 3d, 3d], Column()); Assert.Equal(3d, _l.Vars["H"]);
+        // ClosedXML cannot calculate these formulas in place, so what builds on them is an error and not an old value.
+        Assert.Contains("A4", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A4")));
+        foreach (var more in new Step[][] { [], [S("excel.save"), S("excel.close"), S("excel.open", "file=a.xlsx")] })
+        {
+            await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), .. more, S("excel.read", "range=H1").To("ExcelData", "H"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A3"), S("excel.read", "range=A1", "text=true").To("ExcelData", "Text")]);
+            Assert.Equal([12d, 12d, 12d], Column()); Assert.Equal(12d, _l.Vars["H"]); Assert.Equal("12", _l["Text"]);
+        }
+    }
+    [Fact] public async Task Excel_formulas_over_a_table_follow_its_formulas()
+    {
+        TableBook(("S!H1", "SUM(Lager[Summe])"), ("S!H2", "H1*2"), ("S!H3", "SUM(Lager[Menge])"));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=3", "cell=E1"), S("excel.read", "range=H2"), S("excel.read", "range=H1:H3").To("ExcelData", "Alle"));
+        Assert.Equal(300d, _l.Vars["ExcelData"]); Assert.Equal([150d, 300d, 3d], Column("Alle"));
+    }
+    [Fact] public async Task Excel_formulas_over_a_table_follow_every_kind_of_change()
+    {
+        TableBook(("S!H1", "SUM(Lager[Menge])"), ("S!H2", "SUM(NN)"), ("S!J1", "INDEX(Lager[Menge],1)"), ("T!A1", "SUM(NN)"));
+        foreach (var (s, sum, first) in new[] { (S("excel.append", "value=9"), 3d, 1d), (S("excel.clear", "range=A2:B2"), 2d, 0d), (S("excel.clear", "range=A2", "what=formats"), 3d, 1d), (S("excel.copy", "range=A3", "target=A2"), 4d, 2d), (S("excel.fill", "source=E1", "range=A2:A3"), -3d, -2d),
+            (S("excel.find", "find=2", "whole=true", "range=A1:A3", "replace=true", "with=%30%"), 31d, 1d), (S("excel.sort", "range=A1:A3", "desc=true"), 3d, 2d), (S("excel.write", "value=%[5,6]%", "cell=A2"), 11d, 5d), (S("excel.deleteRow", "row=3"), 1d, 1d), (S("excel.insertRow", "row=9"), 3d, 1d) })
+        {
+            await _l.Ok(S("excel.open", "file=a.xlsx"), s, S("excel.read", "range=J1").To("ExcelData", "F"), S("excel.read", "range=H1:H2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1").To("ExcelData", "T"));
+            Assert.True(Column().SequenceEqual([sum, sum]) && sum.Equals(_l.Vars["T"]), s.Action + ": " + J("ExcelData") + J("T")); if (first != 0) Assert.Equal(first, _l.Vars["F"]);
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.renameSheet", "sheet=S", "name=Lager's neu"), S("excel.write", "value==SUM(Lager[Menge])+COUNTIF(NN,\">1:1\")", "cell=A2"), S("excel.write", "value==1/0", "cell=A3"), S("excel.read", "range=A1:A3").To("ExcelData", "Vorher"),
+            S("excel.setSheet", "sheet=1"), S("excel.write", "value=10", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A3"), S("excel.read", "range=A3", "text=true").To("ExcelData", "Text"));
+        Assert.Equal([3d, 5d, "#DIV/0!"], Column("Vorher")); Assert.Equal([12d, 14d, "#DIV/0!"], Column()); // "1:1" is a time here Assert.Equal("#DIV/0!", _l["Text"]);
+    }
+    [Fact] public async Task Excel_formulas_over_several_sheets_are_outdated_only_by_their_cells()
+    {
+        TableBook(("S!H1", "1")); Step open = S("excel.open", "file=a.xlsx"), read = S("excel.read", "range=H1");
+        using (var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(_l.At("a.xlsx"), true)) d.WorkbookPart!.WorksheetParts.SelectMany(p => p.Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Cell>()).Single(c => c.CellReference == "H1").CellFormula!.Text = "SUM(S:T!A2)";
+        await _l.Ok(open, S("excel.write", "value=9", "cell=A3"), read); Assert.Equal(1d, _l.Vars["ExcelData"]);
+        Assert.Contains("H1", await _l.Fails(open, S("excel.write", "value=9", "cell=A2"), read));
+    }
+    [Fact] public async Task Excel_knows_the_current_date_and_time()
+    {
+        var today = DateTime.Today.ToOADate();
+        Book(("A1", "=TODAY()", 45000d), ("A2", "=A1+1", 45001d), ("A3", "=NOW()", 45000.5), ("B1", "=TODAY()", today), ("B2", "=XLOOKUP(B1,D1:D2,E1:E2)", 7d), ("B3", "=XLOOKUP(TODAY(),D1:D2,E1:E2)", 8d), ("B4", "=XLOOKUP(A1,D1:D2,E1:E2)", 9d), ("C1", "=RAND()", 0.5), ("C2", "=C1*0", 0d));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1:A3"), S("excel.read", "range=B2:B3").To("ExcelData", "B"), S("excel.read", "range=C1").To("ExcelData", "R"), S("excel.read", "range=C1").To("ExcelData", "R2"));
+        Assert.Equal(today, Column()[0]); Assert.Equal(today + 1, Column()[1]); Assert.InRange((double)Column()[2]!, today, today + 2); Assert.Equal([7d, 8d], Column("B")); Assert.NotEqual(0.5, _l.Vars["R"]); Assert.Equal(_l.Vars["R"], _l.Vars["R2"]); Assert.Equal(1, Warnings("XLOOKUP"));
+        Assert.Contains("B4", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.read", "range=B4")));
+    }
+    [Fact] public async Task Excel_reads_single_cells_like_the_whole_sheet()
+    {
+        Book([.. Enumerable.Range(1, 200).SelectMany(i => new (string, object, object?)[] { ("A" + i, i, null), ("B" + i, $"=SUM(A$1:A{i})", i * (i + 1) / 2d), ("C" + i, $"=IF(B{i}>50,B{i}&\" Stück\",A{i})", "x") })]);
+        await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.write", "value=100", "cell=A2"), S("excel.read", "range=B5").To("ExcelData", "B5"), S("excel.read", "range=C5").To("ExcelData", "C5"), S("excel.write", "value=0", "cell=A2"), S("excel.read", "range=B200").To("ExcelData", "B200"), S("excel.read", "range=B1:C200")]);
+        Assert.Equal(113d, _l.Vars["B5"]); Assert.Equal("113 Stück", _l["C5"]); Assert.Equal(20098d, _l.Vars["B200"]); Assert.Equal(20098d, Column()[199]);
     }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
