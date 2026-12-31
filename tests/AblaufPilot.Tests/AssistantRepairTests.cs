@@ -258,4 +258,14 @@ public class AssistantRepairTests
         // The entries of a text file are no paths.
         Assert.Contains(@"folder=C:\K\%CurrentItem%", Show(AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\n.txt","as":"list"}},{"action":"loop.foreach","params":{"list":"%FileContents%"},"steps":[{"action":"folder.empty","params":{"folder":"C:\\K\\%CurrentItem%"}}]}],"text":""}""", [], [], true, @"Leere für jeden Namen in C:\n.txt den Ordner unter C:\K").Answer.Steps));
     }
+
+    [Theory]
+    [InlineData("%CurrentItem['Name'] (%CurrentItem['Ort'])%", "%CurrentItem['Name']% (%CurrentItem['Ort']%)")]
+    [InlineData("10% für %CurrentItem['Name']%", "10%% für %CurrentItem['Name']%")]
+    [InlineData("%CurrentItem['Name']% (%CurrentItem['Ort']%)", "%CurrentItem['Name']% (%CurrentItem['Ort']%)")]
+    public void Percent_signs_around_several_columns_are_put_right(string text, string right)
+    {
+        var o = Open(S("a", "file.readCsv", @"file=C:\k.csv"), S("b", "loop.foreach", "list=%CSVTable%", S("c", "flow.log", "text=x")));
+        Assert.Equal(right, Change(o, "Schreib Name und Ort", """{"do":"change","step":3,"params":{"text":"TEXT"}}""".Replace("TEXT", text)).Steps[1].Children![0].Params["text"]);
+    }
 }

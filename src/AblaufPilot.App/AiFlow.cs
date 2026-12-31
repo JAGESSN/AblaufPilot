@@ -791,6 +791,8 @@ public static partial class AiFlow
             v = Regex.Replace(v, @"^%(\w+)% ([-+*/]) (\d+)%$", "%$1 $2 $3%");       // %Count% + 1%
             v = Regex.Replace(v, @"^%[^%]+$", "$0%");                               // %Item
             if (v.Count(c => c == '%') % 2 == 1) v = Regex.Replace(v, @"%\w+(\.\w+)*$", "$0%"); // %Date%_%Item.Name
+            // Still one too many or too few: columns say themselves where they begin and end.
+            if (!s.Action.StartsWith("script.") && v.Count(c => c == '%') % 2 == 1 && Regex.IsMatch(v, @"\w\['[^']+'\]")) v = Regex.Replace(Regex.Replace(Regex.Replace(v, @"(?<=\d ?)%(?!\w*\[)", "\0"), "%(?!%)|(?<=%)%", ""), @"[\p{L}_]\w*\['[^']+'\]", "%$0%").Replace("\0", "%%");
             v = Regex.Replace(v, @"^[:>=~]+ ?(\d+)$", "$1");                       // :1, >10
             // %A% + %B% would be put together as text, a calculation is meant.
             if (k is "value" or "left" or "right" && s.Action is "var.set" or "if.if" or "loop.while" && Regex.IsMatch(v, @"^(%[^%]+%|\d+(\.\d+)?)( [-+*/] (%[^%]+%|\d+(\.\d+)?))+$") && v.Contains('%')) v = "%" + v.Replace("%", "") + "%";
