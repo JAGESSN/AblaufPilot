@@ -1,7 +1,7 @@
 import { ChevronRight, CirclePlay, ClipboardCopy, ClipboardPaste, CopyPlus, Eye, EyeOff, Plus, Scissors, Trash2, TriangleAlert, CircleDot } from 'lucide-react';
 import { memo, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 import { press } from './drag';
-import { addAction, deleteSteps, duplicateSteps, edit, moveSteps, nudge, paste, reveal, secs, shapeOf, start, stepsOf, t, toast, toggleBreak, toggleSteps, tx, useStore } from './store';
+import { addAction, deleteSteps, duplicateSteps, edit, moveSteps, nudge, paste, reveal, secs, shapeOf, start, stepsOf, t, toast, toggleBreak, toggleSteps, tx, useStore, veil } from './store';
 import { all, holds, insert, isActive, isBranch, newId, rows, type Row } from './tree';
 import type { ActionDef, Step } from './types';
 import { ActionIcon, menuAt } from './ui';
@@ -15,7 +15,7 @@ export function summary(s: Step, d: ActionDef): ReactNode[] {
   const val = (n: string) => s.params[n] ?? d.params.find(p => p.name === n)?.default ?? '';
   const out: ReactNode[] = [];
   for (const p of d.params) {
-    const v = val(p.name);
+    const v = veil(p.name, val(p.name));
     // Defaults are noise, except for what an action cannot be understood without.
     if (!v || !isActive(p, val) || (p.name === 'seconds' && v === '0' && p.default === '0') || p.type === 'bool' || (p.type !== 'enum' && (!p.required || p.name === 'timeout') && v === p.default) || (p.type === 'enum' && v === p.default && !['op', 'operator'].includes(p.name))) continue;
     const o = p.options?.find(x => x.value === v);

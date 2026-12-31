@@ -200,3 +200,8 @@ test('a further wish builds on a proposal that is not in the flow yet', async ()
   expect(ids()).toBe('a b'); expect(S.withAnswer({ ...a, edited: next(f) })).toBe(next(f));
 });
 const next = (f: any) => f;
+
+test('a password in a step is hidden in lists, a variable is not', () => {
+  expect(S.veil('password', 'Geheim1')).toBe('•••'); expect(S.veil('password', 'a%X%')).toBe('•••');
+  expect(S.veil('password', '%Kennwort%')).toBe('%Kennwort%'); expect(S.veil('password', '')).toBe(''); expect(S.veil('text', 'Geheim1')).toBe('Geheim1');
+});

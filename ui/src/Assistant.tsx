@@ -9,7 +9,7 @@ import { kindOf, type Kind } from './kind';
 import { summary } from './Steps';
 import { startTour } from './Tour';
 import { tourFor } from './tours';
-import { applyEdit, closeFlow, createFlow, insertAnswer, printOf, subName, t, toast, tx, useStore, withAnswer } from './store';
+import { applyEdit, closeFlow, createFlow, insertAnswer, printOf, subName, t, toast, tx, useStore, veil, withAnswer } from './store';
 import { all } from './tree';
 import type { AiAnswer, AiMessage, AiReply, Flow, Hit, Step } from './types';
 import { ActionIcon, IconButton } from './ui';
@@ -94,7 +94,7 @@ const SIGN = { new: Plus, changed: Pencil, moved: ArrowUpDown, gone: Minus, same
 function Row({ l, n }: { l: Line; n?: number }) {
   const a = useStore(s => s.defs[l.step.action]), Sign = SIGN[l.is], w = l.before, s = l.step;
   const word = { new: t('Neu', 'New'), changed: t('Geändert', 'Changed'), moved: t('Verschoben', 'Moved'), gone: t('Entfällt', 'Removed'), same: '' }[l.is];
-  const show = (name: string, given?: string) => { const p = a?.params.find(x => x.name === name), v = given ?? p?.default, o = p?.options?.find(x => x.value === v); return name === 'password' && v && !/^(%[^%\s]+%)+$/.test(v) ? '•••' : o ? t(o.de, o.en) : p?.type === 'bool' && v ? (v === 'true' ? t('Ja', 'Yes') : t('Nein', 'No')) : v || t('leer', 'empty'); };
+  const show = (name: string, given?: string) => { const p = a?.params.find(x => x.name === name), v = given ?? p?.default, o = p?.options?.find(x => x.value === v); return v && veil(name, v) !== v ? '•••' : o ? t(o.de, o.en) : p?.type === 'bool' && v ? (v === 'true' ? t('Ja', 'Yes') : t('Nein', 'No')) : v || t('leer', 'empty'); };
   const more = l.is !== 'changed' || !w ? [] : [!!w.disabled !== !!s.disabled && (s.disabled ? t('Ausgeschaltet', 'Turned off') : t('Eingeschaltet', 'Turned on')), JSON.stringify(w.onError) !== JSON.stringify(s.onError) && t('Verhalten bei Fehlern geändert', 'Error handling changed'), JSON.stringify(w.outputs ?? {}) !== JSON.stringify(s.outputs ?? {}) && t('Ergebnis heißt jetzt ', 'Result is now called ') + Object.values(s.outputs ?? {}).join(', ')].filter(Boolean);
   return <div className={'offer line ' + l.is} style={{ paddingLeft: l.depth * 14 }}><i title={word}>{Sign && <Sign aria-label={word} />}</i><Nr n={n} /><ActionIcon def={a} small /><span><b>{a ? tx(a.name) : s.action}</b>
     {l.is === 'changed' && w ? <>{values(w, s).map(v => <small key={v.name} className="swap">{tx(a?.params.find(p => p.name === v.name)?.label ?? { de: v.name, en: v.name })}: <del>{show(v.name, v.from)}</del> → <ins>{show(v.name, v.to)}</ins></small>)}{more.map(m => <small key={String(m)}>{m}</small>)}</> : a && <small className="sum">{summary(s, a)}</small>}</span>

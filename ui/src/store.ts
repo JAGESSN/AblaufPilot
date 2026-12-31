@@ -30,6 +30,8 @@ export const secs = (ms: number) => (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 
 export const t = (de: string, en: string) => (get().settings.language === 'en' ? en : de);
 export const tx = (x: Text2) => t(x.de, x.en);
 export const shapeOf = (action: string) => get().defs[action]?.shape;
+/** A password typed into an action is not shown in lists, a variable is. */
+export const veil = (param: string, v: string) => (param === 'password' && v && !/^(%[^%\s]+%)+$/.test(v) ? '•••' : v);
 export const subName = (n: string) => (n === 'Main' ? t('Haupt', 'Main') : n);
 
 // ---- messages
