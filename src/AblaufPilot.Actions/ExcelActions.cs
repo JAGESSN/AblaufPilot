@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
@@ -177,9 +178,23 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     {
         if (!insert && at.Worksheet.Tables.FirstOrDefault(t => t.DataRange is { } r && Of(at).Covers(Of(r)) && !Of(at).Covers(Of(t))) is { } last)
             throw new FlowException(L.T($"Die Tabelle „{last.Name}“ braucht mindestens eine Datenzeile, deshalb lässt sich die letzte nicht löschen. Zum Leeren bitte „Zellen in Excel leeren“ verwenden.", $"The table \"{last.Name}\" needs at least one data row, so the last one cannot be deleted. To empty it, use \"Clear cells in Excel worksheet\"."));
-        if (!insert && at.Worksheet.AutoFilter is { IsEnabled: true } f && Of(at).Covers(Of(f.Range))) f.Clear(); // it would be saved with a broken range
-        Moved(); var after = Adjust(at, left, insert);
+        Moved(); var after = Adjust(at, left, insert); if (at.Worksheet.AutoFilter is { IsEnabled: true } f) after.Add(MoveFilter(f, Of(at), left, insert));
         try { a(); if (insert && left) NameColumns(at.Worksheet); } finally { foreach (var set in after) set(); }
+    }
+    /// <summary>ClosedXML gives a filter a broken range when more than its cells are deleted, and leaves its conditions at their column numbers.</summary>
+    static Action MoveFilter(IXLAutoFilter f, Area d, bool left, bool insert)
+    {
+        var g = Of(f.Range); if (!insert && d.Covers(g)) { f.Clear(); return () => { }; }
+        if (left ? d.Y1 > g.Y1 || d.Y2 < g.Y2 : d.X1 > g.X1 || d.X2 < g.X2) return () => { };
+        var (a, b) = left ? Slide(g.X1, g.X2, d.X1, d.X2, insert, XLHelper.MaxColumnNumber) : Slide(g.Y1, g.Y2, d.Y1, d.Y2, insert, XLHelper.MaxRowNumber);
+        return () =>
+        {
+            (left ? d.S.Range(g.Y1, a, g.Y2, b) : d.S.Range(a, g.X1, b, g.X2)).SetAutoFilter();
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance; // the library has no other way to move a condition
+            if (!left || f.GetType().GetField("_columns", hidden)?.GetValue(f) is not System.Collections.IDictionary all) return;
+            var old = all.Keys.Cast<int>().Select(n => (At: g.X1 + n - 1, Column: all[n]!)).ToList(); all.Clear();
+            foreach (var (x, c) in old.Where(o => insert || o.At < d.X1 || o.At > d.X2)) { var n = Slide(x, x, d.X1, d.X2, insert, XLHelper.MaxColumnNumber).Item1 - a + 1; c.GetType().GetField("_column", hidden)?.SetValue(c, n); all[n] = c; }
+        };
     }
     /// <summary>ClosedXML numbers new table columns by their position, even when another column already has that name.</summary>
     static void NameColumns(IXLWorksheet s)

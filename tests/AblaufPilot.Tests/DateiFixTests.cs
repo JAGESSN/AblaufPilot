@@ -406,6 +406,14 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=2", "cell=A2"), S("excel.read", "range=H1:H2"), S("excel.deleteSheet", "sheet=X"), S("excel.write", "value=5", "cell=A3"), S("excel.read", "range=H1:H2"), S("excel.save"), S("excel.read", "range=H1").To("ExcelData", "H")); Assert.Equal([7d, 1d], Column()); Assert.Equal(7d, _l.Vars["H"]);
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.deleteSheet", "sheet=S"), S("excel.write", "value=5", "cell=A2"), S("excel.read", "range=A1"), S("excel.addSheet", "name=Y"), S("excel.write", "value=6", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1").To("ExcelData", "H")); Assert.Equal((5d, 5d), (_l.Vars["ExcelData"], _l.Vars["H"]));
     }
+    [Theory] [InlineData("excel.deleteCells", "range=C1:E8", 1, "A1:B6 1")] [InlineData("excel.deleteCells", "range=A1:A8", 3, "A1:B6 2")] [InlineData("excel.deleteColumn", "column=C", 3, "A1:B6 ")] [InlineData("excel.deleteColumn", "column=B", 1, "A1:B6 1")] [InlineData("excel.insertColumn", "column=B", 3, "A1:D6 4")] [InlineData("excel.insertColumn", "column=B", 1, "A1:D6 1")]
+    [InlineData("excel.insertColumn", "column=A", 2, "B1:D6 2")] [InlineData("excel.deleteCells", "range=A5:C9", 2, "A1:C4 2", "shift=up")] [InlineData("excel.deleteCells", "range=A2:B3", 3, "A1:C6 3", "shift=up")] [InlineData("excel.insertRow", "row=3", 2, "A1:C7 2")]
+    public async Task Excel_a_filter_moves_along(string action, string at, int column, string want, string shift = "shift=left")
+    {
+        using (var b = new XLWorkbook()) { b.AddWorksheet("S").Cell("A1").InsertData(Enumerable.Range(1, 9).Select(i => new object[] { i, i, i, i })); b.SaveAs(_l.At("a.xlsx")); }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "range=A1:C6", "op=gt", "value=3", "column=" + column), action == "excel.deleteCells" ? S(action, at, shift) : S(action, at), S("excel.save"), S("excel.open", "file=a.xlsx"), S("excel.save"));
+        using var n = new XLWorkbook(_l.At("a.xlsx")); var f = n.Worksheet(1).AutoFilter; Assert.Equal(want, f.Range.RangeAddress + " " + string.Join(",", Enumerable.Range(1, 9).Where(i => f.Column(i).FilterType != XLFilterType.None)));
+    }
     [Fact] public async Task Excel_replace_keeps_dates()
     {
         using (var b = new XLWorkbook())
