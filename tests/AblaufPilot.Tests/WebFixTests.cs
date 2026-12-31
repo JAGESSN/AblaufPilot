@@ -119,6 +119,11 @@ public sealed class WebFixTests : IDisposable
         File.WriteAllText(_l.At("t.txt"), "a\r\nb");
         await _l.Ok(Open(Page("<textarea id=t></textarea>")), S("file.read", "file=t.txt"), S("browser.fill", "element=#t", "text=%FileContents%", "mode=type"), S("browser.get", "element=#t", "what=value")); Assert.Equal("a\nb", _l["AttributeValue"]);
     }
+    [Fact] public async Task Large_files_can_be_uploaded()
+    {
+        using (var f = File.Create(_l.At("gross.bin"))) f.SetLength(60L << 20);
+        await _l.Ok(Open(Page("<input type=file id=f>")), S("browser.upload", "element=#f", "file=gross.bin"), S("browser.js", "code=() => document.querySelector('#f').files[0].name + document.querySelector('#f').files[0].size")); Assert.Equal("gross.bin62914560", _l["Result"]);
+    }
 
     static List<string> Seen(Take t) { var r = t.Done(); return r.Steps.Select(s => s.Action + " " + r.Elements.FirstOrDefault(e => e.Name == s.Params.GetValueOrDefault("element"))?.Selector + " " + (s.Params.GetValueOrDefault("text") ?? s.Params.GetValueOrDefault("option") ?? s.Params.GetValueOrDefault("kind"))).ToList(); }
     static async Task<List<string>> Settled(Take t) { var n = -1; for (var i = 0; i < 20 && t.Done().Steps.Count != n || i < 3; i++) { n = t.Done().Steps.Count; await Task.Delay(300); } return Seen(t); }

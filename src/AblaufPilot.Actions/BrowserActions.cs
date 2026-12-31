@@ -48,7 +48,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         {
             string[] lines;
             using (var s = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))) lines = (await s.ReadToEndAsync()).Split('\n');
-            return lines.Length < 2 ? null : await (await Pw()).Chromium.ConnectOverCDPAsync($"ws://127.0.0.1:{lines[0].Trim()}{lines[1].Trim()}", new() { Timeout = 5000 });
+            return lines.Length < 2 ? null : await (await Pw()).Chromium.ConnectOverCDPAsync($"ws://127.0.0.1:{lines[0].Trim()}{lines[1].Trim()}", new() { Timeout = 5000, IsLocal = true /* else uploads end at 50 MB */ });
         }
         catch (Exception e) when (e is PlaywrightException or IOException or TimeoutException) { return null; }
     }
