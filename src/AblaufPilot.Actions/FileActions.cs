@@ -125,7 +125,7 @@ static class FileActions
         g.Add("writeCsv", "CSV-Datei schreiben", "Write to CSV file").Text("table", "Tabelle", "Table", true).P("file", "save", "Datei", "File", true).CsvOptions().Enum("mode", "Wenn vorhanden", "If file exists", "overwrite|Überschreiben|Overwrite", "append|Anhängen (ohne Kopfzeile)|Append (without header)").EncOption("utf8bom|UTF-8 mit BOM (für Excel)|UTF-8 with BOM (for Excel)").Do(async c =>
         {
             var f = c.Path("file"); var app = c.Text("mode") == "append" && File.Exists(f);
-            var t = Csv.Write(c.Table("table"), Csv.Sep(c), c.Bool("header") && !app);
+            var t = Csv.Write(Val.RowsOrTable(c.Value("table")), Csv.Sep(c), c.Bool("header") && !app && (c.Value("table") is not List<object?> { Count: > 0 } plain || plain[0] is Table or TableRow));
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             if (app && !EndsLine(f)) t = Environment.NewLine + t;
             if (app) await File.AppendAllTextAsync(f, t, c.Enc(), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);

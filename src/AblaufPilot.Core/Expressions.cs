@@ -367,7 +367,7 @@ public static class Expr
                 (_, "isempty") => Val.IsEmpty(v),
                 (string s, "length") => s.Length, (string s, "toupper") => s.ToUpper(), (string s, "tolower") => s.ToLower(), (string s, "trimmed") => s.Trim(),
                 (List<object?> l, "count") => l.Count,
-                (Table t, "rowscount") => t.Rows.Count, (Table t, "columnscount") => t.Columns.Count, (Table t, "columns" or "columnheadersrow") => t.Columns.Cast<object?>().ToList(),
+                (Table t, "rowscount" or "count") => t.Rows.Count, (Table t, "columnscount") => t.Columns.Count, (Table t, "columns" or "columnheadersrow") => t.Columns.Cast<object?>().ToList(),
                 (DateTime d, "year") => d.Year, (DateTime d, "month") => d.Month, (DateTime d, "day") => d.Day, (DateTime d, "hour") => d.Hour,
                 (DateTime d, "minute") => d.Minute, (DateTime d, "second") => d.Second, (DateTime d, "dayofyear") => d.DayOfYear,
                 (DateTime d, "dayofweek") => CultureInfo.GetCultureInfo(L.Lang).DateTimeFormat.GetDayName(d.DayOfWeek),

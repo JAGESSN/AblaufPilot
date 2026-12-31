@@ -246,8 +246,26 @@ public static partial class Val
         _ => [v],
     };
 
-    public static Table ToTable(object? v) => v as Table
+    /// <summary>A list with just one table, as a PDF gives it, means that table.</summary>
+    public static Table ToTable(object? v) => (v is List<object?> { Count: 1 } l ? l[0] : v) as Table
         ?? throw new FlowException(L.T($"Es wird eine Tabelle erwartet, nicht {TypeName(v)}.", $"A table is expected, not {TypeName(v)}."));
+
+    /// <summary>For actions that only read: rows collected in a list are a table too.</summary>
+    public static Table RowsOrTable(object? v)
+    {
+        if (v is TableRow only) v = new List<object?> { only };
+        // Plain values in a list are one row, lists in a list are several.
+        if (v is List<object?> { Count: > 0 } p && !p.Any(x => x is Table or TableRow or Obj))
+        {
+            var one = new Table();
+            if (p.All(x => x is List<object?>)) foreach (var r in p) one.AddRow((List<object?>)r!); else if (!p.Any(x => x is List<object?>)) one.AddRow(p); else return ToTable(v);
+            return one;
+        }
+        if (v is not List<object?> l || !l.All(x => x is TableRow r && r.Table.Columns.SequenceEqual(((TableRow)l[0]!).Table.Columns))) return ToTable(v);
+        var t = new Table(l.Count > 0 ? ((TableRow)l[0]!).Table.Columns : []);
+        foreach (var r in l) t.AddRow(((TableRow)r!).Cells);
+        return t;
+    }
 
     public static bool AreEqual(object? a, object? b, bool ignoreCase = false)
     {

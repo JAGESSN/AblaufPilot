@@ -21,4 +21,31 @@ public class ListsAndTablesTests
         Assert.Equal(["a", "", "b"], Val.ToList("a\n\nb"));
         Assert.Empty(Val.ToList(""));
     }
+
+    [Fact]
+    public void One_table_in_a_list_is_that_table()
+    {
+        var t = new Table(["A"]);
+        Assert.Same(t, Val.ToTable(new List<object?> { t }));
+        Assert.Throws<FlowException>(() => Val.ToTable(new List<object?> { t, t }));
+    }
+
+    [Fact]
+    public void Collected_rows_are_a_table_for_reading()
+    {
+        var t = new Table(["Name", "Bestand"]); t.AddRow(["Schraube", "3"]); t.AddRow(["Nagel", "1"]);
+        var r = Val.RowsOrTable(new List<object?> { new TableRow(t, t.Rows[1]) });
+        Assert.Equal("Name,Bestand|Nagel,1", string.Join(",", r.Columns) + "|" + string.Join(",", r.Rows[0]));
+        Assert.Empty(Val.RowsOrTable(new List<object?>()).Rows);
+        Assert.Equal(["x", "y"], Val.RowsOrTable(new List<object?> { "x", "y" }).Rows.Single());
+        Assert.Equal(2, Val.RowsOrTable(new List<object?> { new List<object?> { "x" }, new List<object?> { "y" } }).Rows.Count);
+        Assert.Throws<FlowException>(() => Val.RowsOrTable("x"));
+    }
+
+    [Fact]
+    public void Count_names_the_rows_of_a_table()
+    {
+        var t = new Table(["A"]); t.AddRow(["1"]); t.AddRow(["2"]);
+        Assert.Equal("2", Val.ToText(Expr.Eval("%T.Count%", (string _, out object? v) => { v = t; return true; })));
+    }
 }
