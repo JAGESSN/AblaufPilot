@@ -211,10 +211,10 @@ public static partial class AiFlow
         var over = Regex.IsMatch(wish, "überschr[ei]|ersetz|overwrit|replac", RegexOptions.IgnoreCase);
         var first = true;
         // What did not help is no longer on offer in the next try, and what was missing has to be there.
-        var least = 1; var dead = new HashSet<int>();
+        var least = 1; var dead = new HashSet<int>(); var tries = 0;
         return await Repair(chat, EditSystem, user.ToString().Trim(), () => EditTight(open, pick, forever, over, least, dead), t =>
         {
-            var r = ReadEdit(t, wish, open, elements);
+            var r = ReadEdit(t, wish, open, elements); tries++;
             if (r.Answer.Edited is { } f) r.Wrong.AddRange(Slips(wish, All(f.Subflows.Find(s => s.Name == open.Subflow.Name)!.Steps), All(open.Subflow.Steps).Select(s => s.Id).ToHashSet(),
                 [.. f.Variables.Select(v => v.Name), .. f.Subflows.Where(s => s.Name != open.Subflow.Name).SelectMany(s => All(s.Steps)).SelectMany(Sets)]));
             var done = r.Count;
@@ -222,7 +222,11 @@ public static partial class AiFlow
             var remain = r.Answer.Edited is { } g ? All(g.Subflows.Find(s => s.Name == open.Subflow.Name)!.Steps).Select(s => s.Id).ToHashSet() : null; var ids = All(open.Subflow.Steps).Select(s => s.Id).ToList();
             var moot = plan.Count(x => remain is not null && Regex.Match(x, @"\bstep (\d+)") is { Success: true } m && int.TryParse(m.Groups[1].Value, out var nr) && nr >= 1 && nr <= ids.Count && !remain.Contains(ids[nr - 1]));
             if (first && r.Wrong.Count == 0 && done < plan.Count - Math.Max(0, moot - 1)) r.Wrong.Add("Only " + done + " of " + plan.Count + " planned changes are there. Check that each one the user asked for is done: " + string.Join("; ", plan) + ".");
-            first = false;
+            // The plan itself can miss the second half of a sentence.
+            var parts = Regex.Split(wish, @"[,;.]\s|\b(?:und|and|dann|then)\b", RegexOptions.IgnoreCase).Select(x => x.Trim()).Where(x => Verbs[..^1].Any(v => Regex.IsMatch(x, v, RegexOptions.IgnoreCase))).ToList();
+            if (first && tries <= Rounds && r.Wrong.Count == 0 && done < parts.Count) r.Wrong.Add("The request has " + parts.Count + " parts, but there is only " + done + " change. Check that each part is done: " + string.Join("; ", parts) + ".");
+            // Other mistakes come first, then this is asked once.
+            first = first && r.Wrong.Count > 0 && !r.Wrong[^1].StartsWith("The request has") && !r.Wrong[^1].StartsWith("Only ") && !r.Wrong[^1].StartsWith("Planned was");
             if (r.Wrong.Any(w => w.StartsWith("Nothing in the flow"))) dead.UnionWith(r.Stuck);
             if (done < plan.Count && r.Wrong.Count > 0) least = Math.Min(plan.Count, 4);
             if (r.Wrong.Any(w => w.StartsWith("The message asks"))) least = 2;

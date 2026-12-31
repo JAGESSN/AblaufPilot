@@ -350,4 +350,15 @@ public class AssistantRepairTests
         Assert.NotEmpty((await AiFlow.Small(chat, @"Kopiere C:\a.txt nach D:\Z und C:\b.txt nach E:\Y", "", [], [], _ => { }, default)).Notes);
         Assert.Empty((await AiFlow.Small(chat, @"Kopiere C:\a.txt nach D:\Z", "", [], [], _ => { }, default)).Notes);
     }
+
+    [Theory]
+    [InlineData("Lösch die Wartezeit und zeig am Ende Fertig", 3)]
+    [InlineData("Lösch die Wartezeit", 2)]
+    public async Task The_second_half_of_a_wish_is_asked_for_again(string wish, int calls)
+    {
+        var n = 0;
+        AiChat chat = (_, _, _, _) => Task.FromResult(n++ == 0 ? """{"about":"flow","changes":["remove step 4"]}""" : """{"changes":[{"do":"remove","step":4}],"text":"ok"}""");
+        await AiFlow.Edit(chat, wish, "", Four(), [], [], _ => { }, default);
+        Assert.Equal(calls, n);
+    }
 }
