@@ -395,14 +395,16 @@ export const reveal = (id: string) => requestAnimationFrame(() => document.getEl
 
 /** All variable names the flow can know, for suggestions. */
 export function variableNames(d: Doc): string[] {
-  const { defs } = get(), r = new Set(d.flow.variables.map(v => v.name));
+  // Upper and lower case make no difference, the first spelling counts.
+  const { defs } = get(), r = new Map<string, string>(), add = (n: string) => { if (!r.has(n.toLowerCase())) r.set(n.toLowerCase(), n); };
+  d.flow.variables.forEach(v => add(v.name));
   for (const s of d.flow.subflows.flatMap(x => all(x.steps))) {
     const def = defs[s.action];
-    def?.outputs.forEach(o => r.add(s.outputs?.[o.name] || o.name));
-    def?.params.filter(p => p.type === 'variable').forEach(p => r.add(s.params[p.name] ?? ''));
+    def?.outputs.forEach(o => add(s.outputs?.[o.name] || o.name));
+    def?.params.filter(p => p.type === 'variable').forEach(p => add(s.params[p.name] ?? ''));
   }
   r.delete('');
-  return [...r].sort((a, b) => a.localeCompare(b));
+  return [...r.values()].sort((a, b) => a.localeCompare(b));
 }
 
 // ---- running

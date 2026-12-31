@@ -170,3 +170,9 @@ test('a flow that calls itself keeps doing so under its new name', async () => {
   await S.renameFlow('Alt', 'Neu'); S.editStep('q', x => ({ ...x, params: { flow: 'Dritter' } })); expect(main().map(x => x.params.flow)).toEqual(['Neu', 'Dritter']);
   S.undo(); S.undo(); expect(main().map(x => x.params.flow)).toEqual(['Neu', 'Anderer']);
 });
+
+test('a variable written in two ways is listed once', async () => {
+  set({ defs: { ...defs, v: def('step', [{ name: 'name', type: 'variable' }]) } });
+  file('A', [s('a', 'v', { name: 'summe' }), s('b', 'v', { name: 'SUMME' }), s('c', 'v', { name: 'Rest' })]); files.A.flow.variables = [{ name: 'Summe', direction: 'in', default: '', description: '', sensitive: false }];
+  await S.openFlow('A'); expect(S.variableNames(get().doc!)).toEqual(['Rest', 'Summe']);
+});
