@@ -29,7 +29,7 @@ public sealed class IntegrationTests : IDisposable
     [Fact]
     public async Task CmdSession()
     {
-        await _l.Ok(S("cmd.open"), S("cmd.write", "session=%CmdSession%", "command=set X=42"), S("cmd.write", "session=%CmdSession%", "command=echo Wert_%%X%%"), S("cmd.wait", "session=%CmdSession%", "text=Wert_42", "timeout=10"), S("cmd.read", "session=%CmdSession%"));
+        await _l.Ok(S("cmd.open", "window=hidden"), S("cmd.write", "session=%CmdSession%", "command=set X=42"), S("cmd.write", "session=%CmdSession%", "command=echo Wert_%%X%%"), S("cmd.wait", "session=%CmdSession%", "text=Wert_42", "timeout=10"), S("cmd.read", "session=%CmdSession%"));
         Assert.Contains("Wert_42", _l["CmdOutput"]);
     }
 

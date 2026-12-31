@@ -3644,11 +3644,12 @@ Id `script.python`
 
 ### Open CMD session
 
-Opens a command prompt that stays open across several steps.
+Opens a command prompt that stays open across several steps. Its window shows commands and output. At the end of the flow it waits up to 30 seconds for running commands and then stays with a new prompt in the working folder until you close it. "Close CMD session" closes it at once.
 
 **Settings**
 
 - **Working folder (empty = flow folder)** (folder)
+- **Window** (choice): In the foreground · Minimized · Hidden; default In the foreground
 
 **Result**
 
@@ -3698,7 +3699,7 @@ Id `cmd.wait`
 
 ### Close CMD session
 
-Ends the session.
+Ends the session and closes its window.
 
 **Settings**
 

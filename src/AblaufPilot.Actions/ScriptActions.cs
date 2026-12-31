@@ -28,10 +28,15 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     Task? _probe;
     volatile bool _done;
     volatile string? _error; // for the next action, because sending happens later
+    volatile bool _busy; // a line has left _todo, but may not have been read yet
+    readonly CmdWindow? _window;
+    readonly CancellationToken _ct;
     public string Kind => L.T("CMD-Sitzung", "CMD session");
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
-    public CmdRef(string dir)
+    public CmdRef(string dir, string window = "hidden", CancellationToken ct = default)
     {
+        _ct = ct;
+        if (window != "hidden") _window = new(dir, window == "min");
         _p = Native.StartPiped(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /q /k chcp 65001>nul&if not defined PYTHONIOENCODING set PYTHONIOENCODING=utf-8", dir, _in.ClientSafePipeHandle, _out.ClientSafePipeHandle);
         _ = Pump();
         new Thread(SendAll) { IsBackground = true, Name = "CMD" }.Start();
@@ -50,10 +55,11 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
-    void Add(ReadOnlySpan<char> t) { Cut(_buf.Append(t), 2 * Max); Cut(_new.Append(t), 1_000_000); }
+    void Add(ReadOnlySpan<char> t) { _window?.Show(t.ToString()); Cut(_buf.Append(t), 2 * Max); Cut(_new.Append(t), 1_000_000); }
     static void Cut(StringBuilder b, int max) { if (b.Length > max) b.Remove(0, b.Length - max / 2); }
-    public void Write(string s)
+    public void Write(string s, IEnumerable<string>? secrets = null)
     {
+        if (secrets is not null) _window?.Hide(secrets);
         if (_p.HasExited) throw new FlowException(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
         Check();
         lock (_buf) _new.Clear(); // before sending, so that a quick answer is not lost
@@ -65,12 +71,30 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     public string Read() { Check(); lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
     /// <summary>Whether the text came since the last write. The command itself never appears, cmd does not echo it.</summary>
     public bool Seen(string t) { Check(); lock (_buf) return _new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
+    int _tries;
+    /// <summary>Brings the window to the front, once it is there. False while that has not worked yet. It gives up after three attempts, because the user may be working elsewhere.</summary>
+    public bool Front()
+    {
+        if (_window is null or { Closed: true }) return true;
+        if (_window.Handle is not (not 0 and var h)) return false;
+        UiActions.Focus(h);
+        return Native.GetForegroundWindow() == h || ++_tries == 3;
+    }
+    /// <summary>Ends the session together with its window.</summary>
+    public async Task Close() { _window?.Close(); await DisposeAsync(); }
+    /// <summary>All commands have been run, or a program waits for an answer nobody will give.</summary>
+    bool Idle() { lock (_todo) if (_busy || _todo.ToString().Contains('\n')) return false; return Ask(ms: 700) != Who.Nobody; }
+    /// <summary>The end of the flow. The window stays, and what was written last is still run where the user can see it.</summary>
     public async ValueTask DisposeAsync()
     {
         if (_done) return;
+        if (_window is { Closed: false }) await Task.Run(() => Until(() => _ct.IsCancellationRequested || _p.HasExited || _window.Closed || Idle(), 30_000));
+        // The window goes on with a prompt of its own.
+        if (_window is not null && Prompt() is { } last) _window.Show("\r" + new string(' ', last.Length) + "\r");
         lock (_todo) { _done = true; Monitor.Pulse(_todo); }
         try { if (!_p.HasExited) { _p.Kill(true); await _p.WaitForExitAsync(); } } catch (InvalidOperationException) { }
         _in.DisposeLocalCopyOfClientHandle(); _out.DisposeLocalCopyOfClientHandle(); _in.Dispose(); _out.Dispose(); _p.Dispose();
+        if (_window is not null) await _window.End();
     }
 
     // Input ---------------------------------------------------------------
@@ -123,7 +147,8 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             return;
         }
         var line = t[..n];
-        if (Ascii(line) && !Opens(line) && !TooLong(line)) { Command(line); return; }
+        // In the window a command has to stand behind its prompt, so it waits for the one before it.
+        if (_window is null && Ascii(line) && !Opens(line) && !TooLong(line)) { Command(line); return; }
         var reader = Ask();
         if (reader != Who.Cmd) { Answer(reader, line); return; }
         // A block is parsed as a whole, so its characters must be there before its first line. cmd does nothing before its end either.
@@ -145,14 +170,21 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             return;
         }
         if (NoPrompt().IsMatch(line)) _noPrompt = true; else if (PromptBack().IsMatch(line)) _noPrompt = false;
-        Send(cmd, line.Length);
+        Echo(line);
+        _busy = true; Send(cmd, line.Length); _busy = false;
     }
+    /// <summary>cmd does not echo what comes out of a pipe, so the window gets it from here.</summary>
+    void Echo(string t) { lock (_buf) _window?.Show(t); }
     void Answer(Who who, string t)
     {
         // pause and the questions of cmd itself take a single byte and leave the rest to cmd. Any key will do for pause, and no answer has an umlaut.
-        if (who != Who.Key || t[0] > 127 && Children(p => p.ProcessName != "conhost")) Send(t, t.Length);
+        var all = who != Who.Key || t[0] > 127 && Children(p => p.ProcessName != "conhost");
+        Echo(all ? t : t[..1]);
+        _busy = true;
+        if (all) Send(t, t.Length);
         else if (t[0] < 128) Send(t[..1], 1);
         else Send("?", char.IsSurrogatePair(t, 0) ? 2 : 1);
+        _busy = false;
     }
 
     /// <summary>Who waits for input? cmd reads commands byte by byte, "set /p" and most programs ask for more at once.</summary>
@@ -308,6 +340,52 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     [GeneratedRegex(@"^[^""&|<>^:=]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
 }
 
+/// <summary>
+/// Shows a session in a console window. The session itself stays on its pipes, so reading and waiting work as without a window.
+/// After the flow the window is an ordinary command prompt.
+/// </summary>
+sealed class CmdWindow
+{
+    readonly System.Threading.Channels.Channel<string> _text = System.Threading.Channels.Channel.CreateBounded<string>(new System.Threading.Channels.BoundedChannelOptions(20_000) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest }); // selected text stops the window, never the session
+    readonly NamedPipeServerStream _pipe;
+    readonly Process _p;
+    readonly Task _run;
+    readonly HashSet<string> _secrets = [];
+    public bool Closed => _p.HasExited;
+    public nint Handle { get { _p.Refresh(); return _p.HasExited ? 0 : _p.MainWindowHandle is not 0 and var h ? h : Native.Consoles().FirstOrDefault(x => x.Pid == _p.Id).Window; } }
+    public CmdWindow(string dir, bool small)
+    {
+        var name = "AblaufPilot-CMD-" + Guid.NewGuid().ToString("N");
+        _pipe = new(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        // Keys pressed while the flow runs must not become commands afterwards.
+        var read = $"$p=[IO.Pipes.NamedPipeClientStream]::new('.','{name}','In');$p.Connect(10000);$r=[IO.StreamReader]::new($p);$b=[char[]]::new(4096);while(($n=$r.Read($b,0,4096)) -gt 0){{[Console]::Write($b,0,$n)}};while([Console]::KeyAvailable){{[void][Console]::ReadKey($true)}}";
+        try { _p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /k \"chcp 65001>nul&\"{ps}\" -NoProfile -Command \"{read}\"\"") { WorkingDirectory = dir, UseShellExecute = true, WindowStyle = small ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal })!; }
+        catch { _pipe.Dispose(); throw; }
+        _run = Task.Run(Run);
+    }
+    async Task Run()
+    {
+        try
+        {
+            using (var t = new CancellationTokenSource(30_000)) await _pipe.WaitForConnectionAsync(t.Token);
+            await foreach (var s in _text.Reader.ReadAllAsync()) await _pipe.WriteAsync(Encoding.UTF8.GetBytes(s));
+            _pipe.WaitForPipeDrain();
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { /* the user has closed the window */ }
+        finally { _text.Writer.TryComplete(); _pipe.Dispose(); }
+    }
+    public void Hide(IEnumerable<string> secrets) { lock (_secrets) _secrets.UnionWith(secrets.Where(s => s.Length > 0)); }
+    public void Show(string s)
+    {
+        lock (_secrets) foreach (var x in _secrets.OrderByDescending(x => x.Length)) s = x.Length > 3 ? s.Replace(x, "••••••") : Regex.Replace(s, $@"(?<![\p{{L}}\d]){Regex.Escape(x)}(?![\p{{L}}\d])", "••••••");
+        _text.Writer.TryWrite(s.Replace("\r\n", "\n").Replace("\n", "\r\n").Replace("\f", "\x1b[2J\x1b[H")); // cls
+    }
+    /// <summary>Everything is shown before the program may end.</summary>
+    public async Task End() { _text.Writer.TryComplete(); await Task.WhenAny(_run, Task.Delay(5000)); }
+    public void Close() { try { _p.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
+}
+
 static class ScriptActions
 {
     static ActionDef Script(this ActionDef a, string sample) => a.P("code", "code", "Skript (%Variable% wird ersetzt, %% ergibt %)", "Script (%Variable% is replaced, %% gives %)", true, sample).P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0").Bool("fail", "Bei Fehlercode abbrechen", "Fail on error exit code", true)
@@ -384,14 +462,15 @@ static class ScriptActions
         g.Add("python", "Python-Skript ausführen", "Run Python script").Script("print(\"Hallo\")").P("python", "file", "Python-Programm (leer = automatisch)", "Python program (empty = automatic)").Do(c => Run(c, Python(c.Text("python").Length > 0 ? c.Path("python") : ""), f => [f], ".py", new UTF8Encoding(false), Encoding.UTF8));
 
         g = r.Group("cmd", "CMD-Sitzung", "CMD session", "square-terminal");
-        g.Add("open", "CMD-Sitzung öffnen", "Open CMD session").P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Out("CmdSession", "Sitzung", "Session").Do(c =>
+        g.Add("open", "CMD-Sitzung öffnen", "Open CMD session").P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Enum("window", "Fenster", "Window", "front|Im Vordergrund|In the foreground", "min|Minimiert|Minimized", "hidden|Unsichtbar|Hidden").Find("terminal konsole eingabeaufforderung console command prompt").Out("CmdSession", "Sitzung", "Session").Do(async c =>
         {
             var d = c.Text("folder").Length > 0 ? c.Path("folder") : c.Runner.Host.FlowDir(c.Runner.Flow.Name);
             if (!Directory.Exists(d)) throw new FlowException(L.T($"Ordner nicht gefunden: {d}", $"Folder not found: {d}"));
-            var s = new CmdRef(d); c.Runner.Own(s); c.Out("CmdSession", s);
+            var s = new CmdRef(d, c.Text("window"), c.Ct); c.Runner.Own(s); c.Out("CmdSession", s);
+            if (c.Text("window") == "front") await c.Until(() => Task.FromResult(s.Front()), 5, 200);
         });
         ActionDef S(ActionDef a) => a.Text("session", "Sitzung", "Session", true, "%CmdSession%");
-        S(g.Add("write", "In CMD-Sitzung schreiben", "Write to CMD session")).Text("command", "Befehl", "Command", true).Bool("enter", "Eingabetaste senden", "Send Enter after command", true).Do(c => c.Handle<CmdRef>("session").Write(c.Text("command") + (c.Bool("enter") ? "\r\n" : "")));
+        S(g.Add("write", "In CMD-Sitzung schreiben", "Write to CMD session")).Text("command", "Befehl", "Command", true).Bool("enter", "Eingabetaste senden", "Send Enter after command", true).Do(c => c.Handle<CmdRef>("session").Write(c.Text("command") + (c.Bool("enter") ? "\r\n" : ""), Val.Pieces(c.Value("command"))));
         S(g.Add("read", "Aus CMD-Sitzung lesen", "Read from CMD session")).Num("settle", "Warten, bis so lange nichts mehr kommt (s)", "Wait until silent for (s)", "0.5").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "300").Out("CmdOutput", "Ausgabe", "Output").Do(async c =>
         {
             var s = c.Handle<CmdRef>("session"); var sb = new StringBuilder();
@@ -407,6 +486,6 @@ static class ScriptActions
             c.Out("CmdOutput", sb.ToString().ReplaceLineEndings("\n").Trim('\n'));
         });
         S(g.Add("wait", "Auf Text in CMD-Sitzung warten", "Wait for text on CMD session")).Text("text", "Text", "Text", true).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => { var s = c.Handle<CmdRef>("session"); var t = c.Text("text"); return c.WaitFor(() => Task.FromResult(s.Seen(t)), c.Num("timeout"), 100); });
-        S(g.Add("close", "CMD-Sitzung schließen", "Close CMD session")).Do(c => c.Handle<CmdRef>("session").DisposeAsync().AsTask());
+        S(g.Add("close", "CMD-Sitzung schließen", "Close CMD session")).Do(c => c.Handle<CmdRef>("session").Close());
     }
 }

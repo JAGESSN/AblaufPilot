@@ -260,11 +260,11 @@ script.cmd | Führt Befehle der Eingabeaufforderung oder eine Batch-Folge aus. |
 script.vbs | Führt ein VBScript mit dem Windows Script Host aus. | Runs a VBScript with Windows Script Host.
 script.js | Führt ein JScript mit dem Windows Script Host aus, nicht im Browser. | Runs a JScript with Windows Script Host, not in the browser.
 script.python | Führt ein Python-Skript aus. Python muss installiert sein. | Runs a Python script. Python must be installed.
-cmd.open | Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. | Opens a command prompt that stays open across several steps.
+cmd.open | Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. Ihr Fenster zeigt Befehle und Ausgaben. Am Ende des Flows wartet es bis zu 30 Sekunden auf laufende Befehle und bleibt dann mit einer neuen Eingabeaufforderung im Arbeitsordner stehen, bis du es schließt. „CMD-Sitzung schließen“ schließt es sofort. | Opens a command prompt that stays open across several steps. Its window shows commands and output. At the end of the flow it waits up to 30 seconds for running commands and then stays with a new prompt in the working folder until you close it. "Close CMD session" closes it at once.
 cmd.write | Schickt einen Befehl an die offene Sitzung. Eine Zeile darf höchstens 8190 Zeichen lang sein. Blöcke in Klammern laufen erst, wenn die letzte Klammer geschlossen ist. | Sends a command to the open session. A line can have at most 8190 characters. Blocks in brackets only run once the last bracket is closed.
 cmd.read | Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. Schreibt ein Programm ununterbrochen, endet das Lesen nach der eingestellten Zeit mit dem, was bis dahin da war. | Reads what the session has printed since the last read. If a program writes without end, reading stops after the set time with what has arrived so far.
 cmd.wait | Wartet, bis die Sitzung einen bestimmten Text ausgibt. Es zählt nur, was seit dem letzten Schreiben kam. | Waits until the session prints a certain text. Only output since the last write counts.
-cmd.close | Beendet die Sitzung. | Ends the session.
+cmd.close | Beendet die Sitzung und schließt ihr Fenster. | Ends the session and closes its window.
 system.run | Startet ein Programm oder öffnet ein Dokument oder eine Adresse mit dem passenden Programm. | Starts a program or opens a document or address with its default program.
 system.kill | Beendet einen Prozess sofort. Nicht gespeicherte Arbeit darin geht verloren. | Ends a process at once. Unsaved work in it is lost.
 system.ifProcess | Führt die Schritte darin aus, wenn ein Programm läuft oder nicht läuft. | Runs the steps inside when a program is or is not running.

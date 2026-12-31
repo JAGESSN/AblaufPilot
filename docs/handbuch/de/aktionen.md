@@ -3644,11 +3644,12 @@ Kennung `script.python`
 
 ### CMD-Sitzung öffnen
 
-Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt.
+Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. Ihr Fenster zeigt Befehle und Ausgaben. Am Ende des Flows wartet es bis zu 30 Sekunden auf laufende Befehle und bleibt dann mit einer neuen Eingabeaufforderung im Arbeitsordner stehen, bis du es schließt. „CMD-Sitzung schließen“ schließt es sofort.
 
 **Einstellungen**
 
 - **Arbeitsordner (leer = Flow-Ordner)** (Ordner)
+- **Fenster** (Auswahl): Im Vordergrund · Minimiert · Unsichtbar; Standard Im Vordergrund
 
 **Ergebnis**
 
@@ -3698,7 +3699,7 @@ Kennung `cmd.wait`
 
 ### CMD-Sitzung schließen
 
-Beendet die Sitzung.
+Beendet die Sitzung und schließt ihr Fenster.
 
 **Einstellungen**
 
