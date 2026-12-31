@@ -315,4 +315,11 @@ public class AssistantRepairTests
     [Fact]
     public void A_status_that_is_checked_does_not_stop_the_flow_before() =>
         Assert.DoesNotContain("fail=true", Show(AiFlow.Read("""{"steps":[{"action":"http.request","params":{"url":"https://x.de","fail":"true"}},{"action":"if.if","params":{"left":"%StatusCode%","op":"ne","right":"200"},"steps":[{"action":"dialog.message","params":{"text":"Fehler"}}]}],"text":""}""", [], [], true, "Ruf https://x.de auf und zeig Fehler, wenn der Status nicht 200 ist").Answer.Steps));
+
+    [Fact]
+    public void A_target_given_by_a_variable_is_a_folder_too()
+    {
+        var made = Show(AiFlow.Read("""{"steps":[{"action":"var.set","params":{"name":"Goal","value":"C:\\B\\k_backup.csv"}},{"action":"file.copy","params":{"source":"C:\\k.csv","target":"%Goal%"}}],"text":""}""", [], [], true, @"Copy C:\k.csv to C:\B\k_backup.csv").Answer.Steps);
+        Assert.Contains(@"target=C:\B}", made); Assert.Contains("mode=name|text=k_backup.csv", made);
+    }
 }

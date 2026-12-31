@@ -646,7 +646,9 @@ public static partial class AiFlow
     {
         foreach (var s in All(steps).Where(s => s.Action is "file.copy" or "file.move" && mine(s)).ToList())
         {
-            string from = s.Params.GetValueOrDefault("source") ?? "", to = Regex.Replace(s.Params.GetValueOrDefault("target") ?? "", "%[^%]*%|/", x => x.Value == "/" ? "\\" : x.Value);
+            // A fixed text in a variable counts like the text itself.
+            string Fixed(string v) => Regex.Match(v, @"^%(\w+)%$") is { Success: true } x && All(steps).Where(y => Sets(y).Contains(x.Groups[1].Value, StringComparer.OrdinalIgnoreCase)).ToList() is [{ Action: "var.set" } only] && only.Params.GetValueOrDefault("value") is { Length: > 0 } text && !text.Contains('%') ? text : v;
+            string from = Fixed(s.Params.GetValueOrDefault("source") ?? ""), to = Regex.Replace(Fixed(s.Params.GetValueOrDefault("target") ?? ""), "%[^%]*%|/", x => x.Value == "/" ? "\\" : x.Value);
             // A backslash inside of an expression separates no folders.
             if (Regex.Match(to, @"^((?:[^%\\]|%[^%]*%|\\(?=.*\\))*)\\((?:[^%\\]|%[^%]*%)+)$") is not { Success: true } m) continue;
             string dir = m.Groups[1].Value, name = m.Groups[2].Value, text, mode = "prefix";
