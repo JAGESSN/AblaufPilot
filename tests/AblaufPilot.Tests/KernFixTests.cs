@@ -322,4 +322,8 @@ public sealed class KernFixTests : IDisposable
         try { await _l.Ok(S("text.fromDate", "date=2026-12-31", "format=d MMMM yyyy"), S("text.toDate", "text=%FormattedDateTime%", "format=d MMMM yyyy")); Assert.Equal("2026-12-31", _l["TextAsDateTime"]); }
         finally { System.Globalization.CultureInfo.CurrentCulture = was; L.Lang = "de"; }
     }
+    [Fact] public async Task A_missing_label_names_the_goto()
+    {
+        var go = S("flow.goto", "label=%X%"); var r = await _l.Try(S("flow.log", "text=%Fehlt%").Err("continue"), S("var.set", "name=X", "value=weg"), S("if.if", "left=1", "right=1").With(go)); Assert.Contains("„weg“", r.Error); Assert.Equal(go.Id, r.ErrorStep);
+    }
 }

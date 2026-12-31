@@ -62,6 +62,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     readonly List<IAsyncDisposable> _resources = [];
     IReadOnlyList<UiElement>? _elements;
     string? _label;
+    string? _from; // the step that jumped there
     string? _stopError;
     int _depth;
     Exception? _reported; // the error LastErrorStep belongs to
@@ -118,7 +119,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
             var sig = await RunList(sub.Steps, sub, options.StartAt is { } id ? PathTo(sub.Steps, id) : null);
-            if (sig == Sig.Goto) throw new FlowException(L.T($"Sprungmarke „{_label}“ wurde nicht gefunden.", $"Label \"{_label}\" was not found."));
+            if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_label}“ wurde nicht gefunden.", $"Label \"{_label}\" was not found."));
             error = _stopError;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { cancelled = true; }
@@ -166,7 +167,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         Sig sig;
         try { var sub = FindSub(name); sig = await RunList(sub.Steps, sub, null); }
         finally { _depth--; }
-        if (sig == Sig.Goto) throw new FlowException(L.T($"Sprungmarke „{_label}“ gibt es in „{name}“ nicht.", $"Label \"{_label}\" does not exist in \"{name}\"."));
+        if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_label}“ gibt es in „{name}“ nicht.", $"Label \"{_label}\" does not exist in \"{name}\"."));
         return sig == Sig.Stop ? Sig.Stop : Sig.None;
     }
 
@@ -230,6 +231,8 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
     FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; var e = new FlowException(msg); _reported = e; return e; }
 
+    FlowException Lost(string msg) { LastError = msg; LastErrorStep = _from; var e = new FlowException(msg); _reported = e; return e; }
+
     async Task Halt(Step s, Subflow sub)
     {
         if (Gate.Enter(options.Breakpoints.Contains(s.Id)) is not { } wait) return;
@@ -273,7 +276,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 switch (p?.Mode)
                 {
                     case "continue": Emit(new(RunEventKind.Log, s.Id, L.T("Fehler übergangen: ", "Error ignored: ") + LastError, "warn")); return Sig.None;
-                    case "goto": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); _label = p.Target; return Sig.Goto;
+                    case "goto": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); _label = p.Target; _from = s.Id; return Sig.Goto;
                     case "subflow": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); return await RunSubflow(p.Target ?? "");
                 }
                 throw;
@@ -306,7 +309,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             case "loop.exit": return Sig.Break;
             case "loop.next": return Sig.Continue;
             case "flow.exitSubflow": return Sig.ExitSubflow;
-            case "flow.goto": _label = c.Text("label"); return Sig.Goto;
+            case "flow.goto": _label = c.Text("label"); _from = s.Id; return Sig.Goto;
             case "flow.runSubflow": return await RunSubflow(c.Text("subflow"));
             case "flow.stop":
                 if (c.Text("result") == "error") { _stopError = Val.ToText(c.Value("message")) is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
@@ -399,7 +402,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 switch (c.Text("then"))
                 {
                     case "continue": return Sig.None;
-                    case "goto": _label = c.Text("target"); return Sig.Goto;
+                    case "goto": _label = c.Text("target"); _from = c.Step.Id; return Sig.Goto;
                     case "subflow": return await RunSubflow(c.Text("target"));
                     default: throw;
                 }
