@@ -472,6 +472,11 @@ public static partial class AiFlow
         if (!Regex.IsMatch(wish, "acrobat|adobe|reader", RegexOptions.IgnoreCase))
             foreach (var s in All(steps).Where(s => New(s) && s.Action == "system.run" && Regex.IsMatch(s.Params.GetValueOrDefault("app") ?? "", @"(^|\\)(AcroRd32|Acrobat)(\.exe)?$", RegexOptions.IgnoreCase) && Regex.IsMatch(s.Params.GetValueOrDefault("args") ?? "", @"^""?[^""]+\.pdf""?$", RegexOptions.IgnoreCase)))
             { s.Params["app"] = s.Params["args"].Trim('"'); s.Params.Remove("args"); }
+        // Models leave out that the check is for a program that is not there.
+        if (Regex.IsMatch(wish, @"\b(nicht|kein\w*|not|no)\b|n't", RegexOptions.IgnoreCase))
+            foreach (var s in All(steps).Where(s => New(s) && s.Action == "system.ifProcess" && s.Params.GetValueOrDefault("state") is null or "" or "running" && s.Params.GetValueOrDefault("process") is { Length: > 2 }))
+                if (Regex.Replace(s.Params["process"], @"\.exe$", "", RegexOptions.IgnoreCase) is var program && All(s.Children).Any(x => x.Action == "system.run" && (x.Params.GetValueOrDefault("app") ?? "").Contains(program, StringComparison.OrdinalIgnoreCase)) && All(s.Children).All(x => x.Action != "system.kill")
+                    && ListWith(steps, s) is { } row && (row.IndexOf(s) + 1 == row.Count || Host.Actions.Find(row[row.IndexOf(s) + 1].Action)?.Shape is not (Shape.Else or Shape.ElseIf))) s.Params["state"] = "stopped";
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))

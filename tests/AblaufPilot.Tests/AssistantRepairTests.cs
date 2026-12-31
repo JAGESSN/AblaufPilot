@@ -278,4 +278,11 @@ public class AssistantRepairTests
         Assert.Equal(asked, AiFlow.Forgotten(wish, [S("a", "file.if", "file=C:/a.txt", S("b", "file.copy", "source=C:/a.txt|target=D:/Z"))]).Any(w => w.Contains("otherwise")));
         Assert.Equal(asked, Change(Open(S("b", "file.copy", "source=C:/a.txt|target=D:/Z")), wish, """{"do":"wrap","step":1,"to":1,"with":{"action":"file.if","params":{"file":"C:/a.txt"}}}""").Wrong.Any(w => w.Contains("otherwise")));
     }
+
+    [Theory]
+    [InlineData("Starte notepad, falls es nicht läuft", true)]
+    [InlineData("If notepad is not running, start it", true)]
+    [InlineData("Wenn notepad läuft, starte es noch einmal", false)]
+    public void A_program_is_started_when_it_does_not_run(string wish, bool stopped) =>
+        Assert.Equal(stopped, Show(AiFlow.Read("""{"steps":[{"action":"system.ifProcess","params":{"process":"notepad","state":"running"},"steps":[{"action":"system.run","params":{"app":"notepad.exe"}}]}],"text":""}""", [], [], true, wish).Answer.Steps).Contains("state=stopped"));
 }
