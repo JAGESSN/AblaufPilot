@@ -25,6 +25,7 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     readonly Dictionary<(IXLWorksheet, int, string), FormulaInfo> _infos = [];
     readonly Dictionary<string, (string? Sheet, (int Y1, int X1, int Y2, int X2) Box)[]> _refs = [];
     List<IXLCell>? _formulas; List<IXLCell> _clock = [], _loose = []; Dictionary<FormulaInfo, List<IXLCell>> _blind = [];
+    readonly Dictionary<(IXLWorksheet, int, int), XLCellValue> _results = []; List<(IXLCell Cell, string Formula)> _swaps = [];
     bool _tracked, _lost, _settled, _edited, _warned; int _alone; DateTime _day;
 
     sealed record Area(IXLWorksheet S, int Y1, int X1, int Y2, int X2)
@@ -353,13 +354,23 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
         Check(); if (_settled) return;
         Settle([.. Formulas().Where(c => c.NeedsRecalculation)]); _settled = true;
     }
-    void Settle(List<IXLCell> old)
+    /// <summary>ClosedXML looks for tables only on the sheet of the formula. While it calculates, formulas over tables of other sheets name the cells instead. Afterwards they and what builds on them are outdated for it, so their results are kept here. use: runs while all results are in place.</summary>
+    void Settle(List<IXLCell> old, Action? use = null)
     {
-        // Reading one outdated cell calculates the whole workbook. After an error the next attempt goes on behind the failed cell.
-        for (var i = 0; i <= old.Count && !_lost && old.Find(c => c.NeedsRecalculation) is { } o; i++) Run(o);
-        // Formulas that cannot be calculated stay outdated together with their dependents, otherwise #NAME? would pass for a result.
-        foreach (var c in old.Where(c => c.NeedsRecalculation || IsNoName(c.CachedValue) || Info(c) is { Foreign: true } or { Unknown.Count: > 0 }).ToList()) Touch(c);
+        _results.Clear(); _swaps = _lost ? [] : [.. old.Where(c => !c.HasArrayFormula && Info(c) is { Foreign: true, Exact: true, Unknown.Count: 0 }).Select(c => (c, c.FormulaA1))];
+        try
+        {
+            foreach (var (c, _) in _swaps) c.FormulaA1 = Info(c).Text;
+            // Reading one outdated cell calculates the whole workbook. After an error the next attempt goes on behind the failed cell.
+            for (var i = 0; i <= old.Count && !_lost && old.Find(c => c.NeedsRecalculation) is { } o; i++) Run(o);
+            // Formulas that cannot be calculated stay outdated together with their dependents, otherwise #NAME? would pass for a result.
+            foreach (var c in old.Where(c => c.NeedsRecalculation || IsNoName(c.CachedValue) || Info(c) is { Foreign: true } or { Unknown.Count: > 0 }).ToList()) Touch(c);
+            use?.Invoke();
+            if (_swaps.Count > 0) foreach (var c in old.Where(c => !c.NeedsRecalculation)) _results[Key(c)] = c.CachedValue;
+        }
+        finally { foreach (var (c, f) in _swaps) c.FormulaA1 = f; }
     }
+    static (IXLWorksheet, int, int) Key(IXLCell c) => (c.Worksheet, c.Address.RowNumber, c.Address.ColumnNumber);
     /// <summary>One formula ClosedXML cannot even parse stops it from following any, then all are followed here.</summary>
     void Run(IXLCell c) { try { _ = c.Value; } catch (Exception e) when (e is not OutOfMemoryException) { if (e.GetType().Name.Contains("Pars")) { _lost = true; _formulas = null; } } }
     static bool IsNoName(XLCellValue v) => v.IsError && v.GetError() == XLError.NameNotRecognized;
@@ -378,9 +389,9 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     {
         if (!c.HasFormula) return c.CachedValue;
         Check();
-        if (c.NeedsRecalculation && !Info(c).Clock && _alone++ < 100 && Alone(c) is { } v) return v;
+        if (c.NeedsRecalculation && !(_settled && _results.ContainsKey(Key(c))) && !Info(c).Clock && _alone++ < 100 && Alone(c) is { } v) return v;
         if (c.NeedsRecalculation) Calc();
-        return c.NeedsRecalculation ? Alone(c) : (XLCellValue?)c.CachedValue;
+        return !c.NeedsRecalculation ? c.CachedValue : _results.TryGetValue(Key(c), out var r) ? r : Alone(c);
     }
     public FlowException Outdated(IXLCell c)
     {
@@ -392,21 +403,26 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     /// <summary>For library calls that calculate on their own: what cannot be calculated is outdated again afterwards. Returns these cells.</summary>
     public List<IXLCell> Keep(Action a)
     {
-        Calc(); var open = Formulas().Where(c => c.NeedsRecalculation).ToList();
-        try { a(); } finally { foreach (var c in open) Touch(c); }
-        return open;
+        Check(); List<IXLCell> open = [];
+        Settle([.. Formulas().Where(c => c.NeedsRecalculation)], () => { open = [.. Formulas().Where(c => c.NeedsRecalculation)]; try { a(); } finally { foreach (var c in open) Touch(c); } });
+        _settled = true; return open;
     }
     public void Save(string f)
     {
         if (Formulas().Count > 0) wb.FullCalculationOnLoad = true;
         // Without evaluating, ClosedXML writes no results at all. Those that are not valid are taken out again.
         var drop = Keep(() => wb.SaveAs(f, false, true)).ToLookup(c => c.Worksheet.Name, c => c.Address.ToString());
-        if (drop.Count == 0) return;
+        var back = _swaps.ToLookup(x => x.Cell.Worksheet.Name, x => (At: x.Cell.Address.ToString()!, x.Formula));
+        if (drop.Count == 0 && back.Count == 0) return;
         using var d = SpreadsheetDocument.Open(f, true); var book = d.WorkbookPart!;
-        foreach (var s in book.Workbook!.Descendants<Xl.Sheet>().Where(s => drop.Contains(s.Name!.Value!)))
+        foreach (var s in book.Workbook!.Descendants<Xl.Sheet>().Where(s => drop.Contains(s.Name!.Value!) || back.Contains(s.Name!.Value!)))
         {
-            var cells = drop[s.Name!.Value!].ToHashSet();
-            foreach (var c in ((WorksheetPart)book.GetPartById(s.Id!.Value!)).Worksheet!.Descendants<Xl.Cell>().Where(c => cells.Contains(c.CellReference!.Value!))) { c.CellValue = null; c.DataType = null; }
+            var cells = drop[s.Name!.Value!].ToHashSet(); var formulas = back[s.Name!.Value!].ToDictionary(x => x.At, x => x.Formula);
+            foreach (var c in ((WorksheetPart)book.GetPartById(s.Id!.Value!)).Worksheet!.Descendants<Xl.Cell>())
+            {
+                if (cells.Contains(c.CellReference!.Value!)) { c.CellValue = null; c.DataType = null; }
+                if (formulas.TryGetValue(c.CellReference!.Value!, out var old)) c.CellFormula!.Text = old;
+            }
         }
     }
 }

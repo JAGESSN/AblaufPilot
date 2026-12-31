@@ -132,8 +132,7 @@ public sealed class DateiFixTests : IDisposable
         TableBook(("T!A1", "SUM(Lager[Menge])"), ("T!A2", "SUM(NT)"), ("T!A3", "SUM(NN)"), ("T!A4", "A1*2"), ("S!H1", "SUM(NN)"));
         await _l.Ok(S("excel.open", "file=a.xlsx", "sheet=T"), S("excel.write", "value=9", "cell=B1"), S("excel.read", "range=A1:A3"), S("excel.setSheet", "sheet=S"), S("excel.write", "value=9", "cell=B2"), S("excel.read", "range=H1").To("ExcelData", "H"));
         Assert.Equal([3d, 3d, 3d], Column()); Assert.Equal(3d, _l.Vars["H"]);
-        // ClosedXML cannot calculate these formulas in place, so what builds on them is an error and not an old value.
-        Assert.Contains("A4", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A4")));
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A4")); Assert.Equal(24d, _l.Vars["ExcelData"]);
         foreach (var more in new Step[][] { [], [S("excel.save"), S("excel.close"), S("excel.open", "file=a.xlsx")] })
         {
             await _l.Ok([S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), .. more, S("excel.read", "range=H1").To("ExcelData", "H"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A3"), S("excel.read", "range=A1", "text=true").To("ExcelData", "Text")]);
@@ -370,6 +369,19 @@ public sealed class DateiFixTests : IDisposable
         TableBook(("T!A1", "SUM(Lager[Menge])")); Step insert = S("excel.insertColumn", "column=B"), all = S("excel.read", "range=A1:E3").To("ExcelData", "Alle");
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.insertColumn", "column=C"), all, S("excel.insertColumn", "column=C"), S("excel.deleteColumn", "column=D"), insert, S("excel.insertColumn", "column=B"), all, S("excel.write", "value=4", "cell=A2"), S("excel.deleteRow", "row=9"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1"), S("excel.save", "file=b.xlsx"));
         Assert.Equal(6d, _l.Vars["ExcelData"]); using var b = new XLWorkbook(_l.At("b.xlsx")); var names = b.Worksheet("S").Table("Lager").Fields.Select(f => f.Name).ToList(); Assert.Equal(6, names.Distinct().Count()); Assert.Equal("Menge", names[0]); Assert.Equal(names, b.Worksheet("S").Range("A1:F1").Cells().Select(c => c.GetText()));
+    }
+    [Fact] public async Task Excel_formulas_based_on_a_table_formula_of_another_sheet_are_calculated()
+    {
+        TableBook(("T!A1", "SUM(Lager[Menge])"), ("T!A2", "1+A1"), ("T!A3", "SUM(A1:A2)*2"), ("T!A4", "ROWS(Lager)+A3"), ("S!H1", "T!A4"), ("T!B1", "NOSUCH(A1)"), ("T!B2", "B1+1"));
+        foreach (var change in new[] { S("excel.write", "value=10", "cell=A2"), S("excel.addSheet", "name=X"), S("excel.deleteRow", "row=9") })
+        {
+            var one = change.Action == "excel.write" ? 12d : 3d; object?[] want = [one, one + 1, one * 4 + 2, one * 4 + 4];
+            await _l.Ok(S("excel.open", "file=a.xlsx"), change, S("excel.setSheet", "sheet=T"), S("excel.read", "range=A2"), S("excel.read", "range=A1:A4").To("ExcelData", "Alle"), S("excel.setSheet", "sheet=S"), S("excel.read", "range=H1").To("ExcelData", "H"), S("excel.save", "file=b.xlsx"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A1:A4").To("ExcelData", "Danach"), S("excel.formula", "range=A1"));
+            Assert.Equal(want[1], _l.Vars["ExcelData"]); Assert.Equal(want, Column("Alle")); Assert.Equal(want[3], _l.Vars["H"]); Assert.Equal(want, Column("Danach")); Assert.Equal("=SUM(Lager[Menge])", _l["CellFormula"]);
+            using (var b = new XLWorkbook(_l.At("b.xlsx"))) { Assert.Equal(want, b.Worksheet("T").Range("A1:A4").Cells().Select(c => (object?)c.CachedValue.GetNumber())); Assert.Equal("SUM(Lager[Menge])", b.Worksheet("T").Cell("A1").FormulaA1); Assert.Equal("ROWS(Lager)+A3", b.Worksheet("T").Cell("A4").FormulaA1); Assert.Equal(want[3], b.Worksheet("S").Cell("H1").CachedValue.GetNumber()); }
+            await _l.Fails(S("excel.open", "file=a.xlsx"), change, S("excel.setSheet", "sheet=T"), S("excel.read", "range=B2"));
+        }
+        await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.write", "value=10", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A2"), S("excel.setSheet", "sheet=S"), S("excel.write", "value=20", "cell=A2"), S("excel.setSheet", "sheet=T"), S("excel.read", "range=A2")); Assert.Equal(23d, _l.Vars["ExcelData"]);
     }
     [Theory] [InlineData("excel.deleteCells", "range=A1:C6", "shift=left", 1)] [InlineData("excel.deleteCells", "range=A1:C6", "shift=up", 1)] [InlineData("excel.deleteColumn", "column=A", "", 3)] [InlineData("excel.deleteRow", "row=1", "", 6)] [InlineData("excel.deleteColumn", "column=B", "", 1)]
     public async Task Excel_a_filter_goes_with_its_cells(string action, string at, string shift, int times)
