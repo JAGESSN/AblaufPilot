@@ -477,6 +477,14 @@ public static partial class AiFlow
             foreach (var s in All(steps).Where(s => New(s) && s.Action == "system.ifProcess" && s.Params.GetValueOrDefault("state") is null or "" or "running" && s.Params.GetValueOrDefault("process") is { Length: > 2 }))
                 if (Regex.Replace(s.Params["process"], @"\.exe$", "", RegexOptions.IgnoreCase) is var program && All(s.Children).Any(x => x.Action == "system.run" && (x.Params.GetValueOrDefault("app") ?? "").Contains(program, StringComparison.OrdinalIgnoreCase)) && All(s.Children).All(x => x.Action != "system.kill")
                     && ListWith(steps, s) is { } row && (row.IndexOf(s) + 1 == row.Count || Host.Actions.Find(row[row.IndexOf(s) + 1].Action)?.Shape is not (Shape.Else or Shape.ElseIf))) s.Params["state"] = "stopped";
+        // A new workbook gets its name when it is saved, not when it is opened.
+        foreach (var s in All(steps).Where(s => New(s) && s.Action == "excel.open" && s.Params.GetValueOrDefault("mode") == "new" && s.Params.GetValueOrDefault("file") is { Length: > 0 }).ToList())
+        {
+            if (All(steps).SkipWhile(x => x != s).FirstOrDefault(x => New(x) && x.Action == "excel.save" && string.IsNullOrWhiteSpace(x.Params.GetValueOrDefault("file"))) is { } save) save.Params["file"] = s.Params["file"];
+            else if (All(steps).SkipWhile(x => x != s).FirstOrDefault(x => New(x) && x.Action == "excel.close" && x.Params.GetValueOrDefault("save") == "true") is { } close) { close.Params.Remove("save"); ListWith(steps, close)!.Insert(ListWith(steps, close)!.IndexOf(close), new() { Action = "excel.save", Params = new() { ["file"] = s.Params["file"] } }); }
+            else continue;
+            s.Params.Remove("file");
+        }
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))
@@ -546,7 +554,7 @@ public static partial class AiFlow
 
         // The same step twice in a row.
         if (!Regex.IsMatch(wish, @"zwei|doppelt|twice|\b(two|2|3|drei|three)\b", RegexOptions.IgnoreCase))
-            foreach (var s in All(steps).Where(s => New(s) && s.Action is "file.write" or "file.copy" or "var.set" or "flow.log" or "dialog.message").ToList())
+            foreach (var s in All(steps).Where(s => New(s) && s.Action is "file.write" or "file.copy" or "var.set" or "flow.log" or "dialog.message" or "excel.save").ToList())
                 if (ListWith(steps, s) is { } row && row.IndexOf(s) is > 0 and var nr && row[nr - 1] is var twin && New(twin) && twin.Action == s.Action && twin.Params.Count == s.Params.Count && twin.Params.All(p => s.Params.GetValueOrDefault(p.Key) == p.Value)) row.Remove(s);
         // A line written before the step that empties the file would be gone again.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "file.write" && !string.IsNullOrEmpty(s.Params.GetValueOrDefault("text"))).ToList())

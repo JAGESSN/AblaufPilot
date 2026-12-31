@@ -285,4 +285,8 @@ public class AssistantRepairTests
     [InlineData("Wenn notepad läuft, starte es noch einmal", false)]
     public void A_program_is_started_when_it_does_not_run(string wish, bool stopped) =>
         Assert.Equal(stopped, Show(AiFlow.Read("""{"steps":[{"action":"system.ifProcess","params":{"process":"notepad","state":"running"},"steps":[{"action":"system.run","params":{"app":"notepad.exe"}}]}],"text":""}""", [], [], true, wish).Answer.Steps).Contains("state=stopped"));
+
+    [Fact]
+    public void A_new_workbook_gets_its_name_when_it_is_saved() =>
+        Assert.Contains(@"excel.save{file=C:\neu.xlsx", Show(AiFlow.Read("""{"steps":[{"action":"excel.open","params":{"mode":"new","file":"C:\\neu.xlsx"}},{"action":"excel.write","params":{"value":"Hallo","cell":"A1"}},{"action":"excel.save","params":{}}],"text":""}""", [], [], true, @"Schreib Hallo in eine neue Excel-Datei C:\neu.xlsx").Answer.Steps));
 }
