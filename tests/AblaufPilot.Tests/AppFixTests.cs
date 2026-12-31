@@ -112,4 +112,40 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         var l = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Cli("run", "A", "--quiet")));
         Assert.All(l, x => Assert.Equal(0, x.Code)); Assert.Equal(10, History.All().Count);
     }
+
+    Task Desk(string triggers, Func<Triggers, List<string>, Task> work)
+    {
+        File.WriteAllText(Paths.In("triggers.json"), triggers);
+        return AblaufPilot.Actions.Native.Sta(() =>
+        {
+            var d = Dispatcher.CurrentDispatcher; SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(d));
+            Exception? bad = null; var frame = new DispatcherFrame();
+            d.BeginInvoke(async () =>
+            {
+                try { var told = new List<string>(); using var t = new Triggers(Runs, (s, _) => { lock (told) told.Add(s); }); await work(t, told); } catch (Exception e) { bad = e; }
+                frame.Continue = false;
+            });
+            Dispatcher.PushFrame(frame);
+            return bad is null ? 0 : throw new InvalidOperationException(bad.ToString(), bad);
+        });
+    }
+
+    [Fact] public Task A_deleted_flow_is_shown_at_its_trigger_and_does_not_nag()
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk(System.Text.Json.JsonSerializer.Serialize(new[] { new Trigger { Id = "s", Flow = "A", Cron = "* * * * *" }, new Trigger { Id = "f", Flow = "A", Kind = "file", Folder = _in } }, Paths.Json), async (t, told) =>
+        {
+            Assert.All(t.List(), x => Assert.Null(x.Problem));
+            Directory.Move(Host.Store.Dir("A"), Path.Combine(Home.Data, "weg"));
+            try
+            {
+                File.WriteAllText(Path.Combine(_in, "a.txt"), "x"); await Task.Delay(1500);
+                Assert.All(t.List(), x => Assert.NotNull(x.Problem)); lock (told) Assert.Empty(told);
+            }
+            finally { Directory.Move(Path.Combine(Home.Data, "weg"), Host.Store.Dir("A")); }
+            // Back from the recycle bin everything works again.
+            Assert.All(t.List(), x => Assert.Null(x.Problem));
+            File.WriteAllText(Path.Combine(_in, "b.txt"), "x"); Assert.True(await Until(() => History.All().Any(p => p.Reason == "b.txt")));
+        });
+    }
 }

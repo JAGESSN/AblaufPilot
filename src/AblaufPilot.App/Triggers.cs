@@ -102,7 +102,13 @@ public sealed class Triggers : IDisposable
 
     public List<TriggerInfo> List()
     {
-        lock (_l) return _all.Select(t => new TriggerInfo(t, t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : null, _problems.GetValueOrDefault(t.Id))).ToList();
+        lock (_l) return _all.Select(t => t.Enabled && Gone(t) is { } g ? new TriggerInfo(t, null, g) : new(t, t.Enabled && _next.TryGetValue(t.Id, out var n) ? n : null, _problems.GetValueOrDefault(t.Id))).ToList();
+    }
+    /// <summary>Looked up every time, because a flow can be deleted and come back from the recycle bin.</summary>
+    static string? Gone(Trigger t)
+    {
+        try { return Host.Store.Exists(t.Flow) ? null : L.T("Diesen Flow gibt es nicht mehr.", "This flow no longer exists."); }
+        catch (FlowException e) { return e.Message; }
     }
 
     static CronExpression Cron(string s)
@@ -161,7 +167,6 @@ public sealed class Triggers : IDisposable
             foreach (var t in _all.Where(t => t.Enabled))
                 try
                 {
-                    if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht mehr.", "This flow no longer exists."));
                     if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is { } at) _next[t.Id] = at;
                     else if (t.Kind == "hotkey")
                     {
@@ -187,7 +192,7 @@ public sealed class Triggers : IDisposable
                 try
                 {
                     // Asking for a lost network drive takes long, so nothing else waits for it.
-                    if (!Directory.Exists(t.Folder) || !Host.Store.Exists(t.Flow)) continue;
+                    if (!Directory.Exists(t.Folder)) continue;
                     lock (_l) if (!_end.IsCancellationRequested && Now(t) is not null && !_watch.ContainsKey(t.Id)) { Watch(t); _problems.Remove(t.Id); }
                 }
                 catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { /* stays shown as a problem, the next round tries again */ }
@@ -248,6 +253,7 @@ public sealed class Triggers : IDisposable
 
     void Queue(Trigger t, string reason, string? file = null)
     {
+        if (Gone(t) is not null) { _waiting.TryRemove(t.Id + file, out byte _); return; } // the list of triggers says why
         // The same trigger waits only once, new files each count.
         if (file is null && !_waiting.TryAdd(t.Id, 0)) return;
         if (!_queue.IsAddingCompleted) _queue.Add((t, reason, file));
