@@ -44,6 +44,43 @@ public sealed class SystemFixTests : IDisposable
         Assert.Contains("beendet", await _l.Fails(Shown(), W("exit"), S("flow.wait", "seconds=1"), W("ver")));
         void Kill() { using var p = Process.GetProcessById((int)(double)((IProps)_l.Vars["CmdSession"]!).Props["ProcessId"]!); p.Kill(true); }
     }
+    static async Task<string> All(Terminal t) { var res = ""; for (string s; ; res += s) { await Task.Delay(500); if ((s = t.Read()).Length == 0) return res; } }
+    static async Task<bool> Comes(Terminal t, string text) { for (var i = 0; i < 100; i++) { if (t.Seen(text)) return true; await Task.Delay(100); } return false; }
+    [Fact] public async Task Cmd_window_keeps_its_place_when_the_same_text_comes_again()
+    {
+        var t = await Terminal.Open(_l.Dir, true, default);
+        try
+        {
+            for (var i = 0; i < 3; i++) { t.Write("cls & echo.&echo.&echo.&echo fertig\n"); Assert.True(await Comes(t, "fertig")); Assert.StartsWith("\n\n\nfertig\n", await All(t)); }
+            // A full buffer loses a row at the top for every new one. Nothing gets lost while it is read.
+            t.Write("for /l %i in (1,1,15000) do @echo Zeile %i\n"); var all = "";
+            for (var i = 0; i < 1500 && !all.Contains("Zeile 15000\n"); i++) { await Task.Delay(20); all += t.Read(); }
+            Assert.Equal(Enumerable.Range(1, 15000).Select(i => "Zeile " + i), all.Split('\n').Where(x => x.StartsWith("Zeile "))); await All(t);
+            for (var i = 0; i < 3; i++) { t.Write("echo gleich\n"); Assert.True(await Comes(t, "gleich")); Assert.StartsWith("echo gleich\ngleich\n", await All(t)); }
+        }
+        finally { await t.Close(); }
+    }
+    [Fact, Trait("Needs", "Desktop")] public async Task Cmd_window_keeps_its_place_when_its_size_changes()
+    {
+        var t = await Terminal.Open(_l.Dir, true, default);
+        try
+        {
+            t.Write("title ap-breite-" + Path.GetFileName(_l.Dir) + "\necho " + new string('a', 200) + "\n"); await All(t);
+            var h = Native.TopWindows().Single(x => Native.Title(x).Contains("ap-breite-" + Path.GetFileName(_l.Dir))); Native.ShowWindow(h, 4); // without the focus
+            foreach (var w in new[] { 1300, 500, 900 })
+            {
+                Native.SetWindowPos(h, 0, 0, 0, w, 500, 0x16); await Task.Delay(500); Assert.Equal("", t.Read());
+                t.Write($"echo neu{w}\n"); Assert.True(await Comes(t, "neu" + w)); Assert.StartsWith($"echo neu{w}\nneu{w}\n", await All(t));
+            }
+        }
+        finally { await t.Close(); }
+    }
+    [Fact] public async Task Cmd_window_reads_lines_with_wide_characters()
+    {
+        // The reading interface of Windows knows no emoji, but the text around them stays as it is.
+        await _l.Ok(Shown(), W("chcp 65001"), W("echo a漢字😀b"), W("echo ✅ zwei"), W("echo drei"), Read(), W("echo vier"), Wait("vier"), Read().To("CmdOutput", "Danach"), CloseCmd());
+        Assert.Contains($"\na漢字{(char)0xFFFD}b\n\n", _l["CmdOutput"]); Assert.Contains("\n✅ zwei\n\n", _l["CmdOutput"]); Assert.Contains("\ndrei\n\n", _l["CmdOutput"]); Assert.StartsWith("echo vier\nvier\n", _l["Danach"]);
+    }
     [Fact] public async Task Closing_the_cmd_session_closes_its_window()
     {
         await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());

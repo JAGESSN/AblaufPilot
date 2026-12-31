@@ -108,8 +108,17 @@ public static unsafe class ConsoleHelper
     [DllImport("kernel32.dll")] static extern bool ReadConsoleOutputW(nint h, CELL* cells, COORD size, COORD at, ref RECT from);
     [DllImport("kernel32.dll")] static extern bool WriteConsoleInputW(nint h, KEY* keys, int count, out int written);
 
-    /// <summary>A place in the text. The lines above it find it again when the buffer has moved up; after cls they are gone.</summary>
-    sealed record Mark(int Row, int Column, string[] Above);
+    [DllImport("kernel32.dll")] static extern bool ReadConsoleOutputCharacterW(nint h, char* chars, int count, COORD at, out int read);
+    [DllImport("kernel32.dll")] static extern bool ReadConsoleOutputAttribute(nint h, ushort* attributes, int count, COORD at, out int read);
+    [DllImport("kernel32.dll")] static extern bool WriteConsoleOutputAttribute(nint h, ushort* attributes, int count, COORD at, out int written);
+
+    /// <summary>
+    /// A place in the text. Rows move up when the buffer is full and wrap anew when the window gets another width, and their text may repeat.
+    /// So the lines above the place carry a number: the colours of four empty cells behind the text, where nobody sees them. After cls they are gone.
+    /// Each kind of mark has its own cells: 1 is the last write, 0 and 2 take turns for the last read.
+    /// </summary>
+    sealed record Mark(int Kind, int Row, int Column, int Width, int Id);
+    static int _id;
 
     public static int Run(int pid)
     {
@@ -125,13 +134,13 @@ public static unsafe class ConsoleHelper
         using var input = new StreamReader(Console.OpenStandardInput()); using var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
         With(false, h => { if (GetConsoleScreenBufferInfo(h, out var b) && b.Size.Y < 9999) SetConsoleScreenBufferSize(h, new() { X = b.Size.X, Y = 9999 }); return ""; });
         output.WriteLine((long)GetConsoleWindow());
-        Mark read = new(0, 0, []), wrote = read;
+        Mark read = new(0, 0, 0, 0, 0), wrote = read;
         while (input.ReadLine() is { Length: > 0 } line)
             output.WriteLine(Pack.Close(line[0] switch
             {
-                'w' => With(false, h => { wrote = Here(h); return ""; }) + With(true, h => { Type(h, Pack.Open(line[1..])); return ""; }),
-                'r' => With(false, h => { var s = Since(h, read); read = Here(h); return s; }),
-                _ => With(false, h => Since(h, wrote, true)), // also what stands behind the cursor, such as a hint in an input line
+                'w' => With(false, h => { if (GetConsoleScreenBufferInfo(h, out var b)) wrote = Here(h, b, 1); return ""; }) + With(true, h => { Type(h, Pack.Open(line[1..])); return ""; }),
+                'r' => With(false, h => Since(h, ref read)),
+                _ => With(false, h => GetConsoleScreenBufferInfo(h, out var b) && Cells(h, b, 0, b.Cursor.Y + 1) is { } all ? Text(all, b.Size.X, Find(all, b, wrote) ?? default, (b.Cursor.Y, b.Size.X)) : ""), // also what stands behind the cursor, such as a hint in an input line
             }));
         return 0;
     }
@@ -150,42 +159,81 @@ public static unsafe class ConsoleHelper
                 keys.Add(new() { Type = 1, Down = down, Repeat = 1, Code = (ushort)(c == '\n' ? 13 : c == '\t' ? 9 : 0), Scan = (ushort)(c == '\n' ? 28 : c == '\t' ? 15 : 0), Char = c == '\n' ? '\r' : c });
         foreach (var part in keys.Chunk(1000)) fixed (KEY* p = part) WriteConsoleInputW(h, p, part.Length, out _);
     }
-    static Mark Here(nint h)
+    static Mark Here(nint h, INFO b, int kind)
     {
-        if (!GetConsoleScreenBufferInfo(h, out var b)) return new(0, 0, []);
-        var from = Math.Max(0, b.Cursor.Y - 3);
-        return new(b.Cursor.Y, b.Cursor.X, [.. Rows(h, b, from, b.Cursor.Y - 1).Select(r => r.Text)]);
-    }
-    static string Since(nint h, Mark m, bool behind = false)
-    {
-        if (!GetConsoleScreenBufferInfo(h, out var b)) return "";
-        var row = m.Row; var column = m.Column;
-        for (; row >= m.Above.Length; row--) if (Rows(h, b, row - m.Above.Length, row - 1).Select(r => r.Text).SequenceEqual(m.Above)) break;
-        if (row < m.Above.Length) row = column = 0;
-        var s = new StringBuilder(); var i = row;
-        foreach (var (text, full) in Rows(h, b, row, b.Cursor.Y, column, behind ? -1 : b.Cursor.X))
+        do _id = _id + 1 & 0xFFF; while (_id % 0x111 == 0); // equal colours are no number
+        var id = _id; var marked = false; var a = stackalloc ushort[4]; var from = Math.Max(0, b.Cursor.Y - 15);
+        var cells = Cells(h, b, from, b.Cursor.Y - from);
+        for (var y = from; y < b.Cursor.Y && cells is not null; y++)
         {
-            s.Append(text); if (i++ < b.Cursor.Y && !full) s.Append('\n');
+            var row = cells.AsSpan((y - from) * b.Size.X, b.Size.X); var x = Behind(row, kind); if (x < 0) continue;
+            for (var i = 0; i < 4; i++) a[i] = (ushort)(row[x + i].Attributes & 0xFFF0 | (i == 3 ? b.Cursor.Y - y : id >> 4 * i) & 15);
+            marked |= WriteConsoleOutputAttribute(h, a, 4, new() { X = (short)x, Y = (short)y }, out _);
         }
-        return s.ToString();
+        return new(kind, b.Cursor.Y, b.Cursor.X, b.Size.X, marked ? id : 0);
     }
-    /// <summary>The rows from first to last. Full: the text goes on in the next row. The last one ends at the cursor, if that is given.</summary>
-    static IEnumerable<(string Text, bool Full)> Rows(nint h, INFO b, int first, int last, int column = 0, int cursor = -1)
+    /// <summary>Where the number of a line stands, -1 when the line is too long for it.</summary>
+    static int Behind(ReadOnlySpan<CELL> row, int kind)
     {
-        var res = new List<(string, bool)>(); int width = b.Size.X; const int Step = 50;
-        for (var y = first; y <= last; y += Step)
+        var x = row.Length; while (x > 0 && row[x - 1].Char is ' ' or '\0') x--;
+        return (x += kind * 4) + 4 <= row.Length ? x : -1;
+    }
+    /// <summary>null when the place is gone.</summary>
+    static (int Row, int Column)? Find(CELL[] all, INFO b, Mark m)
+    {
+        if (m.Id == 0) return m.Row <= b.Cursor.Y ? (m.Row, m.Column) : null;
+        for (var y = b.Cursor.Y - 1; y >= 0; y--)
         {
-            var n = Math.Min(Step, last - y + 1); var cells = new CELL[n * width];
-            var r = new RECT { Left = 0, Top = (short)y, Right = (short)(width - 1), Bottom = (short)(y + n - 1) };
-            fixed (CELL* p = cells) if (!ReadConsoleOutputW(h, p, new() { X = (short)width, Y = (short)n }, default, ref r)) break;
-            for (var k = 0; k < n; k++)
+            var row = all.AsSpan(y * b.Size.X, b.Size.X); var x = Behind(row, m.Kind); if (x < 0) continue;
+            int up = row[x + 3].Attributes & 15, id = row[x].Attributes & 15 | (row[x + 1].Attributes & 15) << 4 | (row[x + 2].Attributes & 15) << 8;
+            if (id != m.Id || up == 0) continue;
+            var n = (up - 1) * m.Width + m.Column; // the rows in between wrap anew too
+            return (y + 1 + n / b.Size.X, n % b.Size.X);
+        }
+        return null;
+    }
+    /// <summary>In one go, because the rows move while a program writes into a full buffer.</summary>
+    static CELL[]? Cells(nint h, INFO b, int first, int count)
+    {
+        var cells = new CELL[count * b.Size.X]; if (count == 0) return cells;
+        var r = new RECT { Left = 0, Top = (short)first, Right = (short)(b.Size.X - 1), Bottom = (short)(first + count - 1) };
+        fixed (CELL* p = cells) if (!ReadConsoleOutputW(h, p, new() { X = b.Size.X, Y = (short)count }, default, ref r)) return null;
+        if (!Array.Exists(cells, c => c.Char >= 0x1100)) return cells;
+        // In UTF-8 Windows leaves out the second half of wide characters, and everything behind them moves. The attributes tell where they are.
+        var text = new char[cells.Length]; ushort[] a = new ushort[cells.Length], again = new ushort[cells.Length]; var at = new COORD { Y = (short)first }; var read = 0;
+        fixed (char* t = text) fixed (ushort* p = a, q = again)
+            for (var i = 0; i < 20; i++)
             {
-                var end = cursor >= 0 && y + k == last; var s = new StringBuilder();
-                for (var x = y + k == first ? column : 0; x < (end ? cursor : width); x++)
-                    if (cells[k * width + x] is var c && (c.Attributes & 0x200) == 0) s.Append(c.Char == '\0' ? ' ' : c.Char); // 0x200: the second half of a wide character
-                res.Add((end ? s.ToString() : s.ToString().TrimEnd(' '), cells[(k + 1) * width - 1].Char is not (' ' or '\0')));
+                if (!ReadConsoleOutputAttribute(h, p, a.Length, at, out _) || !ReadConsoleOutputCharacterW(h, t, text.Length, at, out read) || !ReadConsoleOutputAttribute(h, q, again.Length, at, out _)) return null;
+                if (a.AsSpan().SequenceEqual(again)) break; // else the rows have moved in between
             }
+        for (int i = 0, k = 0; i < cells.Length; i++) cells[i] = new() { Attributes = a[i], Char = (a[i] & 0x200) != 0 && i > 0 ? cells[i - 1].Char : k < read ? text[k++] : ' ' };
+        return cells;
+    }
+    /// <summary>The text from the last mark up to a new one. Both are looked up in the same picture, so nothing gets lost in between.</summary>
+    static string Since(nint h, ref Mark m)
+    {
+        for (var i = 0; ; i++)
+        {
+            if (!GetConsoleScreenBufferInfo(h, out var b)) return "";
+            var next = Here(h, b, m.Kind == 0 ? 2 : 0);
+            if (Cells(h, b, 0, b.Cursor.Y + 1) is not { } all) return "";
+            var to = Find(all, b, next); if (to is null && i < 20) continue; // the rows have moved while they were marked
+            var from = Find(all, b, m) ?? default; m = next;
+            return Text(all, b.Size.X, from, to ?? (b.Cursor.Y, b.Cursor.X));
         }
-        return res;
+    }
+    /// <summary>A row that is full goes on in the next one.</summary>
+    static string Text(CELL[] all, int width, (int Row, int Column) from, (int Row, int Column) to)
+    {
+        var res = new StringBuilder();
+        for (var y = from.Row; y <= to.Row; y++)
+        {
+            var row = all.AsSpan(y * width, width); var end = y == to.Row ? to.Column : width; var s = new StringBuilder();
+            for (var x = y == from.Row ? from.Column : 0; x < end; x++)
+                if ((row[x].Attributes & 0x200) == 0) s.Append(row[x].Char == '\0' ? ' ' : row[x].Char); // 0x200: the second half of a wide character
+            res.Append(end < width ? s.ToString() : s.ToString().TrimEnd(' ')); if (y < to.Row && row[^1].Char is ' ' or '\0') res.Append('\n');
+        }
+        return res.ToString();
     }
 }
