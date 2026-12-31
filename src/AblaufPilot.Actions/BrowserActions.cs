@@ -165,6 +165,14 @@ static class BrowserActions
     static async Task<ILocator> Loc(Ctx c) { var s = Sel(c); return (await In(c, s)).Locator(s).First; }
     static float Ms(Ctx c) => c.Template("timeout") is { Length: > 0 } ? (float)(Math.Max(0.1, c.Num("timeout")) * 1000) : 30000;
 
+    /// <summary>Many pages hide the real box and draw their own next to its label. Then the label is clicked, as a person would.</summary>
+    static async Task Check(Ctx c, bool on)
+    {
+        var l = await Loc(c);
+        if (!await l.IsVisibleAsync() && await l.EvaluateAsync<bool>("(e, on) => { const l = [...e.labels ?? []].find(x => x.getClientRects().length); if (!l || e.disabled) return false; if (e.checked !== on) l.click(); return e.checked === on; }", on)) return;
+        await l.SetCheckedAsync(on, new() { Timeout = Ms(c) });
+    }
+
     /// <summary>Turns Playwright's long log output into one readable sentence.</summary>
     static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
     {
@@ -217,8 +225,8 @@ static class BrowserActions
         g.Add("keys", "Taste im Web-Element drücken", "Press key on web element").B().El().Text("key", "Taste, z. B. Enter oder Control+A", "Key, e.g. Enter or Control+A", true, "Enter").Web(async c => await (await Loc(c)).PressAsync(c.Text("key"), new() { Timeout = Ms(c) }));
         g.Add("focus", "Web-Element fokussieren", "Focus text field on web page").B().El().Web(async c => await (await Loc(c)).FocusAsync(new() { Timeout = Ms(c) }));
         g.Add("hover", "Maus über Web-Element bewegen", "Hover mouse over element on web page").B().El().Web(async c => await (await Loc(c)).HoverAsync(new() { Timeout = Ms(c) }));
-        g.Add("check", "Web-Kontrollkästchen setzen", "Set check box state on web page").B().El().Enum("state", "Zustand", "State", "on|Angehakt|Checked", "off|Nicht angehakt|Unchecked").Web(async c => await (await Loc(c)).SetCheckedAsync(c.Text("state") == "on", new() { Timeout = Ms(c) }));
-        g.Add("radio", "Web-Optionsfeld auswählen", "Select radio button on web page").B().El().Web(async c => await (await Loc(c)).CheckAsync(new() { Timeout = Ms(c) }));
+        g.Add("check", "Web-Kontrollkästchen setzen", "Set check box state on web page").B().El().Enum("state", "Zustand", "State", "on|Angehakt|Checked", "off|Nicht angehakt|Unchecked").Web(c => Check(c, c.Text("state") == "on"));
+        g.Add("radio", "Web-Optionsfeld auswählen", "Select radio button on web page").B().El().Web(c => Check(c, true));
         g.Add("select", "Web-Auswahlliste setzen", "Set drop-down list value on web page").B().El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "value|Wert|Value", "index|Position|Index").Text("option", "Eintrag (mehrere: Liste)", "Option (several: list)", true).Web(async c =>
         {
             var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.Raw(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.Raw(x) } });

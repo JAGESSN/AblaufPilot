@@ -124,6 +124,11 @@ public sealed class WebFixTests : IDisposable
         using (var f = File.Create(_l.At("gross.bin"))) f.SetLength(60L << 20);
         await _l.Ok(Open(Page("<input type=file id=f>")), S("browser.upload", "element=#f", "file=gross.bin"), S("browser.js", "code=() => document.querySelector('#f').files[0].name + document.querySelector('#f').files[0].size")); Assert.Equal("gross.bin62914560", _l["Result"]);
     }
+    [Fact] public async Task Check_boxes_hidden_behind_their_label_can_be_set()
+    {
+        await _l.Ok(Open(Page("<style>input{display:none}</style><input type=checkbox id=a><label for=a>A</label><input type=radio id=wahl><label for=wahl>R</label>")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "timeout=3"), S("browser.radio", "element=#wahl", "timeout=3"), S("browser.js", "code=() => a.checked + ' ' + wahl.checked")); Assert.Equal("true true", _l["Result"]);
+        await _l.Ok(Open(_l.At("s.html")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "state=off", "timeout=3"), S("browser.js", "code=() => a.checked")); Assert.Equal("False", _l["Result"]);
+    }
 
     static List<string> Seen(Take t) { var r = t.Done(); return r.Steps.Select(s => s.Action + " " + r.Elements.FirstOrDefault(e => e.Name == s.Params.GetValueOrDefault("element"))?.Selector + " " + (s.Params.GetValueOrDefault("text") ?? s.Params.GetValueOrDefault("option") ?? s.Params.GetValueOrDefault("kind"))).ToList(); }
     static async Task<List<string>> Settled(Take t) { var n = -1; for (var i = 0; i < 20 && t.Done().Steps.Count != n || i < 3; i++) { n = t.Done().Steps.Count; await Task.Delay(300); } return Seen(t); }
