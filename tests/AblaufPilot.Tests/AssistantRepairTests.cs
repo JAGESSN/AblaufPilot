@@ -369,4 +369,13 @@ public class AssistantRepairTests
         var test = Change(o, "Ohne jpg", """{"do":"wrap","step":3,"to":3,"with":{"action":"if.if","params":{"left":"%CurrentItem.FileExtension%","op":"ne","right":"jpg"}}}""").Steps[1].Children![0];
         Assert.Equal(("%CurrentItem.Extension%", ".jpg"), (test.Params["left"], test.Params["right"]));
     }
+
+    [Fact]
+    public void A_new_name_for_the_copy_does_not_replace_the_copying()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        var l = Change(o, "mach das die datein im ziel ein datum vorne dran haben", """{"do":"replace","step":3,"steps":[{"action":"file.rename","params":{"files":"%CurrentItem%","mode":"prefix","text":"2026_"}}]}""").Steps;
+        Assert.Equal("a b(c file.rename)", Order(l)); Assert.Equal("%CopiedFiles%", l[1].Children![1].Params["files"]);
+        Assert.Equal("a b(file.rename)", Order(Change(o, "Statt zu kopieren soll 2026_ vor den Namen", """{"do":"replace","step":3,"steps":[{"action":"file.rename","params":{"files":"%CurrentItem%","mode":"prefix","text":"2026_"}}]}""").Steps));
+    }
 }
