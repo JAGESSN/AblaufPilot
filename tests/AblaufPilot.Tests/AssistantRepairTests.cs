@@ -322,4 +322,13 @@ public class AssistantRepairTests
         var made = Show(AiFlow.Read("""{"steps":[{"action":"var.set","params":{"name":"Goal","value":"C:\\B\\k_backup.csv"}},{"action":"file.copy","params":{"source":"C:\\k.csv","target":"%Goal%"}}],"text":""}""", [], [], true, @"Copy C:\k.csv to C:\B\k_backup.csv").Answer.Steps);
         Assert.Contains(@"target=C:\B}", made); Assert.Contains("mode=name|text=k_backup.csv", made);
     }
+
+    [Fact]
+    public void All_names_in_one_message_are_shown_once()
+    {
+        var made = AiFlow.Read("""{"steps":[{"action":"file.read","params":{"file":"C:\\n.txt","as":"list"}},{"action":"loop.foreach","params":{"list":"%FileContents%"},"steps":[{"action":"dialog.message","params":{"text":"%FileContents%"}}]}],"text":""}""", [], [], true, @"Zeig alle Namen aus C:\n.txt zusammen in einer Meldung").Answer.Steps;
+        Assert.Equal("file.read dialog.message", Order(made));
+        var o = Open(S("a", "file.read", @"file=C:\n.txt|as=list"), S("b", "loop.foreach", "list=%FileContents%", S("c", "dialog.message", "text=%CurrentItem%")));
+        Assert.Equal("a c", Order(Change(o, "Nicht einzeln, sondern alle zusammen in einer Meldung", """{"do":"change","step":3,"params":{"text":"Alle: %FileContents%"}}""").Steps));
+    }
 }

@@ -507,6 +507,9 @@ public static partial class AiFlow
         // Whoever looks at the status wants to see the bad ones too.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "http.request" && s.Params.GetValueOrDefault("fail") == "true"))
             if (Sets(s).ElementAtOrDefault(1) is { } status && All(steps).SkipWhile(x => x != s).Skip(1).Any(x => New(x) && x.Action == "if.if" && x.Params.Values.SelectMany(Uses).Contains(status, StringComparer.OrdinalIgnoreCase))) s.Params.Remove("fail");
+        // The whole list, once for every entry of it: once is enough.
+        foreach (var s in All(steps).Where(s => s.Action == "loop.foreach" && s.Children is [{ Action: "dialog.message" } all] && (New(all) || Regex.IsMatch(wish, @"\b(zusammen|einer (einzigen )?meldung|one message|single message|together)\b", RegexOptions.IgnoreCase)) && s.Params.GetValueOrDefault("list") is { Length: > 2 } list && (all.Params.GetValueOrDefault("text") ?? "").Contains(list, StringComparison.OrdinalIgnoreCase) && !all.Params.Values.SelectMany(Uses).Intersect(Sets(s), StringComparer.OrdinalIgnoreCase).Any()).ToList())
+        { var row = ListWith(steps, s)!; row[row.IndexOf(s)] = s.Children![0]; }
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))
