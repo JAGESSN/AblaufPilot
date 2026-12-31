@@ -112,7 +112,7 @@ public static partial class AiFlow
         ways.Add(Kind("off", ("step", Nr(n)))); ways.Add(Kind("on", ("step", Nr(n))));
         ways.Add(Kind("rename", ("old", Str), ("new", Str)));
         ways.Add(Kind("onError", ("step", Nr(n)), ("mode", OneOf(["stop", "continue"])), ("retries", new JsonObject { ["type"] = "integer" })));
-        var r = Obj(("changes", Arr(new JsonObject { ["anyOf"] = new JsonArray([.. ways]) }, 20)), ("text", Str));
+        var r = Obj(("changes", Arr(new JsonObject { ["anyOf"] = new JsonArray([.. ways]) }, 20)), ("text", new JsonObject { ["type"] = "string", ["maxLength"] = 400 }));
         r["properties"]!["changes"]!["minItems"] = least;
         r["$defs"] = tight["$defs"]!.DeepClone();
         return r;

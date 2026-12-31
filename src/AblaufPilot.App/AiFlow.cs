@@ -45,7 +45,8 @@ public static partial class AiFlow
             if (a.Shape == Shape.If) p["else"] = Arr(Ref, 15);
             return (JsonNode)o;
         })]) };
-        var r = Obj(("steps", Arr(Ref, 25)), ("text", Str));
+        // Without a limit a small model can go on in this last sentence until its answer is cut off.
+        var r = Obj(("steps", Arr(Ref, 25)), ("text", new JsonObject { ["type"] = "string", ["maxLength"] = 400 }));
         r["$defs"] = new JsonObject { ["step"] = step };
         return r;
     }

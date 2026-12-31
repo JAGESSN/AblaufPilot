@@ -430,4 +430,8 @@ public class AssistantRepairTests
     [InlineData("Change the message to All done and wait 1 second after it", "a b flow.wait")]
     public void Waiting_before_something_is_not_the_last_step(string wish, string order) =>
         Assert.Equal(order, Order(Change(Open(S("a", "flow.log", "text=x"), S("b", "dialog.message", "text=Kopiert")), wish, """{"do":"change","step":2,"params":{"text":"All done"}},{"do":"insert","place":"after","step":2,"steps":[{"action":"flow.wait","params":{"seconds":"1"}}]}""").Steps));
+
+    [Fact]
+    public void The_sentence_for_the_user_has_an_end() =>
+        Assert.Equal(400, (int)AiFlow.TightSchema([Host.Actions.Find("file.read")!])["properties"]!["text"]!["maxLength"]!);
 }
