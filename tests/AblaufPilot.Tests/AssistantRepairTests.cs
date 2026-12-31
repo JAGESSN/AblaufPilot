@@ -398,4 +398,13 @@ public class AssistantRepairTests
         o = Open(S("b", "flow.log", "text=%CSVTable%"), S("a", "file.readCsv", @"file=C:\k.csv"), S("d", "flow.wait", "seconds=1"));
         Assert.Empty(Change(o, "Warte 2 Sekunden", """{"do":"change","step":3,"params":{"seconds":"2"}}""").Wrong);
     }
+
+    [Fact]
+    public async Task A_planned_kind_of_step_has_to_be_there()
+    {
+        var n = 0; var asked = "";
+        AiChat chat = (_, turns, _, _) => { asked = turns[^1].Text; return Task.FromResult(n++ == 0 ? """{"about":"flow","changes":["change step 1 from file.copy to file.move"]}""" : n < 3 ? """{"changes":[{"do":"change","step":1,"params":{"target":"D:\\Y"}}],"text":"ok"}""" : """{"changes":[{"do":"replace","step":1,"steps":[{"action":"file.move","params":{"source":"C:\\a.txt","target":"D:\\Z"}}]}],"text":"ok"}"""); };
+        var a = await AiFlow.Edit(chat, "Move it instead of copying", "", Open(S("a", "file.copy", @"source=C:\a.txt|target=D:\Z")), [], [], _ => { }, default);
+        Assert.Contains("file.move", asked); Assert.Equal("file.move", a.Edited!.Main.Steps[0].Action);
+    }
 }
