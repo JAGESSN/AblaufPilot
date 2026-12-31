@@ -128,7 +128,7 @@ public sealed class Runs(Action<string, object> send)
         var shown = new Dictionary<string, object>();
         foreach (var v in vars)
             // The flow may change a list while it is being shown; the next batch then brings the final state.
-            try { shown[v.Key] = Val.Preview(v.Value); } catch (InvalidOperationException) { }
+            try { shown[v.Key] = Val.Preview(v.Value); } catch (Exception e) when (e is InvalidOperationException or ArgumentException) { }
         send("steps", new { events = ev, vars = shown });
     }
 }

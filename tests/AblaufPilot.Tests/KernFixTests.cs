@@ -326,4 +326,12 @@ public sealed class KernFixTests : IDisposable
     {
         var go = S("flow.goto", "label=%X%"); var r = await _l.Try(S("flow.log", "text=%Fehlt%").Err("continue"), S("var.set", "name=X", "value=weg"), S("if.if", "left=1", "right=1").With(go)); Assert.Contains("„weg“", r.Error); Assert.Equal(go.Id, r.ErrorStep);
     }
+    // Stands for a list that is being emptied while it is shown.
+    sealed class Shrinking { public override string ToString() => throw new ArgumentOutOfRangeException("count"); }
+    [Fact] public async Task No_log_line_is_lost_while_a_list_changes()
+    {
+        var seen = ""; var r = new AblaufPilot.App.Runs((n, d) => { if (n == "steps") seen += System.Text.Json.JsonSerializer.Serialize(d); });
+        var f = F(S("flow.log", "text=zeile")); f.Variables.Add(new() { Name = "L", Direction = "in" }); _l.Flows["Test"] = f;
+        await r.TryStart("Test", new() { Inputs = new() { ["L"] = new List<object?> { new Shrinking() } } }, "@test", _l)!; await Task.Delay(300); Assert.Contains("zeile", seen);
+    }
 }
