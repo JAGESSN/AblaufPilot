@@ -1,6 +1,6 @@
 import { call, on } from './bridge';
 import { AgentsPanel } from './Agents';
-import { CalendarClock, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Pause, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
+import { CalendarClock, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { search } from './search';
@@ -33,7 +33,7 @@ function Card({ f }: { f: FlowInfo }) {
   return (
     <div className="card" onContextMenu={e => { e.preventDefault(); menu({ x: e.clientX, y: e.clientY }); }}>
       <button type="button" className="open" onClick={() => void openFlow(f.name)}><span className="tile violet"><Workflow /></span><span className="what"><b>{f.name}</b><span>{f.description || t(`${f.steps} ${f.steps === 1 ? 'Aktion' : 'Aktionen'}`, `${f.steps} ${f.steps === 1 ? 'action' : 'actions'}`)} · {ago(f.modified)}</span></span></button>
-      {mine ? <IconButton icon={Square} label={t('Stoppen', 'Stop')} onClick={() => void stop()} /> : <IconButton icon={run ? Pause : Play} label={t('Starten', 'Run')} disabled={!!run} onClick={() => void start({}, f.name)} />}
+      {mine ? <IconButton icon={Square} label={t('Stoppen', 'Stop')} onClick={() => void stop()} /> : <IconButton icon={Play} label={t('Starten', 'Run')} disabled={!!run} onClick={() => void start({}, f.name)} />}
       <IconButton icon={Ellipsis} label={t('Mehr', 'More')} onClick={e => menu(e.currentTarget)} />
     </div>
   );
