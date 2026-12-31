@@ -59,5 +59,10 @@ public sealed class NachFixTests : IDisposable
         t.Click(H("A")); text["A"] = "eins"; t.Typed(1); focus = H("B"); text["B"] = "zwei"; t.Typed(2); t.Typed(2); t.Leave();
         Assert.Equal(["A eins", "B zwei"], take.Done().Steps.Select(s => s.Params["element"] + " " + s.Params["text"]));
     }
+    [Fact] public void A_double_click_in_a_password_field_counts_once()
+    {
+        var h = new Tracker.Hit(null!, default, "K", "K", "Edit", true); var take = new Take([]); var t = new Typing(take, _ => "", () => h);
+        t.Click(h); t.Click(h); t.Typed(); t.Leave(); Assert.Equal(["flow.comment", "ui.setText"], take.Done().Steps.Select(s => s.Action));
+    }
     // ----
 }

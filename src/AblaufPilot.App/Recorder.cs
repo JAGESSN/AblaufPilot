@@ -75,7 +75,11 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         Leave(); _unsure = false;
         if (now.Type is "Edit" or "Document") Set(now, null);
     }
-    public void Click(Tracker.Hit h) { Leave(); Set(h, Value(h) ?? ""); }
+    public void Click(Tracker.Hit h)
+    {
+        if (_field is { Before: not null } same && same.Hit.Selector == h.Selector) { _unsure = false; return; } // a second click in the same field
+        Leave(); Set(h, Value(h) ?? "");
+    }
     /// <summary>A key that changes the text, whichever it was.</summary>
     /// <param name="at">the window that had the focus then</param>
     public void Typed(nint at = 0) { _unsure |= at != _at; _at = at; if (_unsure) Sync(); _typed = true; }
