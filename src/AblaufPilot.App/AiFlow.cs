@@ -266,6 +266,7 @@ public static partial class AiFlow
         }
 
         // An ending is compared with its dot.
+        Spell(steps, New);
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "if.if" && (s.Params.GetValueOrDefault("left") ?? "").EndsWith(".Extension%") && s.Params.GetValueOrDefault("op") is null or "eq" or "ne" or "neq"))
             if (Regex.IsMatch(s.Params.GetValueOrDefault("right") ?? "", @"^\w{1,8}$")) s.Params["right"] = "." + s.Params["right"];
         // "List everything, then look at the ending of each" is what the filter does by itself, and only then the number of files is right.
@@ -641,7 +642,7 @@ public static partial class AiFlow
                     s.Params[k] = Regex.Replace(s.Params[k], @"%[^%]+%", m => Regex.Replace(m.Value, @"\b" + Regex.Escape(item) + @"\.(\w+)\b(?!\s*\()", p => item + "." + p.Groups[1].Value.ToLowerInvariant() switch
                     {
                         "filename" => "Name", "basename" or "filenamewithoutextension" or "filenamenoextension" or "stem" => "NameWithoutExtension", "path" or "fullpath" or "filepath" => "FullName",
-                        "folder" or "directoryname" or "parent" => "Directory", "length" or "filesize" => "Size", "lastwritetime" or "modified" or "lastmodifieddate" or "modifieddate" => "LastModified", "created" or "creationdate" => "CreationTime", _ => p.Groups[1].Value,
+                        "folder" or "directoryname" or "parent" => "Directory", "length" or "filesize" => "Size", "fileextension" or "ext" or "filetype" => "Extension", "lastwritetime" or "modified" or "lastmodifieddate" or "modifieddate" => "LastModified", "created" or "creationdate" => "CreationTime", _ => p.Groups[1].Value,
                     }));
                 }
     }

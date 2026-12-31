@@ -361,4 +361,12 @@ public class AssistantRepairTests
         await AiFlow.Edit(chat, wish, "", Four(), [], [], _ => { }, default);
         Assert.Equal(calls, n);
     }
+
+    [Fact]
+    public void Endings_by_another_name_work_too()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")));
+        var test = Change(o, "Ohne jpg", """{"do":"wrap","step":3,"to":3,"with":{"action":"if.if","params":{"left":"%CurrentItem.FileExtension%","op":"ne","right":"jpg"}}}""").Steps[1].Children![0];
+        Assert.Equal(("%CurrentItem.Extension%", ".jpg"), (test.Params["left"], test.Params["right"]));
+    }
 }
