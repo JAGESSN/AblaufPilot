@@ -79,6 +79,13 @@ public sealed class SystemFixTests : IDisposable
             W("ping -n 2 127.0.0.1>nul"), W("echo F", "enter=false"), S("flow.wait", "seconds=0.5"), W("3 ö"), W("<nul set /p =Name: "), W("echo F4 ö"), Wait("F4 ö", "20"), Read());
         Assert.Matches(@"F1\nSa 1über x\n.*\. \. \. \nF2 ä\n.*\. \. \. \nF3 ö\nName: F4 ö", _l["CmdOutput"]);
     }
+    [Fact] public async Task Cmd_session_blocks_may_be_written_slowly()
+    {
+        await _l.Ok(S("cmd.open"), W("if 1==1 ("), W("echo eins"), S("flow.wait", "seconds=1.3"), W("echo :( zwölf"), S("flow.wait", "seconds=1.3"), W(") else ("), W("echo nein"), W(")"), W("for %%i in (ä"), S("flow.wait", "seconds=1.3"), W("ö) do echo [%%i]"), Wait("[ö]", "20"), Read());
+        foreach (var x in new[] { "eins\n:( zwölf\n", "[ä]\n", "[ö]\n" }) Assert.Contains(x, _l["CmdOutput"]);
+        // A bracket that opens nothing must not keep the next command waiting.
+        await _l.Ok(S("cmd.open"), W("echo if ( ü"), W("if 1==1 echo ("), W("rem ü & ("), W("echo do ("), W("set x=(ü"), W(":ü ("), W("(echo a (b) & echo ö"), W("echo Ende"), Wait("Ende", "10"));
+    }
     [Fact] public async Task Reading_a_cmd_session_ends_even_when_a_program_never_stops()
     {
         await _l.Ok(S("cmd.open"), W("for /l %%i in (0,0,1) do @echo Zeile"), S("cmd.read", "session=%CmdSession%", "settle=0.2", "timeout=2")).WaitAsync(TimeSpan.FromSeconds(30));

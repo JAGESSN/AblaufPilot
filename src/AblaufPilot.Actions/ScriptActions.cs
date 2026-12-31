@@ -23,7 +23,6 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     readonly StringBuilder _tail = new(); // since the last line that was sent
     StringBuilder? _aside; // while variables are set, so that their prompts do not show up
     long _wrote;
-    int _depth; // open brackets of a block that was sent unfinished
     bool _noPrompt;
     Task? _probe;
     volatile bool _done;
@@ -118,16 +117,14 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             return;
         }
         var line = t[..n];
-        if (_depth > 0) { _depth = Math.Max(0, _depth + Depth(line)); Send(line, n); return; }
         if (Ascii(line) && !Opens(line)) { Command(line); return; }
         var reader = Ask();
         if (reader != Who.Cmd) { Answer(reader, line); return; }
-        // A block is parsed as a whole, so its characters must be there before its first line.
+        // A block is parsed as a whole, so its characters must be there before its first line. cmd does nothing before its end either.
         while (Opens(t[..n]) && !_done)
         {
             if (t.IndexOf('\n', n) + 1 is > 0 and var next) n = next;
-            else if (More(t.Length, 1000)) lock (_todo) t = _todo.ToString();
-            else { _depth = Math.Max(0, Depth(t[..n])); break; }
+            else if (More(t.Length, -1)) lock (_todo) t = _todo.ToString();
         }
         if (_done) return;
         Command(t[..n]);
@@ -264,15 +261,32 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     }
     static bool Ascii(string s) => System.Text.Ascii.IsValid(s);
     /// <summary>Whether cmd would ask for more lines.</summary>
-    static bool Opens(string s) => s.EndsWith("^\n") && !s.EndsWith("^^\n") || Block().IsMatch(s) && Depth(s) > 0;
-    static int Depth(string s)
+    static bool Opens(string s)
     {
-        var n = 0; var quoted = false;
-        for (var i = 0; i < s.Length; i++)
-            switch (s[i]) { case '"': quoted = !quoted; break; case '\n': quoted = false; break; case '^' when !quoted: i++; break; case '(' when !quoted: n++; break; case ')' when !quoted: n--; break; }
-        return n;
+        var depth = 0; var i = 0;
+        // Each round is one command. Only a bracket at its beginning opens a block, the one in "echo (" is text.
+        while (i < s.Length)
+        {
+            i += Before().Match(s, i).Length;
+            if (i < s.Length && s[i] == '(') { depth++; i++; continue; }
+            if (i < s.Length && s[i] == ')' && depth > 0) { depth--; i++; if (Again().Match(s, i) is { Success: true } m) { i += m.Length; continue; } }
+            var comment = Comment().IsMatch(s, i); var quoted = false;
+            for (; i < s.Length; i++)
+            {
+                if (s[i] == '\n' || !quoted && !comment && s[i] is '&' or '|') { i++; break; }
+                if (comment) continue;
+                if (s[i] == '"') quoted = !quoted;
+                else if (quoted) continue;
+                else if (s[i] == ')' && depth > 0) break;
+                else if (s[i] == '^' && ++i == s.Length - 1 && s[i] == '\n') return true;
+            }
+        }
+        return depth > 0;
     }
-    [GeneratedRegex(@"^\s*@?\(|\b(do|else|if)\b.*\(", RegexOptions.IgnoreCase)] private static partial Regex Block();
+    /// <summary>What may stand before a command: "if" with its condition and "for" up to its list.</summary>
+    [GeneratedRegex(@"\G(?:[\s@,;=]+|if[ \t]+(?:/i[ \t]+)?(?:not[ \t]+)?(?:(?:exist|defined|errorlevel|cmdextversion)[ \t]+(?:""[^""\n]*""|\^.|[^\s""=^])+|(?:""[^""\n]*""|\^.|[^\s""=^])+[ \t]*==[ \t]*(?:""[^""\n]*""|\^.|[^\s""=^])+|(?:""[^""\n]*""|\^.|[^\s""=^])+[ \t]+(?:equ|neq|lss|leq|gtr|geq)[ \t]+(?:""[^""\n]*""|\^.|[^\s""=^])+)[ \t]+|for[ \t][^\n]*?%\S[ \t]+in[ \t]*(?=\())*", RegexOptions.IgnoreCase)] private static partial Regex Before();
+    [GeneratedRegex(@"\G[ \t]*(?:do|else)\b", RegexOptions.IgnoreCase)] private static partial Regex Again();
+    [GeneratedRegex(@"\G(?:rem\b|:)", RegexOptions.IgnoreCase)] private static partial Regex Comment();
     [GeneratedRegex(@"\becho\s+off\b|^\s*@?prompt\b", RegexOptions.IgnoreCase)] private static partial Regex NoPrompt();
     [GeneratedRegex(@"(\. \. \. |[?)] |\): |\]\?)\z")] private static partial Regex Question();
     [GeneratedRegex(@"\becho\s+on\b", RegexOptions.IgnoreCase)] private static partial Regex PromptBack();
