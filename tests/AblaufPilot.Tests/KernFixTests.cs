@@ -287,4 +287,5 @@ public sealed class KernFixTests : IDisposable
         await _l.Ok(S("var.set", "name=S", "value=0"), S("var.set", "name=N", "value=0"), S("loop.while", "left=%S%", "op=lt", "right=1").With(S("var.increase", "name=S", "by=0.1"), S("var.increase", "name=N"))); Assert.Equal("10", _l["N"]);
         await _l.Ok(S("var.set", "name=L", "value=%[0.1 + 0.2, 0.3]%"), S("list.distinct", "list=L"), S("list.subtract", "first=%[0.1 + 0.2]%", "second=%[0.3]%")); Assert.Single((List<object?>)_l.Vars["L"]!); Assert.Empty((List<object?>)_l.Vars["ListDifference"]!);
     }
+    [Theory] [InlineData("%0 * -5%")] [InlineData("%-Z%")] [InlineData("%round(-0.001, 2)%")] [InlineData("%0.3 - 0.1 - 0.2%")] public void Zero_has_no_sign(string t) => Assert.Equal("0", Val.ToText(Ev(t, ("Z", 0d))));
 }

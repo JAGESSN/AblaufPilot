@@ -161,7 +161,7 @@ public static partial class Val
         byte[] => L.T("Binär", "Binary"), IProps p => p.Kind, _ => v.GetType().Name,
     };
 
-    public static string NumText(double d) => d.ToString(Math.Abs(d) < 1e15 ? "0.###############" : "R", Inv);
+    public static string NumText(double d) => Math.Abs(d) < 5e-16 ? "0" : d.ToString(Math.Abs(d) < 1e15 ? "0.###############" : "R", Inv); // never "-0"
 
     /// <summary>A double carries noise behind its 15th digit: 1.005 is stored as 1.00499… and 0.29 * 100 as 28.999… As a decimal it is what people see.</summary>
     static bool Exact(double d, out decimal m) { var ok = d == 0 || Math.Abs(d) is >= 1e-13 and < 1e15; m = ok ? (decimal)d : 0; return ok; }
