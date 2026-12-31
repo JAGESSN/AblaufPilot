@@ -14,6 +14,7 @@ namespace AblaufPilot.Actions;
 public sealed partial class CmdRef : IProps, IAsyncDisposable
 {
     internal const int Max = 10_000_000;
+    const int Longest = 8190; // cmd runs the rest of a longer line as the next command
     const int Portion = 4001; // an odd size, so that our own waiting read is recognised
     readonly Process _p;
     readonly AnonymousPipeServerStream _in = new(PipeDirection.Out, HandleInheritability.Inheritable), _out = new(PipeDirection.In, HandleInheritability.Inheritable);
@@ -26,6 +27,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     bool _noPrompt;
     Task? _probe;
     volatile bool _done;
+    volatile string? _error; // for the next action, because sending happens later
     public string Kind => L.T("CMD-Sitzung", "CMD session");
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
     public CmdRef(string dir)
@@ -53,12 +55,16 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     public void Write(string s)
     {
         if (_p.HasExited) throw new FlowException(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
+        Check();
         lock (_buf) _new.Clear(); // before sending, so that a quick answer is not lost
         lock (_todo) { _todo.Append(s.Replace("\r\n", "\n").Replace('\r', '\n')); _wrote = Stopwatch.GetTimestamp(); Monitor.Pulse(_todo); }
+        // Only the reader decides whether a line is too long. Usually that is known at once.
+        if (s.Split('\n').Any(l => l.Length + (Ascii(l) ? 0 : 24 * l.Count(c => c == '%')) > Longest)) { Until(() => { lock (_todo) return _todo.Length == 0; }, 2000); Check(); }
     }
-    public string Read() { lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
+    void Check() { if (_error is { } e) { _error = null; throw new FlowException(e); } }
+    public string Read() { Check(); lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
     /// <summary>Whether the text came since the last write. The command itself never appears, cmd does not echo it.</summary>
-    public bool Seen(string t) { lock (_buf) return _new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
+    public bool Seen(string t) { Check(); lock (_buf) return _new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
     public async ValueTask DisposeAsync()
     {
         if (_done) return;
@@ -117,7 +123,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             return;
         }
         var line = t[..n];
-        if (Ascii(line) && !Opens(line)) { Command(line); return; }
+        if (Ascii(line) && !Opens(line) && !TooLong(line)) { Command(line); return; }
         var reader = Ask();
         if (reader != Who.Cmd) { Answer(reader, line); return; }
         // A block is parsed as a whole, so its characters must be there before its first line. cmd does nothing before its end either.
@@ -131,7 +137,13 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     }
     void Command(string line)
     {
-        var cmd = Ascii(line) ? line : Store(line);
+        var cmd = Ascii(line) || TooLong(line) ? line : Store(line);
+        if (TooLong(cmd))
+        {
+            // What was written after it may depend on it.
+            lock (_todo) { _error = L.T("Die Zeile ist zu lang für cmd (höchstens 8190 Zeichen, weniger mit vielen %Variablen% zwischen Umlauten). Sie wurde nicht ausgeführt.", "The line is too long for cmd (at most 8190 characters, fewer with many %variables% between special characters). It was not run."); _todo.Clear(); }
+            return;
+        }
         if (NoPrompt().IsMatch(line)) _noPrompt = true; else if (PromptBack().IsMatch(line)) _noPrompt = false;
         Send(cmd, line.Length);
     }
@@ -187,7 +199,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     /// <summary>Puts the non-ASCII parts into variables of the session and returns the command that uses them. cmd replaces them before it looks at the command.</summary>
     string Store(string text)
     {
-        var parts = new List<StringBuilder>(); var names = new List<string>(); var set = 0;
+        var parts = new List<StringBuilder>(); var names = new List<string>(); var set = 0; var known = new Dictionary<string, bool>();
         var prompt = Prompt(); var shown = 0; var sent = new List<string>();
         // In pieces of 900 bytes, because "set /p" reads 1023.
         string Keep(string s)
@@ -212,7 +224,8 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             }
             return true;
         }
-        bool IsVariable(string s)
+        bool IsVariable(string s) => known.TryGetValue(s, out var res) ? res : known[s] = Defined(s);
+        bool Defined(string s)
         {
             if (!Variable().IsMatch(s)) return false;
             var name = Punctuation().Replace(s.Split(':')[0], "^$&"); int before; lock (_buf) before = _aside!.Length;
@@ -259,6 +272,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             }
         }
     }
+    static bool TooLong(string s) => s.Split('\n').Any(l => l.Length > Longest);
     static bool Ascii(string s) => System.Text.Ascii.IsValid(s);
     /// <summary>Whether cmd would ask for more lines.</summary>
     static bool Opens(string s)

@@ -86,6 +86,21 @@ public sealed class SystemFixTests : IDisposable
         // A bracket that opens nothing must not keep the next command waiting.
         await _l.Ok(S("cmd.open"), W("echo if ( ü"), W("if 1==1 echo ("), W("rem ü & ("), W("echo do ("), W("set x=(ü"), W(":ü ("), W("(echo a (b) & echo ö"), W("echo Ende"), Wait("Ende", "10"));
     }
+    [Fact] public async Task Cmd_session_never_cuts_a_long_line()
+    {
+        var many = string.Concat(Enumerable.Range(0, 700).Select(i => "ü" + new string('-', 1 + i % 9))); // 4200 characters
+        await _l.Ok(S("cmd.open"), W("echo " + many), W("echo Ende"), Wait("Ende", "20"), Read()); Assert.Contains(">" + many + "\n", _l["CmdOutput"]);
+        await _l.Ok(S("cmd.open"), W("echo " + new string('a', 8185)), W("echo Ende"), Wait("Ende", "20"), Read()); Assert.Contains(">" + new string('a', 8185) + "\n", _l["CmdOutput"]);
+        // cmd would run what is left over as the next command.
+        foreach (var x in new[] { new string('a', 8187) + "&echo x>y", new string('ü', 8187) + "&echo x>y", string.Concat(Enumerable.Repeat("%%OS%%ü", 1000)) + "&echo x>y" })
+        {
+            Assert.Contains("8190", await _l.Fails(S("cmd.open"), W("echo " + x + "\necho x>y"), Read()));
+            Assert.Contains("8190", await _l.Fails(S("cmd.open"), W("(\necho " + x + "\n)\necho x>y"), Read()));
+            Assert.Contains("8190", await _l.Fails(S("cmd.open"), W("ping -n 4 127.0.0.1>nul"), W("echo " + x), S("cmd.read", "session=%CmdSession%", "settle=5")));
+        }
+        Assert.Empty(Directory.GetFiles(_l.Dir));
+        if (Has("python.exe")) await _l.Ok(S("cmd.open"), W("python -c \"print(len(input()))\""), W(new string('a', 20000)), Wait("20000", "20"));
+    }
     [Fact] public async Task Reading_a_cmd_session_ends_even_when_a_program_never_stops()
     {
         await _l.Ok(S("cmd.open"), W("for /l %%i in (0,0,1) do @echo Zeile"), S("cmd.read", "session=%CmdSession%", "settle=0.2", "timeout=2")).WaitAsync(TimeSpan.FromSeconds(30));
