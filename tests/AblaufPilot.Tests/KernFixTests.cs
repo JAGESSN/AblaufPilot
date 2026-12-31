@@ -311,4 +311,9 @@ public sealed class KernFixTests : IDisposable
     {
         var bad = S("if.if", "left=%Fehlt%", "right=1").With(S("flow.log", "text=a")); var r = await _l.Try(S("flow.log", "text=%Fehlt%").Err("continue"), bad); Assert.Equal(bad.Id, r.ErrorStep);
     }
+    // ---- dates
+    [Theory] [InlineData("dd/MM/yyyy", "31/12/2026")] [InlineData("MM/dd/yyyy HH:mm", "12/31/2026 14:05")] [InlineData("dd.MM.yyyy", "31.12.2026")] [InlineData("d", "31.12.2026")] public async Task A_date_looks_like_its_format(string format, string want)
+    {
+        await _l.Ok(S("text.fromDate", "date=2026-12-31 14:05", "format=" + format)); Assert.Equal(want, _l["FormattedDateTime"]); Assert.Equal(want, Ev("%format('2026-12-31 14:05', '" + format + "')%"));
+    }
 }

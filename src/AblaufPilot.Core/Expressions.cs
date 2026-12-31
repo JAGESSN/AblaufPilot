@@ -443,7 +443,8 @@ public static class Functions
 
     public static string Format(object? v, string f)
     {
-        var c = CultureInfo.GetCultureInfo(L.Lang == "en" ? "en-US" : "de-DE");
+        var c = (CultureInfo)CultureInfo.GetCultureInfo(L.Lang == "en" ? "en-US" : "de-DE").Clone();
+        c.DateTimeFormat.DateSeparator = "/"; // .NET would write dd/MM/yyyy with dots in German
         // "3.5" would also pass as 3 May; the pattern tells which one is meant.
         var n = v is double d ? d : v is string s && (f.IndexOfAny([.. "dMyHhmst"]) < 0 || Regex.IsMatch(Regex.Replace(f, "\"[^\"]*\"|'[^']*'|\\\\.", ""), "[0#]")) ? Val.Typed(s) : null;
         try { return n is { } x ? Val.Show(x, f, c) : Val.ToDate(v).ToString(f, c); }
