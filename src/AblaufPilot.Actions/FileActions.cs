@@ -190,7 +190,12 @@ static class FileActions
             if (move) NotVital(s);
             if (!MayWrite(c, t)) return;
             CopyDir(s, t, c.Ct);
-            if (move) Directory.Delete(s, true);
+            if (move)
+            {
+                // Windows does not delete anything that is write-protected. The copies keep that mark.
+                foreach (var x in new DirectoryInfo(s).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Prepend(new DirectoryInfo(s)).Where(x => x.Attributes.HasFlag(FileAttributes.ReadOnly))) x.Attributes &= ~FileAttributes.ReadOnly;
+                Directory.Delete(s, true);
+            }
             c.Out(o, new FileItem(t));
         }
         Pair("copy", "Ordner kopieren", "Copy folder").Out("CopiedFolder", "Ordner", "Folder").Do(c => Tree(c, false, "CopiedFolder"));

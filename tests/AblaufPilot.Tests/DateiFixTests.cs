@@ -562,4 +562,9 @@ public sealed class DateiFixTests : IDisposable
         using (var w = new FileStream(_l.At("b.txt"), FileMode.Create, FileAccess.Write, FileShare.Read)) { w.Write("offen"u8); w.Flush(); await _l.Ok(S("zip.create", "files=a.txt\nb.txt", "archive=z.zip"), S("zip.extract", "archive=z.zip", "target=raus")); }
         Assert.Equal("offen", File.ReadAllText(_l.At("raus/b.txt"))); Assert.Equal(new(2020, 5, 6, 7, 8, 10), File.GetLastWriteTime(_l.At("raus/a.txt")));
     }
+    [Fact] public async Task Folders_with_write_protected_files_can_be_moved()
+    {
+        Directory.CreateDirectory(_l.At("a/u")); File.WriteAllText(_l.At("a/u/x.txt"), "x"); File.WriteAllText(_l.At("a/z.txt"), "z"); File.SetAttributes(_l.At("a/u/x.txt"), FileAttributes.ReadOnly);
+        await _l.Ok(S("folder.move", "source=a", "target=b")); var x = _l.At("b/a/u/x.txt"); Assert.False(Directory.Exists(_l.At("a"))); Assert.True(File.GetAttributes(x).HasFlag(FileAttributes.ReadOnly)); File.SetAttributes(x, FileAttributes.Normal); Assert.Equal("x", File.ReadAllText(x));
+    }
 }
