@@ -49,5 +49,7 @@ public sealed class NachFixTests : IDisposable
     }
     [Theory] [InlineData("0.500", false)] [InlineData("0.123", false)] [InlineData("0,5", true)] [InlineData("1.500", true)] [InlineData("10.500,25", true)]
     public async Task A_leading_zero_is_no_thousands_group(string t, bool ok) => Assert.Equal(ok, (await _l.Try(S("text.toNumber", "text=" + t))).Ok);
+    [Theory] [InlineData("%format('3.5', '0.00 \"Stück\"')%", "3,50 Stück")] [InlineData("%format('3.5', '0.0 km')%", "3,5 km")] [InlineData("%format('2026-12-30', 'dd.MM.yyyy')%", "30.12.2026")] [InlineData("%format('2026-12-30', '\"KW 0\" dd')%", "KW 0 30")]
+    public void A_unit_in_the_pattern_is_no_date(string t, string want) => Assert.Equal(want, Ev(t));
     // ----
 }

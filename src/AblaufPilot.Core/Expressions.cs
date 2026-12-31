@@ -444,7 +444,7 @@ public static class Functions
     {
         var c = CultureInfo.GetCultureInfo(L.Lang == "en" ? "en-US" : "de-DE");
         // "3.5" would also pass as 3 May; the pattern tells which one is meant.
-        var n = v is double d ? d : v is string s && f.IndexOfAny([.. "dMyHhmst"]) < 0 ? Val.Typed(s) : null;
+        var n = v is double d ? d : v is string s && (f.IndexOfAny([.. "dMyHhmst"]) < 0 || Regex.IsMatch(Regex.Replace(f, "\"[^\"]*\"|'[^']*'|\\\\.", ""), "[0#]")) ? Val.Typed(s) : null;
         try { return n is { } x ? x.ToString(f, c) : Val.ToDate(v).ToString(f, c); }
         catch (FormatException e) { throw new FlowException(L.T($"Format „{f}“ ist ungültig.", $"Format \"{f}\" is invalid."), e); }
     }
