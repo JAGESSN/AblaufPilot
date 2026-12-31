@@ -496,6 +496,11 @@ public static partial class AiFlow
             else continue;
             s.Params.Remove("file");
         }
+        // A text that grows in a loop gets its entries line by line, and not a plus sign between them.
+        foreach (var s in All(steps).Where(x => Host.Actions.Find(x.Action)?.Shape == Shape.Loop).SelectMany(x => All(x.Children)).Distinct().Where(s => New(s) && s.Action == "var.set").ToList())
+            if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && Regex.Match(s.Params.GetValueOrDefault("value") ?? "", @"^\s*%\s*" + Regex.Escape(n) + @"(?:%(?:\s*\+\s*|(?:\\n|\n))(?<text>[^+\\\n]+?)|\s*\+\s*(?<part>[^+%]+?)\s*%)\s*$", RegexOptions.IgnoreCase) is { Success: true } grow
+                && All(steps).TakeWhile(x => x != s).LastOrDefault(x => x.Action == "var.set" && Bare(x.Params.GetValueOrDefault("name")).Equals(n, StringComparison.OrdinalIgnoreCase)) is { } start && (start.Params.GetValueOrDefault("value") ?? "").Trim().Length == 0)
+            { s.Action = "text.append"; s.Params = new() { ["text"] = "%" + n + "%", ["line"] = grow.Groups["text"].Success ? grow.Groups["text"].Value : "%" + grow.Groups["part"].Value + "%" }; s.Outputs = new() { ["Result"] = n }; }
         // Collecting starts with a list, an empty text cannot take entries.
         foreach (var s in All(steps).Where(s => New(s) && s.Action == "var.set" && (s.Params.GetValueOrDefault("value") ?? "").Trim() is "" or "[]").ToList())
             if (Bare(s.Params.GetValueOrDefault("name")) is { Length: > 0 } n && All(steps).Any(x => x.Action == "list.add" && Bare(x.Params.GetValueOrDefault("list")).Equals(n, StringComparison.OrdinalIgnoreCase)))

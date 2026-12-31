@@ -298,4 +298,11 @@ public class AssistantRepairTests
         Assert.Equal("file.read var.set loop.foreach(var.increase file.write)", Order(a.Steps));
         Assert.Equal("%Number%. %CurrentItem%", a.Steps[2].Children![1].Params["text"]);
     }
+
+    [Theory]
+    [InlineData("%L% + %CurrentItem['Name']% ")]
+    [InlineData(@"%L%\\n%CurrentItem['Name']%")]
+    [InlineData("%L + CurrentItem['Name']%")]
+    public void Texts_are_collected_line_by_line(string value) =>
+        Assert.Contains("text.append{text=%L%|line=%CurrentItem['Name']%}", Show(AiFlow.Read("""{"steps":[{"action":"file.readCsv","params":{"file":"C:\\k.csv"}},{"action":"var.set","params":{"name":"L","value":""}},{"action":"loop.foreach","params":{"list":"%CSVTable%"},"steps":[{"action":"var.set","params":{"name":"L","value":"VALUE"}}]},{"action":"dialog.message","params":{"text":"%L%"}}],"text":""}""".Replace("VALUE", value), [], [], true, @"Zeig alle Namen aus C:\k.csv").Answer.Steps));
 }
