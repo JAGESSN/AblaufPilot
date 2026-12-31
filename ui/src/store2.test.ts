@@ -181,3 +181,22 @@ test('a doubled or empty name of an input is a problem', () => {
   const l = ['Kunde', 'kunde', '', 'Ort'].map(name => ({ name, direction: 'in', default: '', description: '', sensitive: false }) as const);
   expect(l.map((_, i) => !!S.nameProblem(l as any, i))).toEqual([true, true, true, false]);
 });
+
+test('a proposed change replaces the flow in one step and only on the state it was made for', async () => {
+  file('A', [s('a', 'x', { t: '1' }), s('b')]); await S.openFlow('A');
+  const base = S.printOf(get().doc!.flow), next = { ...get().doc!.flow, name: 'other', subflows: [{ name: 'Main', steps: [s('a', 'x', { t: '2' }), s('n', 'if', {}, [s('b')])] }] };
+  expect(S.applyEdit(base, next, 'Main')).toBe(true);
+  expect(ids()).toBe('a n(b)'); expect(get().sel).toEqual(['a', 'n']); expect(get().doc!.flow.name).toBe('A');
+  // The same proposal does not fit any more, after taking it back it does.
+  expect(S.applyEdit(base, next, 'Main')).toBe(false);
+  S.undo(); expect(ids()).toBe('a b'); expect(S.applyEdit(base, next, 'Main')).toBe(true);
+});
+test('a further wish builds on a proposal that is not in the flow yet', async () => {
+  const a = { text: '', variables: [{ name: 'V', direction: 'in', default: '', description: '', sensitive: false }], steps: [s('p')], notes: [], risky: false } as any;
+  expect(S.withAnswer(a).subflows[0].steps).toMatchObject([{ action: 'x' }]);
+  file('A', [s('a'), s('b')]); await S.openFlow('A'); set({ sel: ['a'] });
+  const f = S.withAnswer(a);
+  expect(f.subflows[0].steps.map(x => x.id)).toEqual(['a', expect.any(String), 'b']); expect(f.variables.map(v => v.name)).toEqual(['V']);
+  expect(ids()).toBe('a b'); expect(S.withAnswer({ ...a, edited: next(f) })).toBe(next(f));
+});
+const next = (f: any) => f;

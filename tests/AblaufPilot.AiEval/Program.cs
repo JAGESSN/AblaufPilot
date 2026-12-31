@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 // Measures how well a local model builds flows.
-//   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b small|wide [out.json] [filter]
+//   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b small|wide|edit|editwide [out.json] [filter]   edit: changes to flows that exist
 //   dotnet run --project tests/AblaufPilot.AiEval -- pick "wish" "step; step"   shows which actions would be offered
 //   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b questions [out.json]   asks about the manual; "search -" shows only what is looked up
 // valid: the flow passes every check. right: valid, and it contains the needed actions and values.
@@ -20,7 +20,7 @@ async Task<string> Ask(string system, IReadOnlyList<AiTurn> turns, JsonObject sc
     var r = await http.PostAsJsonAsync("http://localhost:11434/api/chat", new
     {
         model, stream = false, format = schema, think = false, keep_alive = "10m",
-        options = new { num_ctx = way != "wide" ? 8192 : 32768, temperature = 0.2, num_predict = 4000, seed = 7 },
+        options = new { num_ctx = way == "edit" ? AiFlow.Room(system, turns) : way is "wide" or "editwide" ? 32768 : 8192, temperature = 0.2, num_predict = 4000, seed = 7 },
         messages = turns.Select(t => new { role = t.Role, content = t.Text }).Prepend(new { role = "system", content = system }),
     }, ct);
     var t = await r.Content.ReadAsStringAsync(ct);
@@ -34,6 +34,7 @@ async Task<string> Ask(string system, IReadOnlyList<AiTurn> turns, JsonObject sc
 
 if (way == "questions" || model == "search") { await Questions.Run(Ask, model, args.Length > 2 && args[2].EndsWith(".json") ? args[2] : null, show, args.Contains("fresh")); return; }
 L.Lang = "de";
+if (way is "edit" or "editwide") { await Edits.Run(model, way == "editwide", args.Length > 3 ? args[3] : "", show, Ask, () => calls); return; }
 var results = new JsonArray();
 int valid = 0, right = 0, n = 0; var time = new List<double>();
 var filter = args.Length > 3 ? args[3] : "";
@@ -55,6 +56,16 @@ foreach (var (task, i) in Tasks.All.Select((t, i) => (t, i + 1)).Where(x => filt
     missing.AddRange(task.Values.Where(v => !v.Split('|').Any(x => text.Contains(x, StringComparison.OrdinalIgnoreCase))));
     // A step that has to sit inside a loop or condition does not count when it lies next to it.
     if (task.Inside is { } inside && !AiFlow.All(a?.Steps).Any(s => s.Children is { Count: > 0 } c && AiFlow.All(c).Any(x => inside.Split('|').Contains(x.Action)))) missing.Add("inside: " + inside);
+    // Nothing missing is not enough: steps nobody asked for and steps that cannot do what they are there for count as wrong too.
+    foreach (var twice in AiFlow.All(a?.Steps).Select(s => s.Children).Append(a?.Steps).OfType<List<Step>>().SelectMany(l => l.Where(s => s.Children is null && !s.Action.StartsWith("keys.") && !s.Action.StartsWith("flow.")).GroupBy(s => s.Action + JsonSerializer.Serialize(s.Params)).Where(g => g.Count() > 1))) missing.Add("twice: " + twice.First().Action);
+    if (task.Needs.Length == 1) missing.AddRange(flat.Where(s => s.Action is "dialog.message" or "flow.wait" || s.Action.StartsWith("script.") || s.Action.EndsWith(".copy")).Where(s => !task.Needs[0].Split('|').Contains(s.Action)).Select(s => "invented: " + s.Action));
+    foreach (var s in flat)
+    {
+        string Of(string p) => s.Params?.GetValueOrDefault(p) ?? "";
+        if (s.Action == "date.subtract" && !(Of("from").Contains("CurrentDateTime") && Of("minus").Contains("LastModified")) || s.Action == "file.rename" && Of("mode") == "replace" && Of("with").Length == 0
+            || s.Action == "folder.create" && Of("folder").EndsWith("\\" + Of("name")) || s.Action.EndsWith(".copy") && Of("source") == Of("target")
+            || s.Depth == 0 && (s.Params ?? []).Values.Any(v => v.Contains("%CurrentItem"))) missing.Add("useless: " + s.Action);
+    }
     var ok = a is { Notes.Count: 0 } && flat.Count > 0;
     if (ok) valid++;
     if (ok && missing.Count == 0) right++;
@@ -105,7 +116,7 @@ static class Tasks
         new("Lösche in C:\\Temp\\Logs alle Dateien, die älter als 30 Tage sind", ["folder.files", "loop.foreach", "if.if", "file.delete", "date.*"], ["C:\\Temp\\Logs", "30"], "file.delete"),
         new("Read all PDFs in C:\\Invoices, find the IBAN in each one and append file name and IBAN to C:\\iban.csv", ["folder.files", "loop.foreach", "pdf.text", "text.entities|text.parse", "file.write|file.writeCsv"], ["C:\\Invoices", "C:\\iban.csv"], "pdf.text"),
         new("Öffne https://example.com/login, trag den Benutzernamen max ein, klick auf Anmelden und warte, bis Willkommen erscheint", ["browser.launch", "browser.fill", "browser.click", "browser.wait"], ["https://example.com/login", "max", "Willkommen"]),
-        new("Ask the user for a city, call https://example.com/weather?city= with it and show the field temperature of the answer", ["dialog.input", "http.request", "json.parse", "dialog.message"], ["https://example.com/weather?city=", "UserInput", "temperature"]),
+        new("Ask the user for a city, call https://example.com/weather?city= with it and show the field temperature of the answer", ["dialog.input", "http.request", "json.parse", "dialog.message"], ["https://example.com/weather?city=", "temperature"]),
         new("Prüfe alle 5 Sekunden, höchstens 20 Mal, ob C:\\Export\\fertig.txt da ist. Sobald ja, zeig eine Meldung und hör auf.", ["file.wait|loop.count|loop.while", "dialog.message"], ["C:\\Export\\fertig.txt"]),
         new("Take the lines of C:\\urls.txt, open each page in the browser and save it as PDF in C:\\Pages", ["file.read", "loop.foreach", "browser.launch|browser.goto|browser.newTab", "browser.pdf"], ["C:\\urls.txt", "C:\\Pages"], "browser.pdf"),
         new("Lies die Tabelle aus C:\\preise.pdf, sortiere sie nach der Spalte Preis und speichere sie als CSV unter C:\\preise.csv", ["pdf.tables", "table.sort", "file.writeCsv|table.toText"], ["C:\\preise.pdf", "Preis", "C:\\preise.csv"]),
@@ -127,6 +138,19 @@ static class Tasks
         new("Warte, bis die Datei C:\\Export\\bericht.pdf erscheint, und öffne sie dann", ["file.wait", "system.run"], ["C:\\Export\\bericht.pdf"], null),
         new("For each line of C:\\servers.txt ping the server and write the ones that do not answer to C:\\down.txt", ["file.read", "loop.foreach", "system.ping", "if.if", "file.write"], ["C:\\servers.txt", "C:\\down.txt", "PingResult"], "file.write"),
         new("Lies C:\\artikel.csv, behalte nur Zeilen mit Bestand unter 5 und schreibe sie nach C:\\nachbestellen.csv", ["file.readCsv", "table.filter|if.if", "file.writeCsv|file.write"], ["C:\\artikel.csv", "Bestand", "5", "C:\\nachbestellen.csv"]),
+        // like people really write, added with the editing of flows
+        new("Starte cmd und gib dort ollama run gemma4:e2b ein, dann zeig mir die Antwort auf Hallo Welt", ["script.cmd|cmd.*", "dialog.message"], ["ollama run gemma4:e2b", "Hallo Welt"]),
+        new("ping google.de und zeig das ergebnis", ["system.ping|script.cmd", "dialog.message"], ["google.de"]),
+        new("mach mir jeden pdf anhang aus downloads in einen ordner pdf", ["folder.files", "file.move|file.copy"], ["*.pdf"]),
+        new("Räum meinen Desktop auf: Bilder in den Ordner Bilder, Dokumente in den Ordner Dokumente", ["folder.files", "file.move"], ["Bilder|MyPictures", "Dokumente|MyDocuments"]),
+        new("Erinnere mich in 10 Minuten mit einer Meldung daran, Tee zu trinken", ["flow.wait", "dialog.message"], ["600|10 * 60", "Tee"]),
+        new("run ipconfig and save the output to C:\\net.txt", ["script.cmd|script.powershell|cmd.*", "file.write|script.cmd"], ["ipconfig", "C:\\net.txt"]),
+        new("Wie viel Speicher ist auf C: noch frei? Wenn weniger als 10 GB, warn mich", ["script.powershell|script.cmd", "if.if", "dialog.message"], ["10"]),
+        new("Öffne Excel, schreib in A1 Name und in B1 Alter und speichere als C:\\neu.xlsx", ["excel.open", "excel.write|excel.append", "excel.save|excel.close"], ["C:\\neu.xlsx", "Name", "Alter"]),
         new("Send the text of C:\\msg.json with POST to https://example.com/hook and log the status code", ["file.read", "http.request", "flow.log"], ["C:\\msg.json", "https://example.com/hook", "POST", "StatusCode"]),
+        new("Kopiere die Datei C:\\Daten\\namen.txt nach D:\\Ziel", ["file.copy"], ["C:\\Daten\\namen.txt", "D:\\Ziel"]),
+        new("Lösche die Datei C:\\Temp\\alt.log", ["file.delete"], ["C:\\Temp\\alt.log"]),
+        new("Verschiebe den Ordner C:\\Projekt nach D:\\Archiv", ["folder.move"], ["C:\\Projekt", "D:\\Archiv"]),
+        new("Rename C:\\report.txt to final.txt", ["file.rename"], ["C:\\report.txt", "final"]),
     ];
 }

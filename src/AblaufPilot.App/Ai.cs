@@ -26,9 +26,14 @@ public sealed record AiMessage(string Id, string System, string User, string Tar
     [System.Text.Json.Serialization.JsonIgnore] public AiQuestion? Question { get; init; }
 }
 /// <summary>The same request in parts, for the way with several short questions.</summary>
-public sealed record AiTask(string Wish, string Facts, IReadOnlyList<UiElement> Elements, IReadOnlyList<string> Known);
+/// <param name="Open">the flow to be changed, null when there is nothing to change yet</param>
+public sealed record AiTask(string Wish, string Facts, IReadOnlyList<UiElement> Elements, IReadOnlyList<string> Known, AiOpen? Open);
 /// <summary>A proposal. Nothing of it runs or lands in the flow until the user inserts it.</summary>
-public sealed record AiAnswer(string Text, List<FlowVar> Variables, List<Step> Steps, List<string> Notes, bool Risky);
+public sealed record AiAnswer(string Text, List<FlowVar> Variables, List<Step> Steps, List<string> Notes, bool Risky)
+{
+    /// <summary>The whole flow with the changes, instead of new steps.</summary>
+    public Flow? Edited { get; init; }
+}
 
 /// <param name="stage">plan, build or repair, for the display</param>
 public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
@@ -116,15 +121,19 @@ public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
     }
 
     /// <summary>Builds exactly what will be sent, so it can be shown first.</summary>
-    public AiMessage Prepare(string wish, Flow? flow, List<UiElement> elements)
+    public AiMessage Prepare(string wish, Flow? flow, List<UiElement> elements, string sub = "Main", IReadOnlyList<string>? selected = null)
     {
         var s = Usable();
         var facts = "";
         var vars = flow is null ? [] : flow.Variables.Select(v => v.Name).Concat(flow.Subflows.SelectMany(x => AiFlow.All(x.Steps)).SelectMany(x => Host.Actions.Find(x.Action) is not { } d ? [] : d.Outputs.Select(o => x.Outputs?.GetValueOrDefault(o.Name) ?? o.Name).Concat(d.Params.Where(p => p.Type == "variable").Select(p => x.Params.GetValueOrDefault(p.Name, ""))))).Select(n => n.Trim().Trim('%')).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (vars.Count > 0) facts += "Variables that exist: " + string.Join(", ", vars) + "\n";
         if (elements.Count > 0) facts += "UI elements that exist: " + string.Join(", ", elements.Select(e => e.Name + " (" + e.Kind + ")")) + "\n";
+        // The names of the columns make the difference between a guess and a flow that runs. They stay on this computer.
+        if (s.Provider == "ollama" && Address("").IsLoopback) foreach (var (file, cols) in AiFlow.Columns(wish, flow)) facts += "Columns of " + file + ": " + string.Join(", ", cols) + ". In a loop over this table a value is %CurrentItem['" + cols[0] + "']%, %CurrentItem% alone is the whole row.\n";
         var small = s is { Provider: "ollama", Stepwise: true };
-        return _ready = Ready(s, small ? AiFlow.SmallSystem : AiFlow.WideSystem, (wish.Trim() + "\n" + facts).Trim()) with { Task = new(wish.Trim(), facts.Trim(), elements, vars) };
+        var open = flow is null ? null : new AiOpen(flow, sub, selected ?? []);
+        if (open?.Subflow.Steps.Count is null or 0) open = null;
+        return _ready = Ready(s, small ? AiFlow.SmallSystem : open is null ? AiFlow.WideSystem : AiFlow.EditWideSystem, ((open is null ? "" : AiFlow.Situation(open, wish) + "\n\nThe user wants: ") + wish.Trim() + "\n" + facts).Trim()) with { Task = new(wish.Trim(), facts.Trim(), elements, vars, open) };
     }
 
     public void Cancel() => _cts?.Cancel();
@@ -139,10 +148,18 @@ public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null)
         {
             var go = stage ?? (_ => { });
             if (m.Question is { } q) return await AiHelp.Answer(s.Provider == "claude" ? AskClaude : (sys, t, f, c) => AskOllama(sys, t, f, 8192, c), q, cts.Token);
-            var a = s is { Provider: "ollama", Stepwise: true }
-                ? await AiFlow.Small((sys, t, f, c) => AskOllama(sys, t, f, 8192, c), m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, go, cts.Token)
-                : await AiFlow.Wide(s.Provider == "claude" ? AskClaude : (sys, t, f, c) => AskOllama(sys, t, f, 32768, c), m.User, m.Task.Elements, m.Task.Known, go, cts.Token);
+            // A long flow needs more room than the short requests for a new one.
+            AiChat ollama = (sys, t, f, c) => AskOllama(sys, t, f, s.Stepwise ? AiFlow.Room(sys, t) : 32768, c);
+            var small = s is { Provider: "ollama", Stepwise: true };
+            var a = m.Task.Open is { } open
+                ? small ? await AiFlow.Edit(ollama, m.Task.Wish, m.Task.Facts, open, m.Task.Elements, m.Task.Known, go, cts.Token)
+                    : await AiFlow.EditAtOnce(s.Provider == "claude" ? AskClaude : ollama, m.Task.Wish, m.User, open, m.Task.Elements, go, cts.Token)
+                : small ? await AiFlow.Small(ollama, m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, go, cts.Token)
+                : await AiFlow.Wide(s.Provider == "claude" ? AskClaude : ollama, m.User, m.Task.Elements, m.Task.Known, go, cts.Token);
+            // Nothing came of it, whatever the model says about it.
+            if (m.Task.Open is not null && a.Edited is null && a.Steps.Count == 0) return a with { Text = L.T("Dadurch ändert sich am Flow nichts: Entweder ist es schon so eingebaut, oder ich habe dich nicht richtig verstanden. Dann beschreib es bitte genauer, am besten mit der Nummer des Schritts.", "This changes nothing in the flow: either it is already built that way, or I got you wrong. In that case please describe it in more detail, best with the number of the step.") };
             // Small models like to repeat the wish instead of saying something about it.
+            if (a.Edited is not null && (a.Text.Trim().Length == 0 || m.Task.Wish.Contains(a.Text.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase))) return a with { Text = L.T("Das würde ich ändern. Sieh es kurz durch, bevor du es übernimmst.", "This is what I would change. Have a quick look before you apply it.") };
             return a.Steps.Count > 0 && (a.Text.Trim().Length == 0 || m.Task.Wish.Contains(a.Text.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) ? a with { Text = L.T("Das ist mein Vorschlag. Sieh ihn kurz durch, bevor du ihn einfügst.", "This is my proposal. Have a quick look before you insert it.") } : a;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { return null; }

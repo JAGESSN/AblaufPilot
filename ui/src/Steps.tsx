@@ -17,7 +17,7 @@ export function summary(s: Step, d: ActionDef): ReactNode[] {
   for (const p of d.params) {
     const v = val(p.name);
     // Defaults are noise, except for what an action cannot be understood without.
-    if (!v || !isActive(p, val) || p.type === 'bool' || (p.type !== 'enum' && (!p.required || p.name === 'timeout') && v === p.default) || (p.type === 'enum' && v === p.default && !['op', 'operator'].includes(p.name))) continue;
+    if (!v || !isActive(p, val) || (p.name === 'seconds' && v === '0' && p.default === '0') || p.type === 'bool' || (p.type !== 'enum' && (!p.required || p.name === 'timeout') && v === p.default) || (p.type === 'enum' && v === p.default && !['op', 'operator'].includes(p.name))) continue;
     const o = p.options?.find(x => x.value === v);
     out.push(<span key={p.name} className={o ? 'opt' : ''}>{o ? t(o.de, o.en) : p.name === 'timeout' ? t('höchstens ', 'up to ') + v + ' s' : p.name === 'seconds' && !isNaN(+v) ? v.replace('.', t(',', '.')) + ' s' : rich(v.length > 140 ? v.slice(0, 140) + '…' : v)}</span>);
     if (out.length === 4) break;

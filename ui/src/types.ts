@@ -20,6 +20,6 @@ export interface PastRun { flow: string; at: string; ms: number; state: 'ok' | '
 export interface AiMessage { id: string; system: string; user: string; target: string; external: boolean }
 export interface Hit { chapter: string; slug: string; title: string; in: string }
 export interface AiReply { found: boolean; text: string; places: Hit[] }
-export interface AiAnswer { text: string; variables: FlowVar[]; steps: Step[]; notes: string[]; risky: boolean }
+export interface AiAnswer { text: string; variables: FlowVar[]; steps: Step[]; notes: string[]; risky: boolean; edited?: Flow }
 export interface Preview { type: string; text: string; columns?: string[]; rows?: string[][]; total?: number }
 export interface LogLine { kind: string; step?: string; text?: string; level: string; ms: number; subflow?: string; at: string }

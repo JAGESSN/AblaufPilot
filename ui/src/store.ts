@@ -312,8 +312,14 @@ export function paste(text: string): boolean {
   return true;
 }
 function place(steps: Step[], chosen: string[], elements: UiElement[] = [], variables: FlowVar[] = []) {
-  const items = steps.map(copyOf), { sub } = get(), after = chosen.filter(i => find(stepsOf(get()), i));
-  change(d => ({
+  const items = steps.map(copyOf), { sub } = get();
+  change(d => placed(d, sub, items, chosen, elements, variables));
+  set({ sel: items.map(i => i.id) });
+  open(items.map(i => i.id));
+}
+function placed(d: Doc, sub: string, items: Step[], chosen: string[], elements: UiElement[] = [], variables: FlowVar[] = []): Doc {
+  const after = chosen.filter(i => find(d.flow.subflows.find(x => x.name === sub)?.steps ?? NONE, i));
+  return {
     elements: elements.length ? [...d.elements, ...elements] : d.elements,
     flow: { ...d.flow, variables: variables.length ? [...d.flow.variables, ...variables] : d.flow.variables, subflows: d.flow.subflows.map(x => {
       if (x.name !== sub) return x;
@@ -322,14 +328,30 @@ function place(steps: Step[], chosen: string[], elements: UiElement[] = [], vari
       // Behind a selected case means into it, at its beginning like a new action.
       return { ...x, steps: put(x.steps, loc, items, shapeOf, true) };
     }) },
-  }));
-  set({ sel: items.map(i => i.id) });
-  open(items.map(i => i.id));
+  };
 }
 
-export function insertAnswer(a: AiAnswer) {
-  const known = new Set(get().doc!.flow.variables.map(v => v.name.toLowerCase()));
-  place(a.steps, get().sel, [], a.variables.filter(v => !known.has(v.name.toLowerCase())));
+const unknown = (a: AiAnswer, f: Flow) => { const known = new Set(f.variables.map(v => v.name.toLowerCase())); return a.variables.filter(v => !known.has(v.name.toLowerCase())); };
+export function insertAnswer(a: AiAnswer) { place(a.steps, get().sel, [], unknown(a, get().doc!.flow)); }
+/** The flow as it would be with the proposal, so a further wish can build on it. */
+export function withAnswer(a: AiAnswer): Flow {
+  const d = get().doc ?? { flow: { format: 1, name: 'x', description: '', variables: [], subflows: [{ name: 'Main', steps: [] }] }, elements: [] };
+  return a.edited ?? placed(d, get().doc ? get().sub : 'Main', a.steps.map(copyOf), get().sel, [], unknown(a, d.flow)).flow;
+}
+/** What a change was made for. The name may change meanwhile, the content may not. */
+const prints = new WeakMap<Flow, string>();
+export function printOf(f: Flow) { let p = prints.get(f); if (p === undefined) prints.set(f, p = JSON.stringify([f.variables, f.subflows])); return p; }
+/** Takes over a changed flow as one step to undo. False when the flow is no longer the one the change was made for. */
+export function applyEdit(base: string, next: Flow, sub: string): boolean {
+  const { doc } = get();
+  if (!doc || printOf(doc.flow) !== base) return false;
+  const old = new Map(doc.flow.subflows.flatMap(x => all(x.steps)).map(x => [x.id, x]));
+  change(d => ({ ...d, flow: { ...d.flow, variables: next.variables, subflows: next.subflows } }));
+  set({ sub: next.subflows.some(x => x.name === sub) ? sub : 'Main' });
+  const mine = stepsOf(get()), ids = all(mine).filter(x => { const o = old.get(x.id); return !o || JSON.stringify([o.params, o.outputs, o.disabled, o.onError]) !== JSON.stringify([x.params, x.outputs, x.disabled, x.onError]); }).map(x => x.id);
+  set({ sel: ids });
+  open(ids);
+  return true;
 }
 
 // ---- picking and recording: the window steps aside until the user is done

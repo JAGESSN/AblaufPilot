@@ -1,6 +1,6 @@
 # Assistent
 
-Der Assistent beantwortet Fragen zum Programm und baut Flows aus einer Beschreibung. Du öffnest ihn auf jeder Seite links unten mit **Assistent** oder mit `Strg+I`. Im Designer sitzt er rechts hinter dem Funkeln-Symbol.
+Der Assistent beantwortet Fragen zum Programm, baut Flows aus einer Beschreibung und ändert vorhandene. Du öffnest ihn auf jeder Seite links unten mit **Assistent** oder mit `Strg+I`. Im Designer sitzt er rechts hinter dem Funkeln-Symbol.
 
 Die KI darin ist ab Werk aus und lässt sich ganz auf deinem PC betreiben. Ohne sie zeigt dir dasselbe Feld die passenden Stellen im Handbuch.
 
@@ -14,8 +14,8 @@ So verlässt nichts deinen Rechner:
 
 | Modell | Größe | Passt zu |
 | --- | --- | --- |
-| `gemma4:e2b` | 4,6 GB | kleineren Grafikkarten |
-| `gemma4:e4b` | 6,6 GB | stärkeren Grafikkarten, genauer |
+| `gemma4:e4b` | 6,6 GB | Grafikkarten ab 6 GB, empfohlen |
+| `gemma4:e2b` | 4,6 GB | kleineren Grafikkarten. Gut für Fragen, für Flows meist zu schwach |
 
 ## Mit Claude
 
@@ -33,7 +33,7 @@ Er antwortet nur aus diesem Handbuch. Unter der Antwort steht die Stelle, ein Kl
 
 Passt eine [Führung](01-erste-schritte.md#führungen) zu deiner Frage, steht darunter **Zeig es mir**. Sie führt dich Schritt für Schritt durchs Programm, auch wenn die KI aus ist.
 
-Unten im Feld siehst du, ob er deinen Text als **Frage** oder als **Flow bauen** versteht. Ein Klick darauf stellt es um. Das Gespräch endet, wenn du AblaufPilot beendest.
+Unten im Feld siehst du, ob er deinen Text als **Frage**, als **Flow bauen** oder als **Flow ändern** versteht. Ein Klick darauf stellt es um. Das Gespräch endet, wenn du AblaufPilot beendest.
 
 ## Einen Flow beschreiben
 
@@ -52,6 +52,28 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 **Einfügen** setzt die Schritte in den Flow. Ist keiner offen, legt der Assistent einen neuen an. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
 
+Nennst du eine CSV-Datei auf deinem PC, liest AblaufPilot für lokale Modelle ihre erste Zeile. So kennt der Assistent die Spalten. An Claude geht diese Zeile nicht.
+
+## Einen Flow ändern
+
+Öffne den Flow und schreib, was anders werden soll:
+
+```
+Kopiere nur Dateien, die größer als 1 MB sind.
+Zeig am Ende an, wie viele es waren.
+Lösche Schritt 4.
+```
+
+Schreib einen Wunsch nach dem anderen. Der Assistent zeigt dir zuerst, was sich ändert: Neues mit einem Plus, Entferntes durchgestrichen, bei geänderten Werten alt und neu. Erst **Übernehmen** ändert den Flow, und `Strg+Z` nimmt es zurück.
+
+- Schritte nennst du am sichersten mit ihrer Nummer. „Dieser Schritt“ meint den markierten.
+- Einen Vorschlag, den du noch nicht übernommen hast, kannst du mit dem nächsten Wunsch weiter ändern.
+- Hast du den Flow inzwischen selbst geändert, passt der Vorschlag nicht mehr. Dann steht dort **Noch einmal fragen**.
+- Nach einem Abbruch genügt „Behebe den Fehler“. Der Assistent bekommt die Meldung dazu.
+- Er ändert immer den Teil des Flows, den du gerade siehst.
+
+Den Inhalt von Passwortfeldern bekommt der Assistent nicht zu sehen. Schreib Passwörter deshalb nicht in andere Felder, etwa in den Text einer Eingabe, sondern nimm dafür Zugangsdaten.
+
 ## Wie gut ist er?
 
 **Fragen:** Gemessen mit 60 Fragen auf einem Laptop mit 6 GB Grafikspeicher, 13 davon ohne Antwort im Handbuch. „Richtig“ heißt: Er nennt die richtige Stelle. Den Wortlaut jeder Antwort haben wir nicht bewertet. An diesen Fragen haben wir Suche und Handbuch verbessert, neue Fragen treffen also etwas seltener: Bei 14 Fragen, die beim ersten Durchgang neu waren, lagen die Modelle 11- und 12-mal richtig.
@@ -63,14 +85,16 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Antwort mit der richtigen Stelle kann ungenau sein. Wenn es darauf ankommt, lies dort nach.
 
-**Flows:** Gemessen mit 46 Aufgaben auf einem Laptop mit 6 GB Grafikspeicher. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen. Ob auch jeder Wert darin stimmt, wurde nicht gemessen. 30 der Aufgaben kannten wir beim Entwickeln, 16 waren neu.
+**Neue Flows:** Gemessen auf demselben Laptop, `gemma4:e4b` mit 58 Aufgaben, `gemma4:e2b` früher mit 54 davon. „Richtig“ heißt: gültiger Flow mit den erwarteten Aktionen und ohne erfundene. Ob auch jeder Wert darin stimmt, wurde nicht gemessen. An diesen Aufgaben haben wir den Assistenten verbessert, neue Wünsche gelingen also etwas seltener.
 
 | Modell | Gültig | Richtig | Dauer meist |
 | --- | --- | --- | --- |
-| `gemma4:e2b` | 44 von 46 | 37 bis 40 von 46 | 3 Sekunden |
-| `gemma4:e4b` | 46 von 46 | 44 bis 45 von 46 | 6 Sekunden |
+| `gemma4:e4b` | 58 von 58 | 57 von 58 | 4 Sekunden |
+| `gemma4:e2b` | 49 von 54 | 43 von 54 | 2 Sekunden |
 
-Einzelne Wünsche dauerten bis zu 25 Sekunden. Mit dem kleineren Modell geht also bis zu jeder fünfte Wunsch daneben. Lies den Vorschlag, bevor du ihn startest, und teil große Aufgaben in mehrere Wünsche.
+**Änderungen:** `gemma4:e4b` setzte 64 von 68 Änderungen richtig um, meist in 3 Sekunden. Auch daran haben wir ihn verbessert. Von zehn Wünschen, die beim ersten Durchgang neu waren, gelangen 7. `gemma4:e2b` schaffte 37 von 58, damit lohnt sich das Ändern kaum.
+
+Lies den Vorschlag also, bevor du ihn übernimmst, und probier den Flow zuerst mit unwichtigen Dateien aus. Teil große Aufgaben in mehrere Wünsche.
 
 ## In kleinen Schritten arbeiten
 

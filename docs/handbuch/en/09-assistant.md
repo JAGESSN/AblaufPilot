@@ -1,6 +1,6 @@
 # Assistant
 
-The assistant answers questions about the program and builds flows from a description. You open it on any page with **Assistant** at the bottom left or with `Ctrl+I`. In the designer it is on the right, behind the sparkle icon.
+The assistant answers questions about the program, builds flows from a description and changes existing ones. You open it on any page with **Assistant** at the bottom left or with `Ctrl+I`. In the designer it is on the right, behind the sparkle icon.
 
 The AI in it is off by default and can run entirely on your PC. Without it, the same field shows you the matching places in the manual.
 
@@ -14,8 +14,8 @@ This way nothing leaves your computer:
 
 | Model | Size | Fits |
 | --- | --- | --- |
-| `gemma4:e2b` | 4.6 GB | smaller graphics cards |
-| `gemma4:e4b` | 6.6 GB | stronger graphics cards, more accurate |
+| `gemma4:e4b` | 6.6 GB | graphics cards with 6 GB or more, recommended |
+| `gemma4:e2b` | 4.6 GB | smaller graphics cards. Good for questions, mostly too weak for flows |
 
 ## With Claude
 
@@ -33,7 +33,7 @@ It only answers from this manual. The place is shown below the answer, and a cli
 
 If a [tour](01-first-steps.md#tours) fits your question, **Show me** appears below it. It leads you through the program step by step, even when the AI is off.
 
-At the bottom of the field you see whether it takes your text as a **Question** or as **Build a flow**. A click changes it. The conversation ends when you quit AblaufPilot.
+At the bottom of the field you see whether it takes your text as a **Question**, as **Build a flow** or as **Change flow**. A click changes it. The conversation ends when you quit AblaufPilot.
 
 ## Describing a flow
 
@@ -52,6 +52,28 @@ The assistant splits the request, builds the steps and checks them. Then you see
 
 **Insert** puts the steps into the flow. If none is open, the assistant creates a new one. `Ctrl+Z` takes them back. The assistant never starts anything by itself. It only lets local models overwrite existing files or delete for good if your request says so.
 
+If you name a CSV file on your PC, AblaufPilot reads its first line for local models. That way the assistant knows the columns. This line is not sent to Claude.
+
+## Changing a flow
+
+Open the flow and write what should be different:
+
+```
+Only copy files that are larger than 1 MB.
+At the end, show how many there were.
+Delete step 4.
+```
+
+Write one request after the other. The assistant first shows you what changes: new steps with a plus, removed ones crossed out, and for changed values the old and the new one. Only **Apply** changes the flow, and `Ctrl+Z` takes it back.
+
+- The safest way to name a step is its number. "This step" means the selected one.
+- You can keep changing a proposal that you have not applied yet with your next request.
+- If you have changed the flow yourself in the meantime, the proposal no longer fits. Then you see **Ask again**.
+- After a failed run, "Fix the error" is enough. The assistant receives the message with it.
+- It always changes the part of the flow that you are looking at.
+
+The assistant does not get to see what is in password fields. So do not write passwords into other fields, like the text to type, but use credentials for them.
+
 ## How good is it?
 
 **Questions:** Measured with 60 questions on a laptop with 6 GB of graphics memory, 13 of them without an answer in the manual. "Right" means: it names the right place. We did not rate the wording of every answer. We improved the search and the manual with these questions, so new ones hit a little less often: of 14 questions that were new at their first run, the models got 11 and 12 right.
@@ -63,14 +85,16 @@ The assistant splits the request, builds the steps and checks them. Then you see
 
 The first question takes longer because Ollama has to load the model. Even an answer with the right place can be inaccurate. When it matters, read it there.
 
-**Flows:** Measured with 46 tasks on a laptop with 6 GB of graphics memory. "Right" means: a valid flow with the expected actions. Whether every value is right as well was not measured. We knew 30 of the tasks during development, 16 were new.
+**New flows:** Measured on the same laptop, `gemma4:e4b` with 58 tasks, `gemma4:e2b` earlier with 54 of them. "Right" means: a valid flow with the expected actions and no invented ones. Whether every value is right as well was not measured. We improved the assistant with these tasks, so new requests succeed a little less often.
 
 | Model | Valid | Right | Usual time |
 | --- | --- | --- | --- |
-| `gemma4:e2b` | 44 of 46 | 37 to 40 of 46 | 3 seconds |
-| `gemma4:e4b` | 46 of 46 | 44 to 45 of 46 | 6 seconds |
+| `gemma4:e4b` | 58 of 58 | 57 of 58 | 4 seconds |
+| `gemma4:e2b` | 49 of 54 | 43 of 54 | 2 seconds |
 
-Single requests took up to 25 seconds. So with the smaller model, up to one request in five goes wrong. Read the proposal before you run it, and split big tasks into several requests.
+**Changes:** `gemma4:e4b` got 64 of 68 changes right, usually in 3 seconds. We improved it with these as well. Of ten requests that were new at their first run, 7 succeeded. `gemma4:e2b` managed 37 of 58, so changing flows with it is hardly worth it.
+
+So read the proposal before you apply it, and try the flow with unimportant files first. Split big tasks into several requests.
 
 ## Work in small steps
 

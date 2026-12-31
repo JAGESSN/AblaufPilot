@@ -19,3 +19,7 @@ test('polite wishes are still wishes', () => {
   expect(kindOf('Zeig mir, wie ich einen Auslöser anlege')).toBe('ask');
   expect(kindOf('Und in Englisch?')).toBe('ask');
 });
+test('conditions and "how many" are work, a polite question stays a question', () => {
+  for (const w of ['Do not copy hidden files', 'Do step 4 before step 2', 'When the file does not exist, show a message', 'Show me how many files there were at the end', 'Ist die Datei größer als 1 MB, überspring sie', 'Zeig mir, wie viele Dateien es waren', 'Sag mir Bescheid, wenn der Flow fertig ist']) expect(kindOf(w), w).toBe('build');
+  for (const q of ['Kannst du mir erklären, was eine Variable ist?', 'Can you tell me how to create a schedule?', 'Wie stoppe ich einen Flow? Wenn ich Esc drücke, passiert nichts.']) expect(kindOf(q), q).toBe('ask');
+});
