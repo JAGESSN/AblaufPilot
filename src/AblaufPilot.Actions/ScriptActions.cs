@@ -178,26 +178,65 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     /// <summary>Puts the non-ASCII parts into variables of the session and returns the command that uses them. cmd replaces them before it looks at the command.</summary>
     string Store(string text)
     {
-        var parts = new List<StringBuilder>(); var names = new List<string>();
+        var parts = new List<StringBuilder>(); var names = new List<string>(); var set = 0;
+        var prompt = Prompt(); var shown = 0; var sent = new List<string>();
+        // In pieces of 900 bytes, because "set /p" reads 1023.
         string Keep(string s)
         {
-            if (parts.Count == 0 || Encoding.UTF8.GetByteCount(parts[^1] + s) > 900) parts.Add(new("x")); // "set /p" reads 1023 bytes
-            parts[^1].Append(s); return $"%APTEXT{parts.Count - 1}:~{parts[^1].Length - s.Length},{s.Length}%";
+            var res = "";
+            for (int i = 0, n; i < s.Length; i += n)
+            {
+                if (parts.Count == set || Encoding.UTF8.GetByteCount(parts[^1].ToString()) > 890) parts.Add(new("x"));
+                var room = 900 - Encoding.UTF8.GetByteCount(parts[^1].ToString());
+                for (n = 0; i + n < s.Length;) { var r = Rune.GetRuneAt(s, i + n); if ((room -= r.Utf8SequenceLength) < 0) break; n += r.Utf16SequenceLength; }
+                parts[^1].Append(s, i, n); res += $"%APTEXT{parts.Count - 1}:~{parts[^1].Length - n},{n}%";
+            }
+            return res;
         }
-        // %Größe%: the name of a variable cannot come out of another one, but "call" reads a line twice.
-        var cmd = VarName().Replace(text, m => { names.Add(Keep(m.Value)); return $"%APVAR{names.Count - 1}%"; });
-        cmd = Special().Replace(cmd, m => Keep(m.Value));
-        var prompt = Prompt(); var shown = 0; var sent = new List<string>();
+        bool Run(string s) { Send(s + "\n"); sent.Add(s); shown++; return Ask(true, 10_000) == Who.Cmd; }
+        bool SetParts()
+        {
+            for (; set < parts.Count; set++)
+            {
+                Send($"set /p APTEXT{set}=\n"); sent.Add($"set /p APTEXT{set}=");
+                if (!Until(() => _done || Native.Wanted(_in.SafePipeHandle) > 1, 10_000) || !Run(parts[set] + "x")) return false;
+            }
+            return true;
+        }
+        bool IsVariable(string s)
+        {
+            if (!Variable().IsMatch(s)) return false;
+            var name = Punctuation().Replace(s.Split(':')[0], "^$&"); int before; lock (_buf) before = _aside!.Length;
+            if (!Ascii(name)) { name = Keep(name); if (!SetParts()) return false; }
+            if (!Run($"if defined {name} echo APYES")) return false;
+            lock (_buf) return _aside.ToString(before, _aside.Length - before).Replace("echo APYES", "").Contains("APYES");
+        }
+        // cmd pairs percent signs from left to right. One closes the name before it if that is a variable, otherwise it stays and begins the next name.
+        string Line(string s)
+        {
+            var part = s.Split('%'); var isVar = new bool[part.Length];
+            for (var i = 1; i < part.Length - 1; i++) isVar[i] = !Ascii(part[i]) && IsVariable(part[i]);
+            var last = Array.LastIndexOf(isVar, true);
+            for (var i = 1; i <= last; i++) if (isVar[i] |= i < last && Ascii(part[i]) && IsVariable(part[i])) isVar[++i] = false;
+            var res = new StringBuilder();
+            for (var i = 0; i < part.Length; i++)
+            {
+                if (i > 0) res.Append('%');
+                if (Ascii(part[i])) res.Append(part[i]);
+                else if (!isVar[i]) res.Append(Keep(part[i]));
+                else { names.Add(Keep($"%{part[i]}%")); res.Append($"APVAR{names.Count - 1}:~1"); }
+            }
+            return res.ToString();
+        }
         lock (_buf) _aside = new();
         try
         {
-            bool Run(string s) { Send(s + "\n"); sent.Add(s); shown++; return Ask(true, 10_000) == Who.Cmd; }
-            for (var i = 0; i < parts.Count; i++)
-            {
-                Send($"set /p APTEXT{i}=\n"); sent.Add($"set /p APTEXT{i}=");
-                if (!Until(() => _done || Native.Wanted(_in.SafePipeHandle) > 1, 10_000) || !Run(parts[i] + "x")) return text;
-            }
-            for (var i = 0; i < names.Count; i++) if (!Run($"call set \"APVAR{i}={names[i]}\"")) return text;
+            var cmd = string.Join('\n', text.Split('\n').Select(Line));
+            if (!SetParts()) return text;
+            // The name of a variable cannot come out of another one, but "call" reads a line twice. It resets the error code.
+            if (names.Count > 0 && !Run("set APCODE=%errorlevel%")) return text;
+            for (var i = 0; i < names.Count; i++) if (!Run($"call set \"APVAR{i}=x{names[i]}\"")) return text;
+            if (names.Count > 0 && !Run("if not %APCODE%==0 cmd /c exit %APCODE%")) return text;
             return cmd;
         }
         finally
@@ -205,7 +244,7 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
             lock (_buf)
             {
                 var t = _aside!.ToString(); _aside = null;
-                foreach (var x in sent) t = t.Replace(x + "\r\n", ""); // a cmd started inside the session echoes its commands
+                foreach (var x in sent.Append("APYES")) t = t.Replace(x + "\r\n", ""); // a cmd started inside the session echoes its commands
                 if (prompt is not null) for (var again = "\r\n" + prompt; shown > 0 && t.IndexOf(again, StringComparison.Ordinal) is >= 0 and var i; shown--) t = t.Remove(i, again.Length);
                 Add(t);
             }
@@ -224,8 +263,8 @@ public sealed partial class CmdRef : IProps, IAsyncDisposable
     [GeneratedRegex(@"^\s*@?\(|\b(do|else|if)\b.*\(", RegexOptions.IgnoreCase)] private static partial Regex Block();
     [GeneratedRegex(@"\becho\s+off\b|^\s*@?prompt\b", RegexOptions.IgnoreCase)] private static partial Regex NoPrompt();
     [GeneratedRegex(@"\becho\s+on\b", RegexOptions.IgnoreCase)] private static partial Regex PromptBack();
-    [GeneratedRegex(@"%[^%\s""&|<>^()]*[^\x00-\x7F][^%\s""&|<>^()]*%")] private static partial Regex VarName();
-    [GeneratedRegex(@"(?:\p{Cs}\p{Cs}|[^\x00-\x7F])(?:[A-Za-z0-9_ .,-]{0,10}(?:\p{Cs}\p{Cs}|[^\x00-\x7F])){0,40}")] private static partial Regex Special();
+    [GeneratedRegex(@"^[^\s""&|<>^:]+(:(~\s*-?\d*\s*(,\s*-?\d*\s*)?|[^""&|<>^=]+=[^""&|<>^]*))?$")] private static partial Regex Variable();
+    [GeneratedRegex(@"[!-/:-@\[-`{-~]")] private static partial Regex Punctuation();
 }
 
 static class ScriptActions
