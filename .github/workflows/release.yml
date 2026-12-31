@@ -1,0 +1,52 @@
+# Veroeffentlicht eine Version, sobald main sie bekommt und docs/releases/v<VERSION>.md existiert.
+# Ohne diese Datei passiert nichts. Getestet wird vorher: tools/commit.ps1 und build.yml.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        shell: pwsh
+        run: |
+          $tag = "v$((Get-Content VERSION).Trim())"
+          $go = Test-Path "docs/releases/$tag.md"
+          if ($go -and (git ls-remote --tags origin "refs/tags/$tag")) { Write-Host "$tag gibt es schon."; $go = $false }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "go=$($go.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@v7
+        if: steps.check.outputs.go == 'true'
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v6
+        if: steps.check.outputs.go == 'true'
+        with:
+          dotnet-version: 10.0.x
+      - if: steps.check.outputs.go == 'true'
+        shell: pwsh
+        run: ./tools/build-portable.ps1 -SkipTests
+      - if: steps.check.outputs.go == 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          $out = 'artifacts/portable'
+          $hash = ((Get-Content "$out/AblaufPilot.exe.sha256") -split ' ')[0]
+          $code = '`'
+          $notes = (Get-Content "docs/releases/$env:TAG.md" -Raw) + "`n**SHA-256** von ${code}AblaufPilot.exe${code}: $code$hash$code`n"
+          [IO.File]::WriteAllText("$PWD/notes.md", $notes)
+          gh release create $env:TAG "$out/AblaufPilot.exe" "$out/AblaufPilot.exe.sha256" LICENSE THIRD-PARTY-NOTICES.txt --target $env:GITHUB_SHA --title "AblaufPilot $($env:TAG.TrimStart('v'))" --notes-file notes.md --latest
+          if ($LASTEXITCODE) { throw 'Das Release ist nicht entstanden.' }

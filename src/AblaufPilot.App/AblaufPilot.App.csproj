@@ -31,6 +31,7 @@
     <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="Cronos" Version="0.13.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <None Include="../../LICENSE" Link="lizenzen/AblaufPilot-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.txt" Link="lizenzen/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../docs/handbuch/de/*.md" Exclude="../../docs/handbuch/de/aktionen.md" LogicalName="handbuch/de/%(Filename).md" />
     <EmbeddedResource Include="../../docs/handbuch/en/*.md" Exclude="../../docs/handbuch/en/aktionen.md" LogicalName="handbuch/en/%(Filename).md" />

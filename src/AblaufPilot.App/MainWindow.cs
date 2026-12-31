@@ -132,13 +132,15 @@ public sealed class MainWindow : Window
     {
         try
         {
-            var o = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = Environment.GetEnvironmentVariable("ABLAUFPILOT_DEBUG_PORT") is { Length: > 0 } p && int.TryParse(p, out var n) ? "--remote-debugging-port=" + n : "" };
+            // Crash data of the web view stays on this PC.
+            var o = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true, AdditionalBrowserArguments = Environment.GetEnvironmentVariable("ABLAUFPILOT_DEBUG_PORT") is { Length: > 0 } p && int.TryParse(p, out var n) ? "--remote-debugging-port=" + n : "" };
             await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Paths.In("webview"), o));
         }
         catch (WebView2RuntimeNotFoundException) { MessageBox.Show(L.T("Die Microsoft Edge WebView2-Laufzeit fehlt. Bitte installieren.", "The Microsoft Edge WebView2 runtime is missing. Please install it."), "AblaufPilot"); Close(); return; }
         var w = _web.CoreWebView2;
         w.Settings.AreDefaultContextMenusEnabled = false; w.Settings.IsStatusBarEnabled = false; w.Settings.IsZoomControlEnabled = true;
         w.Settings.AreBrowserAcceleratorKeysEnabled = false; w.Settings.IsPasswordAutosaveEnabled = false; w.Settings.IsGeneralAutofillEnabled = false;
+        w.Settings.IsReputationCheckingRequired = false; // SmartScreen would ask Microsoft about addresses; only our own pages load here
         w.SetVirtualHostNameToFolderMapping("app.ablaufpilot.local", Path.Combine(AppContext.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.Deny);
         // The bridge can start programs, so no other page may ever load in this window.
         w.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin + "/", StringComparison.Ordinal);

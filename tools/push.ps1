@@ -15,7 +15,9 @@ $commits = @(git rev-list --reverse "$remote..HEAD")
 if (-not $commits) { throw 'Es gibt nichts zu pushen.' }
 # Jeder Commit traegt seine eigene Nummer in Nachricht und VERSION.
 foreach ($c in $commits) {
-    $expected = "0.0.$(git rev-list --count $c)"
+    # Bis Commit 351 lief die Reihe 0.0, danach 0.1.
+    $count = [int](git rev-list --count $c)
+    $expected = "0.$([int]($count -gt 351)).$count"
     $subject = git log -1 --format=%s $c
     $found = "$(git show "${c}:VERSION")".Trim()
     if ($found -ne $expected -or -not $subject.StartsWith("v$expected - ")) { throw "Commit '$subject' muesste v$expected sein (VERSION: $found)." }

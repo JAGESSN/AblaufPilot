@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
     <PlaywrightPlatform>win</PlaywrightPlatform>
     <Product>AblaufPilot</Product>
+    <Copyright>Copyright (c) 2026-2027 JAGESSN. MIT License.</Copyright>
     <NeutralLanguage>de</NeutralLanguage>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
   </PropertyGroup>
