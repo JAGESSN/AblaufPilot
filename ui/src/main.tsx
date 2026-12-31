@@ -32,7 +32,9 @@ function keys(e: KeyboardEvent) {
   if (e.key === 'F10') return go(stepOnce);
   if (e.key === 'F9') return go(() => s.sel.forEach(toggleBreak));
   // Undo covers the whole flow, also while typing where the fields only mirror it. Fields with a text of their own undo that.
-  if (typing(e) && !(e.target as HTMLElement).closest('.side.right .form, .pop .form:not(form)')) return;
+  // The empty field of the assistant has nothing of its own to undo.
+  const el = e.target as HTMLElement, blank = el.id === 'ask' && !(el as HTMLTextAreaElement).value;
+  if (typing(e) && !blank && !el.closest('.side.right .form, .pop .form:not(form)')) return;
   if ((e.target as HTMLElement).closest?.('[data-own]')) return;
   if (mod && k === 'z') return go(e.shiftKey ? redo : undo);
   if (mod && k === 'y') return go(redo);
