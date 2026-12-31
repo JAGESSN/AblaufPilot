@@ -442,4 +442,12 @@ public class AssistantRepairTests
     [InlineData("%X%\\neu.txt", "%X%\\neu.txt")]
     public void A_line_break_in_a_text_is_a_line_break(string text, string right) =>
         Assert.Equal(right, Change(Open(S("a", "var.set", "name=X|value=1"), S("b", "flow.log", "text=x")), "Ändere den Text", """{"do":"change","step":2,"params":{"text":TEXT}}""".Replace("TEXT", System.Text.Json.JsonSerializer.Serialize(text))).Steps[1].Params["text"]);
+
+    [Fact]
+    public void Instead_of_the_message_means_its_place()
+    {
+        var o = Open(S("a", "folder.files", @"folder=C:\In"), S("b", "loop.foreach", "list=%Files%", S("c", "file.copy", @"source=%CurrentItem%|target=D:\Out")), S("d", "dialog.message", "text=Kopiert"));
+        string With(string text) => Order(Change(o, @"Remove the message and write a line to C:\d.txt instead", """{"do":"remove","step":4},{"do":"insert","place":"after","step":3,"steps":[{"action":"file.write","params":{"file":"C:\\d.txt","text":"TEXT"}}]}""".Replace("TEXT", text)).Steps);
+        Assert.Equal("a b(c) file.write", With("Done")); Assert.Equal("a b(c file.write)", With("%CurrentItem.Name%"));
+    }
 }
