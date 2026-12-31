@@ -268,4 +268,14 @@ public class AssistantRepairTests
         var o = Open(S("a", "file.readCsv", @"file=C:\k.csv"), S("b", "loop.foreach", "list=%CSVTable%", S("c", "flow.log", "text=x")));
         Assert.Equal(right, Change(o, "Schreib Name und Ort", """{"do":"change","step":3,"params":{"text":"TEXT"}}""".Replace("TEXT", text)).Steps[1].Children![0].Params["text"]);
     }
+
+    [Theory]
+    [InlineData("Wenn C:/a.txt da ist, kopiere C:/a.txt nach D:/Z, sonst nichts", false)]
+    [InlineData("If C:/a.txt exists copy C:/a.txt to D:/Z, otherwise do nothing", false)]
+    [InlineData("Wenn C:/a.txt da ist, kopiere C:/a.txt nach D:/Z, sonst zeig eine Meldung", true)]
+    public void Otherwise_nothing_needs_no_steps(string wish, bool asked)
+    {
+        Assert.Equal(asked, AiFlow.Forgotten(wish, [S("a", "file.if", "file=C:/a.txt", S("b", "file.copy", "source=C:/a.txt|target=D:/Z"))]).Any(w => w.Contains("otherwise")));
+        Assert.Equal(asked, Change(Open(S("b", "file.copy", "source=C:/a.txt|target=D:/Z")), wish, """{"do":"wrap","step":1,"to":1,"with":{"action":"file.if","params":{"file":"C:/a.txt"}}}""").Wrong.Any(w => w.Contains("otherwise")));
+    }
 }

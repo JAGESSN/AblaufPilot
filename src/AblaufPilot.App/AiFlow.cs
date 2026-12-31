@@ -214,7 +214,7 @@ public static partial class AiFlow
         if (all.Any(s => s.Action is "excel.write" or "excel.append" or "excel.format" or "excel.sort" or "excel.fill") && all.All(s => s.Action != "excel.save" && !(s.Action == "excel.close" && s.Params.GetValueOrDefault("save") == "true"))) yield return "The Excel file is changed but never saved. excel.save belongs after the changes.";
         if (all.Any(s => s.Action == "var.set" && Regex.IsMatch(s.Params.GetValueOrDefault("value") ?? "", @"(yyyy|\bdd|MM)[-./_]")))
             yield return "A date pattern like yyyy-MM-dd in var.set stays plain text. The date as text: Only text.fromDate creates it, with the pattern in format.";
-        if (Regex.IsMatch(wish, @"\b(sonst|ansonsten|andernfalls|otherwise|else)\b", RegexOptions.IgnoreCase) && all.All(s => Host.Actions.Find(s.Action)!.Shape != Shape.Else))
+        if (Otherwise.IsMatch(wish) && all.All(s => Host.Actions.Find(s.Action)!.Shape != Shape.Else))
             yield return "The request says what to do otherwise, but no condition has \"else\".";
     }
 
@@ -229,6 +229,8 @@ public static partial class AiFlow
         "\\b(wenn|falls|if|jede\\w*|alle|each|every|all|sonst|dann|then|danach|afterwards|außer|nur|only)\\b"];
     static readonly Regex Skips = new(@"skip|überspring|\b(auslassen|lass\w* .* aus|außer|except)\b", RegexOptions.IgnoreCase);
     static readonly Regex Drops = new(@"\b(lass\w*\b.*\b(weg|aus)|weglassen|auslassen|ignorier\w*|überspring\w*|leave out|leave\b.*\bout|ignore|skip)\b", RegexOptions.IgnoreCase);
+    /// <summary>"Otherwise do nothing" is what happens anyway.</summary>
+    static readonly Regex Otherwise = new(@"\b(sonst|ansonsten|andernfalls|otherwise|(?<!(some|any|every|no)(thing|one|body) )else)\b(?!\W+(\w+\W+){0,3}?(nichts|nix|nothing)\b)", RegexOptions.IgnoreCase);
     static readonly Regex AtEnd = new(@"\b(am (ende|schluss)|zum schluss|(letzte\w*|last) (zeile|line)|abschließend|at the end|finally|in the end)\b(?! (jede|von jede|of each|of every|de[rs] (datei|liste|tabelle|zeile|text|dokument)|einer datei|of (the|a) (file|list|table|line|text|document)))", RegexOptions.IgnoreCase);
 
     /// <summary>

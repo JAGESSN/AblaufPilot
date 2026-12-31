@@ -437,7 +437,7 @@ public static partial class AiFlow
         }
         var same = JsonSerializer.Serialize(flow, Paths.Json) == JsonSerializer.Serialize(open.Flow, Paths.Json);
         if (same && wrong.Count == 0) { wrong.Add("Nothing in the flow has changed."); wrong.AddRange(still); wrong.Add("Name at least one change that does what the user wants."); notes.Add(L.T("Daran würde sich im Flow nichts ändern.", "This would not change anything in the flow.")); }
-        if (Regex.IsMatch(wish, @"\b(sonst|ansonsten|andernfalls|otherwise|else)\b", RegexOptions.IgnoreCase) && !same && All(sub.Steps).Any(s => ShapeOf(s) == Shape.If) && All(sub.Steps).Concat(was).All(s => ShapeOf(s) != Shape.Else))
+        if (Otherwise.IsMatch(wish) && !same && All(sub.Steps).Any(s => ShapeOf(s) == Shape.If) && All(sub.Steps).Concat(was).All(s => ShapeOf(s) != Shape.Else))
             wrong.Add("What happens otherwise belongs into the condition: insert it with place \"else\" and the number of the condition.");
         var values = string.Join("\n", open.Flow.Subflows.Concat(flow.Subflows).SelectMany(x => All(x.Steps)).SelectMany(x => x.Params.Values));
         foreach (Match m in Paths_.Matches(wish)) if (Tidy(m.Value) is var v && !Mentions(values, v)) wrong.Add("The request mentions " + v + ", but no step uses it.");
