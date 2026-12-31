@@ -519,4 +519,17 @@ public sealed class DateiFixTests : IDisposable
         await _l.Ok(S("var.set", "name=T", "value=%{^['a','b'],[1,'x'],[2,'y'],[3,'z']}%"), S("excel.open", "mode=new"), S("excel.write", "value=%[T[0], T[2]]%", "header=true"), S("excel.append", "value=%[T[1], T[2]]%"), S("excel.append", "value=%[[8,'l'],[9,'m']]%"), S("excel.write", "value=%[['p','q'],['r','s']]%", "cell=D1", "header=true"), S("excel.read", "range=A1:B7"), S("excel.read", "range=D1:E2").To("ExcelData", "L"));
         Assert.Equal("[[\"a\",\"b\"],[1,\"x\"],[3,\"z\"],[2,\"y\"],[3,\"z\"],[8,\"l\"],[9,\"m\"]]", Cells()); Assert.Equal("[[\"p\",\"q\"],[\"r\",\"s\"]]", Cells("L"));
     }
+    [Theory] [InlineData(true)] [InlineData(false)] public async Task Excel_filters_tables_and_dates(bool table)
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); s.Cell("B1").Value = "Tag"; s.Cell("C1").Value = "Menge"; for (var i = 2; i < 6; i++) { s.Cell(i, 2).Value = new DateTime(2026, 1, i); s.Cell(i, 3).Value = i; }
+            s.Range("C2:C5").Style.NumberFormat.Format = "0.00"; if (table) s.Range("B1:C5").CreateTable("Lager"); b.SaveAs(_l.At("a.xlsx"));
+        }
+        string Shown(string f) { using var b = new XLWorkbook(_l.At(f)); return string.Join(",", b.Worksheet(1).Rows(2, 5).Where(r => !r.IsHidden).Select(r => r.RowNumber())); }
+        foreach (var (column, op, value, want) in new[] { (1, "gt", "2026-01-03", "4,5"), (1, "lt", "03.01.2026", "2"), (1, "eq", "2026-01-03", "3"), (1, "ne", "2026-01-03", "2,4,5"), (2, "gt", "3", "4,5"), (2, "eq", "3", "3"), (2, "ne", "3", "2,4,5") })
+        {
+            await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "column=" + column, "op=" + op, "value=" + value), S("excel.save", "file=f.xlsx"), S("excel.clearFilter"), S("excel.save", "file=g.xlsx")); Assert.Equal((column, op, want, "2,3,4,5"), (column, op, Shown("f.xlsx"), Shown("g.xlsx")));
+        }
+    }
 }

@@ -196,6 +196,11 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
             foreach (var (x, c) in old.Where(o => insert || o.At < d.X1 || o.At > d.X2)) { var n = Slide(x, x, d.X1, d.X2, insert, XLHelper.MaxColumnNumber).Item1 - a + 1; c.GetType().GetField("_column", hidden)?.SetValue(c, n); all[n] = c; }
         };
     }
+    /// <summary>What stays behind after clearing the filter of a table would make saving fail.</summary>
+    public static void Unfilter(IXLTable t)
+    {
+        t.AutoFilter.Clear(); (t.AutoFilter.GetType().GetField("_columns", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(t.AutoFilter) as System.Collections.IDictionary)?.Clear();
+    }
     /// <summary>ClosedXML numbers new table columns by their position, even when another column already has that name.</summary>
     static void NameColumns(IXLWorksheet s)
     {
@@ -730,19 +735,25 @@ static class ExcelActions
         g.Add("filter", "Zellen in Excel filtern", "Filter cells").E().RangeOption(req: false).Num("column", "Spalte Nr. im Bereich", "Column no. in range", "1").Enum("op", "Vergleich", "Operator", "eq|ist gleich|equals", "ne|ist nicht gleich|does not equal", "gt|ist größer als|is greater than", "lt|ist kleiner als|is less than", "contains|enthält|contains", "starts|beginnt mit|starts with").Text("value", "Wert", "Value", true).Do(c =>
         {
             X(c).Need(Data(c).Column(c.Int("column")).Cells());
-            var f = Rng(c).SetAutoFilter().Column(c.Int("column")); var t = c.Text("value"); var num = Val.TryNum(t, out var n);
+            var rg = Rng(c); var at = rg.RangeAddress.FirstAddress.ColumnNumber + c.Int("column") - 1; int First(IXLTable x) => x.RangeAddress.FirstAddress.ColumnNumber;
+            // A table has its own filter, the one of the sheet cannot lie on it.
+            var own = rg.Worksheet.Tables.FirstOrDefault(x => x.ShowHeaderRow && x.Intersects(rg) && at >= First(x) && at <= x.RangeAddress.LastAddress.ColumnNumber); if (own is not null) { ExcelRef.Unfilter(own); own.ShowAutoFilter = true; }
+            var f = own is not null ? own.AutoFilter.Column(at - First(own) + 1) : rg.SetAutoFilter().Column(c.Int("column")); var t = c.Text("value"); var num = Val.TryNum(t, out var n);
+            var day = Val.Order(c.Value("value")); var date = day.Rank == 2; if (date) (num, n) = (true, new DateTime((long)day.Num).ToOADate()); // dates are numbers in the file
+            // Equal numbers are compared as they are shown, so 3 would not find 3.00.
+            var shown = !date && !num || !date && !Data(c).Column(c.Int("column")).Cells().Any(x => x.CachedValue is { IsUnifiedNumber: true } v && v.GetUnifiedNumber() == n && x.GetFormattedString() != Val.NumText(n));
             switch (c.Text("op"))
             {
                 case "ne": if (num) f.NotEqualTo(n); else f.NotEqualTo(t); break;
-                case "gt": f.GreaterThan(c.Num("value")); break;
-                case "lt": f.LessThan(c.Num("value")); break;
+                case "gt": f.GreaterThan(num ? n : c.Num("value")); break;
+                case "lt": f.LessThan(num ? n : c.Num("value")); break;
                 case "contains": f.Contains(t); break;
                 case "starts": f.BeginsWith(t); break;
-                default: if (num) f.EqualTo(n); else f.EqualTo(t); break;
+                default: if (!shown) f.Between(n, n); else if (num) f.EqualTo(n); else f.EqualTo(t); break;
             }
             X(c).RowsChanged();
         });
-        g.Add("clearFilter", "Filter in Excel aufheben", "Clear filters").E().Do(c => { var s = X(c).Sheet; if (s.AutoFilter.IsEnabled) s.AutoFilter.Clear(); foreach (var row in s.RowsUsed(XLCellsUsedOptions.All)) row.Unhide(); X(c).RowsChanged(); });
+        g.Add("clearFilter", "Filter in Excel aufheben", "Clear filters").E().Do(c => { var s = X(c).Sheet; if (s.AutoFilter.IsEnabled) s.AutoFilter.Clear(); foreach (var t in s.Tables) ExcelRef.Unfilter(t); foreach (var row in s.RowsUsed(XLCellsUsedOptions.All)) row.Unhide(); X(c).RowsChanged(); });
         g.Add("format", "Zellen formatieren", "Format cells").E().RangeOption().Text("fill", "Füllfarbe, z. B. #FFF2CC", "Fill color, e.g. #FFF2CC").Text("color", "Schriftfarbe", "Font color").Bool("bold", "Fett", "Bold").Text("number", "Zahlenformat, z. B. #,##0.00", "Number format, e.g. #,##0.00").Find("farbe color").Do(c =>
         {
             var s = Rng(c).Style;
