@@ -301,4 +301,14 @@ public sealed class KernFixTests : IDisposable
         Step old = S("flow.region", "name=alt").With(S("flow.label", "name=L")), on = S("flow.region", "name=neu").With(S("flow.label", "name=L")); old.Disabled = true;
         Assert.Empty(Validator.Check(Reg, F(old, S("flow.label", "name=L"), S("flow.goto", "label=L")), [])); Assert.NotEmpty(Validator.Check(Reg, F(on, S("flow.label", "name=L")), []));
     }
+    // ---- where it went wrong
+    [Theory] [InlineData(false)] [InlineData(true)] public async Task An_error_in_a_subflow_names_the_step_inside(bool nested)
+    {
+        Step bad = S("flow.throw", "message=x"), call = S("flow.runSubflow", "subflow=T"); var f = F(nested ? S("flow.region", "name=r").With(call) : call); f.Subflows.Add(new() { Name = "T", Steps = [bad] });
+        var r = await _l.Try(f); Assert.Equal(("x", bad.Id), (r.Error, r.ErrorStep));
+    }
+    [Fact] public async Task The_same_message_again_names_the_right_step()
+    {
+        var bad = S("if.if", "left=%Fehlt%", "right=1").With(S("flow.log", "text=a")); var r = await _l.Try(S("flow.log", "text=%Fehlt%").Err("continue"), bad); Assert.Equal(bad.Id, r.ErrorStep);
+    }
 }

@@ -64,6 +64,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     string? _label;
     string? _stopError;
     int _depth;
+    Exception? _reported; // the error LastErrorStep belongs to
     (string Id, string Subflow) _at; // the step that runs now
     CancellationToken _ct;
 
@@ -227,7 +228,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     int FindLabel(List<Step> steps) => steps.FindIndex(x => x.Disabled != true && registry.Find(x.Action)?.Shape == Shape.Label
         && x.Params.GetValueOrDefault("name", "").Equals(_label, StringComparison.OrdinalIgnoreCase));
 
-    FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; return new(msg); }
+    FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; var e = new FlowException(msg); _reported = e; return e; }
 
     async Task Halt(Step s, Subflow sub)
     {
@@ -257,9 +258,9 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             catch (OperationCanceledException) when (_ct.IsCancellationRequested) { throw; }
             catch (Exception e)
             {
-                // A container's error was already reported by the step inside it.
-                var nested = def.Shape is not Shape.Step && s.Children is not null && LastErrorStep is not null && LastErrorStep != s.Id && LastError == Describe(e);
-                if (!nested) { LastError = Describe(e); LastErrorStep = s.Id; }
+                // The error of a block or a subflow was already reported by the step inside it.
+                var nested = (def.Shape is not Shape.Step || s.Action == "flow.runSubflow") && ReferenceEquals(e, _reported);
+                if (!nested) { LastError = Describe(e); LastErrorStep = s.Id; _reported = e; }
                 var p = s.OnError;
                 if (p is not null && attempt < p.Retries)
                 {
