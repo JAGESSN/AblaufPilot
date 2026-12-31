@@ -81,6 +81,12 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(Shown(), W("chcp 65001"), W("echo a漢字😀b"), W("echo ✅ zwei"), W("echo drei"), Read(), W("echo vier"), Wait("vier"), Read().To("CmdOutput", "Danach"), CloseCmd());
         Assert.Contains($"\na漢字{(char)0xFFFD}b\n\n", _l["CmdOutput"]); Assert.Contains("\n✅ zwei\n\n", _l["CmdOutput"]); Assert.Contains("\ndrei\n\n", _l["CmdOutput"]); Assert.StartsWith("echo vier\nvier\n", _l["Danach"]);
     }
+    [Fact] public async Task Cmd_window_uses_UTF_8_like_the_hidden_session()
+    {
+        File.WriteAllText(_l.At("ein.txt"), "Grüße €\r\n");
+        await _l.Ok(Shown(), W("type ein.txt"), Wait("Grüße €"), W("echo Köln €>aus.txt"), W("echo ok"), Wait("ok"), CloseCmd());
+        Assert.Equal("Köln €\r\n", File.ReadAllText(_l.At("aus.txt")));
+    }
     [Fact] public async Task Closing_the_cmd_session_closes_its_window()
     {
         await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());

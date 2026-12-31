@@ -20,7 +20,7 @@ sealed class Terminal : CmdRef
 
     public static async Task<Terminal> Open(string dir, bool small, CancellationToken ct)
     {
-        var host = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "conhost.exe"), $"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /d /k rem") { WorkingDirectory = dir, UseShellExecute = true, WindowStyle = small ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal })!;
+        var host = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "conhost.exe"), $"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /d /k chcp 65001>nul&if not defined PYTHONIOENCODING set PYTHONIOENCODING=utf-8") { WorkingDirectory = dir, UseShellExecute = true, WindowStyle = small ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal })!;
         Process? cmd = null, helper = null;
         try
         {
