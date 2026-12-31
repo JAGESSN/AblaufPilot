@@ -63,6 +63,11 @@ public sealed class SystemFixTests : IDisposable
         Assert.Matches(@"(?s)>Übersicht\n.*Łódź\n", _l["CmdOutput"]);
         var lang = new string('ü', 700) + " " + new string('é', 1500); await _l.Ok(S("cmd.open"), W("echo " + lang), Wait("é"), Read()); Assert.Contains(">" + lang + "\n", _l["CmdOutput"]);
     }
+    [Fact] public async Task Reading_a_cmd_session_ends_even_when_a_program_never_stops()
+    {
+        await _l.Ok(S("cmd.open"), W("for /l %%i in (0,0,1) do @echo Zeile"), S("cmd.read", "session=%CmdSession%", "settle=0.2", "timeout=2")).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Contains("Zeile", _l["CmdOutput"]); Assert.Contains(_l.Events, e => e.Level == "warn");
+    }
     [Fact] public async Task Wait_in_a_cmd_session_only_sees_new_output()
     {
         await _l.Ok(S("cmd.open"), W("echo Fertig"), Wait("Fertig"), Wait("fertig"), Read());

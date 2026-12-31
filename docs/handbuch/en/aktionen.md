@@ -3670,12 +3670,13 @@ Id `cmd.write`
 
 ### Read from CMD session
 
-Reads what the session has printed since the last read.
+Reads what the session has printed since the last read. If a program writes without end, reading stops after the set time with what has arrived so far.
 
 **Settings**
 
 - **Session** (text): default `%CmdSession%`
 - **Wait until silent for (s)** (number): default `0.5`
+- **Timeout (s, 0 = none)** (number): default `300`
 
 **Result**
 

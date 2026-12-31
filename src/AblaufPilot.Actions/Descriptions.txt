@@ -262,7 +262,7 @@ script.js | Führt ein JScript mit dem Windows Script Host aus, nicht im Browser
 script.python | Führt ein Python-Skript aus. Python muss installiert sein. | Runs a Python script. Python must be installed.
 cmd.open | Öffnet eine Eingabeaufforderung, die über mehrere Schritte offen bleibt. | Opens a command prompt that stays open across several steps.
 cmd.write | Schickt einen Befehl an die offene Sitzung. | Sends a command to the open session.
-cmd.read | Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. | Reads what the session has printed since the last read.
+cmd.read | Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. Schreibt ein Programm ununterbrochen, endet das Lesen nach der eingestellten Zeit mit dem, was bis dahin da war. | Reads what the session has printed since the last read. If a program writes without end, reading stops after the set time with what has arrived so far.
 cmd.wait | Wartet, bis die Sitzung einen bestimmten Text ausgibt. Es zählt nur, was seit dem letzten Schreiben kam. | Waits until the session prints a certain text. Only output since the last write counts.
 cmd.close | Beendet die Sitzung. | Ends the session.
 system.run | Startet ein Programm oder öffnet ein Dokument oder eine Adresse mit dem passenden Programm. | Starts a program or opens a document or address with its default program.

@@ -3670,12 +3670,13 @@ Kennung `cmd.write`
 
 ### Aus CMD-Sitzung lesen
 
-Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat.
+Liest, was die Sitzung seit dem letzten Lesen ausgegeben hat. Schreibt ein Programm ununterbrochen, endet das Lesen nach der eingestellten Zeit mit dem, was bis dahin da war.
 
 **Einstellungen**
 
 - **Sitzung** (Text): Standard `%CmdSession%`
 - **Warten, bis so lange nichts mehr kommt (s)** (Zahl): Standard `0.5`
+- **Höchstens (s, 0 = unbegrenzt)** (Zahl): Standard `300`
 
 **Ergebnis**
 

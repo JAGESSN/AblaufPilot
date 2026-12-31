@@ -312,10 +312,18 @@ static class ScriptActions
         });
         ActionDef S(ActionDef a) => a.Text("session", "Sitzung", "Session", true, "%CmdSession%");
         S(g.Add("write", "In CMD-Sitzung schreiben", "Write to CMD session")).Text("command", "Befehl", "Command", true).Bool("enter", "Eingabetaste senden", "Send Enter after command", true).Do(c => c.Handle<CmdRef>("session").Write(c.Text("command") + (c.Bool("enter") ? "\r\n" : "")));
-        S(g.Add("read", "Aus CMD-Sitzung lesen", "Read from CMD session")).Num("settle", "Warten, bis so lange nichts mehr kommt (s)", "Wait until silent for (s)", "0.5").Out("CmdOutput", "Ausgabe", "Output").Do(async c =>
+        S(g.Add("read", "Aus CMD-Sitzung lesen", "Read from CMD session")).Num("settle", "Warten, bis so lange nichts mehr kommt (s)", "Wait until silent for (s)", "0.5").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "300").Out("CmdOutput", "Ausgabe", "Output").Do(async c =>
         {
             var s = c.Handle<CmdRef>("session"); var sb = new StringBuilder();
-            while (true) { await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(c.Num("settle"), 0.05, 60)), c.Ct); var t = s.Read(); if (t.Length == 0) break; sb.Append(t); }
+            var t0 = Stopwatch.GetTimestamp(); var max = c.Num("timeout");
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(c.Num("settle"), 0.05, 60)), c.Ct);
+                var t = s.Read(); if (t.Length == 0) break;
+                sb.Append(t);
+                // A program that writes without end: what is there counts, the rest is for the next read.
+                if (sb.Length >= CmdRef.Max || max > 0 && Stopwatch.GetElapsedTime(t0).TotalSeconds >= max) { c.Log(L.T("Die Sitzung schreibt immer weiter. Gelesen wurde, was bis jetzt da war.", "The session keeps writing. What had arrived so far was read."), "warn"); break; }
+            }
             c.Out("CmdOutput", sb.ToString().ReplaceLineEndings("\n").Trim('\n'));
         });
         S(g.Add("wait", "Auf Text in CMD-Sitzung warten", "Wait for text on CMD session")).Text("text", "Text", "Text", true).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => { var s = c.Handle<CmdRef>("session"); var t = c.Text("text"); return c.WaitFor(() => Task.FromResult(s.Seen(t)), c.Num("timeout"), 100); });
