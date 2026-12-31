@@ -46,8 +46,10 @@ sealed class Take
     {
         lock (_l)
         {
-            if (_steps.LastOrDefault() is not { } s || s.Params.GetValueOrDefault("element") != element || s.Action is not ("ui.click" or "ui.press")) return false;
-            s.Action = "ui.click"; s.Params["kind"] = "double";
+            if (_steps.LastOrDefault() is not { } s || s.Params.GetValueOrDefault("element") != element || s.Action is not ("ui.click" or "ui.press" or "browser.click")) return false;
+            // A web page has reported both clicks by then.
+            if (s.Action != "browser.click") s.Action = "ui.click";
+            else if (_steps.Count > 1 && _steps[^2] is { Action: "browser.click" } two && two.Params.GetValueOrDefault("element") == element) { _steps.RemoveAt(_steps.Count - 1); s = two; } s.Params["kind"] = "double";
             return true;
         }
     }
@@ -211,7 +213,7 @@ static class Recorder
           }
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
           let enter = false; on('keyup', () => enter = false);
-          on('click', ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send('click', e); });
+          for (const n of ['click', 'dblclick']) on(n, ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
           on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: e.selectedOptions[0]?.label ?? '' }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
           on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } });
         })();
@@ -311,6 +313,7 @@ static class Recorder
                     switch (kind)
                     {
                         case "click": take.Add("browser.click", "element", el); break;
+                        case "dblclick": take.Double(el); break;
                         case "fill": take.Add("browser.fill", "element", el, "text", v); break;
                         case "select": take.Add("browser.select", "element", el, "option", v); break;
                         case "check": take.Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;

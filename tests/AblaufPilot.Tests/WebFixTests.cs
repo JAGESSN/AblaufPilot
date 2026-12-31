@@ -144,4 +144,6 @@ public sealed class WebFixTests : IDisposable
         var u = Serve((c, _) => Say(c, c.Request.Url!.AbsolutePath == "/2" ? "<p>zwei</p>" : "<p><a id=weiter href=/2>Weiter</a></p>"));
         for (var i = 0; i < 5; i++) Assert.Equal(["browser.click #weiter "], await Record(u, p => p.ClickAsync("a")));
     }
+    [Fact] public async Task A_double_click_is_recorded_as_one() =>
+        Assert.Equal(["browser.click #b ", "browser.click #a double"], await Record(Page("<button id=a>x</button><button id=b>y</button>"), async p => { await p.ClickAsync("#b"); await p.DblClickAsync("#a"); }));
 }
