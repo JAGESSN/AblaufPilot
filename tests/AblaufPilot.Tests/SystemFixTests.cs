@@ -26,6 +26,43 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("cmd.open"), W("set /p N=Name?"), Wait("Name?"), W("Jö", "enter=false"), W("rg\tX"), W("echo [%%N%%]\necho zwei"), W("cmd /c exit 3"), W("echo Code %%errorlevel%% ä"), W("dir gibtsnicht"), Read());
         Assert.Matches(@"(?s)Name\?.*>\[Jörg\tX\]\n.*>zwei\n.*>Code 3 ä\n", _l["CmdOutput"]);
     }
+    [Fact] public async Task Cmd_session_prompts_get_answers_written_ahead()
+    {
+        Directory.CreateDirectory(_l.At("d")); Directory.CreateDirectory(_l.At("weg")); foreach (var f in new[] { "d/a", "weg/a", "a.txt", "b.txt", "c.txt" }) File.WriteAllText(_l.At(f), f);
+        File.WriteAllText(_l.At("p.bat"), "@pause\r\n@echo danach\r\n");
+        // Yes in the language of this Windows, as the prompts want it.
+        await _l.Ok(S("cmd.open"), W("choice /m Weiter <nul"), Read()); var yes = System.Text.RegularExpressions.Regex.Match(_l["CmdOutput"], @"\[(\w),\w\]").Groups[1].Value;
+        await _l.Ok(S("cmd.open"), W("del d\\*"), W(yes), W("rd /s weg"), W(yes), W("copy a.txt b.txt"), W(yes), W("move c.txt b.txt"), W(yes), W(".\\p.bat"), W("x", "enter=false"), W("echo später ü"), W("choice /m Weiter"), W(yes), W("echo Code %%errorlevel%%"), W("echo ok ü"), Wait("ok ü", "20"), Read());
+        Assert.Contains(">Code 1\n", _l["CmdOutput"]); Assert.Matches(@"danach\n(?s:.*)>später ü\n", _l["CmdOutput"]);
+        Assert.Equal((false, false, "c.txt", false), (File.Exists(_l.At("d/a")), Directory.Exists(_l.At("weg")), File.ReadAllText(_l.At("b.txt")), File.Exists(_l.At("c.txt"))));
+    }
+    static bool Has(string exe) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Any(d => d.Length > 0 && !d.Contains("WindowsApps") && File.Exists(Path.Combine(d, exe)));
+    [Fact] public async Task Cmd_session_drives_interactive_programs()
+    {
+        if (Has("python.exe")) { await _l.Ok(S("cmd.open"), W("python -i"), W("print(6*7)"), W("print('Grüße ' + 'Ελλάδα Łódź 😀')"), Wait("Grüße Ελλάδα Łódź 😀", "20"), W("exit()"), W("echo zurück"), Wait("zurück"), Read()); Assert.Contains("42", _l["CmdOutput"]); }
+        if (Has("node.exe")) { await _l.Ok(S("cmd.open"), W("node -i"), W("'Grüße ' + 'Łódź 😀'"), Wait("'Grüße Łódź 😀'", "20"), W(".exit"), W("echo zurück"), Wait("zurück")); }
+        var bash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Git\bin\bash.exe");
+        if (File.Exists(bash)) await _l.Ok(S("cmd.open"), W($"\"{bash}\""), W("echo Grüße Łódź"), Wait("Grüße Łódź", "20"), W("exit"), W("echo zurück"), Wait("zurück"));
+        await _l.Ok(S("cmd.open"), W("cmd /k"), W("echo Grüße Łódź"), Wait("Grüße Łódź"), W("exit"), W("echo zurück"), Wait("zurück"));
+        await _l.Ok(S("cmd.open"), W("powershell -NoProfile -Command -"), W("[Console]::OutputEncoding.CodePage"), Wait("65001", "20"), W("exit"), W("echo zurück"), Wait("zurück"));
+    }
+    [Fact] public async Task Cmd_session_characters_in_every_place()
+    {
+        const string t = "Größe Ελλάδα Łódź 日本 😀";
+        await _l.Ok(S("cmd.open"), W($"md \"{t}\""), W($"cd \"{t}\""), W("cd"), W("cmd /c exit 3"), W($"echo {t} %%errorlevel%%"), W("set Größe=12^^^^3"), W("set Größe2=G"), W("echo a%%Größe%%b%%Größe2:~0,1%%ü 100%%ü 50%% %%Leer%%"),
+            W("for %%i in (ä ö) do (\nif 1==1 (\necho [%%i]\n)\n)"), W("(echo eins"), W("echo zwölf)"), W("echo é^\nè"), W($"echo \"a & {t}\">\"{t}.txt\""), W($"type {t.Split(' ')[0]}*"), W("echo Ende"), Wait("Ende", "20"), Read());
+        var o = _l["CmdOutput"]; var p = _l.At(t) + ">";
+        // Exactly what cmd shows for these commands, nothing of the way the characters got there.
+        Assert.StartsWith($"{_l.Dir}>\n{_l.Dir}>\n{p}{_l.At(t)}\n\n{p}\n{p}{t} 3\n\n{p}\n{p}\n{p}a12^3bGü 100%ü 50% %Leer%\n\n{p}", o);
+        foreach (var x in new[] { "[ä]\n[ö]\n", "eins\nzwölf\n", "éè\n", $"\"a & {t}\"\n" }) Assert.Contains(x, o);
+        Assert.DoesNotContain("APTEXT", o);
+    }
+    [Fact] public async Task Cmd_session_without_a_prompt_or_during_a_long_command()
+    {
+        await _l.Ok(S("cmd.open"), W("ping -n 3 127.0.0.1>nul"), W("echo Übersicht"), W("@echo off"), W("echo Łódź"), W("set /p N="), W("Jörg"), W("echo [%%N%%] ä"), Wait("[Jörg] ä", "20"), Read());
+        Assert.Matches(@"(?s)>Übersicht\n.*Łódź\n", _l["CmdOutput"]);
+        var lang = new string('ü', 700) + " " + new string('é', 1500); await _l.Ok(S("cmd.open"), W("echo " + lang), Wait("é"), Read()); Assert.Contains(">" + lang + "\n", _l["CmdOutput"]);
+    }
     [Fact] public async Task Wait_in_a_cmd_session_only_sees_new_output()
     {
         await _l.Ok(S("cmd.open"), W("echo Fertig"), Wait("Fertig"), Wait("fertig"), Read());

@@ -71,32 +71,52 @@ public static class Native
         return [.. r, .. off];
     }
     [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public int cb; public nint r1, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public nint r3, stdin, stdout, stderr, attributes; }
-    [DllImport("kernel32.dll")] static extern int CreatePseudoConsole(int size, SafeHandle input, SafeHandle output, uint flags, out nint console);
-    [DllImport("kernel32.dll")] public static extern void ClosePseudoConsole(nint console);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(nint list, uint flags, nint attribute, nint value, nint size, nint r1, nint r2);
     [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(nint list);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessW(string app, char[] line, nint pa, nint ta, bool inherit, uint flags, nint env, string dir, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
     [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public nint process, thread; public int pid, tid; }
     [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
-    /// <summary>Starts a program that reads the keyboard of its own invisible console but writes into a pipe.</summary>
-    public static unsafe (System.Diagnostics.Process Process, nint Console) StartInConsole(string exe, string args, string dir, SafeHandle keys, SafeHandle screen, SafeHandle output)
+    [DllImport("kernel32.dll")] static extern bool SetHandleInformation(SafeHandle h, int mask, int flags);
+    /// <summary>Starts a program without a window on the given pipes. Unlike with Process.Start, our side can keep the other ends to look at them.</summary>
+    public static unsafe System.Diagnostics.Process StartPiped(string exe, string args, string dir, SafeHandle input, SafeHandle output)
     {
-        Marshal.ThrowExceptionForHR(CreatePseudoConsole(120 | 30 << 16, keys, screen, 0, out var con));
-        nint size = 0, handle = output.DangerousGetHandle(), list = 0;
+        nint size = 0, list = 0; var pipes = stackalloc nint[] { input.DangerousGetHandle(), output.DangerousGetHandle() };
         var ready = false;
         try
         {
-            InitializeProcThreadAttributeList(0, 2, 0, ref size);
+            InitializeProcThreadAttributeList(0, 1, 0, ref size);
             list = Marshal.AllocHGlobal(size);
-            // The pipe is the only handle the program inherits. An empty input makes Windows put the console there.
-            if (!(ready = InitializeProcThreadAttributeList(list, 2, 0, ref size)) || !UpdateProcThreadAttribute(list, 0, 0x20016, con, nint.Size, 0, 0) || !UpdateProcThreadAttribute(list, 0, 0x20002, (nint)(&handle), nint.Size, 0, 0)) throw new System.ComponentModel.Win32Exception();
-            var si = new STARTUPINFOEX { cb = sizeof(STARTUPINFOEX), flags = 0x100, stdout = handle, stderr = handle, attributes = list };
-            if (!CreateProcessW(exe, $"\"{exe}\" {args}\0".ToCharArray(), 0, 0, true, 0x80000, 0, dir, ref si, out var pi)) throw new System.ComponentModel.Win32Exception();
-            try { return (System.Diagnostics.Process.GetProcessById(pi.pid), con); } finally { CloseHandle(pi.process); CloseHandle(pi.thread); }
+            // The program inherits these two handles and no others.
+            if (!(ready = InitializeProcThreadAttributeList(list, 1, 0, ref size)) || !UpdateProcThreadAttribute(list, 0, 0x20002, (nint)pipes, 2 * nint.Size, 0, 0)) throw new System.ComponentModel.Win32Exception();
+            var si = new STARTUPINFOEX { cb = sizeof(STARTUPINFOEX), flags = 0x100, stdin = pipes[0], stdout = pipes[1], stderr = pipes[1], attributes = list };
+            if (!CreateProcessW(exe, $"\"{exe}\" {args}\0".ToCharArray(), 0, 0, true, 0x8080000, 0, dir, ref si, out var pi)) throw new System.ComponentModel.Win32Exception();
+            SetHandleInformation(input, 1, 0); SetHandleInformation(output, 1, 0);
+            try { return System.Diagnostics.Process.GetProcessById(pi.pid); } finally { CloseHandle(pi.process); CloseHandle(pi.thread); }
         }
-        catch { ClosePseudoConsole(con); throw; }
         finally { if (ready) DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); }
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PROCESSENTRY32 { public int size, usage, pid; public nint heap; public int module, threads, parent, priority, flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string exe; }
+    [DllImport("kernel32.dll")] static extern nint CreateToolhelp32Snapshot(int what, int pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(nint snap, ref PROCESSENTRY32 p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(nint snap, ref PROCESSENTRY32 p);
+    /// <summary>All programs a process has started, and those they have started.</summary>
+    public static List<int> Children(int pid)
+    {
+        var all = new List<(int Id, int Parent)>(); var p = new PROCESSENTRY32 { size = Marshal.SizeOf<PROCESSENTRY32>() };
+        var snap = CreateToolhelp32Snapshot(2, 0);
+        try { for (var ok = Process32FirstW(snap, ref p); ok; ok = Process32NextW(snap, ref p)) all.Add((p.pid, p.parent)); } finally { CloseHandle(snap); }
+        List<int> res = [pid];
+        for (var i = 0; i < res.Count; i++) res.AddRange(all.Where(x => x.Parent == res[i] && !res.Contains(x.Id)).Select(x => x.Id).ToList());
+        return res[1..];
+    }
+    [DllImport("ntdll.dll")] static extern unsafe int NtQueryInformationFile(SafeHandle h, nint* status, int* info, int size, int kind);
+    /// <summary>How many bytes the reader of an empty pipe is waiting for, 0 when nobody waits. A pending read lowers the write quota (FILE_PIPE_LOCAL_INFORMATION).</summary>
+    public static unsafe int Wanted(SafeHandle writingEnd)
+    {
+        var status = stackalloc nint[2]; var i = stackalloc int[10];
+        if (NtQueryInformationFile(writingEnd, status, i, 40, 24) != 0) throw new IOException();
+        return i[4] - i[7];
     }
     [DllImport("user32.dll")] public static extern nint GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
