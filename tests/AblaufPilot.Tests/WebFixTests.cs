@@ -44,6 +44,13 @@ public sealed class WebFixTests : IDisposable
         Assert.Equal("https://example.de/login?ziel=https://x.de", BrowserRef.Url("example.de/login?ziel=https://x.de"));
         Assert.DoesNotContain("keine gültige", await _l.Fails(S("http.request", "url=127.0.0.1:1/?ziel=http://x.de", "timeout=3")));
     }
+    [Fact] public async Task The_body_is_sent_in_the_named_charset()
+    {
+        byte[] got = []; string? type = ""; var u = Serve((c, b) => { got = b; type = c.Request.ContentType; return Say(c, "ok"); });
+        await _l.Ok(S("http.request", "url=" + u, "method=POST", "body=ort=Köln", "contentType=application/x-www-form-urlencoded; charset=ISO-8859-1"));
+        Assert.Equal(Encoding.Latin1.GetBytes("ort=Köln"), got);
+        await _l.Ok(S("http.request", "url=" + u, "method=POST", "body=ort=Köln", "contentType=text/plain; Charset=utf-8")); Assert.Equal("text/plain; Charset=utf-8", type); Assert.Equal("ort=Köln"u8.ToArray(), got);
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {

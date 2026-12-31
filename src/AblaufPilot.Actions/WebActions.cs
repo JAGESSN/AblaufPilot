@@ -81,8 +81,9 @@ static class WebActions
             var m = new HttpMethod(c.Text("method")); HttpContent? body = null;
             if (m.Method is "POST" or "PUT" or "PATCH" or "DELETE" && Val.Raw(c.Value("body")) is { Length: > 0 } b)
             {
-                body = new ByteArrayContent(Encoding.UTF8.GetBytes(b));
-                var ct = c.Text("contentType"); body.Headers.TryAddWithoutValidation("Content-Type", ct.Contains("charset") ? ct : ct + "; charset=utf-8");
+                var ct = c.Text("contentType"); var e = Encoding.UTF8;
+                try { if (MediaTypeHeaderValue.TryParse(ct, out var mt) && mt.CharSet?.Trim('"') is { Length: > 0 } n) e = Encoding.GetEncoding(n); } catch (ArgumentException) { }
+                body = new ByteArrayContent(e.GetBytes(b)); body.Headers.TryAddWithoutValidation("Content-Type", ct.Contains("charset", StringComparison.OrdinalIgnoreCase) ? ct : ct + "; charset=utf-8");
             }
             using var client = Client(c.Bool("redirect")); using var s = await Send(c, m, body, client);
             c.Out("StatusCode", (double)(int)s.StatusCode); c.Out("WebServiceResponseHeaders", Headers(s));
