@@ -39,6 +39,11 @@ public sealed class WebFixTests : IDisposable
     string Page(string html, string name = "s.html") { File.WriteAllText(_l.At(name), "<!doctype html><meta charset=utf-8>" + html); return _l.At(name); }
     static Step Open(string url) => S("browser.launch", "headless=true", "url=" + url);
 
+    [Fact] public async Task An_address_may_contain_another_one()
+    {
+        Assert.Equal("https://example.de/login?ziel=https://x.de", BrowserRef.Url("example.de/login?ziel=https://x.de"));
+        Assert.DoesNotContain("keine gültige", await _l.Fails(S("http.request", "url=127.0.0.1:1/?ziel=http://x.de", "timeout=3")));
+    }
 
     [Fact] public async Task Typing_breaks_each_line_once()
     {

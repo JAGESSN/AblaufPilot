@@ -96,7 +96,9 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
     }
 
-    public static string Url(string u) => u.Contains("://") || u.StartsWith("about:") || u.StartsWith("data:") ? u : File.Exists(u) ? new Uri(Path.GetFullPath(u)).AbsoluteUri : (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
+    /// <summary>Another address may also follow later, as in "x.de/login?to=https://y.de".</summary>
+    internal static bool HasScheme(string u) => System.Text.RegularExpressions.Regex.IsMatch(u, @"^[A-Za-z][A-Za-z0-9+.-]*://");
+    public static string Url(string u) => HasScheme(u) || u.StartsWith("about:") || u.StartsWith("data:") ? u : File.Exists(u) ? new Uri(Path.GetFullPath(u)).AbsoluteUri : (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
     public async Task Go(string url, double secs, CancellationToken ct) => await Page.GotoAsync(Url(url), new() { Timeout = (float)(secs * 1000), WaitUntil = WaitUntilState.Load }).WaitAsync(ct);
 
     public async Task Close()

@@ -11,7 +11,7 @@ static class WebActions
     static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client)
     {
         var u = c.Text("url").Trim();
-        if (!u.Contains("://")) u = "https://" + u;
+        if (!BrowserRef.HasScheme(u)) u = "https://" + u;
         if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new FlowException(L.T($"„{u}“ ist keine gültige Webadresse.", $"\"{u}\" is not a valid web address."));
         var q = new HttpRequestMessage(m, uri) { Content = body };
         if (c.Text("user").Length > 0) q.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(c.Text("user") + ":" + c.Text("password"))));
