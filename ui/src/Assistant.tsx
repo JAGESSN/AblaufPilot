@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { call, on } from './bridge';
 import { compare, short, values, type Line } from './diff';
 import { Blocks, openHelp } from './Help';
-import { kindOf, type Kind } from './kind';
+import { isThanks, kindOf, type Kind } from './kind';
 import { summary } from './Steps';
 import { startTour } from './Tour';
 import { tourFor } from './tours';
@@ -45,11 +45,12 @@ async function run(q: string, kind: Kind, error?: About, remark = '') {
   on.chain = open ? [...(open.on.chain ?? [open.q]), q] : [q];
   const flow = open ? withAnswer(open.a) : d?.flow;
   try {
+    if (!error && kind === 'ask' && isThanks(q)) return add({ kind: 'ask', q, searched: true, r: { found: true, text: draft(talk, on.print) ? t('Gern. Der Vorschlag oben ist noch nicht im Flow, das geht mit dem Knopf darunter.', 'You are welcome. The proposal above is not in the flow yet, the button below it does that.') : t('Gern.', 'You are welcome.'), places: [] } });
     // Without a model the same field still finds the right place in the manual.
     if (off()) { const l = await call<Hit[]>('manual.find', { text: error ? error.error : q }); return add({ kind: 'ask', q, searched: true, r: { found: false, text: '', places: l.slice(0, 6) } }); }
     const m = error ? await call<AiMessage>('ai.explain', { flow: d?.flow, wish: remark, ...error })
       : kind === 'build' ? await call<AiMessage>('ai.prepare', { wish: q + failure(q, flow), flow, elements: d?.elements, sub: on.sub, sel: useStore.getState().sel })
-      : await call<AiMessage>('ai.question', { text: q, ...where(), past: talk.flatMap(e => (e.kind === 'ask' && e.r.found ? [{ question: e.q, answer: e.r.text }] : [])).slice(-3) });
+      : await call<AiMessage>('ai.question', { text: q, ...where(), past: talk.flatMap(e => (e.kind === 'ask' && e.r.found && !e.searched ? [{ question: e.q, answer: e.r.text }] : [])).slice(-3) });
     // What leaves this computer is shown first, word for word.
     if (m.external) put({ phase: { is: 'check', q, kind, error, m, on } }); else await send(m, q, kind, on, error);
   } catch (e) { giveBack(q, error); toast((e as Error).message, true); }

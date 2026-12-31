@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import program from '../../tests/AblaufPilot.AiEval/Program.cs?raw';
 import asked from '../../tests/AblaufPilot.AiEval/Questions.cs?raw';
-import { kindOf } from './kind';
+import { isThanks, kindOf } from './kind';
 
 // The same wishes and questions the models are measured with.
 test('questions and wishes are told apart', () => {
@@ -22,4 +22,9 @@ test('polite wishes are still wishes', () => {
 test('conditions and "how many" are work, a polite question stays a question', () => {
   for (const w of ['Do not copy hidden files', 'Do step 4 before step 2', 'When the file does not exist, show a message', 'Show me how many files there were at the end', 'Ist die Datei größer als 1 MB, überspring sie', 'Zeig mir, wie viele Dateien es waren', 'Sag mir Bescheid, wenn der Flow fertig ist']) expect(kindOf(w), w).toBe('build');
   for (const q of ['Kannst du mir erklären, was eine Variable ist?', 'Can you tell me how to create a schedule?', 'Wie stoppe ich einen Flow? Wenn ich Esc drücke, passiert nichts.']) expect(kindOf(q), q).toBe('ask');
+});
+test('thanks are no wish for a flow', () => {
+  for (const x of ['Danke, das passt so', 'danke', 'Super, vielen Dank!', 'ok, passt', 'Perfekt. Danke dir', 'Thanks, that works', 'Great, thank you very much!', 'Ja, das ist gut so']) { expect(isThanks(x), x).toBe(true); expect(kindOf(x), x).toBe('ask'); }
+  for (const x of ['Danke, jetzt noch eine Meldung am Ende', 'ja', 'ok', 'Super, und jetzt lösche die Kopie', 'Thanks, now add a message', 'Gut sortieren', 'Sag Danke']) expect(isThanks(x), x).toBe(false);
+  expect(kindOf('Danke, jetzt noch eine Meldung am Ende')).toBe('build');
 });
