@@ -78,10 +78,18 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
     [Fact] [Trait("Needs", "Desktop")] public async Task Storing_an_element_does_not_tell_what_is_in_a_window()
     {
         await Ok("save_flow", new { name = "Fenster", steps = Array.Empty<object>() });
-        var w = AblaufPilot.Actions.Look.Windows().First();
-        Assert.DoesNotContain("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector = w.Selector }));
-        Settings.Level = "free";
-        Assert.Contains("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector = w.Selector }));
+        // A window of its own: any other one may close or change its title in between.
+        var title = "AblaufPilot-Test " + Guid.NewGuid().ToString("N")[..8]; var selector = $"Window[name=\"{title}\"]";
+        var up = new TaskCompletionSource<System.Windows.Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ui = new Thread(() => { var w = new System.Windows.Window { Title = title, Width = 200, Height = 100, ShowActivated = false }; w.Show(); up.SetResult(w); Dispatcher.Run(); }) { IsBackground = true };
+        ui.SetApartmentState(ApartmentState.STA); ui.Start(); var win = await up.Task;
+        try
+        {
+            Assert.DoesNotContain("The selector finds", await Ok("save_element", new { flow = "Fenster", name = "x", selector }));
+            Settings.Level = "free";
+            Assert.Contains("The selector finds exactly one element", await Ok("save_element", new { flow = "Fenster", name = "x", selector }));
+        }
+        finally { win.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal); ui.Join(3000); }
     }
 
     [Fact] public async Task A_huge_error_does_not_bloat_the_history()
