@@ -115,9 +115,9 @@ function VarForm({ i }: { i: number }) {
   const put = (p: Partial<FlowVar>, key = '') => editFlow({ variables: useStore.getState().doc!.flow.variables.map((x, n) => (n === i ? { ...x, ...p } : x)) }, key && 'v' + i + key);
   return (
     <div className="form pad">
-      <Field label={t('Name', 'Name')} error={wrong}><input autoFocus value={v.name} spellCheck={false} onChange={e => put({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') }, 'name')} /></Field>
-      <Field label={t('Richtung', 'Direction')}><div className="input select"><select value={v.direction} onChange={e => put({ direction: e.target.value as FlowVar['direction'] })}><option value="in">{t('Eingabe', 'Input')}</option><option value="out">{t('Ausgabe', 'Output')}</option><option value="inout">{t('Eingabe und Ausgabe', 'Input and output')}</option></select><ChevronDown /></div></Field>
-      {v.direction !== 'out' && <Field label={t('Standardwert', 'Default value')}><input value={v.default} type={v.sensitive ? 'password' : 'text'} spellCheck={false} onChange={e => put({ default: e.target.value }, 'def')} /></Field>}
+      <Field label={t('Name', 'Name')} error={wrong} id="v-name"><input id="v-name" autoFocus value={v.name} spellCheck={false} onChange={e => put({ name: e.target.value.replace(/[^\p{L}\p{N}_]/gu, '') }, 'name')} /></Field>
+      <Field label={t('Richtung', 'Direction')} id="v-dir"><div className="input select"><select id="v-dir" value={v.direction} onChange={e => put({ direction: e.target.value as FlowVar['direction'] })}><option value="in">{t('Eingabe', 'Input')}</option><option value="out">{t('Ausgabe', 'Output')}</option><option value="inout">{t('Eingabe und Ausgabe', 'Input and output')}</option></select><ChevronDown /></div></Field>
+      {v.direction !== 'out' && <Field label={t('Standardwert', 'Default value')} id="v-def"><input id="v-def" value={v.default} type={v.sensitive ? 'password' : 'text'} spellCheck={false} onChange={e => put({ default: e.target.value }, 'def')} /></Field>}
       <div className="field line"><label>{t('Vertraulich', 'Sensitive')}</label><Toggle on={v.sensitive} set={x => put({ sensitive: x })} label={t('Vertraulich', 'Sensitive')} /></div>
       {v.sensitive && v.default && <p className="note">{t('Der Standardwert steht lesbar in der Flow-Datei. Für Kennwörter besser Zugangsdaten nutzen.', 'The default is readable in the flow file. Use credentials for passwords.')}</p>}
       <button type="button" className="text bad" onClick={() => { closePop(); editFlow({ variables: useStore.getState().doc!.flow.variables.filter((_, n) => n !== i) }); }}><Trash2 />{t('Entfernen', 'Remove')}</button>
@@ -160,9 +160,9 @@ function ElementForm({ id }: { id: string }) {
   };
   return (
     <div className="form pad">
-      <Field label={t('Name', 'Name')}><input autoFocus data-own value={name} onChange={x => setName(x.target.value)} onBlur={rename} onKeyDown={x => { if (x.key === 'Enter') rename(); }} /></Field>
-      <Field label={t('Art', 'Kind')}><div className="input select"><select value={e.kind} onChange={x => put({ kind: x.target.value as UiElement['kind'] })}><option value="desktop">{t('Windows-Programm', 'Windows app')}</option><option value="web">{t('Webseite', 'Web page')}</option></select><ChevronDown /></div></Field>
-      <Field label={t('Selektor', 'Selector')}><textarea className="mono" rows={4} value={e.selector} spellCheck={false} onChange={x => put({ selector: x.target.value }, 'sel')} /></Field>
+      <Field label={t('Name', 'Name')} id="e-name"><input id="e-name" autoFocus data-own value={name} onChange={x => setName(x.target.value)} onBlur={rename} onKeyDown={x => { if (x.key === 'Enter') rename(); }} /></Field>
+      <Field label={t('Art', 'Kind')} id="e-kind"><div className="input select"><select id="e-kind" value={e.kind} onChange={x => put({ kind: x.target.value as UiElement['kind'] })}><option value="desktop">{t('Windows-Programm', 'Windows app')}</option><option value="web">{t('Webseite', 'Web page')}</option></select><ChevronDown /></div></Field>
+      <Field label={t('Selektor', 'Selector')} id="e-sel"><textarea id="e-sel" className="mono" rows={4} value={e.selector} spellCheck={false} onChange={x => put({ selector: x.target.value }, 'sel')} /></Field>
       <button type="button" className="text" onClick={x => (e.kind === 'web' ? popAt(x.currentTarget, <WebStart go={url => void pickElement('web', url, id)} />, 300) : void pickElement('desktop', '', id))}><Crosshair />{t('Neu auswählen', 'Pick again')}</button>
       <button type="button" className="text bad" onClick={() => { closePop(); change(d => ({ ...d, elements: d.elements.filter(x => x.id !== id) })); }}><Trash2 />{t('Entfernen', 'Remove')}</button>
     </div>

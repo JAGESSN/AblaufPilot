@@ -41,7 +41,7 @@ function Schedule({ x, put }: { x: Trigger; put: (p: Partial<Trigger>) => void }
       <Field label={t('Uhrzeit', 'Time')}><input type="time" required value={c.at} aria-label={t('Uhrzeit', 'Time')} onChange={e => e.target.value && put({ cron: writeCron(e.target.value, c.on) })} /></Field>
       <Field label={t('Tage', 'Days')}><div className="days">{WEEK.map(d => <button key={d} type="button" aria-pressed={c.on.includes(d)} onClick={() => { const on = c.on.includes(d) ? c.on.filter(y => y !== d) : [...c.on, d]; if (on.length) put({ cron: writeCron(c.at, on) }); }}>{days()[d]}</button>)}</div></Field></>}
     {mode === 'every' && c.mode === 'every' && <Field label={t('Alle … Minuten', 'Every … minutes')}><div className="input select"><select value={c.n} aria-label={t('Minuten', 'Minutes')} onChange={e => put({ cron: '*/' + e.target.value + ' * * * *' })}>{EVERY.map(n => <option key={n}>{n}</option>)}</select><ChevronDown /></div></Field>}
-    {mode === 'cron' && <Field label={t('Cron-Ausdruck', 'Cron expression')} error={bad} hint={t('Minute, Stunde, Tag, Monat, Wochentag', 'Minute, hour, day, month, weekday')}><input className="mono" value={x.cron} spellCheck={false} onChange={e => put({ cron: e.target.value })} /></Field>}
+    {mode === 'cron' && <Field label={t('Cron-Ausdruck', 'Cron expression')} error={bad} hint={t('Minute, Stunde, Tag, Monat, Wochentag', 'Minute, hour, day, month, weekday')} id="tr-cron"><input id="tr-cron" className="mono" value={x.cron} spellCheck={false} onChange={e => put({ cron: e.target.value })} /></Field>}
     {next.length > 0 && <p className="hint">{t('Nächste Läufe: ', 'Next runs: ')}{next.map(when).join(' · ')}</p>}
   </>;
 }
@@ -64,7 +64,7 @@ function Form({ x: start, done }: { x: Trigger; done: (l: TriggerInfo[]) => void
     {x.kind === 'start' && <p className="hint">{t('Startet, sobald AblaufPilot geöffnet wird. Mit „Mit Windows starten“ in den Einstellungen also bei jeder Anmeldung.', 'Starts as soon as AblaufPilot opens. With "Start with Windows" in the settings that means at every sign-in.')}</p>}
     {x.kind === 'file' && <>
       <Field label={t('Ordner', 'Folder')} id="tr-dir"><div className="input"><input id="tr-dir" required value={x.folder} spellCheck={false} onChange={e => put({ folder: e.target.value })} /><button type="button" className="mini" aria-label={t('Auswählen', 'Browse')} title={t('Auswählen', 'Browse')} onClick={async () => { const f = await ask<string | null>('pickPath', { type: 'folder' }); if (f) put({ folder: f }); }}><FolderOpen /></button></div></Field>
-      <Field label={t('Dateiname', 'File name')} hint={t('Der Pfad der Datei steht im Flow als %TriggerFile% bereit.', 'The flow receives the path of the file as %TriggerFile%.')}><input value={x.pattern} spellCheck={false} placeholder="*.pdf" onChange={e => put({ pattern: e.target.value })} /></Field>
+      <Field label={t('Dateiname', 'File name')} hint={t('Der Pfad der Datei steht im Flow als %TriggerFile% bereit.', 'The flow receives the path of the file as %TriggerFile%.')} id="tr-pattern"><input id="tr-pattern" value={x.pattern} spellCheck={false} placeholder="*.pdf" onChange={e => put({ pattern: e.target.value })} /></Field>
       <div className="field line"><label>{t('Auch bei Änderungen', 'Also on changes')}</label><Toggle on={x.changed} set={changed => put({ changed })} label={t('Auch bei Änderungen', 'Also on changes')} /></div></>}
     <button className="primary" data-tour="trigger-save">{t('Sichern', 'Save')}</button></form>;
 }

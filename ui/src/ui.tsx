@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import type { ActionDef } from './types';
-import { useStore } from './store';
+import { t, useStore } from './store';
 
 const ICONS: Record<string, I.LucideIcon> = {
   globe: I.Globe, split: I.Split, repeat: I.Repeat, workflow: I.Workflow, 'message-square': I.MessageSquare, clipboard: I.Clipboard, 'file-text': I.FileText, 'scan-text': I.ScanText, sheet: I.Sheet,
@@ -122,7 +122,7 @@ export function Splitter({ side, id, min, max, def }: { side: 'left' | 'right' |
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
   const soft = (v: number) => { const c = clamp(v), o = v - c; return c + (o * 200 * 0.55) / (200 + 0.55 * Math.abs(o)); };
   const store = (v: number) => localStorage.setItem('size:' + id, String(Math.round(v)));
-  return <div className={'splitter ' + side} role="separator" tabIndex={0} aria-orientation={side === 'top' ? 'horizontal' : 'vertical'} aria-label={id}
+  return <div className={'splitter ' + side} role="separator" tabIndex={0} aria-orientation={side === 'top' ? 'horizontal' : 'vertical'} aria-label={side === 'left' ? t('Breite der Aktionsliste', 'Width of the action list') : side === 'right' ? t('Breite der Einstellungen', 'Width of the settings') : t('Höhe des unteren Bereichs', 'Height of the lower area')}
     onKeyDown={e => { const d = { ArrowLeft: -16, ArrowRight: 16, ArrowUp: 16, ArrowDown: -16 }[e.key]; if (!d) return; e.preventDefault(); const v = clamp(size.get() + (side === 'right' ? -d : d)); size.jump(v); store(v); }}
     onDoubleClick={() => { animate(size, def, { type: 'spring', bounce: 0, duration: 0.35 }); store(def); }}
     onPointerDown={e => {
