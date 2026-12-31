@@ -281,7 +281,8 @@ export function paste(text: string): boolean {
   // First to marks and then to the new names, so one renaming never catches the result of another.
   const later: [string, string][] = [];
   for (const e of came) {
-    const same = own.find(x => x.kind === e.kind && x.selector === e.selector), taken = own.some(x => x.name.toLowerCase() === e.name.toLowerCase());
+    // Two elements may share a selector, then the name decides. Empty selectors say nothing.
+    const equal = own.filter(x => x.kind === e.kind && x.selector === e.selector), same = equal.find(x => x.name.toLowerCase() === e.name.toLowerCase()) ?? (e.selector.trim() ? equal[0] : undefined), taken = own.some(x => x.name.toLowerCase() === e.name.toLowerCase());
     const name = same?.name ?? (taken ? freeName(e.name, names) : e.name);
     names.add(name.toLowerCase());
     if (!same) fresh.push({ ...e, id: newId(), name });

@@ -93,4 +93,13 @@ test('a flow that cannot be saved says each time why it does not start or get it
   await S.start(); expect(get().toasts.at(-1)!.text).toMatch(/startet.*nicht.*Datenträger voll/); set({ toasts: [] });
   await S.renameFlow('A', 'B'); expect(get().toasts.at(-1)!.text).toMatch(/nicht umbenannt.*Datenträger voll/);
   expect(sent.some(x => x[0] === 'run.start' || x[0] === 'flow.rename')).toBe(false);
+  fail = {}; off(); expect(await S.flush()).toBe(true);
+});
+
+test('a pasted step keeps its element when another one has the same selector', async () => {
+  const el = (name: string, selector: string, kind = 'web') => ({ id: name + selector, name, kind, selector }) as UiElement;
+  const put = (name: string, e: UiElement) => { S.paste(JSON.stringify({ ablaufpilot: 1, steps: [s('1', 'x', { el: name })], elements: [e] })); return main().find(x => x.id === get().sel[0])!.params.el; };
+  file('A', [s('a')], [el('OK', 's'), el('OK 2', 's'), el('Leer', ''), el('Feld', 's', 'desktop')]); await S.openFlow('A');
+  expect(put('OK 2', el('OK 2', 's'))).toBe('OK 2'); expect(put('Weiter', el('Weiter', 's'))).toBe('OK'); expect(put('leer', el('leer', ''))).toBe('Leer'); expect(get().doc!.elements).toHaveLength(4);
+  expect(put('Neu', el('Neu', ''))).toBe('Neu'); expect(get().doc!.elements).toHaveLength(5);
 });
