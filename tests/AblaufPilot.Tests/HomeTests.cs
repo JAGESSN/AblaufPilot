@@ -10,6 +10,12 @@ public class HomeTests
         Assert.Equal(Home.Data, AblaufPilot.App.Paths.Data);
     }
 
+    [Theory] [InlineData("\\")] [InlineData("/")] [InlineData("")] [InlineData("\\.")]
+    public void TheEndOfTheGivenFolderMakesNoDifference(string end)
+    {
+        Assert.Equal(@"C:\Daten\Ablauf", Home.Folder(@"C:\Daten\Ablauf" + end)); Assert.Equal(@"C:\", Home.Folder(@"C:\"));
+    }
+
     [Fact]
     public void WritingIsTriedWithoutLeavingAnything()
     {

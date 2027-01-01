@@ -8,11 +8,14 @@ namespace AblaufPilot.Core;
 /// </summary>
 public static class Home
 {
-    static readonly string? Set = Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? Path.GetFullPath(h) : null;
+    static readonly string? Set = Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? Folder(h) : null;
     /// <summary>Set by tools/build-portable.ps1.</summary>
     public static readonly bool Built = Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "Portable", Value: "true" }) == true;
     static readonly string Beside = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "AblaufPilot-Daten");
     static readonly string User = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AblaufPilot");
+
+    /// <summary>One spelling for one folder: the window, the command line and agents find each other by it.</summary>
+    public static string Folder(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     public static bool Given => Set is not null;
     public static bool Portable { get; } = Set is null && Built && CanWrite(Beside);
