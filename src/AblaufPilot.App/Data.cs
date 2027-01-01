@@ -14,7 +14,7 @@ public static class Paths
     public static readonly JsonSerializerOptions Json = new(Val.Json) { WriteIndented = false, Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
     public static T Read<T>(string f) where T : new()
     {
-        try { return File.Exists(In(f)) ? JsonSerializer.Deserialize<T>(File.ReadAllText(In(f)), Json) ?? new() : new(); }
+        try { return File.Exists(In(f)) ? JsonSerializer.Deserialize<T>(FlowStore.Read(In(f)), Json) ?? new() : new(); }
         catch (JsonException) { File.Copy(In(f), In(f) + ".defekt", true); return new(); }
     }
     public static void Write<T>(string f, T v) => FlowStore.WriteAtomic(In(f), JsonSerializer.Serialize(v, Json));

@@ -413,4 +413,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         var (code, text) = await Cli("run", "A", "--input", "Aus=von-aussen"); Assert.Equal(2, code); Assert.DoesNotContain("von-aussen", text); Assert.Contains("Beides", text);
         (code, text) = await Cli("run", "A", "--input", "Beides=von-aussen"); Assert.Equal(0, code); Assert.Contains("Beides=von-aussen", text);
     }
+
+    [Fact] public async Task Reading_waits_while_another_program_replaces_the_file()
+    {
+        History.Add(new("A", DateTime.Now, 1, "ok", null, null, "@cli"));
+        using (var held = File.Open(Paths.In("history.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var read = Task.Run(History.All); await Task.Delay(200); held.Dispose();
+            Assert.Single(await read);
+        }
+    }
 }
