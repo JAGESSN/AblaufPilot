@@ -315,17 +315,23 @@ public sealed class Triggers : IDisposable
         {
             foreach (var (t, reason, file) in _queue.GetConsumingEnumerable(_end.Token))
             {
-                var o = new RunOptions();
+                var o = new RunOptions(); var at = DateTime.Now;
                 if (file is not null) o.Inputs["TriggerFile"] = file;
+                Task? run = null;
                 try
                 {
-                    Task? run = null;
                     // Waiting for another flow takes time, the trigger may be gone or changed by now.
                     while (Now(t) is { } now && (run = _runs.TryStart(now.Flow, o, reason)) is null) await Task.Delay(200, _end.Token);
                     _waiting.TryRemove(t.Id + file, out byte _);
                     if (run is not null) await run;
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { _waiting.TryRemove(t.Id + file, out byte _); _tell(t.Flow + ": " + Runner.Describe(e), true); }
+                catch (Exception e) when (e is not OperationCanceledException) 
+                {
+                    _waiting.TryRemove(t.Id + file, out byte _);
+                    // A run that began writes its own entry.
+                    if (run is null) History.Add(new(t.Flow, at, 0, "failed", Runner.Describe(e), null, reason));
+                    _tell(t.Flow + ": " + Runner.Describe(e), true);
+                }
             }
         }
         catch (OperationCanceledException) { }

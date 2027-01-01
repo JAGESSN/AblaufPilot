@@ -345,4 +345,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             Assert.Null(t.List()[0].Problem); Assert.Contains("„A“", t.List()[1].Problem); return Task.CompletedTask;
         });
     }
+
+    [Fact] public Task A_start_by_a_trigger_that_fails_is_in_the_history()
+    {
+        Save("A", S("flow.log", "text=x")); File.WriteAllText(Path.Combine(Host.Store.Dir("A"), "flow.json"), "{");
+        return Desk(Json(Files()), async (_, told) =>
+        {
+            File.WriteAllText(Path.Combine(_in, "a.txt"), "x"); Assert.True(await Until(() => Ran == 1));
+            var p = History.All()[0]; Assert.Equal(("failed", "a.txt"), (p.State, p.Reason)); Assert.NotNull(p.Error); lock (told) Assert.Single(told);
+        });
+    }
 }
