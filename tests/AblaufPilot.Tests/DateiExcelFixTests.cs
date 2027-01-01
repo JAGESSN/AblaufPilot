@@ -159,4 +159,10 @@ public sealed class DateiExcelFixTests : IDisposable
         New("a.txt", "a"); New("a1.txt", "a1"); New("b1.txt", "b1"); Assert.Contains("a.txt", await _l.Fails(S("file.rename", "files=b1.txt\na.txt\na1.txt", "mode=replace", "text=1", "exists=overwrite"))); Assert.Equal("a.txt a1.txt b1.txt", Names());
         New("b.txt", "alt"); await _l.Ok(S("file.rename", "files=b1.txt\nb1.txt", "mode=replace", "text=1", "exists=overwrite")); Assert.Equal("b1", Txt("b.txt"));
     }
+
+    [Theory] [InlineData("..\\raus")] [InlineData("../raus")] [InlineData("a/../../raus")] [InlineData("{0}\\voll")] [InlineData("a:b")] [InlineData("a?")] [InlineData(".")] public async Task A_new_folder_stays_inside_its_parent(string name)
+    {
+        Directory.CreateDirectory(_l.At("o")); Assert.Contains("Name", await _l.Fails(S("folder.create", "folder=o", "name=" + string.Format(name, _l.Dir)))); Assert.Equal("o", Names());
+    }
+    [Fact] public async Task A_new_folder_may_have_several_levels() { await _l.Ok(S("folder.create", "folder=neu", "name=2027\\Januar"), S("folder.create", "folder=neu", "name=" + _l.At("neu/2028"))); Assert.Equal("neu neu/2027 neu/2027/Januar neu/2028", Names()); }
 }

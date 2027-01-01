@@ -2919,7 +2919,7 @@ Kennung `folder.folders`
 
 ### Ordner erstellen
 
-Legt einen neuen Ordner in einem vorhandenen an.
+Legt einen neuen Ordner an, auch mehrere Ebenen wie 2027\Januar. Fehlt der übergeordnete Ordner, entsteht er mit.
 
 **Einstellungen**
 

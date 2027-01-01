@@ -232,7 +232,13 @@ static class FileActions
         }
         Listing("files", "Dateien im Ordner auflisten", "Get files in folder").Out("Files", "Dateien", "Files").Do(c => List(c, false, "Files"));
         Listing("folders", "Unterordner auflisten", "Get subfolders in folder").Out("Folders", "Ordner", "Folders").Do(c => List(c, true, "Folders"));
-        g.Add("create", "Ordner erstellen", "Create folder").P("folder", "folder", "Übergeordneter Ordner", "Parent folder", true).Text("name", "Name", "Name", true).Out("NewFolder", "Ordner", "Folder").Do(c => c.Out("NewFolder", new FileItem(Directory.CreateDirectory(Path.Combine(c.Path("folder"), c.Text("name"))).FullName)));
+        g.Add("create", "Ordner erstellen", "Create folder").P("folder", "folder", "Übergeordneter Ordner", "Parent folder", true).Text("name", "Name", "Name", true).Out("NewFolder", "Ordner", "Folder").Do(c =>
+        {
+            var d = c.Path("folder"); var t = Path.GetFullPath(Path.Combine(d, c.Text("name"))); var rel = Path.GetRelativePath(d, t);
+            if (!Inside(t, d) || rel == ".") throw new FlowException(L.T($"Der Name „{c.Text("name")}“ führt nicht zu einem neuen Ordner in {d}.", $"The name \"{c.Text("name")}\" does not lead to a new folder in {d}."));
+            foreach (var p in rel.Split('\\', StringSplitOptions.RemoveEmptyEntries)) FlowStore.CheckName(p.TrimStart(), 255);
+            c.Out("NewFolder", new FileItem(Directory.CreateDirectory(t).FullName));
+        });
         g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d, true);

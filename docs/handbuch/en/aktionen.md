@@ -2919,7 +2919,7 @@ Id `folder.folders`
 
 ### Create folder
 
-Creates a new folder inside an existing one.
+Creates a new folder, also several levels such as 2027\January. The parent folder is created if missing.
 
 **Settings**
 

@@ -217,7 +217,7 @@ file.fromBinary | Schreibt rohe Daten aus einer Variable in eine Datei. | Writes
 folder.if | Führt die Schritte darin aus, wenn es einen Ordner gibt oder nicht gibt. | Runs the steps inside when a folder exists or does not exist.
 folder.files | Liefert die Dateien eines Ordners als Liste, gefiltert und sortiert. Danach passt „Für jeden Eintrag“. | Returns the files of a folder as a list, filtered and sorted. "For each" fits well afterwards.
 folder.folders | Liefert die Unterordner eines Ordners als Liste. | Returns the subfolders of a folder as a list.
-folder.create | Legt einen neuen Ordner in einem vorhandenen an. | Creates a new folder inside an existing one.
+folder.create | Legt einen neuen Ordner an, auch mehrere Ebenen wie 2027\Januar. Fehlt der übergeordnete Ordner, entsteht er mit. | Creates a new folder, also several levels such as 2027\January. The parent folder is created if missing.
 folder.delete | Löscht einen Ordner mit Inhalt, normalerweise in den Papierkorb. „Endgültig“ lässt sich nicht zurücknehmen. | Deletes a folder with its contents, normally to the recycle bin. "Permanently" cannot be undone.
 folder.empty | Löscht alles in einem Ordner endgültig, der Ordner selbst bleibt. | Permanently deletes everything inside a folder but keeps the folder itself.
 folder.copy | Kopiert einen Ordner mit Inhalt an einen anderen Ort. | Copies a folder and its contents to another place.
