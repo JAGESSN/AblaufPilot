@@ -96,13 +96,14 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     /// <summary>A key that changes the text, whichever it was.</summary>
     /// <param name="at">the window that had the focus then</param>
     public void Typed(nint at = 0) { _unsure |= at != _at; _at = at; if (_unsure) Sync(); _typed = true; }
-    public void Leave()
+    public void Leave() => Leave(null);
+    void Leave(string? text)
     {
         var (f, typed) = (_field, _typed);
         _field = null; _typed = false; _unsure = true;
         if (f is not { } x || !typed && x.Before is null) return;
         if (x.Hit.Secret) { take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", ""); return; }
-        if (Value(x.Hit) is { } v && v != x.Before) take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", Take.Lit(v));
+        if ((text ?? Value(x.Hit)) is { } v && v != x.Before) take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", Take.Lit(v));
     }
     public void Tab(Tracker.Hit? to)
     {
@@ -114,10 +115,22 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     {
         if (_unsure) Sync();
         var (f, keyed) = (_field, _keyed);
-        if (name == "Enter" && f?.Hit.Type == "Document") { _typed = true; return; }
+        string? was = null;
+        if (name == "Enter" && f is { } e)
+        {
+            var more = e.Hit.Type == "Document";
+            if (!more && !e.Hit.Secret)
+            {
+                // Only the text tells whether the field takes several lines. The program may need a moment for the key.
+                var now = was = Value(e.Hit);
+                for (var i = 0; i < 4 && now is not null && now == was; i++) { Thread.Sleep(50); now = Value(e.Hit); }
+                more = now?.Contains('\n') == true || now?.Contains('\r') == true;
+            }
+            if (more) { _typed = true; return; }
+        }
         // These change the text, which is read when the field is left. Only an empty field takes what the clipboard holds later.
         if (f is not null && (keys is "{Ctrl+Z}" or "{Ctrl+Y}" || keys == "{Ctrl+V}" && (_typed || !_keyed && f.Value.Before != ""))) { _typed = true; return; }
-        if (f is null || keys != "{Ctrl+V}") Leave(); // what was pasted comes from the key
+        if (f is null || keys != "{Ctrl+V}") Leave(was); // what was pasted comes from the key
         if (f is { } to && !keyed) take.Add("ui.focus", "element", take.Element(to.Hit.Name, "desktop", to.Hit.Selector));
         take.Add("keys.send", "keys", keys);
         // After Ctrl+A, for example, typing goes on in the same field.

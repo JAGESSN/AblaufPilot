@@ -275,5 +275,13 @@ public sealed class FensterFixTests : IDisposable
         t.Click(Field("A")); text["A"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Key("Enter", "{Enter}"); at = "B"; t.Click(Field("B")); t.Key("Enter", "{Enter}"); t.Leave();
         Assert.Equal(["ui.focus A", "keys.send {Ctrl+V}", "keys.send {Enter}", "ui.focus B", "keys.send {Enter}"], Seen(take));
     }
+    [Fact] public void Enter_in_a_text_of_several_lines_is_typing()
+    {
+        var text = new Dictionary<string, string> { ["M"] = "", ["E"] = "" }; var take = new Take([]); var at = "M"; var t = new Typing(take, h => text[h.Name], () => Field(at));
+        t.Click(Field("M")); text["M"] = "a"; t.Typed(); _ = Task.Run(async () => { await Task.Delay(60); text["M"] = "a\r\n"; }); t.Key("Enter", "{Enter}"); text["M"] = "a\r\nb"; t.Typed();
+        // A chat is empty again after Enter, and a dialog may be gone.
+        at = "E"; t.Click(Field("E")); text["E"] = "hallo"; t.Typed(); _ = Task.Run(async () => { await Task.Delay(60); text["E"] = ""; }); t.Key("Enter", "{Enter}"); t.Leave();
+        Assert.Equal(["ui.setText M a\r\nb", "ui.setText E hallo", "ui.focus E", "keys.send {Enter}"], Seen(take));
+    }
     // ----
 }
