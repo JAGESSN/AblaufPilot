@@ -263,4 +263,37 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             Directory.Move(dir, dir + "_weg"); Assert.True(await Until(() => t.List()[0].Problem is not null, 9));
         });
     }
+
+    [Theory] [InlineData("*.txt")] [InlineData("*.*")] public Task Saving_an_existing_file_by_renaming_is_no_new_file(string pattern)
+    {
+        Save("A", S("flow.log", "text=x")); string file = Path.Combine(_in, "bericht.txt"), neu = Path.Combine(_in, "~WRD0001.tmp"), old = Path.Combine(_in, "~WRL0001.tmp"); File.WriteAllText(file, "alt");
+        return Desk(Json(Files(pattern)), async (_, _) =>
+        {
+            File.WriteAllText(neu, "1"); File.Move(neu, file, true); await Task.Delay(1000);
+            File.WriteAllText(neu, "2"); File.Replace(neu, file, null); await Task.Delay(1000);
+            // The way Word saves: the old file steps aside first.
+            File.WriteAllText(neu, "3"); File.Move(file, old); File.Move(neu, file); await Task.Delay(1000); File.Delete(old);
+            Assert.False(await Until(() => Ran > 0, 1), string.Join(", ", History.All().Select(p => p.Reason)));
+            File.WriteAllText(Path.Combine(_in, "neu.txt"), "x"); Assert.True(await Until(() => Ran == 1));
+        });
+    }
+    [Fact] public Task Replacing_a_file_is_still_a_change()
+    {
+        Save("A", S("flow.log", "text=x")); var file = Path.Combine(_in, "bericht.txt"); File.WriteAllText(file, "alt");
+        return Desk(Json(Files("*.txt", true)), async (_, _) => { File.WriteAllText(file + ".neu", "neu"); File.Move(file + ".neu", file, true); Assert.True(await Until(() => Ran == 1)); });
+    }
+    [Fact] public Task Downloads_that_get_their_name_at_the_end_are_new_files()
+    {
+        Save("A", S("flow.log", "text=x")); string P(string n) => Path.Combine(_in, n);
+        return Desk(Json(Files("*.pdf")), async (_, _) =>
+        {
+            // Chrome and Edge
+            File.WriteAllText(P("Unbestätigt 1.crdownload"), "x"); File.Move(P("Unbestätigt 1.crdownload"), P("a.pdf")); Assert.True(await Until(() => Ran == 1));
+            // Firefox keeps the place with an empty file and replaces it.
+            File.WriteAllText(P("b.pdf"), ""); File.WriteAllText(P("b.x1.pdf.part"), "x"); await Until(() => Ran == 2); var n = Ran; await Task.Delay(500);
+            File.Move(P("b.x1.pdf.part"), P("b.pdf"), true); Assert.True(await Until(() => Ran == n + 1));
+            // The flow has put the file away, later the next one of that name arrives.
+            File.Delete(P("a.pdf")); await Task.Delay(1200); File.WriteAllText(P("c.tmp"), "x"); File.Move(P("c.tmp"), P("a.pdf")); Assert.True(await Until(() => Ran == n + 2));
+        });
+    }
 }

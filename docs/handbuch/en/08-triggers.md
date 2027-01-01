@@ -40,7 +40,7 @@ The flow starts as soon as a new file that matches the pattern, such as `*.pdf`,
 
 The flow finds the path in `%TriggerFile%`. AblaufPilot creates this input itself.
 
-With **Also on changes** the flow also starts when an existing file changes.
+With **Also on changes** the flow also starts when an existing file changes. That includes a program replacing it with a new one of the same name when saving.
 
 > [!WARNING]
 > If the flow itself writes to the watched folder, it may trigger itself again and again. Put results into another folder.

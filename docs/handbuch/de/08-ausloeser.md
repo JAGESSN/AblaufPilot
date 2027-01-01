@@ -40,7 +40,7 @@ Der Flow startet, sobald im Ordner eine neue Datei liegt, die zum Muster passt, 
 
 Der Pfad steht im Flow in `%TriggerFile%`. Die Eingabe legt AblaufPilot selbst an.
 
-Mit **Auch bei Änderungen** startet der Flow auch, wenn sich eine vorhandene Datei ändert.
+Mit **Auch bei Änderungen** startet der Flow auch, wenn sich eine vorhandene Datei ändert. Dazu zählt auch, wenn ein Programm sie beim Speichern durch eine neue mit demselben Namen ersetzt.
 
 > [!WARNING]
 > Schreibt der Flow selbst in den beobachteten Ordner, löst er sich womöglich immer wieder aus. Leg Ergebnisse in einen anderen Ordner.

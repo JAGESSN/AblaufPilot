@@ -221,10 +221,20 @@ public sealed class Triggers : IDisposable
     void Watch(Trigger t)
     {
         var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
-        void Hit(string path) { if (!_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(t, path)) Queue(t, Path.GetFileName(path), path); else _waiting.TryRemove(t.Id + path, out byte _); }); }
+        // Many programs save into a second file and put it in the place of the old one. That is a change, not a new file.
+        // Firefox, however, keeps the place for a download with an empty file.
+        var gone = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase); var empty = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        void Left(string path)
+        {
+            foreach (var x in gone) if (Environment.TickCount64 - x.Value > 500) gone.TryRemove(x);
+            if (!empty.TryRemove(path, out byte _)) gone[path] = Environment.TickCount64;
+        }
+        bool Replaced(string path) => gone.TryRemove(path, out var at) && Environment.TickCount64 - at <= 500;
+        void Hit(string path) { if (Scratch(Path.GetFileName(path)) || !_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(t, path) is { } size) { if (size == 0) empty[path] = 0; Queue(t, Path.GetFileName(path), path); } else _waiting.TryRemove(t.Id + path, out byte _); }); }
         w.Created += (_, e) => Hit(e.FullPath);
+        w.Deleted += (_, e) => Left(e.FullPath);
         // Windows also reports files that only fitted under their old name.
-        w.Renamed += (_, e) => { if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath))) Hit(e.FullPath); };
+        w.Renamed += (_, e) => { Left(e.OldFullPath); if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath)) && (!Replaced(e.FullPath) || t.Changed)) Hit(e.FullPath); };
         if (t.Changed) w.Changed += (_, e) => Hit(e.FullPath);
         w.Error += (_, e) =>
         {
@@ -235,6 +245,8 @@ public sealed class Triggers : IDisposable
         w.EnableRaisingEvents = true;
         _watch[t.Id] = w; _place[t.Id] = Place(t.Folder);
     }
+    /// <summary>What Word leaves in the folder for a moment while it saves.</summary>
+    static bool Scratch(string name) => name.StartsWith("~WR", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
     void Lose(Trigger t, FileSystemWatcher w, string why)
     {
         lock (_l) { if (_watch.GetValueOrDefault(t.Id) != w) return; _watch.Remove(t.Id); _problems[t.Id] = why; }
@@ -242,19 +254,19 @@ public sealed class Triggers : IDisposable
     }
     /// <summary>The trigger as it is now, null when it is gone, paused or meant for something else by now.</summary>
     Trigger? Now(Trigger t) { lock (_l) return _all.Find(x => x.Id == t.Id && x.Enabled && x.Kind == t.Kind && (t.Kind != "file" || x.Folder == t.Folder && x.Pattern == t.Pattern)); }
-    /// <summary>A copied file appears long before it is complete, so wait until nobody writes to it.</summary>
-    async Task<bool> Ready(Trigger t, string path)
+    /// <summary>A copied file appears long before it is complete, so wait until nobody writes to it. Its size, or null when there is nothing to wait for.</summary>
+    async Task<long?> Ready(Trigger t, string path)
     {
         // Large files take their time, so only the end of the trigger or of the file ends the waiting.
         for (var i = 0; !_end.IsCancellationRequested; i++)
         {
             await Task.Delay(i == 0 ? 300 : i < 600 ? 500 : 2000);
-            if (Now(t) is null) return false;
-            if (!File.Exists(path)) return false;
-            try { using var _ = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); return true; }
-            catch (IOException) { } catch (UnauthorizedAccessException) { return false; }
+            if (Now(t) is null) return null;
+            if (!File.Exists(path)) return null;
+            try { using var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); return s.Length; }
+            catch (IOException) { } catch (UnauthorizedAccessException) { return null; }
         }
-        return false;
+        return null;
     }
 
     async Task Clock()
