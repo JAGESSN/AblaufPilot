@@ -49,3 +49,8 @@ test('steps written by hand that no flow can hold are refused with a reason', as
   expect(main()[1]).toMatchObject({ params: { left: '1', right: '' }, onError: { retries: 2, retryDelay: 2, mode: 'stop' }, children: [{ disabled: true, outputs: { a: 'b' } }] }); expect(main()).toHaveLength(3);
   expect(S.paste('Hallo')).toBe(false); expect(S.paste('{"a":1}')).toBe(false);
 });
+
+test('a variable chosen with its percent signs is the same variable', async () => {
+  file('A', [s('a', 'list', { list: 'zahl' }), s('b', 'list', { list: '%Zahl%' }), s('c', 'list', { list: ' %neu% ' }), s('d', 'list', { list: '%%' })]); await S.openFlow('A');
+  expect(S.variableNames(get().doc!)).toEqual(['neu', 'zahl']);
+});

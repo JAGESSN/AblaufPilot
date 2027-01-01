@@ -478,7 +478,7 @@ export function variableNames(d: Doc): string[] {
   for (const s of d.flow.subflows.flatMap(x => all(x.steps))) {
     const def = defs[s.action];
     def?.outputs.forEach(o => add(s.outputs?.[o.name] || o.name));
-    def?.params.filter(p => p.type === 'variable').forEach(p => add(s.params[p.name] ?? ''));
+    def?.params.filter(p => p.type === 'variable').forEach(p => add((s.params[p.name] ?? '').trim().replace(/^%+|%+$/g, '')));
   }
   r.delete('');
   return [...r.values()].sort((a, b) => a.localeCompare(b));
