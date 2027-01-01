@@ -1,6 +1,6 @@
 # All actions
 
-All 293 actions with their settings and results. This chapter is written by the program itself, so it always matches the version.
+All 314 actions with their settings and results. This chapter is written by the program itself, so it always matches the version.
 
 ## Variables
 
@@ -1437,6 +1437,324 @@ Waits until an element appears, disappears, becomes usable or shows a text.
 - **Timeout (s, 0 = none)** (number): default `30`
 
 Id `ui.wait`
+
+## SAP GUI
+
+### Sign in to SAP
+
+Opens an entry of SAP Logon and signs in with a stored credential. Almost every SAP flow begins here.
+
+**Settings**
+
+- **Entry in SAP Logon** (text, required)
+- **Credential (empty for single sign-on)** (credential)
+- **Client (empty = default)** (text)
+- **Language, e.g. EN (empty = default)** (text)
+- **If the user is already signed in** (choice): Stop · Sign in as well; default Stop
+- **Wait at most (s)** (number): default `90`
+
+**Result**
+
+- `SAP`: SAP session
+
+Id `sap.login`
+
+### Connect to running SAP
+
+Connects to an SAP session that is already open and signed in.
+
+**Settings**
+
+- **System or entry in SAP Logon (empty = any)** (text)
+- **Transaction (empty = any)** (text)
+- **Wait at most (s)** (number): default `30`
+
+**Result**
+
+- `SAP`: SAP session
+
+Id `sap.attach`
+
+### Open new SAP session
+
+Opens another session of the same SAP system.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Wait at most (s)** (number): default `30`
+
+**Result**
+
+- `NewSAP`: New session
+
+Id `sap.newSession`
+
+### Close SAP session
+
+Closes an SAP session or signs out of the system. Unsaved entries are lost.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Close** (choice): Only this session · All sessions of this system (sign out); default Only this session
+- **Wait at most (s)** (number): default `30`
+
+Id `sap.close`
+
+### Start SAP transaction
+
+Starts a transaction by its code, such as VA03 or ME23N.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Transaction code, e.g. VA03** (text, required)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.start`
+
+### Press SAP key
+
+Presses an SAP key such as Enter, F8 to execute or Ctrl+S to save; the window need not be in front.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Key** (choice): Enter · F3 – Back · F8 – Execute · Ctrl+S – Save · F12 – Cancel · Shift+F3 – Exit · F4 – Show values · F2 – Choose · F1 – Help · F5 · F6 · F7 · F9 · F10 · Ctrl+F – Find · Ctrl+P – Print · Page up · Page down · Other (number); default Enter
+- **Number of the key (VKey)** (number): default `0`; only with Key = Other (number)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.key`
+
+### Choose SAP menu
+
+Picks an entry of the SAP menu bar by its path.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Menu path, e.g. System > Status** (text, required)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.menu`
+
+### Fill SAP field
+
+Writes text into an input field of an SAP screen.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Text** (multi-line text)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.fill`
+
+### Press SAP button
+
+Presses a button on an SAP screen. In lists it triggers the line like a double click.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.press`
+
+### Set SAP drop-down list
+
+Selects an entry in a drop-down list of an SAP screen.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Select by** (choice): Text · Key; default Text
+- **Item** (text, required)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.select`
+
+### Set SAP checkbox
+
+Checks or unchecks a checkbox on an SAP screen.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **State** (choice): Checked · Unchecked; default Checked
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.check`
+
+### Choose SAP tab or option
+
+Selects a tab or a radio button on an SAP screen.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.choose`
+
+### Put cursor in SAP field
+
+Puts the cursor in an SAP field, for example before F4 or F2.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.focus`
+
+### Read SAP field
+
+Reads text, key, checkbox or state of an SAP field.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Attribute** (choice): Text · Key of the drop-down list · Checked or selected · Changeable · Tooltip · Exists; default Text
+- **Wait at most (s)** (number): default `60`
+
+**Result**
+
+- `SapValue`: Value
+
+Id `sap.get`
+
+### Read SAP table
+
+Reads an ALV list, a table or a tree from SAP completely into a data table, for example for Excel.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Column names** (choice): Titles · Technical names; default Titles
+- **Maximum rows (0 = all)** (number): default `0`
+- **Wait at most (s)** (number): default `300`
+
+**Result**
+
+- `SapTable`: Table
+
+Id `sap.table`
+
+### Use cell in SAP table
+
+Finds a row in an SAP table and clicks, selects, reads or fills a cell there.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Action** (choice): Double click · Click · Select row · Enter value · Press button in the cell · Read value; default Double click
+- **Find row by** (choice): Number (from 0) · Content of a column; default Number (from 0)
+- **Row** (number): default `0`; only with Find row by = Number (from 0)
+- **Search in column** (text, required), only with Find row by = Content of a column
+- **Content to find** (text, required), only with Find row by = Content of a column
+- **Column (title, technical name or number from 0)** (text, required), except with Action = Select row
+- **Value (for checkboxes: yes or no)** (text), only with Action = Enter value
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+**Result**
+
+- `SapCell`: Value
+
+Id `sap.cell`
+
+### Press button in SAP toolbar
+
+Presses a button in the toolbar of an ALV list, including an entry in its menu.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Button (text, tooltip or id)** (text, required)
+- **Entry in the button's menu (optional)** (text)
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.toolbar`
+
+### Choose entry in SAP tree
+
+Picks an entry in an SAP tree by its path, expanding it on the way.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **SAP field** (UI element, required)
+- **Path, e.g. Favorites > Orders** (text, required)
+- **Action** (choice): Double click · Select · Expand · Collapse; default Double click
+- **Stop when SAP reports an error** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `sap.tree`
+
+### Read SAP message
+
+Reads the message in the SAP status bar, such as a new document number.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Wait at most (s)** (number): default `30`
+
+**Result**
+
+- `SapMessage`: Message
+- `SapMessageType`: Type (S, W, E, A, I)
+- `SapMessageId`: Number, e.g. V1 311
+
+Id `sap.status`
+
+### If SAP
+
+Runs the steps inside when SAP shows a field, a dialog window, a message or a transaction.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Check if** (choice): SAP field exists · SAP field does not exist · A dialog window is open · No dialog window is open · SAP reports an error · Message contains text · Window title contains text · Transaction is text; default SAP field exists
+- **SAP field** (UI element, required), only with Check if = SAP field exists or SAP field does not exist
+- **Text** (text, required), only with Check if = Message contains text or Window title contains text or Transaction is text
+
+Id `sap.if`
+
+### Wait for SAP
+
+Waits until SAP shows a field, a dialog window, a message or a transaction.
+
+**Settings**
+
+- **SAP session** (text): default `%SAP%`
+- **Until** (choice): SAP field exists · SAP field does not exist · A dialog window is open · No dialog window is open · SAP reports an error · Message contains text · Window title contains text · Transaction is text; default SAP field exists
+- **SAP field** (UI element, required), only with Until = SAP field exists or SAP field does not exist
+- **Text** (text, required), only with Until = Message contains text or Window title contains text or Transaction is text
+- **Timeout (s, 0 = none)** (number): default `60`
+
+Id `sap.wait`
 
 ## Mouse
 

@@ -1,6 +1,6 @@
 # Alle Aktionen
 
-Alle 293 Aktionen mit ihren Einstellungen und Ergebnissen. Dieses Kapitel entsteht aus dem Programm selbst und passt deshalb immer zur Version.
+Alle 314 Aktionen mit ihren Einstellungen und Ergebnissen. Dieses Kapitel entsteht aus dem Programm selbst und passt deshalb immer zur Version.
 
 ## Variablen
 
@@ -1437,6 +1437,324 @@ Wartet, bis ein Element erscheint, verschwindet, bedienbar ist oder einen Text z
 - **Höchstens (s, 0 = unbegrenzt)** (Zahl): Standard `30`
 
 Kennung `ui.wait`
+
+## SAP GUI
+
+### Bei SAP anmelden
+
+Öffnet einen Eintrag aus SAP Logon und meldet sich mit gespeicherten Zugangsdaten an. Damit beginnt fast jeder SAP-Ablauf.
+
+**Einstellungen**
+
+- **Eintrag in SAP Logon** (Text, Pflicht)
+- **Zugangsdaten (leer bei Single Sign-on)** (Zugangsdaten)
+- **Mandant (leer = Vorgabe)** (Text)
+- **Sprache, z. B. DE (leer = Vorgabe)** (Text)
+- **Wenn der Benutzer schon angemeldet ist** (Auswahl): Abbrechen · Zusätzlich anmelden; Standard Abbrechen
+- **Höchstens warten (s)** (Zahl): Standard `90`
+
+**Ergebnis**
+
+- `SAP`: SAP-Sitzung
+
+Kennung `sap.login`
+
+### Mit laufendem SAP verbinden
+
+Verbindet sich mit einer SAP-Sitzung, die schon offen und angemeldet ist.
+
+**Einstellungen**
+
+- **System oder Eintrag in SAP Logon (leer = beliebig)** (Text)
+- **Transaktion (leer = beliebig)** (Text)
+- **Höchstens warten (s)** (Zahl): Standard `30`
+
+**Ergebnis**
+
+- `SAP`: SAP-Sitzung
+
+Kennung `sap.attach`
+
+### Neue SAP-Sitzung öffnen
+
+Öffnet eine weitere Sitzung (Modus) desselben SAP-Systems.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Höchstens warten (s)** (Zahl): Standard `30`
+
+**Ergebnis**
+
+- `NewSAP`: Neue Sitzung
+
+Kennung `sap.newSession`
+
+### SAP-Sitzung schließen
+
+Schließt eine SAP-Sitzung oder meldet sich ganz vom System ab. Ungesicherte Eingaben gehen verloren.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Schließen** (Auswahl): Nur diese Sitzung · Alle Sitzungen dieses Systems (abmelden); Standard Nur diese Sitzung
+- **Höchstens warten (s)** (Zahl): Standard `30`
+
+Kennung `sap.close`
+
+### SAP-Transaktion starten
+
+Startet eine Transaktion über ihren Code, etwa VA03 oder ME23N.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Transaktionscode, z. B. VA03** (Text, Pflicht)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.start`
+
+### SAP-Taste drücken
+
+Drückt eine SAP-Taste wie Enter, F8 zum Ausführen oder Strg+S zum Sichern, ohne dass das Fenster vorn sein muss.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Taste** (Auswahl): Enter · F3 – Zurück · F8 – Ausführen · Strg+S – Sichern · F12 – Abbrechen · Umschalt+F3 – Beenden · F4 – Werte anzeigen · F2 – Auswählen · F1 – Hilfe · F5 · F6 · F7 · F9 · F10 · Strg+F – Suchen · Strg+P – Drucken · Bild auf · Bild ab · Andere (Nummer); Standard Enter
+- **Nummer der Taste (VKey)** (Zahl): Standard `0`; nur bei Taste = Andere (Nummer)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.key`
+
+### SAP-Menü wählen
+
+Wählt einen Eintrag der SAP-Menüleiste nach seinem Pfad.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Menüpfad, z. B. System > Status** (Text, Pflicht)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.menu`
+
+### SAP-Feld ausfüllen
+
+Schreibt Text in ein Eingabefeld einer SAP-Maske.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Text** (mehrzeiliger Text)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.fill`
+
+### SAP-Schaltfläche drücken
+
+Drückt eine Schaltfläche einer SAP-Maske. In Listen löst die Aktion die Zeile aus wie ein Doppelklick.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.press`
+
+### SAP-Auswahlliste setzen
+
+Wählt einen Eintrag in einer Auswahlliste einer SAP-Maske.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Auswählen nach** (Auswahl): Text · Schlüssel; Standard Text
+- **Eintrag** (Text, Pflicht)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.select`
+
+### SAP-Häkchen setzen
+
+Setzt oder entfernt ein Häkchen auf einer SAP-Maske.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Zustand** (Auswahl): Angehakt · Nicht angehakt; Standard Angehakt
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.check`
+
+### SAP-Registerkarte oder Option wählen
+
+Wählt eine Registerkarte oder ein Optionsfeld auf einer SAP-Maske.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.choose`
+
+### Cursor in SAP-Feld setzen
+
+Setzt den Cursor in ein SAP-Feld, etwa vor F4 oder F2.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.focus`
+
+### SAP-Feld auslesen
+
+Liest Text, Schlüssel, Häkchen oder Zustand eines SAP-Felds.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Merkmal** (Auswahl): Text · Schlüssel der Auswahlliste · Angehakt oder gewählt · Änderbar · Kurzinfo · Vorhanden; Standard Text
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+**Ergebnis**
+
+- `SapValue`: Wert
+
+Kennung `sap.get`
+
+### SAP-Tabelle auslesen
+
+Liest eine ALV-Liste, eine Tabelle oder einen Baum aus SAP vollständig in eine Datentabelle, etwa für Excel.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Spaltennamen** (Auswahl): Überschriften · Technische Namen; Standard Überschriften
+- **Höchstens Zeilen (0 = alle)** (Zahl): Standard `0`
+- **Höchstens warten (s)** (Zahl): Standard `300`
+
+**Ergebnis**
+
+- `SapTable`: Tabelle
+
+Kennung `sap.table`
+
+### Zelle in SAP-Tabelle bedienen
+
+Findet eine Zeile in einer SAP-Tabelle und klickt, markiert, liest oder füllt dort eine Zelle.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Aktion** (Auswahl): Doppelklick · Anklicken · Zeile markieren · Wert eintragen · Knopf in der Zelle drücken · Wert lesen; Standard Doppelklick
+- **Zeile suchen nach** (Auswahl): Nummer (ab 0) · Inhalt einer Spalte; Standard Nummer (ab 0)
+- **Zeile** (Zahl): Standard `0`; nur bei Zeile suchen nach = Nummer (ab 0)
+- **Suchen in Spalte** (Text, Pflicht), nur bei Zeile suchen nach = Inhalt einer Spalte
+- **Gesuchter Inhalt** (Text, Pflicht), nur bei Zeile suchen nach = Inhalt einer Spalte
+- **Spalte (Überschrift, technischer Name oder Nummer ab 0)** (Text, Pflicht), außer bei Aktion = Zeile markieren
+- **Wert (bei Häkchen: ja oder nein)** (Text), nur bei Aktion = Wert eintragen
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+**Ergebnis**
+
+- `SapCell`: Wert
+
+Kennung `sap.cell`
+
+### Knopf in SAP-Symbolleiste drücken
+
+Drückt einen Knopf in der Symbolleiste einer ALV-Liste, auch mit Eintrag in seinem Menü.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Knopf (Text, Kurzinfo oder Kennung)** (Text, Pflicht)
+- **Eintrag im Menü des Knopfs (optional)** (Text)
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.toolbar`
+
+### Eintrag im SAP-Baum wählen
+
+Wählt einen Eintrag in einem SAP-Baum nach seinem Pfad und klappt ihn dabei auf.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **SAP-Feld** (UI-Element, Pflicht)
+- **Pfad, z. B. Favoriten > Aufträge** (Text, Pflicht)
+- **Aktion** (Auswahl): Doppelklick · Markieren · Aufklappen · Zuklappen; Standard Doppelklick
+- **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `sap.tree`
+
+### SAP-Meldung lesen
+
+Liest die Meldung in der Statusleiste von SAP, etwa eine neue Belegnummer.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Höchstens warten (s)** (Zahl): Standard `30`
+
+**Ergebnis**
+
+- `SapMessage`: Meldung
+- `SapMessageType`: Art (S, W, E, A, I)
+- `SapMessageId`: Nummer, z. B. V1 311
+
+Kennung `sap.status`
+
+### Wenn SAP
+
+Führt die Schritte darin aus, wenn SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Prüfen, ob** (Auswahl): SAP-Feld vorhanden ist · SAP-Feld nicht vorhanden ist · Ein Dialogfenster offen ist · Kein Dialogfenster offen ist · SAP einen Fehler meldet · Meldung Text enthält · Fenstertitel Text enthält · Transaktion Text ist; Standard SAP-Feld vorhanden ist
+- **SAP-Feld** (UI-Element, Pflicht), nur bei Prüfen, ob = SAP-Feld vorhanden ist oder SAP-Feld nicht vorhanden ist
+- **Text** (Text, Pflicht), nur bei Prüfen, ob = Meldung Text enthält oder Fenstertitel Text enthält oder Transaktion Text ist
+
+Kennung `sap.if`
+
+### Auf SAP warten
+
+Wartet, bis SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt.
+
+**Einstellungen**
+
+- **SAP-Sitzung** (Text): Standard `%SAP%`
+- **Bis** (Auswahl): SAP-Feld vorhanden ist · SAP-Feld nicht vorhanden ist · Ein Dialogfenster offen ist · Kein Dialogfenster offen ist · SAP einen Fehler meldet · Meldung Text enthält · Fenstertitel Text enthält · Transaktion Text ist; Standard SAP-Feld vorhanden ist
+- **SAP-Feld** (UI-Element, Pflicht), nur bei Bis = SAP-Feld vorhanden ist oder SAP-Feld nicht vorhanden ist
+- **Text** (Text, Pflicht), nur bei Bis = Meldung Text enthält oder Fenstertitel Text enthält oder Transaktion Text ist
+- **Höchstens (s, 0 = unbegrenzt)** (Zahl): Standard `60`
+
+Kennung `sap.wait`
 
 ## Maus
 

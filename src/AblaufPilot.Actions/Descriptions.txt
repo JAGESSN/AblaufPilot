@@ -112,6 +112,27 @@ ui.extract | Liest eine Tabelle oder Liste aus einem Programmfenster in eine Dat
 ui.screenshot | Speichert ein Bild nur von diesem Element. | Saves a picture of just this element.
 ui.if | Führt die Schritte darin aus, wenn ein Element vorhanden, aktiviert ist oder einen Text enthält. | Runs the steps inside when an element exists, is enabled or contains a text.
 ui.wait | Wartet, bis ein Element erscheint, verschwindet, bedienbar ist oder einen Text zeigt. | Waits until an element appears, disappears, becomes usable or shows a text.
+sap.login | Öffnet einen Eintrag aus SAP Logon und meldet sich mit gespeicherten Zugangsdaten an. Damit beginnt fast jeder SAP-Ablauf. | Opens an entry of SAP Logon and signs in with a stored credential. Almost every SAP flow begins here.
+sap.attach | Verbindet sich mit einer SAP-Sitzung, die schon offen und angemeldet ist. | Connects to an SAP session that is already open and signed in.
+sap.newSession | Öffnet eine weitere Sitzung (Modus) desselben SAP-Systems. | Opens another session of the same SAP system.
+sap.close | Schließt eine SAP-Sitzung oder meldet sich ganz vom System ab. Ungesicherte Eingaben gehen verloren. | Closes an SAP session or signs out of the system. Unsaved entries are lost.
+sap.start | Startet eine Transaktion über ihren Code, etwa VA03 oder ME23N. | Starts a transaction by its code, such as VA03 or ME23N.
+sap.key | Drückt eine SAP-Taste wie Enter, F8 zum Ausführen oder Strg+S zum Sichern, ohne dass das Fenster vorn sein muss. | Presses an SAP key such as Enter, F8 to execute or Ctrl+S to save; the window need not be in front.
+sap.menu | Wählt einen Eintrag der SAP-Menüleiste nach seinem Pfad. | Picks an entry of the SAP menu bar by its path.
+sap.fill | Schreibt Text in ein Eingabefeld einer SAP-Maske. | Writes text into an input field of an SAP screen.
+sap.press | Drückt eine Schaltfläche einer SAP-Maske. In Listen löst die Aktion die Zeile aus wie ein Doppelklick. | Presses a button on an SAP screen. In lists it triggers the line like a double click.
+sap.select | Wählt einen Eintrag in einer Auswahlliste einer SAP-Maske. | Selects an entry in a drop-down list of an SAP screen.
+sap.check | Setzt oder entfernt ein Häkchen auf einer SAP-Maske. | Checks or unchecks a checkbox on an SAP screen.
+sap.choose | Wählt eine Registerkarte oder ein Optionsfeld auf einer SAP-Maske. | Selects a tab or a radio button on an SAP screen.
+sap.focus | Setzt den Cursor in ein SAP-Feld, etwa vor F4 oder F2. | Puts the cursor in an SAP field, for example before F4 or F2.
+sap.get | Liest Text, Schlüssel, Häkchen oder Zustand eines SAP-Felds. | Reads text, key, checkbox or state of an SAP field.
+sap.table | Liest eine ALV-Liste, eine Tabelle oder einen Baum aus SAP vollständig in eine Datentabelle, etwa für Excel. | Reads an ALV list, a table or a tree from SAP completely into a data table, for example for Excel.
+sap.cell | Findet eine Zeile in einer SAP-Tabelle und klickt, markiert, liest oder füllt dort eine Zelle. | Finds a row in an SAP table and clicks, selects, reads or fills a cell there.
+sap.toolbar | Drückt einen Knopf in der Symbolleiste einer ALV-Liste, auch mit Eintrag in seinem Menü. | Presses a button in the toolbar of an ALV list, including an entry in its menu.
+sap.tree | Wählt einen Eintrag in einem SAP-Baum nach seinem Pfad und klappt ihn dabei auf. | Picks an entry in an SAP tree by its path, expanding it on the way.
+sap.status | Liest die Meldung in der Statusleiste von SAP, etwa eine neue Belegnummer. | Reads the message in the SAP status bar, such as a new document number.
+sap.if | Führt die Schritte darin aus, wenn SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt. | Runs the steps inside when SAP shows a field, a dialog window, a message or a transaction.
+sap.wait | Wartet, bis SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt. | Waits until SAP shows a field, a dialog window, a message or a transaction.
 mouse.click | Klickt an der aktuellen Stelle oder an festen Bildschirmkoordinaten. Zuverlässiger ist „UI-Element anklicken“. | Clicks at the current spot or at fixed screen coordinates. "Click UI element" is more reliable.
 mouse.move | Bewegt den Mauszeiger zu einer Position auf dem Bildschirm oder im Fenster. | Moves the mouse pointer to a position on the screen or in the window.
 mouse.position | Liefert die aktuelle Position des Mauszeigers. | Returns the current position of the mouse pointer.

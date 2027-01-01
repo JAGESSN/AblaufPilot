@@ -11,6 +11,7 @@ public static class Catalog
         ControlActions.Register(r);
         BrowserActions.Register(r);
         UiActions.Register(r);
+        SapActions.Register(r);
         InputActions.Register(r);
         ExcelActions.Register(r);
         FileActions.Register(r);

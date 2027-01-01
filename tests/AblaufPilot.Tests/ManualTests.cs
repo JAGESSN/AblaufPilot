@@ -64,6 +64,6 @@ public class ManualTests
         Assert.Contains("# no", c.Sections[1].Text);
     }
 
-    [Theory, InlineData("Wie drucke ich das Handbuch?", "Hilfe finden"), InlineData("Welche Taste hält den Flow an?", "Flow ausführen")]
+    [Theory, InlineData("Wie drucke ich das Handbuch?", "Hilfe finden"), InlineData("Welche Taste hält den Flow an?", "Flow ausführen"), InlineData("Wie drücke ich F8 in SAP?", "SAP-Taste drücken")]
     public void AQuestionFindsItsSection(string q, string title) => Assert.Contains(Manual.Find("de", q, 5), h => h.Section.Title == title);
 }
