@@ -246,4 +246,6 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         await _l.Ok(Open, S("var.set", "name=V", "value=Zeile1\nZeile2"), S("excel.append", "value=%V%"), S("excel.append", "value=%['a','b']%"), S("excel.read", "range=A1:B2")); Assert.Equal("[[\"Zeile1\\nZeile2\",\"\"],[\"a\",\"b\"]]", Cells().Replace("\\r", ""));
     }
+
+    [Theory] [InlineData("a.docx")] [InlineData("a.zip")] [InlineData("a")] public async Task A_workbook_needs_an_excel_extension(string f) { Assert.Contains(".xlsx", await _l.Fails(Open, S("excel.save", "file=" + f))); Assert.Equal("", Names()); }
 }

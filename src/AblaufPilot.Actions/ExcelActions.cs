@@ -630,7 +630,7 @@ static class ExcelActions
         static void Save(ExcelRef x, string f)
         {
             if (f.Length == 0) throw new FlowException(L.T("Die Mappe ist neu und braucht einen Dateinamen.", "The workbook is new and needs a file name."));
-            if (Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".txt" or ".tsv" or ".xls" or ".xlsb" or ".ods" or ".pdf") throw new FlowException(L.T("Excel-Mappen werden als .xlsx oder .xlsm gespeichert. Für .csv bitte „CSV-Datei schreiben“ verwenden.", "Excel workbooks are saved as .xlsx or .xlsm. For .csv, use \"Write to CSV file\"."));
+            if (Path.GetExtension(f).ToLowerInvariant() is not (".xlsx" or ".xlsm" or ".xltx" or ".xltm")) throw new FlowException(L.T("Excel-Mappen werden als .xlsx oder .xlsm gespeichert. Für .csv bitte „CSV-Datei schreiben“ verwenden.", "Excel workbooks are saved as .xlsx or .xlsm. For .csv, use \"Write to CSV file\"."));
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             try { x.Save(f); } catch (IOException e) { throw new FlowException(L.T($"„{f}“ ist gesperrt. Ist die Datei in Excel geöffnet?", $"\"{f}\" is locked. Is the file open in Excel?"), e); }
             catch (UnauthorizedAccessException e) { throw new FlowException(L.T($"„{f}“ ist schreibgeschützt oder darf hier nicht gespeichert werden.", $"\"{f}\" is write-protected or may not be saved here."), e); }
