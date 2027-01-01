@@ -318,5 +318,9 @@ public sealed class FensterFixTests : IDisposable
         Assert.Equal(("ListItem", "Edit"), (Type("zelle"), Type("feld"))); var take = new Take([]); var c = new Clicks(take, new(take, _ => "", () => null), t, 5000); var at = Middle(win + " >> Edit[id=\"zelle\"]");
         var one = c.Down(at.X, at.Y, false); var two = c.Down(at.X, at.Y, false); one(); two(); var s = take.Done().Steps.Single(); Assert.Equal(("ui.click", "double"), (s.Action, s.Params["kind"])); return Task.CompletedTask;
     });
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public Task A_drop_down_list_is_read_with_its_entries() => Form(() => { var l = new WF.ComboBox { Name = "farbe" }; l.Items.AddRange("Rot", "Blau"); return [l]; }, async (win, _) =>
+    {
+        await _l.Ok(S("ui.extract", $"element={win} >> ComboBox[id=\"farbe\"]")); Assert.Contains("Rot", _l["DataFromWindow"]); Assert.Contains("Blau", _l["DataFromWindow"]); Assert.DoesNotContain("Öffnen", _l["DataFromWindow"]);
+    }, on: true);
     // ----
 }
