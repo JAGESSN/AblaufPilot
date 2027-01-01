@@ -64,7 +64,7 @@ static class TextActions
         // .NET skips thousands separators wherever they are, so 12.5 would become 125 in German.
         var whole = Regex.Match(t, @"\d[\d.,]*").Value.Split(f.NumberDecimalSeparator)[0];
         var grouped = !whole.Contains(f.NumberGroupSeparator) || Regex.IsMatch(whole, $@"^[1-9]\d{{0,2}}({Regex.Escape(f.NumberGroupSeparator)}\d{{3}})+$");
-        return grouped && double.TryParse(t, NumberStyles.Any, f, out var d) ? d
+        return grouped && double.TryParse(t, NumberStyles.Any, f, out var d) && double.IsFinite(d) ? d
             : throw new FlowException(L.T($"„{Val.Short(c.Value("text"))}“ ist keine Zahl in der gewählten Schreibweise.", $"\"{Val.Short(c.Value("text"))}\" is not a number in the chosen notation."));
     }
 

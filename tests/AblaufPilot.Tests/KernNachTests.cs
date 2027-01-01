@@ -136,4 +136,6 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("text.sub", $"text=a{e}b", "length=2"), S("text.pad", "text=5", "char=" + e, "length=3"), S("text.pad", "text=5", "side=right", "char=ab", "length=3").To("PaddedText", "R")); Assert.Equal(("a", e + e + "5", "5aa"), (_l["Subtext"], _l["PaddedText"], _l["R"]));
         Assert.Equal("a…", Val.Short("a" + e + "b", 2));
     }
+    // ---- texts and dates
+    [Theory] [InlineData("NaN", "de")] [InlineData("Infinity", "inv")] [InlineData("∞", "de")] [InlineData("-∞", "en")] public async Task Nan_is_not_a_number(string t, string culture) => Assert.Contains("ist keine Zahl", await _l.Fails(S("text.toNumber", "text=" + t, "culture=" + culture)));
 }
