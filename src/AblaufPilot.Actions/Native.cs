@@ -73,6 +73,9 @@ public static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint h, char[] s, int max);
     [DllImport("user32.dll")] static extern nint GetWindow(nint h, uint what);
     static string Class(nint h) { var b = new char[64]; return new(b, 0, GetClassNameW(h, b, b.Length)); }
+    [DllImport("user32.dll")] static extern int GetWindowLongW(nint h, int i);
+    /// <summary>A text field for several lines (ES_MULTILINE), also the one of WinForms.</summary>
+    public static bool IsMultiline(nint h) => Class(h).Contains("edit", StringComparison.OrdinalIgnoreCase) && (GetWindowLongW(h, -16) & 4) != 0;
     /// <summary>Consoles shown by Windows Terminal: the program only owns an invisible stand-in, whose owner is the real window.</summary>
     public static List<(int Pid, nint Window)> Consoles()
     {

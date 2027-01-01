@@ -95,5 +95,10 @@ public sealed class FensterFixTests : IDisposable
         var g = new WF.DataGridView { Name = "gitter", Height = 80 }; g.Columns.Add("a", "A"); g.Rows.Add("x");
         return [g, new WF.CheckBox { Text = "Haken", Checked = true, Top = 100 }, new WF.CheckBox { Text = "Aus", Top = 130 }, new WF.RadioButton { Text = "Wahl", Checked = true, Top = 160 }];
     }, async (win, _) => { await _l.Ok(S("ui.selected", "window=" + win)); Assert.Equal(["Haken", "Wahl"], Val.ToList(_l.Vars["Selected"]).Select(Val.ToText).Order()); });
+    [Fact, Trait("Needs", "Desktop")] public Task Line_breaks_arrive_in_a_Windows_text_field() => Form(() => [new WF.TextBox { Name = "viel", Multiline = true, Height = 90 }, new WF.TextBox { Name = "eins", Top = 100 }], async (win, f) =>
+    {
+        await _l.Ok(S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=Zeile1\nZeile2"), S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=\nZeile3", "mode=append"), S("ui.setText", $"element={win} >> Edit[id=\"eins\"]", "text=kurz"));
+        Assert.Equal(("Zeile1\r\nZeile2\r\nZeile3", "kurz"), f.Invoke(() => (f.Controls[0].Text, f.Controls[1].Text)));
+    });
     // ----
 }

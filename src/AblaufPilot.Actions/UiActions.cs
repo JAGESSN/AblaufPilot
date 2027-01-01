@@ -71,6 +71,8 @@ static class UiActions
         return new(r.X + r.Width / 2, r.Y + r.Height / 2);
     }
     static string Name(AutomationElement e) => e.Properties.Name.ValueOrDefault ?? "";
+    /// <summary>A text field of Windows only shows a line break made of two characters.</summary>
+    static string Breaks(AutomationElement e, string t) => e.Properties.NativeWindowHandle.ValueOrDefault is var h and not 0 && Native.IsMultiline(h) ? t.ReplaceLineEndings("\r\n") : t;
     static bool Secret(AutomationElement e) => e.Properties.IsPassword.ValueOrDefault;
     static string TextOf(AutomationElement e)
     {
@@ -158,7 +160,7 @@ static class UiActions
             if (!c.Bool("type") && e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault)
             {
                 if (app && Secret(e)) throw new FlowException(L.T("An den Inhalt eines Kennwortfelds lässt sich so nichts anhängen. Schalte „Tastatureingabe nachahmen“ ein.", "Text cannot be appended to a password field this way. Turn on \"Simulate typing\"."));
-                e.Patterns.Value.Pattern.SetValue(app ? TextOf(e) + t : t); return;
+                e.Patterns.Value.Pattern.SetValue(Breaks(e, app ? TextOf(e) + t : t)); return;
             }
             Front(e); e.Focus(); await Task.Delay(50, c.Ct);
             await Native.Press(app ? [0x11, 0x23] : [0x11, 'A'], c.Ct);
