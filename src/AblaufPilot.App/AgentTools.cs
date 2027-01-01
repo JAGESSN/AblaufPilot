@@ -33,12 +33,36 @@ public sealed partial class AgentTools(IAgentDesk desk)
     static FlowStore Store => Host.Store;
     const string Mask = "•••";
 
-    public IEnumerable<McpServerTool> All() => typeof(AgentTools).GetMethods().Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null).Select(m => McpServerTool.Create(m, this, new()
+    public IEnumerable<McpServerTool> All() => typeof(AgentTools).GetMethods().Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null).Select(m => new Checked(McpServerTool.Create(m, this, new()
     {
         SerializerOptions = Json,
         // Parameters and outputs of a step are plain name-value pairs; their converter hides that from the generated schema.
         SchemaCreateOptions = new() { TransformSchemaNode = (c, n) => c.TypeInfo.Type == typeof(OrderedDictionary<string, string>) ? new JsonObject { ["type"] = new JsonArray("object", "null"), ["additionalProperties"] = new JsonObject { ["type"] = "string" } } : n },
-    }));
+    })));
+
+    /// <summary>The library only says that something went wrong. An agent has to know which value.</summary>
+    sealed class Checked(McpServerTool inner) : DelegatingMcpServerTool(inner)
+    {
+        public override async ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken ct = default)
+        {
+            var given = request.Params?.Arguments ?? new Dictionary<string, JsonElement>();
+            var schema = ProtocolTool.InputSchema;
+            if (schema.TryGetProperty("required", out var need) && need.EnumerateArray().Select(x => x.GetString()!).FirstOrDefault(n => !given.TryGetValue(n, out var v) || v.ValueKind == JsonValueKind.Null) is { } missing) return Say("'" + missing + "' is missing.", true);
+            if (given.FirstOrDefault(g => Gap(g.Value)).Key is { } gap) return Say("'" + gap + "' contains null where an entry belongs.", true);
+            try { return await base.InvokeAsync(request, ct); }
+            catch (Exception e) when (e is JsonException or ArgumentException or NotSupportedException or InvalidOperationException)
+            {
+                return Say((given.FirstOrDefault(g => !Fits(schema, g.Key, g.Value)).Key is { } bad ? "'" + bad + "' has the wrong type. " : "A value has the wrong type. ") + e.Message, true);
+            }
+        }
+        static bool Gap(JsonElement e) => e.ValueKind switch { JsonValueKind.Array => e.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.Null || Gap(x)), JsonValueKind.Object => e.EnumerateObject().Any(p => Gap(p.Value)), _ => false };
+        static bool Fits(JsonElement schema, string name, JsonElement v)
+        {
+            if (!schema.TryGetProperty("properties", out var all) || !all.TryGetProperty(name, out var p) || !p.TryGetProperty("type", out var type)) return true;
+            var is_ = v.ValueKind switch { JsonValueKind.Array => "array", JsonValueKind.Object => "object", JsonValueKind.String => "string", JsonValueKind.True or JsonValueKind.False => "boolean", JsonValueKind.Null => "null", _ => "integer" };
+            return type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().Any(t => t.GetString() == is_) : type.GetString() == is_;
+        }
+    }
 
     static CallToolResult Say(string text, bool error = false) => new() { Content = [new TextContentBlock { Text = text }], IsError = error };
     static string Off => L.T("Der Zugriff für Agenten ist ausgeschaltet. Bitte den Menschen, ihn in AblaufPilot unter Einstellungen → Agenten einzuschalten.", "Access for agents is turned off. Ask the user to turn it on in AblaufPilot under Settings → Agents.");

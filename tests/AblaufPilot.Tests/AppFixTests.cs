@@ -370,4 +370,20 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Settings.Level = "ask"; var asked = await Ok("run_flow", new { name = "A", wait = 1 });
         Assert.Contains("waiting for the user", asked); Approvals.Answer(Approvals.Open[0].Id, "no");
     }
+
+    [Fact] public async Task Missing_values_are_named()
+    {
+        async Task Bad(string tool, object args, string name) { var (t, e) = await Call(tool, args); Assert.True(e, t); Assert.Contains("'" + name + "'", t); Assert.DoesNotContain("Object reference", t); }
+        var nothing = new object?[] { null };
+        await Bad("search_actions", new { query = (string?)null }, "query"); await Bad("search_actions", new { }, "query");
+        await Bad("describe_actions", new { ids = (string[]?)null }, "ids"); await Bad("describe_actions", new { ids = nothing }, "ids"); await Bad("describe_actions", new { ids = 5 }, "ids");
+        await Bad("save_flow", new { name = "N", steps = nothing }, "steps"); await Bad("save_flow", new { name = "N", subflows = nothing }, "subflows"); await Bad("save_flow", new { name = "N", steps = Array.Empty<object>(), variables = nothing }, "variables");
+        await Bad("save_flow", new { name = "N", subflows = new[] { new { steps = nothing } } }, "subflows"); await Bad("save_flow", new { steps = Array.Empty<object>() }, "name");
+        Save("A"); var version = await Read("A");
+        await Bad("edit_flow", new { name = "A", version, operations = nothing }, "operations"); await Bad("edit_flow", new { name = "A", version, operations = (object?)null }, "operations"); await Bad("edit_flow", new { name = "A", version }, "operations");
+        await Bad("stop_run", new { job = (string?)null }, "job"); await Bad("run_flow", new { name = (string?)null }, "name");
+        Assert.False(Host.Store.Exists("N"));
+        // Left out or null means the same where a value is optional.
+        await Ok("save_flow", new { name = "N", steps = Array.Empty<object>(), variables = (object?)null, description = (string?)null });
+    }
 }
