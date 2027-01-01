@@ -176,7 +176,7 @@ public sealed class Triggers : IDisposable
                     }
                     else if (t.Kind == "file") Watch(t);
                 }
-                catch (Exception e) when (e is FlowException or ArgumentException or IOException) { _problems[t.Id] = e.Message; }
+                catch (Exception e) when (e is FlowException or ArgumentException or IOException or UnauthorizedAccessException) { _problems[t.Id] = t.Kind == "file" ? Trouble(t.Folder, e) : e.Message; }
         }
     }
 
@@ -198,6 +198,10 @@ public sealed class Triggers : IDisposable
                 catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { /* stays shown as a problem, the next round tries again */ }
         }
     }
+    /// <summary>Windows says "access denied" for a folder that was deleted, .NET only speaks English.</summary>
+    static string Trouble(string folder, Exception e) =>
+        e is System.ComponentModel.Win32Exception { NativeErrorCode: 5 } || !Directory.Exists(folder) ? L.T($"Den Ordner „{folder}“ gibt es gerade nicht. Sobald er wieder da ist, geht es weiter.", $"The folder \"{folder}\" is not there right now. As soon as it is back, this goes on.")
+        : e is FileNotFoundException or UnauthorizedAccessException ? L.T($"AblaufPilot darf den Ordner „{folder}“ nicht lesen.", $"AblaufPilot is not allowed to read the folder \"{folder}\".") : e.Message;
     void Watch(Trigger t)
     {
         var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
@@ -210,11 +214,15 @@ public sealed class Triggers : IDisposable
         {
             // Too many files at once: Windows has dropped some, but goes on reporting.
             if (e.GetException() is InternalBufferOverflowException) { _tell(t.Flow + ": " + L.T("Es kamen so viele Dateien auf einmal, dass Windows nicht alle gemeldet hat.", "So many files came at once that Windows did not report all of them."), true); return; }
-            lock (_l) { if (_watch.GetValueOrDefault(t.Id) != w) return; _watch.Remove(t.Id); _problems[t.Id] = e.GetException().Message; }
-            w.Dispose(); _tell(t.Flow + ": " + e.GetException().Message, true);
+            Lose(t, w, Trouble(t.Folder, e.GetException()));
         };
         w.EnableRaisingEvents = true;
         _watch[t.Id] = w;
+    }
+    void Lose(Trigger t, FileSystemWatcher w, string why)
+    {
+        lock (_l) { if (_watch.GetValueOrDefault(t.Id) != w) return; _watch.Remove(t.Id); _problems[t.Id] = why; }
+        w.Dispose(); _tell(t.Flow + ": " + why, true);
     }
     /// <summary>The trigger as it is now, null when it is gone, paused or meant for something else by now.</summary>
     Trigger? Now(Trigger t) { lock (_l) return _all.Find(x => x.Id == t.Id && x.Enabled && x.Kind == t.Kind && (t.Kind != "file" || x.Folder == t.Folder && x.Pattern == t.Pattern)); }

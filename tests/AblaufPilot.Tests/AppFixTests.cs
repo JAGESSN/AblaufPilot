@@ -230,4 +230,24 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         await Ok("save_flow", new { name = "Anderer", steps = new[] { Log("x") } });
         Assert.Contains("Kaputt", Assert.Throws<FlowException>(() => new Frozen("Kaputt").LoadElements("Kaputt")).Message);
     }
+
+    [Fact] public Task A_missing_folder_is_named_as_the_problem()
+    {
+        Save("A", S("flow.log", "text=x")); var f = Files(); f.Folder = Directory.CreateDirectory(Path.Combine(_in, "Weg")).FullName; var g = Files(); g.Id = "g"; g.Folder = Path.Combine(_in, "Nie");
+        return Desk(Json(f, g), async (t, told) =>
+        {
+            Assert.Contains("gibt es gerade nicht", t.List()[1].Problem);
+            Directory.Delete(f.Folder); Assert.True(await Until(() => t.List()[0].Problem is not null));
+            Assert.Contains("gibt es gerade nicht", t.List()[0].Problem); lock (told) Assert.Contains("gibt es gerade nicht", Assert.Single(told));
+        });
+    }
+    [Fact] public async Task A_folder_without_rights_is_explained()
+    {
+        Save("A", S("flow.log", "text=x")); var f = Files(); f.Folder = Directory.CreateDirectory(Path.Combine(_in, "gesperrt")).FullName;
+        var d = new DirectoryInfo(f.Folder); var acl = d.GetAccessControl(); using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var no = new System.Security.AccessControl.FileSystemAccessRule(me.User!, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+        acl.AddAccessRule(no); d.SetAccessControl(acl);
+        try { await Desk(Json(f), (t, _) => { Assert.Contains("darf", t.List()[0].Problem); return Task.CompletedTask; }); }
+        finally { acl.RemoveAccessRule(no); d.SetAccessControl(acl); }
+    }
 }
