@@ -31,7 +31,7 @@ Zwischen den Prozentzeichen darf gerechnet werden:
 - Text steht in einfachen oder doppelten Anführungszeichen: `'Text'`
 - `+` addiert, sobald eine Seite eine Zahl ist und die andere wie eine aussieht. Zwei Texte hängt es aneinander. Werte aus einer CSV-Datei oder einem Eingabefenster sind Text: Aus `10` und `5` würde `105`. Zum Rechnen mit zwei solchen Werten schreibst du `%number(A) + number(B)%`. Eine Summe, die mit der Zahl 0 beginnt, zählt richtig weiter. Eine Zahl, die du in [Variable setzen](aktionen.md#variable-setzen) einträgst, ist eine Zahl.
 - Ist ein Wert leer, trifft `<`, `>`, `<=` oder `>=` gegen eine Zahl oder ein Datum nie zu.
-- Bei `<`, `>`, `<=` und `>=`, beim Filtern und beim Sortieren gilt dieselbe Reihenfolge: erst Zahlen, dann Daten, dann Text. Auch ein Text zählt als Datum, wenn er eindeutig eines ist, etwa `31.12.2026` oder `2026-12-31`. Mit `=` und `<>` müssen zwei Texte genau übereinstimmen.
+- Bei `<`, `>`, `<=` und `>=`, beim Filtern und beim Sortieren gilt dieselbe Reihenfolge: erst Zahlen, dann Daten, dann Text. Auch ein Text zählt als Datum, wenn er eindeutig eines ist, etwa `31.12.2026` oder `2026-12-31`, und als Zahl, wenn er ein Komma wie in `9,50` oder `1.234,56` hat. `1,234` ist mehrdeutig und bleibt Text, `1.500` ist wie überall 1,5. Mit `=` und `<>` müssen zwei Texte genau übereinstimmen.
 
 > [!NOTE]
 > Zahlen schreibst du im Ausdruck mit Punkt, also `1.19`. Kommt eine Zahl als Text wie „1.234,56“ aus einer Datei, macht [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) daraus eine echte Zahl. Tausenderpunkte müssen dabei richtig stehen: „12.5“ ist in deutscher Schreibweise ein Fehler und nicht 125. Sehr lange Zahlen aus JSON, etwa Kundennummern, bleiben Text, damit keine Ziffer verloren geht.

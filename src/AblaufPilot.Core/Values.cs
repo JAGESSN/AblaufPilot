@@ -314,8 +314,18 @@ public static partial class Val
         if (IsEmpty(v)) return new(0, 0, "");
         if (TryNum(v, out var n)) return new(1, Clean(n), "");
         var s = ToText(v);
-        return IsDate(s, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
+        return CommaNum(s, out n) ? new(1, n, "") : IsDate(s, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
     }
+    /// <summary>A text that can only be a number with a comma: 9,50 or 1.234,56 or 1,234.56. "1,234" is 1.234 or 1234, depending on the country, and stays text.</summary>
+    static bool CommaNum(string s, out double d)
+    {
+        s = s.Trim();
+        var de = German().IsMatch(s);
+        d = 0;
+        return (de || English().IsMatch(s)) && TryNum(de ? s.Replace(".", "").Replace(',', '.') : s.Replace(",", ""), out d) && (d = Clean(d)) is var _;
+    }
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]?((?![1-9][0-9]{0,2},[0-9]{3}$)[0-9]+,[0-9]+|[1-9][0-9]{0,2}(\.[0-9]{3})+,[0-9]+|[1-9][0-9]{0,2}(\.[0-9]{3}){2,})$")] private static partial System.Text.RegularExpressions.Regex German();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]?[1-9][0-9]{0,2}((,[0-9]{3})+\.[0-9]+|(,[0-9]{3}){2,})$")] private static partial System.Text.RegularExpressions.Regex English();
     /// <summary>A text that is a complete date, e.g. 2026-12-30 or 30.12.2026 08:15.</summary>
     static bool IsDate(string s, out DateTime d)
     {

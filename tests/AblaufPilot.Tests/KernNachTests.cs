@@ -31,4 +31,12 @@ public sealed class KernNachTests : IDisposable
             foreach (var z in a) if (c < 0 && Val.Compare(y, z) < 0) Assert.True(Val.Compare(x, z) is null or < 0, $"{x} < {y} < {z}");
         }
     }
+    [Theory] [InlineData("%'9,50' > 10%", false)] [InlineData("%'10,50' > '9,50'%", true)] [InlineData("%'1.234,56' > 100%", true)] [InlineData("%'1,234.56' > 100%", true)] [InlineData("%'-2,5' < 0%", true)] [InlineData("%'0,125' < '0,5'%", true)] [InlineData("%'1,234' = 1.234%", false)] [InlineData("%'9,50' = '9,5'%", false)] [InlineData("%'9,50' = 9.5%", false)]
+    public void Numbers_with_a_comma_compare_as_numbers(string t, bool want) => Assert.Equal(want, Ev(t));
+    [Fact] public void Numbers_with_a_comma_stay_text_when_they_could_mean_two_things() { Assert.Equal(3, Val.Order("1,234").Rank); Assert.Equal(3, Val.Order("1,2,3").Rank); Assert.Equal(3, Val.Order("10,50 €").Rank); }
+    [Fact] public async Task Numbers_with_a_comma_are_filtered_and_sorted()
+    {
+        await _l.Ok(S("table.fromCsv", "csv=P\n1,50\n10,50\n9,50"), S("table.filter", "table=DataTable", "column=P", "op=gt", "value=5"), S("table.sort", "table=DataTable", "column=P"), S("var.set", "name=L", "value=%['9,5','10,5','100,0','2,0','1.000,0']%"), S("list.sort", "list=L"));
+        Assert.Equal("[{\"P\":\"10,50\"},{\"P\":\"9,50\"}]", J("FilteredTable")); Assert.Equal("[{\"P\":\"1,50\"},{\"P\":\"9,50\"},{\"P\":\"10,50\"}]", J("DataTable")); Assert.Equal("[\"2,0\",\"9,5\",\"10,5\",\"100,0\",\"1.000,0\"]", J("L"));
+    }
 }
