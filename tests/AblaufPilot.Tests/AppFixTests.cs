@@ -423,4 +423,18 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             Assert.Single(await read);
         }
     }
+
+    [Theory] [InlineData("triggers.json", "Auslöser")] [InlineData("approvals.json", "Dauerfreigaben")] [InlineData("settings.json", "Einstellungen")] [InlineData("credentials.json", "Zugangsdaten")]
+    public async Task A_damaged_file_is_kept_and_the_user_is_told(string name, string what)
+    {
+        var told = new List<string>(); Paths.Damaged.Clear(); Paths.Tell = told.Add; File.WriteAllText(Paths.In(name), "[{\"flow\":\"A\"}] x");
+        try
+        {
+            if (name == "triggers.json") await Desk("[{\"flow\":\"A\"}] x", (t, _) => { Assert.Empty(t.List()); return Task.CompletedTask; });
+            else if (name == "approvals.json") _ = new Approvals(); else if (name == "settings.json") Paths.Read<Settings>(name); else { _ = Secrets.Names; _ = Secrets.Names; }
+            var text = Assert.Single(told); Assert.Contains(what, text); Assert.Contains(name + ".defekt", text);
+            Assert.Equal("[{\"flow\":\"A\"}] x", File.ReadAllText(Paths.In(name + ".defekt")));
+        }
+        finally { Paths.Tell = null; Paths.Damaged.Clear(); File.Delete(Paths.In(name)); File.Delete(Paths.In(name + ".defekt")); }
+    }
 }

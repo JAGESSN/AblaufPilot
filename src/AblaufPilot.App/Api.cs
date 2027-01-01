@@ -60,6 +60,8 @@ public sealed class Api : IAgentDesk, IDisposable
     {
         _ui = ui; _send = send;
         L.Lang = Settings.Language;
+        Paths.Tell = t => notify(t, true);
+        foreach (var t in Paths.Damaged.Values) notify(t, true);
         Runs = new(send);
         Triggers = new(Runs, notify);
         Updates = new(s => send("update", s));
@@ -69,8 +71,9 @@ public sealed class Api : IAgentDesk, IDisposable
         _ai = new(() => Settings.Ai, s => send("ai.stage", new { stage = s }));
         var store = Host.Store;
 
-        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now, update = Updates.State, providers = AiProvider.All.Select(p => new { p.Id, p.Name }),
-            home = new { data = Home.Data, flows = Home.Flows, portable = Home.Portable, stuck = Home.Stuck, earlier = Home.Earlier is { } old && !store.List().Any() ? new FlowStore(old).List().Count() : 0 } });
+        // At the start there is no page yet that could show it.
+        On("init", _ => { foreach (var t in Paths.Damaged.Values) _send("notice", new { text = t, bad = true }); return new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now, update = Updates.State, providers = AiProvider.All.Select(p => new { p.Id, p.Name }),
+            home = new { data = Home.Data, flows = Home.Flows, portable = Home.Portable, stuck = Home.Stuck, earlier = Home.Earlier is { } old && !store.List().Any() ? new FlowStore(old).List().Count() : 0 } }; });
         On("home.adopt", _ => { lock (Host.Writing) if (Home.Earlier is { } old) store.Adopt(old); return Flows(); });
         Do("home.open", _ => { using var _p = Process.Start("explorer.exe", "\"" + Home.Data + "\""); });
         Do("licences", _ => { using var _p = Process.Start("explorer.exe", "\"" + Path.Combine(AppContext.BaseDirectory, "lizenzen") + "\""); });

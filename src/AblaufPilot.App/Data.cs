@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,7 +16,25 @@ public static class Paths
     public static T Read<T>(string f) where T : new()
     {
         try { return File.Exists(In(f)) ? JsonSerializer.Deserialize<T>(FlowStore.Read(In(f)), Json) ?? new() : new(); }
-        catch (JsonException) { File.Copy(In(f), In(f) + ".defekt", true); return new(); }
+        catch (JsonException) { File.Copy(In(f), In(f) + ".defekt", true); Lost(f); return new(); }
+    }
+    /// <summary>What was lost since the start, by file. Each file is told once.</summary>
+    public static readonly ConcurrentDictionary<string, string> Damaged = new();
+    public static Action<string>? Tell { get; set; }
+    static void Lost(string f)
+    {
+        var what = f switch
+        {
+            "triggers.json" => L.T("Die Auslöser sind", "The triggers are"),
+            "approvals.json" => L.T("Die Dauerfreigaben für Agenten sind", "The remembered approvals for agents are"),
+            "settings.json" => L.T("Die Einstellungen sind", "The settings are"),
+            "credentials.json" => L.T("Die Zugangsdaten sind", "The credentials are"),
+            "history.json" => L.T("Die Einträge im Verlauf sind", "The entries in the history are"),
+            _ => null,
+        };
+        if (what is null) return;
+        var text = L.T($"{what} verloren gegangen, weil die Datei {f} beschädigt ist. Eine Kopie liegt in {In(f)}.defekt.", $"{what} lost because the file {f} is damaged. A copy is in {In(f)}.defekt.");
+        if (Damaged.TryAdd(f, text)) Tell?.Invoke(text);
     }
     public static void Write<T>(string f, T v) => FlowStore.WriteAtomic(In(f), JsonSerializer.Serialize(v, Json));
 }

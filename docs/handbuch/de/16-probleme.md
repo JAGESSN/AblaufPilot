@@ -76,6 +76,10 @@ Mit einem Anbieter oder einer eigenen Adresse:
 - **„Die neue Version ließ sich nicht starten“:** Die bisherige läuft weiter. Oft hat ein Virenscanner die neue Datei gesperrt.
 - **Die EXE ist weg**, weil der PC oder der Stick mitten im Update ausfiel? Benenn `AblaufPilot.vorher.exe` im selben Ordner in `AblaufPilot.exe` um.
 
+## AblaufPilot meldet eine beschädigte Datei
+
+Ein Absturz des PCs oder ein anderes Programm kann eine Datei mit Auslösern, Einstellungen oder Zugangsdaten beschädigen. AblaufPilot fängt dann damit leer an und hebt die alte Datei mit der Endung `.defekt` auf. Hast du eine Sicherung, beende AblaufPilot und leg sie an ihren Platz.
+
 ## Ein Flow ist weg oder kaputt
 
 Gelöschte Flows liegen im Papierkorb von Windows. Nach der Änderung durch einen Agenten hilft **Frühere Versionen** im Menü des Flows.

@@ -76,6 +76,10 @@ With a provider or an address of your own:
 - **"The new version could not be started":** the current one keeps running. Often a virus scanner has blocked the new file.
 - **Is the EXE gone** because the PC or the USB stick failed during the update? Rename `AblaufPilot.vorher.exe` in the same folder to `AblaufPilot.exe`.
 
+## AblaufPilot reports a damaged file
+
+A crash of the PC or another program can damage a file with triggers, settings or credentials. AblaufPilot then starts afresh with it and keeps the old file with the ending `.defekt`. If you have a backup, quit AblaufPilot and put it in its place.
+
 ## A flow is gone or broken
 
 Deleted flows are in the Windows recycle bin. After a change by an agent, **Earlier versions** in the menu of the flow helps.

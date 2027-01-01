@@ -22,6 +22,8 @@ static class Program
             // Redirected output has no code page, so other programs get UTF-8.
             if (Console.IsOutputRedirected) Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
             if (Console.IsErrorRedirected) Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+            foreach (var t in Paths.Damaged.Values) Console.Error.WriteLine(t);
+            Paths.Tell = Console.Error.WriteLine;
             return Cli(args).GetAwaiter().GetResult();
         }
         // One instance per data folder, otherwise every trigger would fire twice. A second start brings the first to the front.
