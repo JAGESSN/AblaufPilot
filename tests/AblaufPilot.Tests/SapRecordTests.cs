@@ -232,4 +232,14 @@ public class SapRecordTests
         // Other lines stay as they are.
         Assert.Contains(Read(vbs + "\nMsgBox \"Fertig 7\"").Steps, s => Show(s).EndsWith("MsgBox \"Fertig 7\")"));
     }
+
+    [Fact]
+    public void Huge_numbers_in_a_script_do_not_stop_the_reading()
+    {
+        const string next = "\nsession.findById(\"wnd[0]\").sendVKey 0";
+        foreach (var line in new[] { "chr(99999999999)", "chr(70000)", "chr(256)" }) Assert.Equal([$"flow.comment(text=Aus dem SAP-Skript nicht übernommen: session.findById(\"wnd[0]/usr/txtA\").text = {line})", "sap.key(key=0)"], Seen("session.findById(\"wnd[0]/usr/txtA\").text = " + line + next).Item1);
+        foreach (var id in new[] { "usr/txtA[0,99999999999]", "usr/tblT/txtA[0,99999999999]", "tbar[0]/btn[99999999999]", "mbar/menu[99999999999]", "mbar/menu[" }) Assert.Equal("sap.key(key=0)", Seen("session.findById(\"wnd[0]/" + id + "\").press" + next).Item1[^1]);
+        Assert.Equal(["sap.fill(element=A text=€ä)"], Seen("session.findById(\"wnd[0]/usr/txtA\").text = chr(128) & Chr(228)").Item1);
+        Assert.Equal(["sap.cell(element=T action=set row=2147483650 column=0 value=1)"], Seen("session.findById(\"wnd[0]/usr/tblT\").verticalScrollbar.position = 2147483647\nsession.findById(\"wnd[0]/usr/tblT/txtA[0,3]\").text = \"1\"").Item1);
+    }
 }

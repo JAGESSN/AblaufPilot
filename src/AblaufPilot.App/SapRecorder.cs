@@ -88,7 +88,7 @@ static class SapScript
         var open = 0;
         string? focus = null, menu = null; // what was pointed at last, and the toolbar button whose menu is open
         var at = new Dictionary<string, (string Row, string Col)>(); // the current cell of each grid
-        var top = new Dictionary<string, int>(); // how far each table is scrolled: its fields are numbered from the first visible line
+        var top = new Dictionary<string, long>(); // how far each table is scrolled: its fields are numbered from the first visible line
         var all = Statements(vbs);
         var lines = all.Select(s => s.Text).ToList();
         var secret = Secrets(all);
@@ -146,7 +146,7 @@ static class SapScript
             // The command field with Enter is how most people start a transaction.
             if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/n)?\w[\w/]*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; top.Clear(); Start(A(0)); continue; }
 
-            if (key == "verticalscrollbar.position" && last.StartsWith("tbl")) { top[id] = int.TryParse(A(0), out var p) ? p : 0; continue; }
+            if (key == "verticalscrollbar.position" && last.StartsWith("tbl")) { if (int.TryParse(A(0), out var p)) top[id] = p; else Lost(line); continue; }
             if (Regex.Match(key, @"^getabsoluterow\((\d+)\)\.selected$") is { Success: true } r && Yes(0)) { Add("sap.cell", "element", El(id), "action", "row", "row", r.Groups[1].Value); continue; }
             if (Cell(id) is { } c)
             {
@@ -226,8 +226,8 @@ static class SapScript
             }
             return false;
         }
-        (string Table, string Row, string Col)? Cell(string id) => Regex.Match(id, @"^(.*/tbl[^/]+)/[^/]+\[(\d+),(\d+)\]$") is { Success: true } m
-            ? (m.Groups[1].Value, (top.GetValueOrDefault(m.Groups[1].Value) + int.Parse(m.Groups[3].Value)).ToString(), m.Groups[2].Value) : null;
+        (string Table, string Row, string Col)? Cell(string id) => Regex.Match(id, @"^(.*/tbl[^/]+)/[^/]+\[(\d+),(\d+)\]$") is { Success: true } m && int.TryParse(m.Groups[3].Value, out var row)
+            ? (m.Groups[1].Value, (top.GetValueOrDefault(m.Groups[1].Value) + row).ToString(CultureInfo.InvariantCulture), m.Groups[2].Value) : null;
     }
     static readonly HashSet<string> Keys = [.. "0 1 2 3 4 5 6 7 8 9 10 11 12 15 71 81 82 86".Split(' ')];
 
@@ -255,7 +255,10 @@ static class SapScript
                 }
                 else if (Regex.Match(s[i..], @"^(-?\d+(\.\d+)?|true|false|vbCrLf|vbCr|vbLf|vbNewLine|vbTab|chr\((\d+)\))(?![\w.])", RegexOptions.IgnoreCase) is { Success: true } m)
                 {
-                    b.Append(m.Value.ToLowerInvariant() switch { "vbcrlf" or "vbcr" or "vblf" or "vbnewline" => "\n", "vbtab" => "\t", var x when x.StartsWith("chr") => m.Groups[3].Value is "10" or "13" ? "\n" : ((char)int.Parse(m.Groups[3].Value)).ToString(), var x => x });
+                    // Chr knows the 256 characters of Windows.
+                    byte code = 0;
+                    if (m.Groups[3].Success && !byte.TryParse(m.Groups[3].Value, out code)) return null;
+                    b.Append(m.Value.ToLowerInvariant() switch { "vbcrlf" or "vbcr" or "vblf" or "vbnewline" => "\n", "vbtab" => "\t", var x when x.StartsWith("chr") => code is 10 or 13 ? "\n" : CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString([code]), var x => x });
                     i += m.Length;
                 }
                 else return null;
@@ -275,9 +278,9 @@ static class SapScript
         var parts = id.Split('/');
         var box = parts[0] == "wnd[0]" ? "" : L.T(" (Dialog)", " (dialog)");
         var last = parts[^1];
-        if (Regex.Match(last, @"^btn\[(\d+)\]$") is { Success: true } b) return L.T("Knopf ", "Button ") + KeyName(int.Parse(b.Groups[1].Value)) + box;
+        if (Regex.Match(last, @"^btn\[(\d+)\]$") is { Success: true } b && int.TryParse(b.Groups[1].Value, out var key)) return L.T("Knopf ", "Button ") + KeyName(key) + box;
         if (parts.Length == 1) return L.T("SAP-Fenster", "SAP window") + box;
-        if (parts.Contains("mbar")) return L.T("Menü ", "Menu ") + string.Join(".", parts.Where(p => p.StartsWith("menu[")).Select(p => int.Parse(p[5..^1]) + 1));
+        if (parts.Contains("mbar")) return L.T("Menü ", "Menu ") + string.Join(".", parts.Where(p => p.StartsWith("menu[")).Select(p => int.TryParse(p[5..].TrimEnd(']'), out var nr) ? (nr + 1L).ToString(CultureInfo.InvariantCulture) : p));
         if (last == "okcd") return L.T("Befehlsfeld", "Command field");
         if (last.StartsWith("shell")) last = parts.LastOrDefault(p => !p.StartsWith("shell")) is { } own && own != "usr" && own != parts[0] ? own : L.T("SAP-Bereich", "SAP area");
         return Regex.Replace(Regex.Replace(last, @"^(ctxt|txt|pwd|cmb|chk|rad|btn|tabs|tabp|lbl|tbl|cntl|ssub|sub)(?=.)", ""), @"\[(\d+),(\d+)\]$", " $2/$1") + box;
