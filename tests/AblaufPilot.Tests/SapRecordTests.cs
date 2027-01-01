@@ -212,4 +212,24 @@ public class SapRecordTests
         var (steps, _) = Seen(grid + ".setCurrentCell 1,\"A\"\nIf x Then\n" + grid + ".setCurrentCell 7,\"B\"\nEnd If\n" + grid + ".doubleClickCurrentCell");
         Assert.Equal("sap.cell(element=G action=double row=1 column=A)", steps[^1]);
     }
+
+    [Theory]
+    [InlineData("passwort = \"Geheim123!\"\nsession.findById(\"wnd[0]/usr/pwdRSYST-BCODE\").text = passwort")]
+    [InlineData("x = \"Geheim123!\"\ny = x\nsession.findById(\"wnd[0]/usr/pwdRSYST-BCODE\").text = y")]
+    [InlineData("With session.findById(\"wnd[0]/usr/pwdRSYST-BCODE\")\n.text = \"Geheim123!\"\nEnd With")]
+    [InlineData("Set f = session.findById(\"wnd[0]/usr/pwdRSYST-BCODE\")\nf.text = \"Geheim123!\"")]
+    [InlineData("id = \"wnd[0]/usr/pwdRSYST-BCODE\"\nsession.findById(id).text = \"Geheim123!\"")]
+    [InlineData("Anmelden \"ich\", \"Geheim123!\"\nSub Anmelden(u, p)\nsession.findById(\"wnd[0]/usr/pwdRSYST-BCODE\").text = p\nEnd Sub")]
+    [InlineData("If a Then session.findById(\"wnd[0]/usr/pwdRSYST-BCODE\").text = \"Geheim123!\"")]
+    [InlineData("session.findById(\"wnd[0]/usr/PWDX\").text = \"Geheim123!\"")]
+    [InlineData("session.findById(\"wnd[0]/usr/pwdX\").text = a & \"Geheim123!\" ' Geheim123!")]
+    [InlineData("conn.Open \"DSN=x;Password=Geheim123!\"")]
+    [InlineData("pw = \"Geheim123! offen")]
+    public void A_password_of_a_script_is_never_shown(string vbs)
+    {
+        var (steps, _, _) = Read(vbs);
+        Assert.NotEmpty(steps); Assert.DoesNotContain(steps, s => Show(s).Contains("Geheim123!"));
+        // Other lines stay as they are.
+        Assert.Contains(Read(vbs + "\nMsgBox \"Fertig 7\"").Steps, s => Show(s).EndsWith("MsgBox \"Fertig 7\")"));
+    }
 }

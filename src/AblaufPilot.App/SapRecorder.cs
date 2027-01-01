@@ -56,6 +56,32 @@ static class SapScript
         return all;
     }
 
+    static readonly Regex Hot = new(@"pwd|passw|\bpass|kennw|geheim|secret|token|bcode|ncode|pw(?![a-z])|\bpin\b", RegexOptions.IgnoreCase), Names = new(@"(?<![\w.])[A-Za-z_]\w*"), Dot = new(@"(?<![\w)""])\.[A-Za-z]"), Shown = new("""(?<keep>"(/?app/|wnd\[)[^"]*")|"([^"]|"")*"?|&H[0-9A-F]+|(?<![\w.])\d[\d.]*""", RegexOptions.IgnoreCase);
+    /// <summary>Names that say nothing about what belongs together.</summary>
+    static readonly HashSet<string> Common = new("session application connection SapGuiAuto WScript If Then Else ElseIf End For Each In To Step Next Do Loop While Wend Until Select Case Sub Function Property Class Call Exit With Set Let Dim Const Public Private Default ByVal ByRef New Not And Or Xor Is Mod Nothing Empty Null True False On Error Resume GoTo MsgBox InputBox CreateObject GetObject IsObject IsEmpty IsNull Chr ChrW Asc Len Left Right Mid Trim LTrim RTrim UCase LCase Replace Split Join InStr CStr CInt CLng CDbl CDate Now Date Time Array UBound LBound Execute Eval vbCr vbLf vbCrLf vbNewLine vbTab".Split(' '), StringComparer.OrdinalIgnoreCase);
+    /// <summary>Lines that may hold a password: they speak of one, or share a name with such a line.</summary>
+    static bool[] Secrets(List<(string Text, string Bare)> all)
+    {
+        var hot = new bool[all.Count]; var names = new List<string>[all.Count];
+        var by = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+        var with = new Stack<int>(); var todo = new Queue<int>();
+        for (var i = 0; i < all.Count; i++)
+        {
+            var (text, bare) = all[i];
+            names[i] = [.. Names.Matches(bare).Select(m => m.Value).Where(x => !Common.Contains(x))];
+            // ".text" belongs to the field after "With".
+            if (Dot.IsMatch(bare) && with.TryPeek(out var outer)) names[i].Add("with " + outer);
+            if (Regex.IsMatch(bare, @"^With\b", RegexOptions.IgnoreCase)) { with.Push(i); names[i].Add("with " + i); }
+            else if (Regex.IsMatch(bare, @"^End\s+With\b", RegexOptions.IgnoreCase)) with.TryPop(out _);
+            foreach (var x in names[i]) if (by.TryGetValue(x, out var l)) l.Add(i); else by[x] = [i];
+            if (Hot.IsMatch(text)) { hot[i] = true; todo.Enqueue(i); }
+        }
+        while (todo.TryDequeue(out var i))
+            foreach (var x in names[i])
+                if (by.Remove(x, out var l)) foreach (var j in l) if (!hot[j]) { hot[j] = true; todo.Enqueue(j); }
+        return hot;
+    }
+
     /// <returns>how many lines could not be taken over; each stands as a comment at its place</returns>
     public static int Read(string vbs, Take take)
     {
@@ -65,13 +91,14 @@ static class SapScript
         var top = new Dictionary<string, int>(); // how far each table is scrolled: its fields are numbered from the first visible line
         var all = Statements(vbs);
         var lines = all.Select(s => s.Text).ToList();
-        int n = take.Done().Steps.Count;
+        var secret = Secrets(all);
+        int n = take.Done().Steps.Count, now = 0;
         var off = new List<int>(); // steps that would only run under a condition, in a loop or when called
         var blocks = new Stack<string>();
         var before = (At: at, Top: top, Focus: focus, Menu: menu);
         for (var i = 0; i < lines.Count; i++)
         {
-            var line = lines[i];
+            var line = lines[now = i];
             if (Head.IsMatch(line)) continue;
             if (HeadIf.IsMatch(line) && lines.FindIndex(i + 1, l => !Head.IsMatch(l)) is var end and > 0 && Ends.Match(lines[end]) is { Success: true } e0 && Kind(e0) == "if") { i = end; continue; }
             var bare = all[i].Bare;
@@ -92,7 +119,7 @@ static class SapScript
             if (Regex.IsMatch(line, @"^session\.endTransaction\b", RegexOptions.IgnoreCase)) { Add("sap.start", "transaction", "SESSION_MANAGER"); continue; }
             if (Ours.Match(line) is not { Success: true } m || Word.Match(m.Groups["rest"].Value) is not { Success: true } w) { Lost(line); continue; }
             string id = SapRef.Short(m.Groups["id"].Value), what = w.Groups["m"].Value, last = id[(id.LastIndexOf('/') + 1)..];
-            if (last.StartsWith("pwd") && what.Equals("text", StringComparison.OrdinalIgnoreCase))
+            if (last.StartsWith("pwd", StringComparison.OrdinalIgnoreCase) && what.Equals("text", StringComparison.OrdinalIgnoreCase))
             {
                 Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here."));
                 Add("sap.fill", "element", El(id), "text", ""); continue;
@@ -187,7 +214,7 @@ static class SapScript
         void Add(string action, params string[] kv) { if (blocks.Count > 0 && action != "flow.comment") off.Add(n); n++; take.Add(action, kv); }
         static string YesNo(bool on) => on ? L.T("ja", "yes") : L.T("nein", "no");
         void Start(string code) { var t = Regex.Replace(code.Trim(), "^/n", "", RegexOptions.IgnoreCase).ToUpperInvariant(); Add("sap.start", "transaction", t.Length > 0 ? Take.Lit(t) : "SESSION_MANAGER"); }
-        void Lost(string line, string? why = null) { open++; Add("flow.comment", "text", (why ?? L.T("Aus dem SAP-Skript nicht übernommen: ", "Not taken over from the SAP script: ")) + Take.Lit(line.Contains("/pwd") ? Regex.Match(line, @"^[^)]*\)").Value : line)); }
+        void Lost(string line, string? why = null) { open++; Add("flow.comment", "text", (why ?? L.T("Aus dem SAP-Skript nicht übernommen: ", "Not taken over from the SAP script: ")) + Take.Lit(secret[now] ? Shown.Replace(line, m => m.Groups["keep"].Success ? m.Value : "***") : line)); }
         string El(string id) => take.Element(Name(id), "sap", id);
         // Only Enter may follow, and things that do nothing.
         bool Next(int i, out int enter)
