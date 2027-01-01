@@ -2689,6 +2689,7 @@ Löscht Dateien, normalerweise in den Papierkorb. „Endgültig“ lässt sich n
 
 - **Datei(en), auch *.tmp** (Datei, Pflicht)
 - **Löschen** (Auswahl): In den Papierkorb · Endgültig; Standard In den Papierkorb
+- **Auch schreibgeschützte löschen** (ein oder aus): Standard aus; nur bei Löschen = Endgültig
 
 Kennung `file.delete`
 
@@ -2942,6 +2943,7 @@ Löscht einen Ordner mit Inhalt, normalerweise in den Papierkorb. „Endgültig�
 
 - **Ordner** (Ordner, Pflicht)
 - **Löschen** (Auswahl): In den Papierkorb · Endgültig; Standard In den Papierkorb
+- **Auch schreibgeschützte löschen** (ein oder aus): Standard aus; nur bei Löschen = Endgültig
 
 Kennung `folder.delete`
 
@@ -2955,6 +2957,7 @@ Löscht alles in einem Ordner endgültig, der Ordner selbst bleibt.
 **Einstellungen**
 
 - **Ordner** (Ordner, Pflicht)
+- **Auch schreibgeschützte löschen** (ein oder aus): Standard aus
 
 Kennung `folder.empty`
 

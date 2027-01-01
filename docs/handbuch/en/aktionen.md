@@ -2689,6 +2689,7 @@ Deletes files, normally to the recycle bin. "Permanently" cannot be undone.
 
 - **File(s), also *.tmp** (file, required)
 - **Delete** (choice): To recycle bin · Permanently; default To recycle bin
+- **Also delete write-protected files** (on or off): default off; only with Delete = Permanently
 
 Id `file.delete`
 
@@ -2942,6 +2943,7 @@ Deletes a folder with its contents, normally to the recycle bin. "Permanently" c
 
 - **Folder** (folder, required)
 - **Delete** (choice): To recycle bin · Permanently; default To recycle bin
+- **Also delete write-protected files** (on or off): default off; only with Delete = Permanently
 
 Id `folder.delete`
 
@@ -2955,6 +2957,7 @@ Permanently deletes everything inside a folder but keeps the folder itself.
 **Settings**
 
 - **Folder** (folder, required)
+- **Also delete write-protected files** (on or off): default off
 
 Id `folder.empty`
 

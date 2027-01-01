@@ -35,6 +35,16 @@ static class FileActions
 
     static void NeedDir(string d) { if (!Directory.Exists(d)) throw new FlowException(L.T($"Ordner nicht gefunden: {d}", $"Folder not found: {d}")); }
 
+    static ActionDef AlsoProtected(this ActionDef a, string? when = null) => a.Bool("readonly", "Auch schreibgeschützte löschen", "Also delete write-protected files", when: when);
+    /// <summary>Deletes for good, or nothing at all when a file is write-protected and has to stay.</summary>
+    static void Erase(Ctx c, IEnumerable<FileSystemInfo> items)
+    {
+        var l = items.DistinctBy(x => x.FullName, StringComparer.OrdinalIgnoreCase).ToList(); var all = c.Bool("readonly");
+        if (!all && l.Where(x => x is FileInfo && x.Attributes.HasFlag(FileAttributes.ReadOnly)).ToList() is { Count: > 0 } kept)
+            throw new FlowException(L.T($"Es wurde nichts gelöscht, denn {kept.Count} Dateien sind schreibgeschützt, zum Beispiel {kept[0].FullName}. Sollen sie auch weg, schalte „Auch schreibgeschützte löschen“ ein.", $"Nothing was deleted because {kept.Count} files are write-protected, for example {kept[0].FullName}. If they should go too, turn on \"Also delete write-protected files\"."));
+        Remove(l, all, c.Ct);
+    }
+
     /// <summary>Guards recursive deletes against a wrong or empty variable.</summary>
     internal static void NotVital(string d)
     {
@@ -93,14 +103,11 @@ static class FileActions
         });
         Transfer("copy", "Datei(en) kopieren", "Copy file(s)", "CopiedFiles", (f, t) => File.Copy(f, t, true));
         Transfer("move", "Datei(en) verschieben", "Move file(s)", "MovedFiles", (f, t) => File.Move(f, t, true));
-        g.Add("delete", "Datei(en) löschen", "Delete file(s)").P("files", "file", "Datei(en), auch *.tmp", "File(s), also *.tmp", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").Danger().Do(c =>
+        g.Add("delete", "Datei(en) löschen", "Delete file(s)").P("files", "file", "Datei(en), auch *.tmp", "File(s), also *.tmp", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>
         {
-            foreach (var f in Files(c, "files"))
-            {
-                c.Ct.ThrowIfCancellationRequested();
-                if (c.Text("mode") == "permanent") File.Delete(f);
-                else Native.Recycle(f);
-            }
+            var files = Files(c, "files");
+            if (c.Text("mode") == "permanent") { Erase(c, files.Select(f => new FileInfo(f))); return; }
+            foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); Native.Recycle(f); }
         });
         g.Add("rename", "Datei(en) umbenennen", "Rename file(s)").P("files", "file", "Datei(en)", "File(s)", true)
             .Enum("mode", "Art", "Scheme", "name|Neuer Name|New name", "prefix|Text voranstellen|Add prefix", "suffix|Text anhängen|Add suffix", "replace|Text ersetzen|Replace text", "extension|Endung ändern|Change extension", "date|Datum anhängen|Add date", "number|Nummerieren|Number sequentially")
@@ -186,16 +193,16 @@ static class FileActions
         Listing("files", "Dateien im Ordner auflisten", "Get files in folder").Out("Files", "Dateien", "Files").Do(c => List(c, false, "Files"));
         Listing("folders", "Unterordner auflisten", "Get subfolders in folder").Out("Folders", "Ordner", "Folders").Do(c => List(c, true, "Folders"));
         g.Add("create", "Ordner erstellen", "Create folder").P("folder", "folder", "Übergeordneter Ordner", "Parent folder", true).Text("name", "Name", "Name", true).Out("NewFolder", "Ordner", "Folder").Do(c => c.Out("NewFolder", new FileItem(Directory.CreateDirectory(Path.Combine(c.Path("folder"), c.Text("name"))).FullName)));
-        g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").Danger().Do(c =>
+        g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d);
-            if (c.Text("mode") == "permanent") Remove(Within(new(d)).Append(new DirectoryInfo(d)), false, c.Ct);
+            if (c.Text("mode") == "permanent") Erase(c, Within(new(d)).Append(new DirectoryInfo(d)));
             else Native.Recycle(d);
         });
-        g.Add("empty", "Ordner leeren", "Empty folder").P("folder", "folder", "Ordner", "Folder", true).Danger().Do(c =>
+        g.Add("empty", "Ordner leeren", "Empty folder").P("folder", "folder", "Ordner", "Folder", true).AlsoProtected().Danger().Do(c =>
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d);
-            Remove(new DirectoryInfo(d).EnumerateFileSystemInfos().SelectMany(x => x is DirectoryInfo s ? Within(s).Append(x) : [x]), false, c.Ct);
+            Erase(c, new DirectoryInfo(d).EnumerateFileSystemInfos().SelectMany(x => x is DirectoryInfo s ? Within(s).Append(x) : [x]));
         });
         ActionDef Pair(string id, string de, string en) => g.Add(id, de, en).P("source", "folder", "Ordner", "Folder", true).P("target", "folder", "Zielordner", "Target folder", true).IfExists();
         void Tree(Ctx c, bool move, string o)

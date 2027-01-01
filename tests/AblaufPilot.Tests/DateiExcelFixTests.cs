@@ -95,4 +95,15 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         New("src/a.txt"); Junction("src/kreis", "src"); Assert.Contains("im Kreis", await _l.Fails(S(action, "source=src", "target=ziel"))); Assert.True(File.Exists(_l.At("src/a.txt"))); Assert.False(Directory.Exists(_l.At("ziel/src/kreis/kreis"))); Directory.Delete(_l.At("src/kreis"));
     }
+
+    [Theory] [InlineData("folder.empty", "folder=x")] [InlineData("folder.delete", "folder=x", "mode=permanent")] [InlineData("file.delete", "files=x/a.txt\nx/ro.txt", "mode=permanent")]
+    public async Task Nothing_is_deleted_when_a_file_is_write_protected(string action, params string[] p)
+    {
+        New("x/a.txt"); File.SetAttributes(New("x/ro.txt"), FileAttributes.ReadOnly); New("x/s/b.txt"); var e = await _l.Fails(S(action, p)); Assert.Contains("schreibgeschützt", e); Assert.Contains("ro.txt", e); Assert.Equal("a.txt ro.txt s s/b.txt", Names("x"));
+        await _l.Ok(S(action, [.. p, "readonly=true"])); Assert.Equal(action switch { "folder.empty" => "", "file.delete" => "s s/b.txt", _ => "-" }, Directory.Exists(_l.At("x")) ? Names("x") : "-");
+    }
+    [Theory] [InlineData("folder.empty", "folder=x")] [InlineData("folder.delete", "folder=x", "mode=permanent")] public async Task A_write_protected_folder_protects_no_files(string action, params string[] p)
+    {
+        New("x/s/b.txt"); File.SetAttributes(_l.At("x/s"), FileAttributes.ReadOnly | FileAttributes.Directory); await _l.Ok(S(action, p)); Assert.False(Directory.Exists(_l.At("x/s")));
+    }
 }
