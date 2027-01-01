@@ -85,6 +85,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
         ## UI elements and web pages
         Prefer actions that work without the screen (file.*, excel.*, pdf.*, http.*) over clicking. For windows use ui.* and window.*, for web pages browser.*. An element parameter takes the name of a stored UI element or a selector.
         Never guess selectors for windows: open the program, call inspect_windows to see its elements, then save_element. Web pages need CSS selectors, taken from the HTML of the page; Playwright forms such as button:text-is("Send") work too.
+        For SAP use sap.* (SAP GUI for Windows) or fiori.* (SAP in the browser). inspect_windows shows the fields of an SAP GUI window with their ids; store them with save_element and kind sap. In fiori.* an element is simply the label the app shows, such as Supplier. SAP books what you save: ask the user before a flow changes data there.
 
         ## Working method
         1. search_actions with a few words per task, then describe_actions for the ones you use.

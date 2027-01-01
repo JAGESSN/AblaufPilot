@@ -106,6 +106,17 @@ public static partial class AiFlow
         ["cmd.open"] = "Only for several commands in the same session. For a single command take script.cmd.",
         ["script.powershell"] = "For what no other action can do. Free space of a drive in GB: [math]::Round((Get-PSDrive C).Free / 1GB)",
         ["browser.fill"] = "The element is a clear name such as 'User name'; the user picks it later.",
+        ["sap.login"] = "Comes first in every SAP flow. The system is the entry in SAP Logon, the credential a stored name, never a password.",
+        ["sap.fill"] = "The element is a clear name such as 'Order number'; the user picks it later. Then press Enter with sap.key.",
+        ["sap.press"] = "The element is a clear name such as 'Save button'; the user picks it later. For Enter, F8 or saving take sap.key.",
+        ["sap.key"] = "key is a number: 0 Enter, 8 F8 (execute), 11 save, 3 back, 12 cancel.",
+        ["sap.table"] = "For a list or table: loop over %SapTable%, columns as %CurrentItem['Name']%.",
+        ["sap.status"] = "%SapMessage% is the text, such as 'Order 4711 has been saved'.",
+        ["fiori.login"] = "Comes first in every Fiori flow. The credential is a stored name, never a password.",
+        ["fiori.app"] = "app is the title of the tile.",
+        ["fiori.fill"] = "The element is the label exactly as the app shows it, like 'Supplier'.",
+        ["fiori.press"] = "The element is the text on the button, like 'Save'.",
+        ["fiori.table"] = "Loop over %FioriTable%, columns as %CurrentItem['Name']%.",
     };
 
     // ---- examples a small model can copy from; a test keeps them valid
@@ -136,6 +147,12 @@ public static partial class AiFlow
             S(0, "file.read", ("file", "C:\\brief.txt")), S(0, "text.replace", ("text", "%FileContents%"), ("find", "alt"), ("with", "neu")), S(0, "file.write", ("file", "C:\\brief.txt"), ("text", "%Replaced%"))]),
         new("Call a web service and use a field of the JSON answer / API abfragen, JSON Antwort auswerten", [
             S(0, "http.request", ("method", "GET"), ("url", "https://example.com/api")), S(0, "json.parse", ("json", "%WebServiceResponse%")), S(0, "flow.log", ("text", "%JsonObject['name']%"))]),
+        new("Show order 4711 with transaction VA03 in SAP and tell me the message / SAP GUI anmelden, Transaktion starten, SAP-Feld ausfüllen, Enter, Statusmeldung lesen", [
+            S(0, "sap.login", ("system", "Produktion"), ("credential", "SAP")), S(0, "sap.start", ("transaction", "VA03")), S(0, "sap.fill", ("element", "Auftrag"), ("text", "4711")), S(0, "sap.key", ("key", "0")),
+            S(0, "sap.status"), S(0, "dialog.message", ("text", "%SapMessage%"))]),
+        new("Open the app Manage Purchase Orders in the SAP Fiori launchpad, search for a supplier and count the results / SAP Fiori App öffnen, Feld ausfüllen, Knopf klicken, Tabelle auslesen", [
+            S(0, "fiori.login", ("url", "https://sap.example.com/launchpad"), ("credential", "SAP")), S(0, "fiori.app", ("app", "Manage Purchase Orders")), S(0, "fiori.fill", ("element", "Supplier"), ("text", "1000")), S(0, "fiori.press", ("element", "Go")),
+            S(0, "fiori.table"), S(0, "dialog.message", ("text", "%FioriTable.Count% orders"))]),
     ];
     static readonly Lazy<TextIndex<Example>> ByWish = new(() => new(Examples.Select(e => (e, new[] { (e.Wish, 2.0), (string.Join(" ", e.Steps.Select(s => Host.Actions.Find(s.Action)!).Select(a => a.Name.De + " " + a.Name.En)), 1.0) }))));
     static readonly JsonSerializerOptions Json = new(Paths.Json) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = false, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
@@ -166,17 +183,18 @@ public static partial class AiFlow
     public static async Task<AiAnswer> Small(AiChat chat, string wish, string facts, IReadOnlyList<UiElement> elements, IReadOnlyList<string> known, Action<string> stage, CancellationToken ct)
     {
         stage("plan");
+        var sap = Registry.AboutSap(wish);
         var plan = new List<string>();
         try
         {
-            var p = await chat("You split a task for a Windows automation tool into short steps. The tool can handle " + string.Join(", ", Host.Actions.Groups.Select(g => g.Name.En)) + ". One step is one simple action in 3 to 8 words, like \"read text from the PDF\" or \"if the amount is over 100\". Only what the task asks for, in the order of doing it, at most 10 steps. Answer with JSON.",
+            var p = await chat("You split a task for a Windows automation tool into short steps. The tool can handle " + string.Join(", ", Host.Actions.Groups.Where(g => sap || !Registry.IsSap(g.Id + ".")).Select(g => g.Name.En)) + ". One step is one simple action in 3 to 8 words, like \"read text from the PDF\" or \"if the amount is over 100\". Only what the task asks for, in the order of doing it, at most 10 steps. Answer with JSON.",
                 [new("user", wish)], Obj(("steps", Arr(Str, 10))), ct);
             plan = JsonNode.Parse(p)?["steps"]?.AsArray().Select(x => x?.GetValue<string>() ?? "").Where(x => x.Length > 0).ToList() ?? [];
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { /* the search with the wish alone still finds most */ }
         var pick = Pick(wish, plan);
         stage("build");
-        var ex = ByWish.Value.Find(wish + " " + string.Join(" ", plan), 2).Select(x => x.Item).ToList();
+        var ex = ByWish.Value.Find(wish + " " + string.Join(" ", plan), 4).Select(x => x.Item).Where(x => sap || !Registry.IsSap(x.Steps[0].Action)).Take(2).ToList();
         if (ex.Count == 0) ex = [Examples[0]];
         var user = new StringBuilder();
         user.AppendLine("Actions, as id (name): parameters -> results. " + FlatFlow.LineLegend);
@@ -748,14 +766,16 @@ public static partial class AiFlow
         var shell = sheet || flow.Contains("cmd.") || Regex.IsMatch(wish, @"\bcmd\b|konsole|console|befehl|command|eingabeaufforderung|terminal|prompt|shell|sitzung|session", RegexOptions.IgnoreCase);
         void Add(ActionDef? a) { if (a is not null && (fails || !a.Id.EndsWith(".throw")) && (sheet || a.Group != "excel") && (shell || a.Group != "cmd") && !Hidden.Contains(a.Shape) && r.Count < MostActions && !r.Contains(a)) r.Add(a); }
         foreach (var id in Basics.Concat(ByPath(wish)).Concat(Regex.IsMatch(wish, @"textdatei|text ?file|\.(txt|log|md)\b", RegexOptions.IgnoreCase) ? ["file.write", "file.read"] : [])) Add(Host.Actions.Find(id));
-        var parts = plan.Select(p => Host.Actions.Search(p, 5)).Append(Host.Actions.Search(wish, 8)).ToList();
+        // Nobody gets SAP steps who did not ask for SAP.
+        var sap = Registry.AboutSap(wish) || flow.Contains("sap.") || flow.Contains("fiori.");
+        var parts = plan.Select(p => Host.Actions.Search(p, 5, sap)).Append(Host.Actions.Search(wish, 8, sap)).ToList();
         for (var i = 0; i < 8; i++) foreach (var l in parts) if (i < l.Count) Partners(l[i]);
         return r;
         // Excel without open and save, or a browser that was never started, would leave a hole.
         void Partners(ActionDef a)
         {
             Add(a);
-            foreach (var id in a.Group switch { "excel" => (string[])["excel.open", "excel.save", "excel.close"], "browser" => ["browser.launch", "browser.fill", "browser.click", "browser.wait"], "json" => ["json.parse"], _ => [] }) Add(Host.Actions.Find(id));
+            foreach (var id in a.Group switch { "excel" => (string[])["excel.open", "excel.save", "excel.close"], "browser" => ["browser.launch", "browser.fill", "browser.click", "browser.wait"], "json" => ["json.parse"], "sap" => ["sap.login", "sap.start", "sap.fill", "sap.key"], "fiori" => ["fiori.login", "fiori.app", "fiori.fill", "fiori.press"], _ => [] }) Add(Host.Actions.Find(id));
         }
     }
 

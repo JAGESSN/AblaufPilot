@@ -21,6 +21,8 @@ test('a question is offered the tour that shows it', () => {
   expect(id('Wie baue ich meinen ersten Flow?')).toBe('first');
   expect(id('Zeig mir, wie ich aufzeichne')).toBe('record');
   expect(id('Wie nehme ich auf, was ich tue?')).toBe('record');
+  expect(id('Wie zeichne ich in SAP etwas auf?')).toBe('sap');
+  expect(id('Wie lege ich einen Zeitplan für meinen SAP-Flow an?')).toBe('schedule');
   expect(id('How do I pick a UI element?')).toBe('element');
   expect(id('Wie suche ich einen Fehler?')).toBe('errors');
   expect(id('Wie lege ich einen Zeitplan an?')).toBe('schedule');

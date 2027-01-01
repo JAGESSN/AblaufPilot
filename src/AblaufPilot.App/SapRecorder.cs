@@ -281,6 +281,33 @@ static class SapRecorder
         id = SapRef.Short(id);
         return s.Find(id) is { } o ? new(id, Describe(o, id), new(Ole.Int(o, "ScreenLeft"), Ole.Int(o, "ScreenTop"), Ole.Int(o, "Width"), Ole.Int(o, "Height"))) : null;
     }
+    /// <summary>The fields of an SAP window without what stands in them. Null when the title belongs to no window of SAP.</summary>
+    internal static async Task<List<Look.Seen>?> Fields(string title, CancellationToken ct)
+    {
+        try
+        {
+            return await Sap.Run(() =>
+            {
+                if (Sap.Engine() is not { } app) return null;
+                foreach (var s in Sap.Sessions(app).Where(s => !Ole.Flag(s.Session, "Busy")))
+                    if (Ole.Items(Ole.Get(s.Session, "Children")).FirstOrDefault(w => Ole.Text(w, "Text") == title) is { } w) { var l = new List<Look.Seen>(); Down(w, l); return l; }
+                return null;
+            }, 15, ct);
+        }
+        catch (FlowException) { return null; } // not ready for scripts: the window is then read like any other
+        static void Down(object at, List<Look.Seen> l)
+        {
+            foreach (var o in Ole.Try(() => Ole.Items(Ole.Get(at, "Children")).ToList()) ?? [])
+            {
+                if (l.Count >= 1000) return;
+                var (type, id) = (Ole.Text(o, "Type"), SapRef.Short(Ole.Text(o, "Id")));
+                // Labels of lists hold data, and the boxes around the fields cannot be used themselves.
+                if (type is not ("GuiLabel" or "GuiStatusbar" or "GuiStatusPane" or "GuiTitlebar" or "GuiMenubar" or "GuiToolbar" or "GuiUserArea" or "GuiTabStrip" or "GuiBox") && !type.Contains("Container")) l.Add(new(type, Describe(o, id), "", id));
+                // The cells of a table are used through the table.
+                if (type is not "GuiTableControl") Down(o, l);
+            }
+        }
+    }
     static string Describe(object o, string id)
     {
         string T(string p) => Ole.Try(() => Ole.Text(o, p))?.Trim() ?? "";

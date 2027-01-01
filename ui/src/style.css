@@ -67,7 +67,7 @@ nav button { display: flex; align-items: center; gap: .65rem; padding: .55rem .7
 .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; } .side.left { padding: .7rem 0 0 .7rem; } .side.left .search { margin: 0 .7rem .6rem 0; } .side .scroll { padding: 0 .5rem 1.5rem 0; }
 .group, .action { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .32rem .45rem; border-radius: .6rem; } .group { font-weight: 560; } .group span:nth-child(2), .action span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group:hover, .action:hover { background: var(--hover); } .group:active, .action:active { background: var(--press); } .chev { width: .95rem; height: .95rem; color: var(--faint); transition: transform .2s; } [aria-expanded=true] > .chev { transform: rotate(90deg); } .fold-head[aria-expanded=true] > .chev { transform: rotate(180deg); }
-.items { padding: .1rem 0 .4rem .7rem; } .action { touch-action: none; } .action .tile { background: none; }
+.items { padding: .1rem 0 .4rem .7rem; } .items > .segments { margin: .1rem .35rem .35rem 0; } .action { touch-action: none; } .action .tile { background: none; }
 main { position: relative; min-width: 0; min-height: 0; background: var(--card); border-radius: 1rem 1rem 0 0; box-shadow: var(--shadow), 0 0 0 .5px var(--line); overflow: hidden; }
 .top { position: absolute; inset: 0 0 auto; z-index: 3; pointer-events: none; } .top > * { pointer-events: auto; }
 .top::before { content: ''; position: absolute; inset: 0 0 -1.1rem; background: linear-gradient(var(--card) 55%, transparent); mask: linear-gradient(#000 70%, transparent); backdrop-filter: blur(14px); pointer-events: none; }

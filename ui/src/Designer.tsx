@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Check, Circle, CircleAlert, CircleHelp, Command, Globe, Pause, Play, Plus, Redo2, ScrollText, Sparkles, Square, StepForward, TriangleAlert, Undo2, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, Building2, Check, Circle, CircleAlert, CircleHelp, Command, FileCode, Globe, Pause, Play, Plus, Redo2, ScrollText, Sparkles, Square, StepForward, TriangleAlert, Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { explain } from './Assistant';
@@ -6,7 +6,7 @@ import { openHelp } from './Help';
 import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { Steps } from './Steps';
-import { addSubflow, closeFlow, deleteSubflow, goTo, playPause, record, redo, renameFlow, renameSubflow, stepOnce, stop, subName, t, undo, useStore, secs } from './store';
+import { addSubflow, closeFlow, deleteSubflow, goTo, playPause, record, redo, renameFlow, renameSubflow, sapScript, stepOnce, stop, subName, t, undo, useStore, secs } from './store';
 import { find } from './tree';
 import { closePop, IconButton, menuAt, popAt, Splitter } from './ui';
 
@@ -39,7 +39,7 @@ function Bar() {
         <IconButton tour="step" icon={StepForward} label={t('Einzelschritt', 'Step')} keys="F10" disabled={!!run && (!here || !paused)} onClick={() => void stepOnce()} />
         <IconButton tour="play" className="play" icon={run && !paused ? Pause : Play} label={!run ? t('Starten', 'Run') : paused ? t('Fortsetzen', 'Resume') : t('Anhalten', 'Pause')} keys="F5" disabled={!!run && !here} onClick={() => void playPause()} />
         <IconButton icon={Square} label={t('Stoppen', 'Stop')} keys={t('Umschalt+F5', 'Shift+F5')} disabled={!run} onClick={() => void stop()} />
-        <IconButton tour="record" className="rec" icon={Circle} label={t('Aufzeichnen', 'Record')} disabled={!!run} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('Windows-Programm', 'Windows app'), icon: AppWindow, tour: 'record-app', run: () => void record('desktop') }, { label: t('Webseite', 'Web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void record('web', url)} />, 300) }]); }} />
+        <IconButton tour="record" className="rec" icon={Circle} label={t('Aufzeichnen', 'Record')} disabled={!!run} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('Windows-Programm', 'Windows app'), icon: AppWindow, tour: 'record-app', run: () => void record('desktop') }, { label: t('Webseite', 'Web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void record('web', url)} />, 300) }, { label: 'SAP GUI', icon: Building2, run: () => void record('sap') }, { label: 'SAP Fiori', icon: Building2, run: () => popAt(at, <WebStart go={url => void record('fiori', url)} />, 300) }, { label: t('SAP-Skript einfügen (.vbs)', 'Insert SAP script (.vbs)'), icon: FileCode, run: () => void sapScript() }]); }} />
       </div>
       <div className="rhs"><IconButton icon={Undo2} label={t('Rückgängig', 'Undo')} keys={t('Strg+Z', 'Ctrl+Z')} disabled={!past.length} onClick={undo} /><IconButton icon={Redo2} label={t('Wiederholen', 'Redo')} keys={t('Strg+Y', 'Ctrl+Y')} disabled={!future.length} onClick={redo} />
         <IconButton icon={Command} label={t('Befehle', 'Commands')} keys={t('Strg+K', 'Ctrl+K')} onClick={() => set({ palette: true })} /><IconButton tour="help" icon={CircleHelp} label={t('Hilfe', 'Help')} keys="F1" onClick={() => void openHelp()} /></div>

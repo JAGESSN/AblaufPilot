@@ -9,7 +9,7 @@ export interface Step { id: string; action: string; disabled?: boolean; params: 
 export interface FlowVar { name: string; direction: 'in' | 'out' | 'inout'; default: string; description: string; sensitive: boolean }
 export interface Subflow { name: string; steps: Step[] }
 export interface Flow { format: number; name: string; description: string; variables: FlowVar[]; subflows: Subflow[] }
-export interface UiElement { id: string; name: string; kind: 'desktop' | 'web'; selector: string }
+export interface UiElement { id: string; name: string; kind: 'desktop' | 'web' | 'sap'; selector: string }
 export interface Issue { level: 'error' | 'warn'; subflow: string; stepId: string; param?: string; message: string }
 export interface FlowInfo { name: string; description: string; steps: number; modified: string }
 export interface Settings { language: 'de' | 'en'; theme: 'system' | 'light' | 'dark'; stepDelayMs: number; keepInTray: boolean; updates: { mode: 'unasked' | 'on' | 'off'; skipped: string }; agents: { enabled: boolean; level: 'build' | 'ask' | 'free' }; ai: { provider: string; url: string; model: string; stepwise: boolean; online: string; models: Record<string, string>; ownUrl: string; ownStepwise: boolean } }

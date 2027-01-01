@@ -130,6 +130,30 @@ public class SapRecordTests
     }
 
     [Fact]
+    public async Task Agents_see_the_fields_of_a_screen_but_not_what_stands_in_them()
+    {
+        Assert.Null(await SapRecorder.Fields("SAP", default));
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        await lab.Ok(S("sap.login", "system=Fake [TEST]", "credential=x"), S("sap.start", "transaction=ZFORM"), S("sap.fill", "element=wnd[0]/usr/ctxtVBAK-VBELN", "text=98765"));
+        var l = await SapRecorder.Fields(Ole.Text(Sap.Attach("", "").Find("wnd[0]")!, "Text"), default);
+        Assert.Contains(l!, f => f is { Name: "Verkaufsbeleg", Selector: "wnd[0]/usr/ctxtVBAK-VBELN" });
+        Assert.Contains(l!, f => f.Selector == "wnd[0]/tbar[1]/btn[8]");
+        Assert.DoesNotContain(l!, f => f.ToString().Contains("98765") || f.Type.Contains("Container"));
+        Assert.Null(await SapRecorder.Fields("Somewhere else", default));
+    }
+
+    [Fact]
+    public void The_assistant_offers_sap_only_to_who_asks_for_it()
+    {
+        Assert.DoesNotContain(AiFlow.Pick("Fülle das Feld Menge aus und drücke Speichern", ["Tabelle auslesen", "Meldung lesen"]), a => Registry.IsSap(a.Id));
+        var gui = AiFlow.Pick("Starte in SAP die Transaktion VA03, trage 4711 ein und lies die Meldung", ["Transaktion starten", "Feld ausfüllen", "Meldung lesen"]).Select(a => a.Id).ToList();
+        Assert.Empty(new[] { "sap.login", "sap.start", "sap.fill", "sap.key", "sap.status" }.Except(gui));
+        var web = AiFlow.Pick("Öffne in Fiori die App Bestellungen und lies die Tabelle in Excel ein", ["Fiori-App öffnen", "Tabelle auslesen"]).Select(a => a.Id).ToList();
+        Assert.Empty(new[] { "fiori.login", "fiori.app", "fiori.table", "excel.open" }.Except(web));
+        Assert.Contains(AiFlow.Pick("Ändere die Nummer auf 5", [], "sap.fill"), a => a.Id == "sap.fill");
+    }
+
+    [Fact]
     public async Task Elements_of_sap_are_told_apart_from_others()
     {
         using var lab = new Lab();

@@ -76,7 +76,7 @@ public static class Validator
                         if (p.Type == "number" && !Val.TryNum(v, out _)) Add("error", p.Name, $"„{v}“ ist keine Zahl.", $"\"{v}\" is not a number.");
                         if (p.Type == "subflow" && flow.Subflows.All(x => !x.Name.Equals(v, StringComparison.OrdinalIgnoreCase))) Add("error", p.Name, $"Subflow „{v}“ gibt es nicht.", $"Subflow \"{v}\" does not exist.");
                         if (p.Type == "label" && s.Action == "flow.goto") Label(p.Name, v);
-                        if (p.Type == "element" && !elementNames.Contains(v) && v.IndexOfAny(['[', '#', '.', '=', '/', '>']) < 0)
+                        if (p.Type == "element" && !s.Action.StartsWith("fiori.") && !elementNames.Contains(v) && v.IndexOfAny(['[', '#', '.', '=', '/', '>']) < 0)
                             Add("warn", p.Name, $"Kein UI-Element heißt „{v}“. Es wird als Selektor verwendet.", $"No UI element is named \"{v}\". It is used as a selector.");
                     }
                     if (s.Action == "flow.onError" && Get("target") is { Length: > 0 } aim && !aim.Contains('%'))

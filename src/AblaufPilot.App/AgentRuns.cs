@@ -155,7 +155,7 @@ public sealed partial class AgentTools
             if (j.State != "done") return r;
             if (hits.Count > 1) return Say("The user agreed. Several windows are open, pass one of these selectors:\n" + Names(hits));
         }
-        var l = await Task.Run(() => AblaufPilot.Actions.Selector.Parse(win.Selector).FindAll() is [var e, ..] ? Look.Elements(e) : throw new FlowException("The window has just closed."), ct);
+        var l = await SapRecorder.Fields(win.Title, ct) ?? await Task.Run(() => AblaufPilot.Actions.Selector.Parse(win.Selector).FindAll() is [var e, ..] ? Look.Elements(e) : throw new FlowException("The window has just closed."), ct);
         var fit = l.Where(e => string.IsNullOrWhiteSpace(find) ? e.Name.Length + e.Id.Length > 0 || e.Type is not ("Pane" or "Group" or "Custom" or "Image" or "Separator") : (e.Type + " " + e.Name + " " + e.Id).Contains(find, StringComparison.OrdinalIgnoreCase)).ToList();
         limit = Math.Clamp(limit, 1, 300);
         return Say(win.Title + ": " + fit.Count + " elements" + (fit.Count > limit ? ", the first " + limit + " (narrow down with 'find')" : "") + ". Use the selector as the element parameter, or store it under a readable name with save_element.\n" + string.Join("\n", fit.Take(limit).Select(e => e.Type + " | " + (e.Name.Length > 80 ? e.Name[..80] + "…" : e.Name).ReplaceLineEndings(" ") + " | " + e.Selector)));
@@ -172,7 +172,7 @@ public sealed partial class AgentTools
     }
 
     [McpServerTool(Name = "save_element", Title = "Store a UI element", Destructive = false, Idempotent = true, OpenWorld = false), Description("Stores an element of a window or web page under a readable name in a flow, or changes it. Steps then use the name, and the user can pick the element again when the program changes.")]
-    public Task<CallToolResult> SaveElement(McpServer server, [Description("Name of the flow")] string flow, [Description("Readable name, e.g. 'Save button'")] string name, [Description("For desktop: from inspect_windows, e.g. Window[process=\"notepad\"] >> Button[name=\"Save\"]. For web: a CSS selector.")] string selector, [Description("desktop or web")] string kind = "desktop", CancellationToken ct = default)
+    public Task<CallToolResult> SaveElement(McpServer server, [Description("Name of the flow")] string flow, [Description("Readable name, e.g. 'Save button'")] string name, [Description("For desktop: from inspect_windows, e.g. Window[process=\"notepad\"] >> Button[name=\"Save\"]. For web: a CSS selector. For sap: the id from inspect_windows, e.g. wnd[0]/usr/ctxtVBAK-VBELN.")] string selector, [Description("desktop, web or sap")] string kind = "desktop", CancellationToken ct = default)
     {
         var note = "";
         List<UiElement> l = [];
@@ -180,8 +180,9 @@ public sealed partial class AgentTools
         {
             name = name.Trim(); selector = selector.Trim();
             if (name.Length == 0 || name.Contains('%')) throw new FlowException("The name must not be empty or contain %.");
-            if (kind is not ("desktop" or "web")) throw new FlowException("kind must be desktop or web.");
+            if (kind is not ("desktop" or "web" or "sap")) throw new FlowException("kind must be desktop, web or sap.");
             if (selector.Length == 0) throw new FlowException("The selector is missing.");
+            if (kind == "sap") selector = SapRef.IsId(selector) ? SapRef.Short(selector) : throw new FlowException("The selector of an SAP field is its id, such as wnd[0]/usr/ctxtVBAK-VBELN. inspect_windows shows it.");
             if (kind == "desktop")
             {
                 note = await Task.Run(() => Count(selector), ct) switch { null => "\nWhether the selector finds something is only told after the user agreed: call inspect_windows with the name of the program.", 0 => "\nThe selector finds nothing right now. That is fine if the window is closed.", 1 => "\nThe selector finds exactly one element.", { } n => $"\nThe selector finds {n} elements; actions use the first." };

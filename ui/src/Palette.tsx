@@ -5,7 +5,7 @@ import { openHelp, printHelp } from './Help';
 import { search } from './search';
 import { startTour } from './Tour';
 import { TOURS } from './tours';
-import { addAction, addSubflow, closeFlow, createFlow, deleteSteps, duplicateSteps, goTo, openFlow, playPause, record, redo, setSettings, start, stepOnce, stop, t, toggleBreak, toggleSteps, tx, undo, useStore, veil } from './store';
+import { addAction, addSubflow, closeFlow, createFlow, deleteSteps, duplicateSteps, goTo, openFlow, playPause, record, redo, sapScript, setSettings, start, stepOnce, stop, t, toggleBreak, toggleSteps, tx, undo, useStore, veil } from './store';
 import { all } from './tree';
 import { ActionIcon } from './ui';
 
@@ -27,7 +27,8 @@ function Box() {
       if (s.sel.length) r.push(c(t('Ab hier ausführen', 'Run from here'), () => void start({ startAt: s.sel[0] }), 'Alt+F5'), c(t('Haltepunkt umschalten', 'Toggle breakpoint'), () => s.sel.forEach(toggleBreak), 'F9'), c(t('Auswahl duplizieren', 'Duplicate selection'), () => duplicateSteps(), t('Strg+D', 'Ctrl+D')), c(t('Auswahl aktivieren oder deaktivieren', 'Enable or disable selection'), () => toggleSteps(), t('Strg+E', 'Ctrl+E')), c(t('Auswahl löschen', 'Delete selection'), () => deleteSteps(), t('Entf', 'Del')));
       if (s.past.length) r.push(c(t('Rückgängig', 'Undo'), undo, t('Strg+Z', 'Ctrl+Z')));
       if (s.future.length) r.push(c(t('Wiederholen', 'Redo'), redo, t('Strg+Y', 'Ctrl+Y')));
-      if (!s.run) r.push(c(t('Windows-Programm aufzeichnen', 'Record a Windows app'), () => void record('desktop'), undefined, 'recorder aufnahme'), c(t('Geöffneten Browser aufzeichnen', 'Record the open browser'), () => void record('web'), undefined, 'recorder aufnahme web'));
+      if (!s.run) r.push(c(t('Windows-Programm aufzeichnen', 'Record a Windows app'), () => void record('desktop'), undefined, 'recorder aufnahme'), c(t('Geöffneten Browser aufzeichnen', 'Record the open browser'), () => void record('web'), undefined, 'recorder aufnahme web'),
+        c(t('SAP GUI aufzeichnen', 'Record SAP GUI'), () => void record('sap'), undefined, 'recorder aufnahme'), c(t('SAP Fiori im geöffneten Browser aufzeichnen', 'Record SAP Fiori in the open browser'), () => void record('fiori'), undefined, 'recorder aufnahme ui5 launchpad'), c(t('SAP-Skript einfügen', 'Insert SAP script'), () => void sapScript(), undefined, 'vbs import recorder'));
       r.push(c(t('Subflow hinzufügen', 'Add subflow'), addSubflow), c(t('Protokoll zeigen', 'Show log'), () => set({ drawer: 'log' })), c(t('Hinweise zeigen', 'Show issues'), () => set({ drawer: 'issues' })), c(t('Alle Flows', 'All flows'), () => void closeFlow()));
       r.push(...s.list.map(d => ({ id: 'a' + d.id, title: tx(d.name), extra: `${d.name.de} ${d.name.en} ${d.keywords} ${tx(d.about)} ${Object.values(s.groups.find(g => g.id === d.group)!.name).join(' ')}`, kind: tx(s.groups.find(g => g.id === d.group)!.name), icon: <ActionIcon def={d} small />, run: () => addAction(d.id) })));
       if (q.trim()) for (const sub of s.doc.flow.subflows) for (const x of all(sub.steps)) { const d = s.defs[x.action], v = Object.entries(x.params).map(p => veil(...p)).join(' '); if (v) r.push({ id: 's' + x.id, title: v.slice(0, 80), extra: d ? tx(d.name) : '', kind: t('Im Flow', 'In this flow'), icon: <ActionIcon def={d} small />, run: () => goTo(sub.name, x.id) }); }

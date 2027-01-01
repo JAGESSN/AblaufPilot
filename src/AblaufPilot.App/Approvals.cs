@@ -55,7 +55,9 @@ public sealed class Frozen : IRunHost
     public IEnumerable<string> Calls => Dynamic ? [] : _flows.Keys.Where(k => !k.Equals(Name, StringComparison.OrdinalIgnoreCase));
 
     public sealed record Note(string Action, string Text, bool Risky, string? Flow);
-    static bool Notable(ActionDef a) => a.Risky || a.Group is "script" or "cmd" or "http" or "service" || a.Id is "system.run" or "flow.credential" or "excel.macro" or "browser.js" or "system.setEnv";
+    // What only looks at SAP. Everything else may book or change something there.
+    static readonly HashSet<string> SapLooks = ["sap.attach", "sap.newSession", "sap.focus", "sap.get", "sap.table", "sap.status", "sap.if", "sap.wait", "fiori.app", "fiori.get", "fiori.table", "fiori.message", "fiori.wait"];
+    static bool Notable(ActionDef a) => a.Risky || Registry.IsSap(a.Id) && !SapLooks.Contains(a.Id) || a.Group is "script" or "cmd" or "http" or "service" || a.Id is "system.run" or "flow.credential" or "excel.macro" or "browser.js" or "system.setEnv";
     /// <summary>Steps the user should look at before saying yes, with what they do.</summary>
     public List<Note> Notes() => [.. from f in Shown from s in Steps(f) let a = Host.Actions.Find(s.Action) where a is not null && Notable(a)
         select new Note(L.T(a.Name.De, a.Name.En), string.Join("\n", a.Params.Where(p => p.Type is not ("enum" or "bool" or "number") && s.Params.GetValueOrDefault(p.Name) is { Length: > 0 }).Select(p => s.Params[p.Name])), a.Risky, f.Name == Name ? null : f.Name)];

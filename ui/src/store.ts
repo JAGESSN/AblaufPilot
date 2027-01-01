@@ -368,15 +368,28 @@ export function applyEdit(base: string, next: Flow, sub: string): boolean {
 }
 
 // ---- picking and recording: the window steps aside until the user is done
-export async function record(kind: 'desktop' | 'web', url = '') {
+/** sap is the program SAP GUI, fiori is SAP in the browser. */
+export type Source = 'desktop' | 'web' | 'sap' | 'fiori';
+/** What a recording needs to know: the names in use, and whether the flow has to connect to SAP first. */
+const given = (d: Doc) => ({ taken: d.elements.map(e => e.name), attach: !d.flow.subflows.some(x => all(x.steps).some(s => s.action === 'sap.login' || s.action === 'sap.attach')) });
+export async function record(kind: Source, url = '') {
   const d = get().doc;
-  const r = d && await ask<{ steps: Step[]; elements: UiElement[] } | null>('record', { kind, url, taken: d.elements.map(e => e.name) });
+  const r = d && await ask<{ steps: Step[]; elements: UiElement[] } | null>('record', { kind, url, ...given(d) });
   if (!r) return;
   if (!r.steps.length) return toast(t('Es wurde nichts aufgezeichnet.', 'Nothing was recorded.'));
   place(r.steps, get().sel, r.elements);
 }
+/** Puts a script of SAP's own recorder into the flow as steps. It is only read, never run. */
+export async function sapScript() {
+  const path = await ask<string | null>('pickPath', { type: 'vbs' }), d = get().doc;
+  const r = path && d && await ask<{ steps: Step[]; elements: UiElement[]; lost: number }>('sap.script', { path, ...given(d) });
+  if (!r) return;
+  if (!r.steps.length) return toast(t('In der Datei steht kein Schritt aus dem SAP-Rekorder.', 'The file has no step from the SAP recorder.'), true);
+  place(r.steps, get().sel, r.elements);
+  if (r.lost) toast(r.lost === 1 ? t('Eine Zeile des Skripts steht als Kommentar im Flow, weil sie keinem Schritt entspricht.', 'One line of the script is in the flow as a comment because no step matches it.') : t(`${r.lost} Zeilen des Skripts stehen als Kommentar im Flow, weil sie keinem Schritt entsprechen.`, `${r.lost} lines of the script are in the flow as comments because no step matches them.`));
+}
 /** Picks an element, stores it with a free name and returns that name. */
-export async function pickElement(kind: 'desktop' | 'web', url = '', replace?: string): Promise<string | undefined> {
+export async function pickElement(kind: UiElement['kind'], url = '', replace?: string): Promise<string | undefined> {
   const e = await ask<UiElement | null>('element.pick', { kind, url }), d = get().doc;
   if (!e || !d) return undefined;
   if (replace) { change(x => ({ ...x, elements: x.elements.map(y => (y.id === replace ? { ...y, kind: e.kind, selector: e.selector } : y)) })); return undefined; }

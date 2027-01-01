@@ -1,4 +1,4 @@
-import { AppWindow, Braces, ChevronDown, CircleHelp, Crosshair, FolderOpen, Globe, PencilLine, Percent, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { AppWindow, Braces, Building2, ChevronDown, CircleHelp, Crosshair, FolderOpen, Globe, PencilLine, Percent, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Assistant } from './Assistant';
 import { WebStart } from './Designer';
@@ -52,11 +52,11 @@ function Param({ s, p, error }: { s: Step; p: ParamDef; error?: string }) {
   const list = p.type === 'subflow' ? doc.flow.subflows.map(x => x.name).filter(n => n !== 'Main') : p.type === 'flow' ? flows.map(f => f.name).filter(n => n !== doc.flow.name)
     : p.type === 'element' ? doc.elements.map(e => e.name) : p.type === 'credential' ? secrets : p.type === 'variable' ? variableNames(doc)
     : p.type === 'label' ? all(stepsOf(useStore.getState())).filter(x => x.action === 'flow.label').map(x => x.params.name ?? '') : undefined;
-  const aim = p.type === 'element' ? async (e: React.MouseEvent<HTMLButtonElement>) => { const go = async (kind: 'desktop' | 'web', url = '') => { const n = await pickElement(kind, url); if (n) put(n); }; if (s.action.startsWith('browser.')) popAt(e.currentTarget, <WebStart go={url => void go('web', url)} />, 300); else await go('desktop'); }
+  const aim = p.type === 'element' ? async (e: React.MouseEvent<HTMLButtonElement>) => { const go = async (kind: UiElement['kind'], url = '') => { const n = await pickElement(kind, url); if (n) put(n); }; if (/^(browser|fiori)\./.test(s.action)) popAt(e.currentTarget, <WebStart go={url => void go('web', url)} />, 300); else await go(s.action.startsWith('sap.') ? 'sap' : 'desktop'); }
     : p.type === 'image' ? async () => { const f = await ask<string | null>('image.pick', { flow: doc.flow.name }); if (f) put(f); } : null;
   const pick = aim && <button type="button" className="mini" title={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} aria-label={t('Auf dem Bildschirm zeigen', 'Point at it on screen')} onClick={e => void aim(e)}><Crosshair /></button>;
   const browse = ['file', 'folder', 'save', 'image'].includes(p.type) && <button type="button" className="mini" title={t('Auswählen', 'Browse')} aria-label={t('Auswählen', 'Browse')} onClick={async () => { const f = await ask<string | null>('pickPath', { type: p.type }); if (f) put(f.replaceAll('%', '%%')); }}><FolderOpen /></button>;
-  return <Field tour={'param-' + p.name} label={label} error={error} id={id} hint={p.type === 'element' ? t('Name eines UI-Elements oder Selektor', 'Name of a UI element or a selector') : p.type === 'key' ? t('Sondertasten in Klammern, z. B. {Ctrl}c', 'Special keys in braces, e.g. {Ctrl}c') : undefined}>
+  return <Field tour={'param-' + p.name} label={label} error={error} id={id} hint={p.type === 'element' ? s.action.startsWith('fiori.') ? t('Beschriftung wie in SAP, Name eines UI-Elements oder Selektor', 'Label as shown in SAP, name of a UI element or a selector') : s.action.startsWith('sap.') ? t('Name eines UI-Elements oder Kennung des SAP-Felds', 'Name of a UI element or ID of the SAP field') : t('Name eines UI-Elements oder Selektor', 'Name of a UI element or a selector') : p.type === 'key' ? t('Sondertasten in Klammern, z. B. {Ctrl}c', 'Special keys in braces, e.g. {Ctrl}c') : undefined}>
     <Text id={id} value={value} set={v => { if (fixed) setForced(true); put(v); }} rows={p.type === 'multiline' ? 3 : p.type === 'code' ? 8 : undefined} mono={p.type === 'code'} list={list} right={<>{pick}{browse}</>} /></Field>;
 }
 
@@ -161,9 +161,9 @@ function ElementForm({ id }: { id: string }) {
   return (
     <div className="form pad">
       <Field label={t('Name', 'Name')} id="e-name"><input id="e-name" autoFocus data-own value={name} onChange={x => setName(x.target.value)} onBlur={rename} onKeyDown={x => { if (x.key === 'Enter') rename(); }} /></Field>
-      <Field label={t('Art', 'Kind')} id="e-kind"><div className="input select"><select id="e-kind" value={e.kind} onChange={x => put({ kind: x.target.value as UiElement['kind'] })}><option value="desktop">{t('Windows-Programm', 'Windows app')}</option><option value="web">{t('Webseite', 'Web page')}</option></select><ChevronDown /></div></Field>
-      <Field label={t('Selektor', 'Selector')} id="e-sel"><textarea id="e-sel" className="mono" rows={4} value={e.selector} spellCheck={false} onChange={x => put({ selector: x.target.value }, 'sel')} /></Field>
-      <button type="button" className="text" onClick={x => (e.kind === 'web' ? popAt(x.currentTarget, <WebStart go={url => void pickElement('web', url, id)} />, 300) : void pickElement('desktop', '', id))}><Crosshair />{t('Neu auswählen', 'Pick again')}</button>
+      <Field label={t('Art', 'Kind')} id="e-kind"><div className="input select"><select id="e-kind" value={e.kind} onChange={x => put({ kind: x.target.value as UiElement['kind'] })}><option value="desktop">{t('Windows-Programm', 'Windows app')}</option><option value="web">{t('Webseite', 'Web page')}</option><option value="sap">SAP GUI</option></select><ChevronDown /></div></Field>
+      <Field label={e.kind === 'sap' ? t('Kennung in SAP', 'ID in SAP') : t('Selektor', 'Selector')} id="e-sel"><textarea id="e-sel" className="mono" rows={4} value={e.selector} spellCheck={false} onChange={x => put({ selector: x.target.value }, 'sel')} /></Field>
+      <button type="button" className="text" onClick={x => (e.kind === 'web' ? popAt(x.currentTarget, <WebStart go={url => void pickElement('web', url, id)} />, 300) : void pickElement(e.kind, '', id))}><Crosshair />{t('Neu auswählen', 'Pick again')}</button>
       <button type="button" className="text bad" onClick={() => { closePop(); change(d => ({ ...d, elements: d.elements.filter(x => x.id !== id) })); }}><Trash2 />{t('Entfernen', 'Remove')}</button>
     </div>
   );
@@ -178,8 +178,8 @@ function ElementsPanel() {
   };
   return (
     <div className="form">
-      <header className="tight"><h4>{t('UI-Elemente', 'UI elements')}</h4><IconButton tour="element-add" icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('In einem Programm zeigen', 'Point at it in an app'), icon: AppWindow, tour: 'element-app', run: () => void pickElement('desktop') }, { label: t('Auf einer Webseite zeigen', 'Point at it on a web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void pickElement('web', url)} />, 300) }, { label: t('Selbst schreiben', 'Write it yourself'), icon: PencilLine, run: () => add(at) }]); }} /></header>
-      {els.map(e => <button key={e.id} type="button" data-tour="element" className="var" onClick={x => popAt(x.currentTarget, <ElementForm id={e.id} />, 340)}><b>{e.name}</b><small>{e.kind === 'web' ? 'Web' : 'Windows'}</small><span>{e.selector}</span></button>)}
+      <header className="tight"><h4>{t('UI-Elemente', 'UI elements')}</h4><IconButton tour="element-add" icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => { const at = e.currentTarget; menuAt(at, [{ label: t('In einem Programm zeigen', 'Point at it in an app'), icon: AppWindow, tour: 'element-app', run: () => void pickElement('desktop') }, { label: t('Auf einer Webseite zeigen', 'Point at it on a web page'), icon: Globe, run: () => popAt(at, <WebStart go={url => void pickElement('web', url)} />, 300) }, { label: t('In SAP GUI zeigen', 'Point at it in SAP GUI'), icon: Building2, run: () => void pickElement('sap') }, { label: t('Selbst schreiben', 'Write it yourself'), icon: PencilLine, run: () => add(at) }]); }} /></header>
+      {els.map(e => <button key={e.id} type="button" data-tour="element" className="var" onClick={x => popAt(x.currentTarget, <ElementForm id={e.id} />, 340)}><b>{e.name}</b><small>{e.kind === 'web' ? 'Web' : e.kind === 'sap' ? 'SAP' : 'Windows'}</small><span>{e.selector}</span></button>)}
       {!els.length && <p className="none">{t('Knöpfe und Felder, die der Flow bedienen soll.', 'Buttons and fields the flow should use.')}</p>}
     </div>
   );

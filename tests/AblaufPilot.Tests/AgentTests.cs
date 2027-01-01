@@ -75,6 +75,9 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         Assert.Contains("finds nothing right now", await Ok("save_element", new { flow = "Fenster", name = "Save button", selector = "Window[process=\"no-such-program\"] >> Button[name=\"Save\"]" }));
         await Ok("save_element", new { flow = "Fenster", name = "save button", selector = "#send", kind = "web" });
         Assert.Equal("#send", Assert.Single(Host.Store.LoadElements("Fenster")).Selector);
+        await Ok("save_element", new { flow = "Fenster", name = "save button", selector = "/app/con[0]/ses[0]/wnd[0]/tbar[0]/btn[11]", kind = "sap" });
+        Assert.Equal(("sap", "wnd[0]/tbar[0]/btn[11]"), (Assert.Single(Host.Store.LoadElements("Fenster")).Kind, Host.Store.LoadElements("Fenster")[0].Selector));
+        await Bad("save_element", new { flow = "Fenster", name = "x", selector = "Save", kind = "sap" });
         await Bad("save_element", new { flow = "Fenster", name = "x", selector = "Window[" });
         await Bad("save_element", new { flow = "Fenster", name = "50%", selector = "#a", kind = "web" });
         var open = AblaufPilot.Actions.Look.Windows();

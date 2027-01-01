@@ -9,11 +9,11 @@ import { t, useStore } from './store';
 const ICONS: Record<string, I.LucideIcon> = {
   globe: I.Globe, split: I.Split, repeat: I.Repeat, workflow: I.Workflow, 'message-square': I.MessageSquare, clipboard: I.Clipboard, 'file-text': I.FileText, 'scan-text': I.ScanText, sheet: I.Sheet,
   file: I.File, folder: I.Folder, archive: I.Archive, mouse: I.Mouse, keyboard: I.Keyboard, terminal: I.Terminal, 'square-terminal': I.SquareTerminal, cpu: I.Cpu, 'server-cog': I.ServerCog, monitor: I.Monitor,
-  type: I.Type, calendar: I.Calendar, lock: I.Lock, 'code-xml': I.CodeXml, 'app-window': I.AppWindow, 'mouse-pointer-click': I.MousePointerClick, variable: I.Variable, braces: I.Braces, list: I.List, table: I.Table, 'cloud-download': I.CloudDownload,
+  type: I.Type, calendar: I.Calendar, lock: I.Lock, 'code-xml': I.CodeXml, 'app-window': I.AppWindow, 'mouse-pointer-click': I.MousePointerClick, variable: I.Variable, braces: I.Braces, list: I.List, table: I.Table, 'cloud-download': I.CloudDownload, building: I.Building2,
 };
 const TONE: Record<string, string> = {
   if: 'violet', loop: 'violet', flow: 'violet', var: 'blue', json: 'blue', list: 'blue', table: 'blue', text: 'blue', date: 'blue', crypto: 'blue', xml: 'blue',
-  file: 'amber', folder: 'amber', zip: 'amber', excel: 'green', pdf: 'red', ocr: 'red', browser: 'teal', http: 'teal', window: 'pink', ui: 'pink', mouse: 'pink', keys: 'pink', image: 'pink', dialog: 'orange', clipboard: 'orange',
+  file: 'amber', folder: 'amber', zip: 'amber', excel: 'green', pdf: 'red', ocr: 'red', browser: 'teal', http: 'teal', window: 'pink', ui: 'pink', mouse: 'pink', keys: 'pink', image: 'pink', dialog: 'orange', clipboard: 'orange', sap: 'blue', fiori: 'blue',
 };
 export function GroupIcon({ group, small, own }: { group: string; small?: boolean; own?: I.LucideIcon }) {
   const g = useStore(s => s.groups.find(x => x.id === group));
