@@ -47,6 +47,16 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
   try { return await call<T>(method, args); } catch (e) { toast((e as Error).message, true); return undefined; }
 }
 
+/** While something is still on its way, the same request again (a double click, a key pressed twice) joins it. */
+const going = new Map<string, Promise<unknown>>();
+export function once<T>(what: string, f: () => Promise<T>): Promise<T> {
+  const now = going.get(what) as Promise<T> | undefined;
+  if (now) return now;
+  const p = f().finally(() => going.delete(what));
+  going.set(what, p);
+  return p;
+}
+
 // ---- start
 let told = 0; // what the host has said about runs so far
 export async function init() {
@@ -97,7 +107,8 @@ export async function openFlow(name: string, fresh = false) {
   check();
 }
 export async function closeFlow(view: View = 'flows') { if (!(await left())) return; await refreshFlows(); set({ view, doc: null, drawer: null }); }
-export async function createFlow() {
+export const createFlow = () => once('create', newFlow);
+async function newFlow() {
   if (!(await left())) return;
   const names = new Set(get().flows.map(f => f.name.toLowerCase()));
   const name = freeName(t('Neuer Flow', 'New flow'), names);
@@ -465,7 +476,8 @@ export function toggleBreak(id: string) {
   set({ breaks });
   localStorage.setItem('breaks:' + get().doc!.flow.name, JSON.stringify([...breaks]));
 }
-export async function start(o: { step?: boolean; startAt?: string } = {}, name?: string) {
+export const start = (o: { step?: boolean; startAt?: string } = {}, name?: string) => once('start', () => begin(o, name));
+async function begin(o: { step?: boolean; startAt?: string }, name?: string) {
   if (!(name || get().doc) || get().run) return;
   await commit('.title input');
   if (!(await flush())) return toast(t('Der Flow lässt sich nicht sichern und startet deshalb nicht. ', 'The flow cannot be saved and therefore does not start. ') + trouble, true);

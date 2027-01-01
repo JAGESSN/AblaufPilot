@@ -9,7 +9,7 @@ import { isThanks, kindOf, type Kind } from './kind';
 import { summary } from './Steps';
 import { startTour } from './Tour';
 import { tourFor } from './tours';
-import { applyEdit, closeFlow, createFlow, insertAnswer, printOf, subName, t, toast, tx, useStore, veil, withAnswer } from './store';
+import { applyEdit, closeFlow, createFlow, insertAnswer, once, printOf, subName, t, toast, tx, useStore, veil, withAnswer } from './store';
 import { all } from './tree';
 import type { AiAnswer, AiMessage, AiReply, Flow, Hit, Step } from './types';
 import { ActionIcon, IconButton } from './ui';
@@ -110,7 +110,8 @@ function Changes({ from, to }: { from?: Flow; to: Flow }) {
 /** The conversation goes on in the designer, where the assistant is a tab. */
 async function intoNew() { await createFlow(); if (useStore.getState().doc) useStore.setState({ side: 'ai' }); }
 const markUsed = (id: number) => put(s => ({ talk: s.talk.map(x => (x.id === id ? { ...x, used: true } as Entry : x)) }));
-async function takeOver(e: Extract<Entry, { kind: 'build' }>, next: Flow) {
+const takeOver = (e: Extract<Entry, { kind: 'build' }>, next: Flow) => once('insert', () => replace(e, next));
+async function replace(e: Extract<Entry, { kind: 'build' }>, next: Flow) {
   let base = e.on.print;
   if (!e.on.flow) { await intoNew(); const d = useStore.getState().doc; if (!d) return; base = printOf(d.flow); }
   if (applyEdit(base, next, e.on.sub)) markUsed(e.id); else toast(t('Der Flow wurde inzwischen geändert. Frag bitte noch einmal.', 'The flow has changed in the meantime. Please ask again.'), true);
@@ -145,7 +146,7 @@ function Reply({ e, newest }: { e: Entry; newest: boolean }) {
       {e.a.risky && <p className="err box">{t('Der Vorschlag löscht oder beendet etwas. Bitte vor dem Start genau ansehen.', 'The proposal deletes or ends something. Please check it before running.')}</p>}
       {e.a.notes.length > 0 && <p className="note"><b>{t('Das musst du noch richten:', 'You still have to fix this:')}</b></p>}
       {e.a.notes.map((n, i) => <p className="note" key={i}>{n}</p>)}
-      <button type="button" className={e.used ? 'second' : 'primary'} onClick={async () => { if (!useStore.getState().doc) await intoNew(); if (!useStore.getState().doc) return; insertAnswer(e.a); markUsed(e.id); }}>{!doc ? t('In neuen Flow einfügen', 'Insert into a new flow') : e.used ? t('Noch einmal einfügen', 'Insert again') : t('Einfügen', 'Insert')}</button>
+      <button type="button" className={e.used ? 'second' : 'primary'} onClick={() => void once('insert', async () => { if (!useStore.getState().doc) await intoNew(); if (!useStore.getState().doc) return; insertAnswer(e.a); markUsed(e.id); })}>{!doc ? t('In neuen Flow einfügen', 'Insert into a new flow') : e.used ? t('Noch einmal einfügen', 'Insert again') : t('Einfügen', 'Insert')}</button>
       <p className="hint">{t('Es läuft nichts von allein. Strg+Z nimmt das Einfügen zurück.', 'Nothing runs by itself. Ctrl+Z takes the insertion back.')}</p></>}
     {other('ask', t('Lieber als Frage beantworten', 'Answer it as a question instead'))}</div>;
 }
