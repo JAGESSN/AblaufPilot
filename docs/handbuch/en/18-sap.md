@@ -47,6 +47,12 @@ Both actions return the variable `SAP`. All other actions use it by themselves. 
 
 `%SAP.Transaction%`, `%SAP.System%`, `%SAP.Client%` and `%SAP.Title%` tell you where the flow is.
 
+### Starting a transaction
+
+As in SAP itself, [Start SAP transaction](aktionen.md#start-sap-transaction) ends the current transaction. Anything not saved there is lost. This is the same for `VA03` and `/nVA03`.
+
+With `/oVA03`, SAP opens the transaction in a new session and leaves the previous one as it is. The next steps go on in the previous session. For the new one, use [Connect to running SAP](aktionen.md#connect-to-running-sap) afterwards and enter the transaction.
+
 ### Recording in SAP GUI
 
 1. Open SAP and sign in.

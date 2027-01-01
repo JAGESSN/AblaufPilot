@@ -246,4 +246,7 @@ public class SapRecordTests
     [Theory, InlineData("/NFM/MONITOR", "/NFM/MONITOR"), InlineData("/n/opt/vim", "/OPT/VIM"), InlineData("/nva03", "VA03"), InlineData("va03", "VA03")]
     public void The_command_field_keeps_the_name_of_a_transaction(string typed, string code) =>
         Becomes($"session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"{typed}\"\nsession.findById(\"wnd[0]\").sendVKey 0", 0, [$"sap.start(transaction={code})"]);
+
+    [Theory, InlineData("session.startTransaction \"/ova03\""), InlineData("session.sendCommand \"/oVA03\""), InlineData("session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"/ova03\"\nsession.findById(\"wnd[0]\").sendVKey 0")]
+    public void A_script_that_opens_another_session_still_does(string vbs) => Becomes(vbs, 0, ["sap.start(transaction=/oVA03)"]);
 }

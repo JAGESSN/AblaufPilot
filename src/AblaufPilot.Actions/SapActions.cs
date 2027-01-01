@@ -73,20 +73,24 @@ static class SapActions
         g.Add("newSession", "Neue SAP-Sitzung öffnen", "Open new SAP session").S().Wait(30).Out("NewSAP", "Neue Sitzung", "New session").Find("modus fenster").Sap((c, s) =>
         {
             s.Ready();
-            HashSet<string> Ids() => [.. Ole.Items(Ole.Get(s.Connection, "Children")).Select(x => Ole.Text(x, "Id"))];
-            var old = Ids();
-            Ole.Call(s.Session, "CreateSession");
-            // SAP opens it in the background and says nothing when the limit of sessions is reached.
-            for (var i = 0; i < 100; i++, Thread.Sleep(150))
-                if (Ole.Items(Ole.Get(s.Connection, "Children")).FirstOrDefault(x => !old.Contains(Ole.Text(x, "Id"))) is { } fresh) { var n = new SapRef(fresh, s.Connection); n.Ready(); c.Out("NewSAP", n); return; }
-            throw new FlowException(L.T("SAP hat keine weitere Sitzung geöffnet. Oft ist die Höchstzahl erreicht.", "SAP did not open another session. Often the maximum number is reached."));
+            c.Out("NewSAP", Opened(s, () => Ole.Call(s.Session, "CreateSession")));
         });
         g.Add("close", "SAP-Sitzung schließen", "Close SAP session").S().Enum("what", "Schließen", "Close", "session|Nur diese Sitzung|Only this session", "connection|Alle Sitzungen dieses Systems (abmelden)|All sessions of this system (sign out)").Wait(30).Find("abmelden logoff beenden").Sap((c, s) =>
         {
             s.Ready();
             if (c.Text("what") == "connection") Ole.Call(s.Connection, "CloseConnection"); else Ole.Call(s.Connection, "CloseSession", s.Id);
         });
-        g.Add("start", "SAP-Transaktion starten", "Start SAP transaction").S().Text("transaction", "Transaktionscode, z. B. VA03", "Transaction code, e.g. VA03", true).Find("tcode okcode").Act((c, s) => Ole.Call(s.Session, "StartTransaction", Code(c.Text("transaction"))));
+        g.Add("start", "SAP-Transaktion starten", "Start SAP transaction").S().Text("transaction", "Transaktionscode, z. B. VA03", "Transaction code, e.g. VA03", true).Find("tcode okcode").Act((c, s) =>
+        {
+            var (own, code) = Code(c.Text("transaction"));
+            if (!own) { Ole.Call(s.Session, "StartTransaction", code); return; }
+            if (code.Length == 0) { Ole.Call(s.Session, "SendCommand", "/o"); return; } // the list of open sessions
+            var trips = s.Info("RoundTrips");
+            var fresh = Opened(s, () => Ole.Call(s.Session, "SendCommand", "/o" + code), () => s.Info("RoundTrips") != trips && s.Message().Type is "E" or "A");
+            if (fresh is null) return; // the message is checked like any other
+            if (c.Bool("check") && fresh.Message() is { Type: "E" or "A" } m) throw new FlowException(L.T("SAP meldet: ", "SAP reports: ") + m.Text);
+            c.Log(L.T($"SAP hat {code} in einer neuen Sitzung geöffnet. Die nächsten Schritte arbeiten in der bisherigen weiter. Für die neue: „Mit laufendem SAP verbinden“ mit dieser Transaktion.", $"SAP opened {code} in a new session. The next steps go on in the previous one. For the new one, use \"Connect to running SAP\" with this transaction."));
+        });
         g.Add("key", "SAP-Taste drücken", "Press SAP key").S().Enum("key", "Taste", "Key", Keys).Num("number", "Nummer der Taste (VKey)", "Number of the key (VKey)", "0", when: "key=other").Find("enter zurück ausführen sichern speichern abbrechen f3 f8 vkey").Act((c, s) => Ole.Call(s.Window, "SendVKey", c.Text("key") == "other" ? c.Int("number") : int.Parse(c.Text("key"))));
         g.Add("menu", "SAP-Menü wählen", "Choose SAP menu").S().Text("path", "Menüpfad, z. B. System > Status", "Menu path, e.g. System > Status", true).Act((c, s) =>
         {
@@ -153,7 +157,22 @@ static class SapActions
     }
 
     /// <summary>"/nVA03" is what one types into the command field; the call wants the bare code. "/NFM/MONITOR" is a code itself: its namespace stands between two slashes.</summary>
-    internal static string Code(string t) => System.Text.RegularExpressions.Regex.Replace(t.Trim(), @"^/[no](?!\w+/)\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <returns>Own: "/oVA03" opens a session of its own, so the current one keeps what was typed into it</returns>
+    internal static (bool Own, string Code) Code(string t) => System.Text.RegularExpressions.Regex.Match(t.Trim(), @"^/([no])(?!\w+/)\s*(.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m ? (m.Groups[1].Value is "o" or "O", m.Groups[2].Value) : (false, t.Trim());
+
+    /// <summary>The session that opens after the call. Null when "failed" says that none will come.</summary>
+    static SapRef? Opened(SapRef s, Action open, Func<bool>? failed = null)
+    {
+        HashSet<string> old = [.. Ole.Items(Ole.Get(s.Connection, "Children")).Select(x => Ole.Text(x, "Id"))];
+        open();
+        // SAP opens it in the background and says nothing when the limit of sessions is reached.
+        for (var i = 0; i < 100; i++, Thread.Sleep(150))
+        {
+            if (Ole.Items(Ole.Get(s.Connection, "Children")).FirstOrDefault(x => !old.Contains(Ole.Text(x, "Id"))) is { } fresh) { var n = new SapRef(fresh, s.Connection); n.Ready(); return n; }
+            if (failed is not null && !Ole.Flag(s.Session, "Busy") && failed()) return null;
+        }
+        throw new FlowException(L.T("SAP hat keine weitere Sitzung geöffnet. Oft ist die Höchstzahl erreicht.", "SAP did not open another session. Often the maximum number is reached."));
+    }
 
     static SapRef Login(Ctx c, string user, SecretText? pass)
     {

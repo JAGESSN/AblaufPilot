@@ -227,4 +227,17 @@ public class SapTests
         foreach (var (typed, code) in new[] { ("/OPT/VIM_WP", "/OPT/VIM_WP"), ("/nfm/monitor", "/NFM/MONITOR"), ("/n/OPT/VIM_WP", "/OPT/VIM_WP"), ("/SAPAPO/X", "/SAPAPO/X") }) Assert.Equal($"SAP meldet: Transaktion {code} existiert nicht", await lab.Fails(S("sap.attach"), Start(typed)));
         await lab.Ok(S("sap.attach"), Start("/n zform"), S("sap.wait", "state=transaction", "text=ZFORM", "timeout=5"));
     }
+
+    [Fact]
+    public async Task A_transaction_with_o_opens_beside_the_current_one()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        const string name = "element=wnd[0]/usr/txtVBAK-BNAME";
+        await lab.Ok(Login(), Start("ZFORM"), S("sap.fill", name, "text=nicht gesichert"), Start("/oZGRID"), S("sap.get", name), S("sap.attach", "transaction=ZGRID").To("SAP", "Neu"), S("var.set", "name=T", "value=%SAP.Transaction% %SAP.Session% %Neu.Transaction% %Neu.Session%"));
+        Assert.Equal(("nicht gesichert", "ZFORM 1 ZGRID 2"), (lab["SapValue"], lab["T"]));
+        Assert.Contains(lab.Events, e => e.Text?.Contains("neuen Sitzung") == true);
+        Assert.Equal("SAP meldet: Transaktion ZNIX existiert nicht", await lab.Fails(S("sap.attach", "transaction=ZFORM"), Start("/oznix")));
+        await lab.Ok(S("sap.attach", "transaction=ZFORM"), Start("/o ZTAB"), S("sap.get", name));
+        Assert.Contains("Höchstzahl", await lab.Fails(S("sap.attach", "transaction=ZFORM"), Start("/oZTAB")));
+    }
 }
