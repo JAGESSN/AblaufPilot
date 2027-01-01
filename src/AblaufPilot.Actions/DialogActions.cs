@@ -20,11 +20,18 @@ static class Dialogs
             return res;
         }, c.Ct);
     }
+    /// <summary>A list or calendar that is open takes Esc for itself.</summary>
+    static bool Open(DependencyObject o)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+            if (VisualTreeHelper.GetChild(o, i) is var x && (x is ComboBox { IsDropDownOpen: true } or DatePicker { IsDropDownOpen: true } || Open(x))) return true;
+        return false;
+    }
     internal static Window Frame<T>(string title, bool top, double seconds, Func<Window, Action<T>, UIElement> build, Action<T> done)
     {
         var w = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 720, MaxHeight = SystemParameters.WorkArea.Height * 0.9, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = top, ThemeMode = ThemeMode.System, FontSize = 14 };
         w.Content = new Border { Padding = new Thickness(24), Child = build(w, v => { done(v); w.Close(); }) };
-        w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
+        w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape && !Open(w)) w.Close(); };
         if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Min(seconds, 2_000_000)) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
         return w;
     }

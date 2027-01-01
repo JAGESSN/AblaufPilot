@@ -250,5 +250,11 @@ public sealed class FensterFixTests : IDisposable
         await Ask<int[]>((w, done) => DialogActions.Choice(w, done, "Was?", [], false), w => Assert.True(w.IsVisible));
     }
     [Fact, Trait("Needs", "Desktop")] public Task A_very_long_time_to_close_is_no_error() => Ask<string>((_, _) => new TextBlock(), w => Assert.True(w.IsVisible), seconds: 100_000_000);
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task Esc_closes_the_open_list_first() =>
+        await Ask<Obj>((w, done) => DialogActions.Inputs(w, done, "", [new("l", "list", "L", "a;b"), new("d", "date", "D", "")]), w =>
+        {
+            var l = Parts<ComboBox>(w).Single(); var d = Parts<DatePicker>(w).Single(); void Esc() => Press(w, System.Windows.Input.Key.Escape, System.Windows.Input.Keyboard.PreviewKeyDownEvent);
+            l.IsDropDownOpen = true; Esc(); Assert.True(w.IsVisible); l.IsDropDownOpen = false; d.IsDropDownOpen = true; Esc(); Assert.True(w.IsVisible); d.IsDropDownOpen = false; Esc(); Assert.False(w.IsVisible);
+        }, on: true);
     // ----
 }
