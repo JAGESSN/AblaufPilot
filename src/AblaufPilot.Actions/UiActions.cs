@@ -67,7 +67,16 @@ static class UiActions
         if (r.IsEmpty) throw new FlowException(L.T("Das Element ist nicht sichtbar.", "The element is not visible."));
         return new(r.X + r.Width / 2, r.Y + r.Height / 2);
     }
-    static string TextOf(AutomationElement e) => e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : e.Patterns.Text.IsSupported ? e.Patterns.Text.Pattern.DocumentRange.GetText(-1) : e.Properties.Name.ValueOrDefault ?? "";
+    static string Name(AutomationElement e) => e.Properties.Name.ValueOrDefault ?? "";
+    static string TextOf(AutomationElement e)
+    {
+        var type = e.Properties.ControlType.ValueOrDefault;
+        // A data grid of WinForms writes "(null)" for an empty cell.
+        if (e.Patterns.Value.IsSupported) return e.Patterns.Value.Pattern.Value.ValueOrDefault is { } v && !(type == ControlType.DataItem && v.Equals("(null)", StringComparison.OrdinalIgnoreCase) && e.Properties.FrameworkId.ValueOrDefault == "WinForm") ? v : "";
+        if (e.Patterns.Text.IsSupported) return e.Patterns.Text.Pattern.DocumentRange.GetText(-1);
+        if (type == ControlType.ComboBox && e.Patterns.Selection.IsSupported) return string.Join("\n", (e.Patterns.Selection.Pattern.Selection.ValueOrDefault ?? []).Select(Name));
+        return type is ControlType.Slider or ControlType.ProgressBar or ControlType.Spinner && e.Patterns.RangeValue.IsSupported ? Val.ToText(e.Patterns.RangeValue.Pattern.Value.ValueOrDefault) : Name(e);
+    }
 
     static async Task Click(Ctx c, AutomationElement e, string kind)
     {

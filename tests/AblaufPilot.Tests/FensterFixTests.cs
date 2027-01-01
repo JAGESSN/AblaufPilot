@@ -49,5 +49,16 @@ public sealed class FensterFixTests : IDisposable
         await _l.Ok(S("ui.extract", $"element={win} >> *[id=\"liste\"]")); var t = Assert.IsType<Table>(_l.Vars["DataFromWindow"]);
         Assert.Equal(["Datei", "Größe"], t.Columns); Assert.Equal(30, t.Rows.Count); Assert.Equal(["f30.txt", "30 KB"], t.Rows[29].Select(Val.ToText));
     });
+    [Fact, Trait("Needs", "Desktop")] public async Task Lists_and_sliders_tell_their_value()
+    {
+        await Wpf(() => new StackPanel { Children = { Named(new ComboBox { ItemsSource = new[] { "Rot", "Blau" }, SelectedIndex = 1 }, "farbe"), Named(new ComboBox { ItemsSource = new[] { "Rot" } }, "leer"), Named(new Slider { Maximum = 10, Value = 2.5 }, "regler") } }, async (win, _) =>
+        {
+            foreach (var (id, want) in new[] { ("farbe", "Blau"), ("leer", ""), ("regler", "2.5") }) { await _l.Ok(S("ui.get", $"element={win} >> *[id=\"{id}\"]")); Assert.Equal(want, _l["AttributeValue"]); }
+        });
+        await Form(() => { var g = new WF.DataGridView { Name = "gitter", AllowUserToAddRows = false }; g.Columns.Add("a", "A"); g.Columns.Add("b", "B"); g.Rows.Add("x", null); return [g]; }, async (win, _) =>
+        {
+            await _l.Ok(S("ui.extract", $"element={win} >> *[id=\"gitter\"]")); Assert.Equal(["x", ""], Assert.IsType<Table>(_l.Vars["DataFromWindow"]).Rows.Single().Select(Val.ToText));
+        });
+    }
     // ----
 }
