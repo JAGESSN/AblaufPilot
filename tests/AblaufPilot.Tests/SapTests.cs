@@ -251,4 +251,16 @@ public class SapTests
         await lab.Ok(S("sap.attach"), S("sap.get", list), S("sap.fill", reason, "text=Defekt"), S("sap.fill", reason, "text= "), S("sap.get", reason).To("SapValue", "Grund"));
         Assert.Equal(("Retoure", ""), (lab["SapValue"], lab["Grund"]));
     }
+
+    [Fact]
+    public async Task A_part_of_a_text_must_fit_one_entry_only()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        const string list = "element=wnd[0]/usr/cmbVBAK-AUART";
+        await lab.Ok(Login(), Start("ZFORM"), S("sap.select", list, "value=retou"));
+        var many = await lab.Fails(S("sap.attach"), S("sap.select", list, "value=r"));
+        Assert.Contains("mehreren", many); Assert.Contains("Terminauftrag, Retoure", many);
+        await lab.Ok(S("sap.attach"), S("sap.get", list), S("sap.select", list, "value=ta"), S("sap.get", list).To("SapValue", "Danach"));
+        Assert.Equal(("Retoure", "Terminauftrag"), (lab["SapValue"], lab["Danach"]));
+    }
 }

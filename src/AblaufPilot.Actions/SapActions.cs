@@ -222,8 +222,14 @@ static class SapActions
             if (!all.Any(e => e.Value.Trim().Length == 0)) throw new FlowException(L.T($"Der Text ist leer, aber die SAP-Auswahlliste hat keinen leeren Eintrag. Vorhanden: {string.Join(", ", all.Take(20).Select(e => e.Value))}", $"The text is empty, but the SAP list has no empty item. Available: {string.Join(", ", all.Take(20).Select(e => e.Value))}"));
             Ole.Set(box, "Key", all.First(e => e.Value.Trim().Length == 0).Key); return;
         }
-        var hit = all.Where(e => Same(key ? e.Key : e.Value, value)).Concat(key ? [] : all.Where(e => Same(e.Key, value))).Concat(key ? [] : all.Where(e => e.Value.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase))).Select(e => e.Key).FirstOrDefault()
-            ?? throw new FlowException(L.T($"Eintrag „{value}“ gibt es nicht. Vorhanden: {string.Join(", ", all.Take(20).Select(e => e.Value))}", $"Item \"{value}\" does not exist. Available: {string.Join(", ", all.Take(20).Select(e => e.Value))}"));
+        var hit = all.Where(e => Same(key ? e.Key : e.Value, value)).Concat(key ? [] : all.Where(e => Same(e.Key, value))).Select(e => e.Key).FirstOrDefault();
+        if (hit is null && !key)
+        {
+            var part = all.Where(e => e.Value.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (part.Count > 1) throw new FlowException(L.T($"„{value}“ passt zu mehreren Einträgen: {string.Join(", ", part.Take(20).Select(e => e.Value))}. Gib den ganzen Text an.", $"\"{value}\" matches several items: {string.Join(", ", part.Take(20).Select(e => e.Value))}. Enter the whole text."));
+            hit = part.Select(e => e.Key).FirstOrDefault();
+        }
+        if (hit is null) throw new FlowException(L.T($"Eintrag „{value}“ gibt es nicht. Vorhanden: {string.Join(", ", all.Take(20).Select(e => e.Value))}", $"Item \"{value}\" does not exist. Available: {string.Join(", ", all.Take(20).Select(e => e.Value))}"));
         Ole.Set(box, "Key", hit);
     }
 

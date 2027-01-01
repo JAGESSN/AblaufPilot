@@ -67,6 +67,8 @@ Klick an einer SAP-Aktion auf das Fadenkreuz. Zeig in SAP auf das Feld, halt `St
 
 Ein SAP-Feld hat eine feste Kennung wie `wnd[0]/usr/ctxtVBAK-VBELN`. Du kannst sie auch direkt eintragen. Ein `*` darin steht für einen beliebigen Teil zwischen zwei Schrägstrichen.
 
+Bei Auswahllisten reicht ein Teil des Textes, wenn er nur zu einem Eintrag passt. Passt er zu mehreren, bricht der Schritt ab und nennt sie.
+
 ### SAP-Skripte übernehmen
 
 Hast du schon Skripte aus dem Rekorder von SAP, klick auf **Aufzeichnen > SAP-Skript einfügen (.vbs)**. AblaufPilot liest die Datei und macht Schritte daraus. Das Skript wird dabei nicht ausgeführt. Zeilen, die keinem Schritt entsprechen, stehen als Kommentar im Flow. Haben sie mit einem Kennwort zu tun, steht dort `***` statt der Werte.

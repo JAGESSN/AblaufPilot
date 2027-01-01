@@ -67,6 +67,8 @@ Click the crosshair in an SAP action. Point at the field in SAP, hold `Ctrl` and
 
 An SAP field has a fixed ID such as `wnd[0]/usr/ctxtVBAK-VBELN`. You can also enter it directly. A `*` in it stands for any part between two slashes.
 
+In drop-down lists, a part of the text is enough if it matches one item only. If it matches several, the step stops and lists them.
+
 ### Using SAP scripts
 
 If you already have scripts from SAP's recorder, click **Record > Insert SAP script (.vbs)**. AblaufPilot reads the file and turns it into steps. The script is not run. Lines that match no step are in the flow as comments. If they have to do with a password, they show `***` instead of the values.
