@@ -39,6 +39,7 @@ AblaufPilot remembers the key and the model for each provider, so you can switch
 
 For flows, use a large, recent model. Small models get everything at once here and often cannot cope with it.
 
+> [!NOTE]
 > OpenRouter and NVIDIA NIM were checked with real requests. The others in this section were built from their documentation and tested with a simulated server.
 
 ## Own address

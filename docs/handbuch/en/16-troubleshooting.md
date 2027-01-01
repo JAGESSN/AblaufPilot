@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Something does not work? Find the heading that fits your problem. Below it is what to check, one thing after the other.
+
 ## An element is not found
 
 - **Is the window open?** Put [Wait for window](aktionen.md#wait-for-window) before the action.

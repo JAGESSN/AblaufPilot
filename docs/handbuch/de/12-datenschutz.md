@@ -1,5 +1,7 @@
 # Zugangsdaten und Datenschutz
 
+Deine Flows und Daten liegen auf deinem PC. Dieses Kapitel zeigt, wie du Kennwörter sicher ablegst und wann überhaupt etwas den Rechner verlässt.
+
 ## Zugangsdaten
 
 Kennwörter gehören nicht in einen Flow, sondern in die Zugangsdaten:
@@ -15,6 +17,7 @@ Bei SAP entfallen die Schritte 3 und 4: [Bei SAP anmelden](aktionen.md#bei-sap-a
 
 Windows verschlüsselt die Kennwörter für dein Benutzerkonto. Im Protokoll und bei den Variablen steht nur `••••••`.
 
+> [!NOTE]
 > Auf einem anderen PC oder in einem anderen Windows-Konto lassen sie sich nicht öffnen. Dort gibst du sie neu ein.
 
 Schreibt ein Flow ein Kennwort selbst in eine Datei oder in ein sichtbares Feld, steht es dort lesbar. Wird aus vertraulichen Werten ein Text gebildet, etwa JSON, ist der ganze Text vertraulich.

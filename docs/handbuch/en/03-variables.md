@@ -32,6 +32,7 @@ You can calculate between the percent signs:
 - `+` adds as soon as one side is a number and the other looks like one. Two texts are joined. Values from a CSV file or an input dialog are text: `10` and `5` would become `105`. To calculate with two such values, write `%number(A) + number(B)%`. A sum that starts with the number 0 counts on correctly. A number you type into [Set variable](aktionen.md#set-variable) is a number.
 - If a value is empty, `<`, `>`, `<=` and `>=` never match a number or a date.
 
+> [!NOTE]
 > If a number arrives as text such as "1,234.56" from a file, [Convert text to number](aktionen.md#convert-text-to-number) turns it into a real number. Thousands separators have to be in the right place, anything else is an error. Very long numbers from JSON, such as customer numbers, stay text so that no digit is lost. Set **Notation** to "English" there, because "German" is the default.
 
 ## Lists and tables
@@ -97,4 +98,5 @@ Under **Variables** you decide which values a flow receives at the start and whi
 - **Default value** applies when nothing else is given at the start.
 - **Sensitive** hides the value on screen and in the log, even when the flow sets it itself. You can compare it and calculate with it, and the result stays hidden. In lists, tables and objects every value is hidden then, only XML documents stay readable.
 
+> [!WARNING]
 > The default value is readable in the flow file, even with "Sensitive". Passwords belong in the [credentials](12-privacy.md#credentials).

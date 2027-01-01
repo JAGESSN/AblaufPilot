@@ -7,6 +7,7 @@ AblaufPilot works with SAP in two ways. The action list shows them under **SAP**
 | **SAP GUI** | the Windows program that starts from SAP Logon |
 | **Fiori** | SAP in the browser: launchpad and apps |
 
+> [!WARNING]
 > **How this was tested:** The SAP features were built from SAP's public documentation and tested only against a rebuilt SAP, not on a real system. Fiori was checked with a rebuilt launchpad and with public samples of the OpenUI5 interface technology. Try new flows in a test system first.
 
 ## SAP GUI

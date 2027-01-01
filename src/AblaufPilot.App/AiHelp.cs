@@ -16,7 +16,7 @@ public static class AiHelp
 {
     const int Room = 13000, Longest = 3200;
 
-    static string Clean(string md) => Regex.Replace(Regex.Replace(md, @"^!\[.*$", "", RegexOptions.Multiline), @"\[([^\]]+)\]\([^)]+\)", "$1").Trim();
+    static string Clean(string md) => Regex.Replace(Regex.Replace(Manual.Words(md), @"^!\[.*$", "", RegexOptions.Multiline), @"\[([^\]]+)\]\([^)]+\)", "$1").Trim();
 
     static string System => $"""
         You are the help of AblaufPilot, a Windows program that automates work with flows. You answer from numbered sections of its manual and from nothing else.

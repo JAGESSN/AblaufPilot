@@ -57,6 +57,23 @@ public class ManualTests
     }
 
     [Fact]
+    public void BothLanguagesHaveTheSameChaptersAndNoneIsForgotten()
+    {
+        List<Chapter> de = Manual.Chapters("de"), en = Manual.Chapters("en");
+        Assert.Equal(de.Select(c => c.Id[..2]), en.Select(c => c.Id[..2]));
+        Assert.Equal(de.Select(c => c.Sections.Count(s => s.Level == 2)), en.Select(c => c.Sections.Count(s => s.Level == 2)));
+        foreach (var (lang, l) in new[] { ("de", de), ("en", en) })
+        {
+            Assert.Equal(Directory.GetFiles(Path.Combine(Docs(), lang), "*.md").Length, l.Count);
+            Assert.Equal(5, l.Select(c => c.Part).Distinct().Count()); Assert.Equal(Manual.Reference, l[^1].Id);
+            // The first paragraph is what a reader sees of the chapter: words, not a list.
+            Assert.All(l, c => Assert.Matches(@"^[\p{L}„\d]", c.Sections[0].Text));
+            Assert.All(l.SelectMany(c => c.Sections).SelectMany(s => Regex.Matches(s.Text, @"^> \[!(\w+)\]", RegexOptions.Multiline)), m => Assert.Contains(m.Groups[1].Value, new[] { "TIP", "NOTE", "WARNING" }));
+        }
+        Assert.DoesNotContain("[!", Manual.Words("> [!NOTE]\n> x"));
+    }
+
+    [Fact]
     public void HeadingsInsideCodeAreText()
     {
         var c = Manual.Split("x", "# A\n\n## B, c & D!\n```\n# no\n```\n## B, c & D!\n");

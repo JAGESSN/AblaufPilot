@@ -8,6 +8,7 @@ Leg `AblaufPilot.exe` in einen Ordner deiner Wahl und starte sie. Der erste Star
 
 Nötig sind Windows 10 (Version 2004) oder neuer mit 64 Bit und die WebView2-Laufzeit von Microsoft. Bei Windows 11 ist sie dabei.
 
+> [!NOTE]
 > Die EXE ist nicht signiert. Windows SmartScreen kann deshalb beim ersten Start nachfragen, und Firmenregeln können sie blockieren.
 
 ## Der Datenordner
@@ -41,6 +42,7 @@ Während des Updates braucht der Ordner rund 250 MB freien Platz. Verbundene [Ag
 
 Von Hand geht es auch: Beende AblaufPilot und ersetz die EXE.
 
+> [!NOTE]
 > Die Prüfsumme erkennt beschädigte Downloads. Sie kommt aus derselben Quelle wie die EXE und ersetzt keine Signatur.
 
 ## Entfernen

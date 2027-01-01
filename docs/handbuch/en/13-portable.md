@@ -8,6 +8,7 @@ Put `AblaufPilot.exe` into a folder of your choice and start it. The first start
 
 You need 64-bit Windows 10 (version 2004) or later and the WebView2 runtime from Microsoft. Windows 11 comes with it.
 
+> [!NOTE]
 > The EXE is not signed. Windows SmartScreen may therefore ask at the first start, and company policies may block it.
 
 ## The data folder
@@ -41,6 +42,7 @@ During the update the folder needs about 250 MB of free space. Connected [agents
 
 It also works by hand: quit AblaufPilot and replace the EXE.
 
+> [!NOTE]
 > The checksum detects damaged downloads. It comes from the same source as the EXE and does not replace a signature.
 
 ## Removing

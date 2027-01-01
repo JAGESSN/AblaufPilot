@@ -2,6 +2,7 @@
 
 Mit einem Auslöser startet ein Flow von selbst. Das kostet nichts und braucht kein Konto.
 
+> [!NOTE]
 > Auslöser wirken nur, solange AblaufPilot läuft. Das Fenster darfst du schließen: Solange ein Auslöser aktiv ist, bleibt AblaufPilot im Infobereich neben der Uhr. Soll es nach dem Anmelden gleich da sein, schalt unter **Einstellungen** „Mit Windows starten“ ein.
 
 ## Auslöser anlegen
@@ -28,6 +29,7 @@ Ein Cron-Ausdruck hat fünf Felder: Minute, Stunde, Tag, Monat, Wochentag.
 | `*/15 * * * *` | alle 15 Minuten |
 | `30 17 1 * *` | am Ersten jedes Monats um 17:30 |
 
+> [!NOTE]
 > Cron zählt die Minuten in jeder Stunde neu. `*/45` läuft deshalb zur vollen Stunde und um Viertel vor, nicht alle 45 Minuten.
 
 War der PC im Standby, holt AblaufPilot einen Lauf nur nach, wenn er weniger als fünf Minuten zurückliegt. Sonst steht er als verpasst im Verlauf. War AblaufPilot beendet oder der PC aus, wird der Lauf weder nachgeholt noch vermerkt.
@@ -40,6 +42,7 @@ Der Pfad steht im Flow in `%TriggerFile%`. Die Eingabe legt AblaufPilot selbst a
 
 Mit **Auch bei Änderungen** startet der Flow auch, wenn sich eine vorhandene Datei ändert.
 
+> [!WARNING]
 > Schreibt der Flow selbst in den beobachteten Ordner, löst er sich womöglich immer wieder aus. Leg Ergebnisse in einen anderen Ordner.
 
 ## Taste

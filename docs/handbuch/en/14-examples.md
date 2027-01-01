@@ -39,6 +39,7 @@ Every file that lands in the folder gets the date in front of its name and moves
 2. [Rename file(s)](aktionen.md#rename-files): file `%TriggerFile%`, scheme "Add prefix", text `%format(today(), 'yyyy-MM-dd')% `
 3. [Move file(s)](aktionen.md#move-files): file `%RenamedFiles[0]%`, target folder `C:\Archive`
 
+> [!WARNING]
 > Don't use the watched folder as the target. Otherwise the renamed file counts as new again.
 
 ## A small form

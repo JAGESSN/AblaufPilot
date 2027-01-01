@@ -1,4 +1,4 @@
-import { ArrowLeft, Compass, Printer, Search, X } from 'lucide-react';
+import { ArrowLeft, Compass, Info, Lightbulb, Printer, Search, TriangleAlert, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,7 +12,7 @@ import type { Hit } from './types';
 import { IconButton, menuAt } from './ui';
 
 interface Section { slug: string; level: number; title: string; text: string; action?: string }
-interface Chapter { id: string; title: string; sections: Section[] }
+interface Chapter { id: string; title: string; part: string; sections: Section[] }
 interface Place { chapter: string; slug: string }
 type Extent = 'chapter' | 'manual' | 'all';
 const REFERENCE = 'aktionen';
@@ -94,14 +94,15 @@ export function Paper() {
 
 // ---- reading
 const place = (from: string, to: string): Place | null => { if (/^[a-z]+:/i.test(to)) return null; const [f, slug = ''] = to.split('#'); return { chapter: f ? f.replace(/\.md$/, '') : from, slug }; };
+const NOTES: Record<'tip' | 'note' | 'warning', { icon: typeof Info; name: [string, string] }> = { tip: { icon: Lightbulb, name: ['Tipp', 'Tip'] }, note: { icon: Info, name: ['Hinweis', 'Note'] }, warning: { icon: TriangleAlert, name: ['Achtung', 'Careful'] } };
 type Link = (to: string, text: ReactNode, key: number) => ReactNode;
 export function Blocks({ text, link }: { text: string; link: Link }) {
   const x = (s: string) => inline(s, link);
   return <>{blocks(text).map((b, n) => {
     switch (b.k) {
       case 'code': return <pre key={n}>{b.text}</pre>;
-      case 'img': return <img key={n} src={picture(b.src)} alt={b.alt} />;
-      case 'note': return <p key={n} className="notice">{x(b.text)}</p>;
+      case 'img': return <figure key={n}><img src={picture(b.src)} alt={b.alt} /><figcaption aria-hidden>{b.alt}</figcaption></figure>;
+      case 'note': { const Icon = NOTES[b.kind].icon; return <div key={n} role="note" className={'notice ' + b.kind}><Icon /><p><b>{t(...NOTES[b.kind].name)}</b>{x(b.text)}</p></div>; }
       case 'table': return <table key={n}><thead><tr>{b.head.map((h, j) => <th key={j}>{x(h)}</th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((d, m) => <td key={m}>{x(d)}</td>)}</tr>)}</tbody></table>;
       case 'ul': return <ul key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ul>;
       case 'ol': return <ol key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ol>;
@@ -171,7 +172,7 @@ function Reader() {
       <div className="scroll toc" ref={list}>{q.trim()
         ? <div role="listbox" aria-label={t('Treffer', 'Results')}>{hits.map((h, i) => <button key={h.chapter + h.slug} type="button" tabIndex={-1} role="option" aria-selected={i === mark} className="hit" onClick={() => { setMark(i); go(h.chapter, h.slug); }}><span>{h.title}</span>{h.title !== h.in && <small>{h.in}</small>}</button>)}
             {!hits.length && <p className="none">{t('Dazu steht nichts im Handbuch.', 'The manual has nothing on that.')}</p>}</div>
-        : <nav aria-label={t('Inhalt', 'Contents')}>{chapters.map(c => <Fragment key={c.id}><button type="button" aria-current={c === chapter ? 'page' : undefined} onClick={() => go(c.id)}>{c.title}</button>
+        : <nav aria-label={t('Inhalt', 'Contents')}>{chapters.map((c, i) => <Fragment key={c.id}>{c.part !== chapters[i - 1]?.part && <h4>{c.part}</h4>}<button type="button" aria-current={c === chapter ? 'page' : undefined} onClick={() => go(c.id)}>{c.title}</button>
             {c === chapter && c.sections.filter(s => s.level === 2).map(s => <button key={s.slug} type="button" className="sub" aria-current={s.slug === (parent.get(here) ?? '') ? 'location' : undefined} onClick={() => go(c.id, s.slug)}>{s.title}</button>)}</Fragment>)}</nav>}</div>
     </aside>
     <div className="page-box">

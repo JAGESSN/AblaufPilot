@@ -9,6 +9,7 @@ Excel does not have to be installed. AblaufPilot reads and writes the files itse
 3. [Save Excel](aktionen.md#save-excel).
 4. [Close Excel](aktionen.md#close-excel).
 
+> [!WARNING]
 > Without saving, changes are lost. While the file is open in Excel, AblaufPilot can read it but not overwrite it.
 
 `.xlsx` and `.xlsm` are supported. Save old `.xls` files as `.xlsx` in Excel first.
@@ -59,4 +60,5 @@ Find and replace skips cells with such formulas and names them in the log.
 
 To get an invoice number or a date out of the text afterwards, use [Parse text](aktionen.md#parse-text) with a regular expression such as `Invoice no\. (\d+)`.
 
+> [!NOTE]
 > A scan often contains only a picture. The text is then empty, and you need [Extract text with OCR](aktionen.md#extract-text-with-ocr) with an image file.

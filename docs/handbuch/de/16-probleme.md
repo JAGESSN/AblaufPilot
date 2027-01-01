@@ -1,5 +1,7 @@
 # Problemlösung
 
+Etwas klappt nicht? Such dir die Überschrift, die zu deinem Problem passt. Darunter steht, was du der Reihe nach prüfen kannst.
+
 ## Ein Element wird nicht gefunden
 
 - **Ist das Fenster offen?** Setz [Auf Fenster warten](aktionen.md#auf-fenster-warten) davor.

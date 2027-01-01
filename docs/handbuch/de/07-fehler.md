@@ -1,5 +1,7 @@
 # Fehler finden und behandeln
 
+Nicht jeder Flow läuft beim ersten Mal. Hier siehst du, wie du einen Fehler schnell findest und wie dein Flow mit Störungen allein zurechtkommt.
+
 ## Einen Flow ausprobieren
 
 - `F5` startet, hält an und setzt fort.
@@ -12,6 +14,7 @@ Solange der Flow steht, siehst du rechts unter **Variablen** die aktuellen Werte
 
 ![Ein angehaltener Flow, rechts die Werte der Variablen](../../bilder/variablen.png)
 
+> [!NOTE]
 > „Ab hier ausführen“ überspringt alles davor. Variablen aus früheren Aktionen sind dann leer.
 
 Läuft der Flow zu schnell zum Zuschauen, stell unter **Einstellungen** eine **Pause zwischen Aktionen** ein. Sie gilt auch in Flows, die dein Flow aufruft. Hältst du dort an, ist die aufrufende Aktion markiert. `F10` führt einen aufgerufenen Flow in einem Zug aus.

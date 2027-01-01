@@ -39,6 +39,7 @@ Jede Datei, die im Ordner landet, bekommt das Datum vorangestellt und wandert in
 2. [Datei(en) umbenennen](aktionen.md#dateien-umbenennen): Datei `%TriggerFile%`, Art „Text voranstellen“, Text `%format(today(), 'yyyy-MM-dd')% `
 3. [Datei(en) verschieben](aktionen.md#dateien-verschieben): Datei `%RenamedFiles[0]%`, Zielordner `C:\Archiv`
 
+> [!WARNING]
 > Nimm als Ziel nicht den beobachteten Ordner. Sonst zählt die umbenannte Datei wieder als neu.
 
 ## Ein kleines Formular

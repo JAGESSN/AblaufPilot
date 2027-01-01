@@ -27,6 +27,7 @@ mcp_servers:
 
 Any other agent that understands MCP starts `AblaufPilot.exe` with the argument `mcp`.
 
+> [!NOTE]
 > If you move the EXE, you have to renew the setup in the agent.
 
 ## Agent with a local model

@@ -12,6 +12,7 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 
 Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
+> [!NOTE]
 > Kennwörter werden nie aufgezeichnet. An ihrer Stelle steht ein Hinweis und ein leeres Feld. Setz dort [Zugangsdaten](12-datenschutz.md#zugangsdaten) ein.
 
 Bei einer Webseite gibst du die Adresse an. Ohne Adresse geht es in dem Browser weiter, den AblaufPilot schon geöffnet hat.

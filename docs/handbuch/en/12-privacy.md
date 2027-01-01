@@ -1,5 +1,7 @@
 # Credentials and privacy
 
+Your flows and data are on your PC. This chapter shows how to store passwords safely and when anything leaves the computer at all.
+
 ## Credentials
 
 Passwords don't belong in a flow but in the credentials:
@@ -15,6 +17,7 @@ If you only change the user name later, leave the password field empty: the old 
 
 Windows encrypts the passwords for your user account. The log and the variables only show `••••••`.
 
+> [!NOTE]
 > They cannot be opened on another PC or in another Windows account. Enter them again there.
 
 If a flow itself writes a password to a file or into a visible field, it is readable there. Text made from sensitive values, such as JSON, is sensitive as a whole.

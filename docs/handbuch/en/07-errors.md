@@ -1,5 +1,7 @@
 # Finding and handling errors
 
+Not every flow works the first time. Here you see how to find a mistake quickly and how your flow copes with trouble by itself.
+
 ## Trying out a flow
 
 - `F5` runs, pauses and resumes.
@@ -12,6 +14,7 @@ While the flow is paused, the current values are on the right under **Variables*
 
 ![A paused flow with the values of its variables on the right](../../bilder/variablen-en.png)
 
+> [!NOTE]
 > "Run from here" skips everything before. Variables from earlier actions are then empty.
 
 If the flow is too fast to follow, set a **Delay between actions** in the **Settings**. It also applies in flows that your flow calls. If you pause there, the calling action is marked. `F10` runs a called flow in one go.

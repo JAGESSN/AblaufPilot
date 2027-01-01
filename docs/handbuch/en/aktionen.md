@@ -2682,7 +2682,8 @@ Id `file.move`
 
 Deletes files, normally to the recycle bin. "Permanently" cannot be undone.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 
@@ -2934,7 +2935,8 @@ Id `folder.create`
 
 Deletes a folder with its contents, normally to the recycle bin. "Permanently" cannot be undone.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 
@@ -2947,7 +2949,8 @@ Id `folder.delete`
 
 Permanently deletes everything inside a folder but keeps the folder itself.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 
@@ -4219,7 +4222,8 @@ Id `system.run`
 
 Ends a process at once. Unsaved work in it is lost.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 
@@ -4296,7 +4300,8 @@ Id `system.setEnv`
 
 Removes an environment variable. "System" requires administrator rights.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 
@@ -4472,7 +4477,8 @@ Id `workstation.screensaver`
 
 Permanently deletes the contents of the recycle bin.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 Id `workstation.recycleBin`
 
@@ -4480,7 +4486,8 @@ Id `workstation.recycleBin`
 
 Locks Windows. After that, steps can no longer control windows.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 Id `workstation.lock`
 
@@ -4488,7 +4495,8 @@ Id `workstation.lock`
 
 Signs you out of Windows. Unsaved work can be lost.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 Id `workstation.logoff`
 
@@ -4496,7 +4504,8 @@ Id `workstation.logoff`
 
 Shuts the computer down after a delay, restarts it or hibernates.
 
-> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.
+> [!WARNING]
+> This action deletes for good or ends something. The assistant and agents point that out first.
 
 **Settings**
 

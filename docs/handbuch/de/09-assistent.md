@@ -39,6 +39,7 @@ Schlüssel und Modell merkt sich AblaufPilot je Anbieter, du kannst also jederze
 
 Nimm für Flows ein großes, aktuelles Modell. Kleine Modelle bekommen hier alles auf einmal und kommen damit oft nicht zurecht.
 
+> [!NOTE]
 > Mit echten Anfragen geprüft sind OpenRouter und NVIDIA NIM. Die übrigen in diesem Abschnitt sind nach ihrer Dokumentation eingebaut und mit einem nachgestellten Server getestet.
 
 ## Eigene Adresse

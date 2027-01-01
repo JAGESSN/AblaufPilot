@@ -27,6 +27,7 @@ mcp_servers:
 
 Jeder andere Agent, der MCP versteht, startet `AblaufPilot.exe` mit dem Argument `mcp`.
 
+> [!NOTE]
 > Verschiebst du die EXE, musst du die Einrichtung im Agenten erneuern.
 
 ## Agent mit lokalem Modell

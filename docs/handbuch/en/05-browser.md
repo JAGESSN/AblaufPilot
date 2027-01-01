@@ -16,6 +16,7 @@ The browser starts with a profile of its own, separate from your usual one. Book
 
 The browser stays open after the run. With [Attach to running browser](aktionen.md#attach-to-running-browser) the next run continues there. This only works with windows that AblaufPilot has started.
 
+> [!NOTE]
 > "Invisible (headless)" uses an empty profile every time. Pages that need a sign-in then need it inside the flow.
 
 ## Reading data

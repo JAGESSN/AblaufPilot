@@ -16,6 +16,7 @@ Der Browser startet mit einem eigenen Profil, getrennt von deinem normalen. Lese
 
 Der Browser bleibt nach dem Lauf offen. Mit [Mit laufendem Browser verbinden](aktionen.md#mit-laufendem-browser-verbinden) macht der nächste Lauf dort weiter. Das geht nur mit Fenstern, die AblaufPilot gestartet hat.
 
+> [!NOTE]
 > „Unsichtbar im Hintergrund“ benutzt jedes Mal ein leeres Profil. Seiten mit Anmeldung brauchen dort also die Anmeldung im Flow.
 
 ## Daten auslesen

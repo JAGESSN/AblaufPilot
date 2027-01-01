@@ -2682,7 +2682,8 @@ Kennung `file.move`
 
 Löscht Dateien, normalerweise in den Papierkorb. „Endgültig“ lässt sich nicht zurücknehmen.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 
@@ -2934,7 +2935,8 @@ Kennung `folder.create`
 
 Löscht einen Ordner mit Inhalt, normalerweise in den Papierkorb. „Endgültig“ lässt sich nicht zurücknehmen.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 
@@ -2947,7 +2949,8 @@ Kennung `folder.delete`
 
 Löscht alles in einem Ordner endgültig, der Ordner selbst bleibt.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 
@@ -4219,7 +4222,8 @@ Kennung `system.run`
 
 Beendet einen Prozess sofort. Nicht gespeicherte Arbeit darin geht verloren.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 
@@ -4296,7 +4300,8 @@ Kennung `system.setEnv`
 
 Entfernt eine Umgebungsvariable. „System“ braucht Administratorrechte.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 
@@ -4472,7 +4477,8 @@ Kennung `workstation.screensaver`
 
 Löscht den Inhalt des Papierkorbs endgültig.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 Kennung `workstation.recycleBin`
 
@@ -4480,7 +4486,8 @@ Kennung `workstation.recycleBin`
 
 Sperrt Windows. Danach können Schritte keine Fenster mehr bedienen.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 Kennung `workstation.lock`
 
@@ -4488,7 +4495,8 @@ Kennung `workstation.lock`
 
 Meldet dich bei Windows ab. Nicht gespeicherte Arbeit kann verloren gehen.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 Kennung `workstation.logoff`
 
@@ -4496,7 +4504,8 @@ Kennung `workstation.logoff`
 
 Fährt den Computer nach einem Vorlauf herunter, startet neu oder versetzt ihn in den Ruhezustand.
 
-> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
+> [!WARNING]
+> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.
 
 **Einstellungen**
 

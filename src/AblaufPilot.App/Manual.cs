@@ -4,13 +4,22 @@ namespace AblaufPilot.App;
 
 /// <summary>One heading of the manual with the text below it. Slug is the anchor GitHub gives the same heading.</summary>
 public sealed record Section(string Slug, int Level, string Title, string Text, string? Action = null);
-public sealed record Chapter(string Id, string Title, List<Section> Sections);
+public sealed record Chapter(string Id, string Title, List<Section> Sections, string Part = "");
 public sealed record Hit(string Chapter, string Slug, string Title, string In);
 
 /// <summary>The manual: Markdown from docs/handbuch plus the action reference, which is written from the registry.</summary>
 public static class Manual
 {
     public const string Reference = "aktionen";
+    /// <summary>The order for reading. The files keep their names, so links from outside stay valid. The reference has to be the last one.</summary>
+    static readonly (Text2 Name, string[] Chapters)[] Parts =
+    [
+        (new("Loslegen", "Getting started"), ["00", "01", "02", "14"]), (new("Flows bauen", "Building flows"), ["03", "04", "05", "06", "18", "07", "08"]), (new("KI nutzen", "Using AI"), ["09", "10"]),
+        (new("Einrichten und Sicherheit", "Setup and safety"), ["13", "12", "11"]), (new("Nachschlagen", "Look it up"), ["15", "16", "17", "19", Reference]),
+    ];
+    static List<Chapter> Ordered(List<Chapter> l, string lang) => [.. Parts.SelectMany(p => p.Chapters.SelectMany(n => l.Where(c => c.Id == n || c.Id.StartsWith(n + "-")).Select(c => c with { Part = lang == "en" ? p.Name.En : p.Name.De })))];
+    /// <summary>The sign for the kind of a note is for the page, not for a search or a model.</summary>
+    public static string Words(string md) => System.Text.RegularExpressions.Regex.Replace(md, @"^> \[!\w+\]\n", "", System.Text.RegularExpressions.RegexOptions.Multiline);
     static readonly Dictionary<string, List<Chapter>> _all = [];
     static readonly Dictionary<(string, bool), TextIndex<(Chapter, Section)>> _index = [];
 
@@ -30,7 +39,7 @@ public static class Manual
             var c = Split(Reference, WriteReference(Host.Actions, lang));
             // The same name in two groups comes in the order of the registry, so each heading finds its own action.
             l.Add(c with { Sections = [.. c.Sections.Select(s => s.Level == 3 && names[s.Title] is { } ids ? s with { Action = Take(ids) } : s)] });
-            return _all[lang] = l;
+            return _all[lang] = Ordered(l, lang);
         }
         static string Take(List<string> l) { var x = l[0]; l.RemoveAt(0); return x; }
     }
@@ -46,8 +55,8 @@ public static class Manual
     static TextIndex<(Chapter, Section)> Index(string lang, bool sap)
     {
         lock (_index)
-            return _index.TryGetValue((lang, sap), out var x) ? x : _index[(lang, sap)] = new(Chapters(lang).Where(c => sap || !c.Id.EndsWith("-sap")).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0 && (sap || !Registry.IsSap(s.Action)))
-                .Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (s.Text, 1) }))));
+            return _index.TryGetValue((lang, sap), out var x) ? x : _index[(lang, sap)] = new(Chapters(lang).Where(c => !c.Id.StartsWith("00-") && (sap || !c.Id.EndsWith("-sap"))).OrderBy(c => c.Id, StringComparer.Ordinal).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0 && (sap || !Registry.IsSap(s.Action)))
+                .Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (Words(s.Text), 1) }))));
     }
     // People ask with other words than the manual uses.
     static readonly HashSet<string> Filler = [.. "mein meinen meiner meinem diese dieser dieses diesen diesem macht mache machen machst kann per passiert etwas irgendwas gibt geht warum weshalb welche welcher welches welchen einfach mehr this that these those does did has have get got make makes happens happen something there why any was were".Split(' ')];
@@ -111,7 +120,7 @@ public static class Manual
             foreach (var a in r.Actions.Values.Where(a => a.Group == g.Id))
             {
                 L(); L("### " + X(a.Name)); L(); L(X(a.About));
-                if (a.Risky) { L(); L(T("> **Vorsicht:** Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.", "> **Careful:** This action deletes for good or ends something. The assistant and agents point that out first.")); }
+                if (a.Risky) { L(); L(T("> [!WARNING]\n> Diese Aktion löscht endgültig oder beendet etwas. Assistent und Agenten weisen vorher darauf hin.", "> [!WARNING]\n> This action deletes for good or ends something. The assistant and agents point that out first.")); }
                 if (a.Params.Count > 0)
                 {
                     L(); L(T("**Einstellungen**", "**Settings**")); L();

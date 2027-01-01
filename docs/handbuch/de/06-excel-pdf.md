@@ -9,6 +9,7 @@ Excel muss dafür nicht installiert sein. AblaufPilot liest und schreibt die Dat
 3. [Excel speichern](aktionen.md#excel-speichern).
 4. [Excel schließen](aktionen.md#excel-schließen).
 
+> [!WARNING]
 > Ohne Speichern gehen Änderungen verloren. Ist die Datei gerade in Excel geöffnet, kann AblaufPilot sie lesen, aber nicht überschreiben.
 
 Unterstützt werden `.xlsx` und `.xlsm`. Alte `.xls`-Dateien speicherst du vorher in Excel als `.xlsx`.
@@ -59,4 +60,5 @@ Beim Suchen und Ersetzen lässt AblaufPilot Zellen mit solchen Formeln aus und n
 
 Eine Rechnungsnummer oder ein Datum holst du danach mit [Text durchsuchen](aktionen.md#text-durchsuchen) und einem regulären Ausdruck aus dem Text, etwa `Rechnung Nr\. (\d+)`.
 
+> [!NOTE]
 > Ein Scan enthält oft nur ein Bild. Dann ist der Text leer, und du brauchst [Text per OCR lesen](aktionen.md#text-per-ocr-lesen) mit einer Bilddatei.
