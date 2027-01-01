@@ -333,7 +333,7 @@ public static class Expr
                 case TableRow row: return row.Cells[row.Table.ColumnIndex(key)];
                 case Table t: return new TableRow(t, t.Rows[At(key, t.Rows.Count)]);
                 case List<object?> l: return l[At(key, l.Count)];
-                case string s: return s[At(key, s.Length)].ToString();
+                case string s: var at = Val.Cut(s, At(key, s.Length)); return s.Substring(at, at + 1 < s.Length && char.IsSurrogatePair(s[at], s[at + 1]) ? 2 : 1);
                 default: throw Err($"{Val.TypeName(v)} hat keine Einträge", $"{Val.TypeName(v)} has no items");
             }
         }
@@ -351,7 +351,7 @@ public static class Expr
             var n = v switch { List<object?> l => l.Count, Table t => t.Rows.Count, string s => s.Length, _ => throw Err("Bereich nicht möglich", "slicing is not possible") };
             int Bound(object? b, int d) { if (b is null) return d; var i = (int)Val.ToNum(b); return Math.Clamp(i < 0 ? i + n : i, 0, n); }
             int a = Bound(from, 0), e = Math.Max(a, Bound(to, n));
-            if (v is string str) return str[a..e];
+            if (v is string str) return str[Val.Cut(str, a)..Val.Cut(str, e)];
             if (v is List<object?> li) return li[a..e];
             var src = (Table)v!;
             var res = new Table(src.Columns);

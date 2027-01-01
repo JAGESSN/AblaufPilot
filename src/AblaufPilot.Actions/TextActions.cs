@@ -76,7 +76,8 @@ static class TextActions
         T("sub", "Teiltext lesen", "Get subtext").Num("start", "Ab Position (ab 0)", "Start index (from 0)", "0").Num("length", "Länge (leer = bis Ende)", "Length (empty = to end)", req: false).Out("Subtext", "Teiltext", "Subtext").Do(c =>
         {
             var t = c.Text("text"); var s = Math.Clamp(c.Int("start"), 0, t.Length);
-            c.Out("Subtext", c.NumOr("length") is { } n ? t.Substring(s, Math.Clamp((int)n, 0, t.Length - s)) : t[s..]);
+            var e = c.NumOr("length") is { } n ? s + Math.Clamp((int)n, 0, t.Length - s) : t.Length;
+            c.Out("Subtext", t[Val.Cut(t, s)..Val.Cut(t, e)]);
         });
         T("crop", "Text zuschneiden", "Crop text").Enum("mode", "Bereich", "Mode", "between|Zwischen zwei Markierungen|Between two flags", "before|Vor der Markierung|Before the flag", "after|Nach der Markierung|After the flag")
             .Text("start", "Startmarkierung", "Start flag", true, when: "mode=between|after").Text("end", "Endmarkierung", "End flag", true, when: "mode=between|before").Out("CroppedText", "Text", "Text").Out("IsFlagFound", "Gefunden", "Found").Do(c =>
@@ -89,7 +90,7 @@ static class TextActions
                 c.Out("CroppedText", ok ? t[a..b] : ""); c.Out("IsFlagFound", ok);
             });
         T("pad", "Text auffüllen", "Pad text").Enum("side", "Seite", "Side", "left|Links|Left", "right|Rechts|Right").Text("char", "Zeichen", "Character", true, "0").Num("length", "Gesamtlänge", "Total length", "10").Out("PaddedText", "Text", "Text")
-            .Do(c => { var ch = c.Text("char")[0]; var n = Math.Clamp(c.Int("length"), 0, 1_000_000); c.Out("PaddedText", c.Text("side") == "left" ? c.Text("text").PadLeft(n, ch) : c.Text("text").PadRight(n, ch)); });
+            .Do(c => { var t = c.Text("text"); var ch = StringInfo.GetNextTextElement(c.Text("char")); var fill = new StringBuilder().Insert(0, ch, Math.Max(0, Math.Clamp(c.Int("length"), 0, 1_000_000) - t.Length)).ToString(); c.Out("PaddedText", c.Text("side") == "left" ? fill + t : t + fill); });
         T("trim", "Leerzeichen entfernen", "Trim text").Enum("side", "Wo", "Where", "both|Beidseitig|Both ends", "start|Am Anfang|Start", "end|Am Ende|End").Out("TrimmedText", "Text", "Text")
             .Do(c => { var t = c.Text("text"); c.Out("TrimmedText", c.Text("side") switch { "start" => t.TrimStart(), "end" => t.TrimEnd(), _ => t.Trim() }); });
         T("reverse", "Text umkehren", "Reverse text").Out("ReversedText", "Text", "Text").Do(c => { var i = StringInfo.GetTextElementEnumerator(c.Text("text")); var l = new List<string>(); while (i.MoveNext()) l.Add(i.GetTextElement()); l.Reverse(); c.Out("ReversedText", string.Concat(l)); });

@@ -130,4 +130,10 @@ public sealed class KernNachTests : IDisposable
         Assert.Contains("„Zu Datum addieren“", Assert.Throws<FlowException>(() => Ev("%D + 1%", d)).Message); Assert.Contains("„Zu Datum addieren“", Assert.Throws<FlowException>(() => Ev("%D + 1%", ("D", new SecretText(d.Item2!)))).Message);
         Assert.Equal("2026-12-31 x", Ev("%D + ' x'%", d)); Assert.Equal("2026-12-311", Ev("%D + '1'%", d)); Assert.Equal("2026-12-311", Ev("%D + text(1)%", d)); Assert.Equal("2026-12-311", Ev("%'2026-12-31' + 1%"));
     }
+    [Fact] public async Task Emoji_stay_whole()
+    {
+        var e = "\U0001F600"; Assert.Equal(e, Ev($"%'{e}x'[0]%")); Assert.Equal(e, Ev($"%'x{e}'[-1]%")); Assert.Equal("x", Ev($"%'{e}x'[2]%")); Assert.Equal("a", Ev($"%'a{e}b'[0:2]%")); Assert.Equal(e + "b", Ev($"%'a{e}b'[2:]%")); Assert.Equal("a" + e, Ev($"%'a{e}b'[:3]%"));
+        await _l.Ok(S("text.sub", $"text=a{e}b", "length=2"), S("text.pad", "text=5", "char=" + e, "length=3"), S("text.pad", "text=5", "side=right", "char=ab", "length=3").To("PaddedText", "R")); Assert.Equal(("a", e + e + "5", "5aa"), (_l["Subtext"], _l["PaddedText"], _l["R"]));
+        Assert.Equal("a…", Val.Short("a" + e + "b", 2));
+    }
 }

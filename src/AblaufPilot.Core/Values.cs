@@ -381,10 +381,13 @@ public static partial class Val
         Obj o => o.Count == 0, SecretText s => s.Reveal().Length == 0, _ => false,
     };
 
+    /// <summary>A position that does not fall inside an emoji, which takes two characters.</summary>
+    public static int Cut(string s, int i) => i > 0 && i < s.Length && char.IsSurrogatePair(s[i - 1], s[i]) ? i - 1 : i;
+
     public static string Short(object? v, int max = 80)
     {
         var s = ToText(v).ReplaceLineEndings(" ");
-        return s.Length > max ? s[..max] + "…" : s;
+        return s.Length > max ? s[..Cut(s, max)] + "…" : s;
     }
 
     static object? Plain(object? v) => v switch
@@ -449,7 +452,7 @@ public static partial class Val
             TableRow r => new { type = TypeName(v), text = Short(v, 200), columns = r.Table.Columns.ToArray(), rows = new[] { r.Cells.Select(c => Short(c, 200)).ToArray() }, total = 1 },
             Obj o => new { type = TypeName(v), text = L.T($"{o.Count} Felder", $"{o.Count} fields"), rows = o.Take(maxRows).Select(k => new[] { k.Key, Short(k.Value, 500) }).ToArray(), total = o.Count },
             byte[] b => new { type = TypeName(v), text = $"{b.Length} Bytes" },
-            _ => new { type = TypeName(v), text = ToText(v) is { Length: > 4000 } s ? s[..4000] + "…" : ToText(v) },
+            _ => new { type = TypeName(v), text = ToText(v) is { Length: > 4000 } s ? s[..Cut(s, 4000)] + "…" : ToText(v) },
         };
     }
 }
