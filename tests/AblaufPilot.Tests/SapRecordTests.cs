@@ -5,6 +5,8 @@ namespace AblaufPilot.Tests;
 
 public class SapRecordTests
 {
+    public SapRecordTests() => L.Lang = "de";
+
     static (List<Step> Steps, List<UiElement> Elements, int Lost) Read(string vbs) { var (r, lost) = SapRecorder.Import(vbs, [], false); return (r.Steps, r.Elements, lost); }
     static string Show(Step s) => s.Action + "(" + string.Join(" ", s.Params.Select(p => p.Key + "=" + p.Value)) + ")";
 
