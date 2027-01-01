@@ -188,7 +188,7 @@ excel.deleteColumn | Entfernt eine ganze Spalte, die folgenden rücken nach. | R
 excel.deleteCells | Entfernt Zellen und schiebt die Nachbarzellen nach. Zum bloßen Leeren gibt es „Zellen in Excel leeren“. | Removes cells and shifts the neighbours. To only empty them use "Clear cells in Excel worksheet".
 excel.clear | Leert Inhalt, Formatierung oder beides, ohne Zellen zu verschieben. | Clears contents, formatting or both without moving cells.
 excel.copy | Kopiert einen Bereich an eine andere Stelle, auch auf ein anderes Blatt. | Copies a range to another place, also on another sheet.
-excel.fill | Überträgt eine Ausgangszelle auf einen Bereich, Formeln passen sich dabei an. | Extends a source cell over a range; formulas adapt.
+excel.fill | Überträgt eine Ausgangszelle auf einen Bereich. Formeln passen sich an. Zahlen zählen je Zelle um 1 hoch, auf Wunsch auch ein Datum um einen Tag, oder alle Zellen bekommen denselben Wert. | Extends a source cell over a range. Formulas adapt. Numbers go up by 1 per cell, a date by one day if you choose so, or all cells get the same value.
 excel.find | Sucht einen Text im Blatt und ersetzt ihn auf Wunsch. | Looks for text in the sheet and optionally replaces it.
 excel.lookup | Sucht einen Wert in der ersten Spalte und liefert den Wert aus einer anderen Spalte derselben Zeile, wie SVERWEIS. | Looks up a value in the first column and returns the value from another column of that row, like VLOOKUP.
 excel.sort | Sortiert die Zeilen eines Bereichs nach einer Spalte. | Sorts the rows of a range by a column.

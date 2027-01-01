@@ -208,4 +208,10 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         File.WriteAllText(_l.At("a.csv"), "1,50\n2,25\n"); await _l.Ok(S("file.readCsv", "file=a.csv", "header=false", "separator=semicolon"), Open, S("excel.write", "value=%CSVTable%", "numbers=true"), S("excel.write", "value==SUM(A1:A2)", "cell=B1"), S("excel.read", "range=B1")); Assert.Equal(3.75, _l.Vars["ExcelData"]);
     }
+
+    [Theory] [InlineData("count", "[[5,6],[6,7]]", "2027-01-31")] [InlineData("same", "[[5,5],[5,5]]", "2027-01-31")] [InlineData("dates", "[[5,6],[6,7]]", "2027-02-01")] public async Task Filling_cells_counts_or_repeats(string mode, string want, string day)
+    {
+        await _l.Ok(S("date.add", "date=2027-01-30", "amount=1"), Open, S("excel.write", "value=5"), S("excel.fill", "source=A1", "range=A1:B2", "mode=" + mode), S("excel.read", "range=A1:B2"), S("excel.write", "value=%ResultedDate%", "cell=D1"), S("excel.fill", "source=D1", "range=D1:D2", "mode=" + mode), S("excel.read", "range=D2").To("ExcelData", "D"));
+        Assert.Equal(want, Cells()); Assert.Equal(DateTime.Parse(day), _l.Vars["D"]);
+    }
 }

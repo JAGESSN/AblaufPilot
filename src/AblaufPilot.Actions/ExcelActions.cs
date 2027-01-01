@@ -709,15 +709,16 @@ static class ExcelActions
                 if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { from.CopyTo(to); return; }
                 // The library empties the target first, and with it the part of the source below it.
                 using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); held.CopyTo(to); } finally { X(c).Sheet = act; } });
-        g.Add("fill", "Zellen automatisch ausfüllen", "Auto fill cells").E().Text("source", "Ausgangszelle", "Source cell", true).RangeOption().Do(c =>
+        g.Add("fill", "Zellen automatisch ausfüllen", "Auto fill cells").E().Text("source", "Ausgangszelle", "Source cell", true).RangeOption().Enum("mode", "Werte", "Values", "count|Zahlen hochzählen|Count numbers up", "same|Überall gleich|Same everywhere", "dates|Zahlen und Datum hochzählen|Count numbers and dates up").Do(c =>
         {
-            var s = Rng(c, "source").FirstCell(); var a = s.Address; X(c).Changed(Rng(c));
+            var mode = c.Text("mode"); var s = Rng(c, "source").FirstCell(); var a = s.Address; X(c).Changed(Rng(c));
             foreach (var cell in Rng(c).Cells())
             {
-                var b = cell.Address;
+                var b = cell.Address; var step = b.RowNumber - a.RowNumber + b.ColumnNumber - a.ColumnNumber;
                 if (b.RowNumber == a.RowNumber && b.ColumnNumber == a.ColumnNumber) continue;
                 if (s.HasFormula) cell.FormulaR1C1 = s.FormulaR1C1;
-                else if (s.Value.IsNumber) cell.Value = s.Value.GetNumber() + (b.RowNumber - a.RowNumber) + (b.ColumnNumber - a.ColumnNumber);
+                else if (s.Value.IsNumber && mode != "same") cell.Value = s.Value.GetNumber() + step;
+                else if (s.Value.IsDateTime && mode == "dates") cell.Value = s.Value.GetDateTime().AddDays(step);
                 else cell.Value = s.Value;
                 cell.Style = s.Style;
             }

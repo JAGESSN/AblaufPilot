@@ -2492,13 +2492,14 @@ Kennung `excel.copy`
 
 ### Zellen automatisch ausfüllen
 
-Überträgt eine Ausgangszelle auf einen Bereich, Formeln passen sich dabei an.
+Überträgt eine Ausgangszelle auf einen Bereich. Formeln passen sich an. Zahlen zählen je Zelle um 1 hoch, auf Wunsch auch ein Datum um einen Tag, oder alle Zellen bekommen denselben Wert.
 
 **Einstellungen**
 
 - **Excel-Mappe** (Text): Standard `%Excel%`
 - **Ausgangszelle** (Text, Pflicht)
 - **Bereich, z. B. B2 oder A1:C10** (Text, Pflicht)
+- **Werte** (Auswahl): Zahlen hochzählen · Überall gleich · Zahlen und Datum hochzählen; Standard Zahlen hochzählen
 
 Kennung `excel.fill`
 

@@ -31,6 +31,7 @@ To go row by row, use [For each](aktionen.md#for-each). The value is then called
 
 - [Write to Excel worksheet](aktionen.md#write-to-excel-worksheet) writes a value, a table or a formula such as `=SUM(B2:B20)`. Formulas need English function names and commas.
 - [Append cells in Excel worksheet](aktionen.md#append-cells-in-excel-worksheet) adds a row below the last used one. Give several values as a list: `%['Apple', 3, today()]%`.
+- [Auto fill cells](aktionen.md#auto-fill-cells) extends a cell over a range. Numbers count up: 5 becomes 5, 6, 7. A date or a text is repeated. Under **Values** you can have dates count up too, or the same value everywhere.
 - [Format cells](aktionen.md#format-cells) and [Resize columns or rows](aktionen.md#resize-columns-or-rows) take care of the looks.
 
 > [!TIP]

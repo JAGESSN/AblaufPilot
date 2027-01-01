@@ -2492,13 +2492,14 @@ Id `excel.copy`
 
 ### Auto fill cells
 
-Extends a source cell over a range; formulas adapt.
+Extends a source cell over a range. Formulas adapt. Numbers go up by 1 per cell, a date by one day if you choose so, or all cells get the same value.
 
 **Settings**
 
 - **Excel workbook** (text): default `%Excel%`
 - **Source cell** (text, required)
 - **Range, e.g. B2 or A1:C10** (text, required)
+- **Values** (choice): Count numbers up · Same everywhere · Count numbers and dates up; default Count numbers up
 
 Id `excel.fill`
 

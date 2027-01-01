@@ -31,6 +31,7 @@ Zeile für Zeile geht es mit [Für jeden Eintrag](aktionen.md#für-jeden-eintrag
 
 - [In Excel schreiben](aktionen.md#in-excel-schreiben) schreibt einen Wert, eine Tabelle oder eine Formel wie `=SUM(B2:B20)`. Formeln brauchen die englischen Namen und Kommas.
 - [Zeilen in Excel anhängen](aktionen.md#zeilen-in-excel-anhängen) setzt eine Zeile unter die letzte benutzte. Mehrere Werte gibst du als Liste an: `%['Apfel', 3, today()]%`.
+- [Zellen automatisch ausfüllen](aktionen.md#zellen-automatisch-ausfüllen) überträgt eine Zelle auf einen Bereich. Zahlen zählen dabei hoch: Aus 5 wird 5, 6, 7. Ein Datum oder Text wiederholt sich. Unter **Werte** stellst du ein, dass auch ein Datum weiterzählt oder überall dasselbe steht.
 - [Zellen formatieren](aktionen.md#zellen-formatieren) und [Spalten oder Zeilen anpassen](aktionen.md#spalten-oder-zeilen-anpassen) kümmern sich ums Aussehen.
 
 > [!TIP]
