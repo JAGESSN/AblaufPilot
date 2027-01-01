@@ -117,4 +117,10 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal("browser.check,browser.select,browser.select,browser.select", string.Join(",", r.Steps.Select(s => s.Action)));
         Assert.Equal("true|b", await Play(u, r, "h2.shadowRoot.querySelector('input').checked + '|' + h2.shadowRoot.querySelector('select').value"));
     }
+    [Fact] public async Task A_button_keeps_its_name_when_the_text_stands_in_an_inner_element()
+    {
+        var u = Page("<button onclick='document.title = 1'><i></i><span>Speichern</span></button><button onclick='document.title = 2'><span>Löschen</span></button>");
+        var r = await Record(u, p => p.ClickAsync("text=Löschen")); Assert.Equal("browser.click button:has(:text-is(\"Löschen\"))", Steps(r)); Assert.Equal("2", await Play(u, r, "document.title"));
+        r = await Record(Page("<div><button onclick='this.parentNode.remove()'><span>Weg</span></button></div>"), p => p.ClickAsync("button")); Assert.Equal("browser.click button:has(:text-is(\"Weg\"))", Steps(r));
+    }
 }
