@@ -141,6 +141,7 @@ static class DialogActions
         void Ok() => done(l.Items.Cast<ListBoxItem>().Select((x, i) => (x, i)).Where(x => x.x.IsSelected).Select(x => x.i).ToArray());
         l.MouseDoubleClick += (_, _) => { if (l.SelectedIndex >= 0) Ok(); };
         p.Children.Add(l); p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, Ok, true)));
+        w.ContentRendered += (_, _) => { if (l.SelectedItem is ListBoxItem x) x.Focus(); else l.Focus(); };
         return p;
     }
 

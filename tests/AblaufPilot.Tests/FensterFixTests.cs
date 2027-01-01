@@ -243,5 +243,11 @@ public sealed class FensterFixTests : IDisposable
         });
         Assert.Equal(new DateTime(2026, 12, 31), o!["date"]);
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task The_list_has_the_focus_at_once()
+    {
+        foreach (var multi in new[] { false, true })
+            await Ask<int[]>((w, done) => DialogActions.Choice(w, done, "Was?", ["a", "b"], multi), w => { var at = System.Windows.Input.FocusManager.GetFocusedElement(w); if (multi) Assert.IsType<ListBox>(at); else Assert.Equal("a", Assert.IsType<ListBoxItem>(at).Content); });
+        await Ask<int[]>((w, done) => DialogActions.Choice(w, done, "Was?", [], false), w => Assert.True(w.IsVisible));
+    }
     // ----
 }
