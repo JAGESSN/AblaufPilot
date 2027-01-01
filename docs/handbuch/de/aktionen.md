@@ -3812,7 +3812,7 @@ Kennung `ocr.wait`
 
 ### Meldung anzeigen
 
-Zeigt ein Meldungsfenster und liefert, welche Schaltfläche gedrückt wurde. Ohne „OK“ und „Abbrechen“ zur Wahl bleibt das Ergebnis leer, wenn jemand das Fenster mit Esc oder dem X schließt.
+Zeigt ein Meldungsfenster und liefert, welche Schaltfläche gedrückt wurde. Bei „Ja, Nein“ und bei „Abbrechen, Wiederholen, Ignorieren“ bleibt das Ergebnis leer, wenn das Fenster ohne Wahl geschlossen wird, etwa mit Esc.
 
 **Einstellungen**
 

@@ -274,7 +274,7 @@ pdf.merge | Fügt mehrere PDF-Dateien in der angegebenen Reihenfolge zu einer zu
 ocr.text | Erkennt Text in einem Bild oder auf dem Bildschirm mit der Texterkennung von Windows. | Recognizes text in a picture or on the screen with Windows text recognition.
 ocr.if | Führt die Schritte darin aus, wenn ein Text auf dem Bildschirm zu lesen ist oder nicht. | Runs the steps inside when a text is or is not readable on the screen.
 ocr.wait | Wartet, bis ein Text auf dem Bildschirm erscheint oder verschwindet. | Waits until a text appears on the screen or disappears.
-dialog.message | Zeigt ein Meldungsfenster und liefert, welche Schaltfläche gedrückt wurde. Ohne „OK“ und „Abbrechen“ zur Wahl bleibt das Ergebnis leer, wenn jemand das Fenster mit Esc oder dem X schließt. | Shows a message window and returns which button was pressed. Without "OK" or "Cancel" to choose from, the result stays empty when somebody closes the window with Esc or the X.
+dialog.message | Zeigt ein Meldungsfenster und liefert, welche Schaltfläche gedrückt wurde. Bei „Ja, Nein“ und bei „Abbrechen, Wiederholen, Ignorieren“ bleibt das Ergebnis leer, wenn das Fenster ohne Wahl geschlossen wird, etwa mit Esc. | Shows a message window and returns which button was pressed. With "Yes, No" and "Abort, Retry, Ignore" the result stays empty when the window is closed without a choice, for example with Esc.
 dialog.input | Fragt nach einem Text, einer Zahl oder einem Kennwort. | Asks for a text, a number or a password.
 dialog.date | Lässt ein Datum im Kalender auswählen. | Lets the user pick a date from a calendar.
 dialog.list | Lässt einen oder mehrere Einträge aus einer Liste auswählen. | Lets the user pick one or more entries from a list.

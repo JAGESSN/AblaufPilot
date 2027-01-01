@@ -3812,7 +3812,7 @@ Id `ocr.wait`
 
 ### Display message
 
-Shows a message window and returns which button was pressed. Without "OK" or "Cancel" to choose from, the result stays empty when somebody closes the window with Esc or the X.
+Shows a message window and returns which button was pressed. With "Yes, No" and "Abort, Retry, Ignore" the result stays empty when the window is closed without a choice, for example with Esc.
 
 **Settings**
 
