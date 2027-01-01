@@ -196,6 +196,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
         if (subs.Any(s => s.Name.Length == 0)) flaws.Add("There is a subflow without a name.");
         if (variables?.Any(v => (v.Name ?? "").Trim('%', ' ').Length == 0) == true) flaws.Add("There is a variable without a name.");
         if (subs.GroupBy(s => s.Name.ToLowerInvariant()).Any(g => g.Count() > 1)) flaws.Add("Two subflows have the same name.");
+        if (subs.Any(s => Shown(s.Name)) && old?.Subflows.Any(s => Shown(s.Name)) != true) flaws.Add(Reserved);
         Reject(flaws);
         FlowVar? Masked(NewVariable v) => v.Default == Mask ? old?.Variables.Find(x => x.Name.Equals(v.Name.Trim('%', ' '), StringComparison.OrdinalIgnoreCase)) : null;
         return new()
@@ -222,13 +223,21 @@ public sealed partial class AgentTools(IAgentDesk desk)
         subflow = (subflow ?? "Main").Trim();
         if (subflow.Length == 0) throw new FlowException("'subflow' needs a name. Leave it out for 'Main'.");
         var sub = f.Subflows.Find(s => s.Name.Equals(subflow, StringComparison.OrdinalIgnoreCase));
-        if (sub is null) f.Subflows.Add(sub = new() { Name = subflow });
         var flaws = new List<string>();
+        if (sub is null)
+        {
+            if (Shown(subflow)) flaws.Add(Reserved);
+            f.Subflows.Add(sub = new() { Name = subflow });
+        }
         var n = 0;
         foreach (var o in operations) Apply(sub, o, "Operation " + ++n, flaws);
         Reject(flaws);
         return f;
     }, ct);
+
+    /// <summary>The page shows the subflow 'Main' under this name, a second one could not be told apart.</summary>
+    static bool Shown(string name) => name.Equals("Haupt", StringComparison.OrdinalIgnoreCase);
+    const string Reserved = "No subflow can be called 'Haupt': the user sees the subflow 'Main' under that name. Use 'Main' or another name.";
 
     static List<Step>? ListOf(List<Step> l, string? id, out int at)
     {

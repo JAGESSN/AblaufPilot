@@ -58,6 +58,19 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
     static string Version(string t) => Regex.Match(t, "version\\W+([0-9a-f]{12})").Groups[1].Value;
 
     [Fact]
+    public async Task A_subflow_cannot_get_the_name_the_main_one_is_shown_with()
+    {
+        var step = new object[] { new { action = "flow.log", @params = new { text = "x" } } };
+        Assert.Contains("'Haupt'", await Bad("save_flow", new { name = "Zwei", subflows = new object[] { new { name = "Main", steps = step }, new { name = "haupt", steps = step } } }));
+        var v = Version(await Ok("save_flow", new { name = "Zwei", steps = step }));
+        var add = new object[] { new { op = "insert", where = "end", steps = step } };
+        Assert.Contains("'Haupt'", await Bad("edit_flow", new { name = "Zwei", version = v, subflow = "Haupt", operations = add }));
+        // A flow that has one already stays usable.
+        var f = Host.Store.Load("Zwei"); f.Subflows.Add(new() { Name = "Haupt", Steps = [new() { Action = "flow.log", Params = { ["text"] = "x" } }] }); Host.Store.Save(f);
+        await Ok("edit_flow", new { name = "Zwei", version = Host.Store.Fingerprint("Zwei"), subflow = "Haupt", operations = add });
+    }
+
+    [Fact]
     public async Task ToolsAreDescribedAndTheGuideIsTrue()
     {
         var tools = await _c.ListToolsAsync();

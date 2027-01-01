@@ -38,7 +38,7 @@ A subflow is a separate section of the same flow. It pays off when you need the 
 2. Give the subflow a name. To rename it later, double-click its tab.
 3. Add [Run subflow](aktionen.md#run-subflow) where you need it and choose the subflow.
 
-All subflows share the same variables. "Main" always runs first and cannot be deleted.
+All subflows share the same variables. "Main" always runs first and cannot be deleted. No other subflow can be called "Main" or "Haupt".
 
 To start an entirely different flow, use [Run flow](aktionen.md#run-flow). It has its own variables and only receives values through its [inputs and outputs](03-variables.md#inputs-and-outputs). When you rename a flow in the app, AblaufPilot adjusts the flows that call it. While a flow is running, it and the flows it calls cannot be renamed.
 

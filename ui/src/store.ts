@@ -458,6 +458,7 @@ export function addSubflow() {
 export function renameSubflow(from: string, to: string) {
   to = to.trim();
   if (!to || to === from || from === 'Main') return;
+  if (/^(haupt|main)$/i.test(to)) return toast(t(`„${to}“ ist für den ersten Teil des Flows vergeben. Bitte nimm einen anderen Namen.`, `"${to}" is reserved for the first part of the flow. Please use another name.`), true);
   if (get().doc!.flow.subflows.some(x => x !== undefined && x.name.toLowerCase() === to.toLowerCase() && x.name !== from)) return toast(t(`„${to}“ gibt es schon.`, `"${to}" already exists.`), true);
   change(d => { const r = renameUses('subflow', from, to, d); return { ...r, flow: { ...r.flow, subflows: r.flow.subflows.map(x => (x.name === from ? { ...x, name: to } : x)) } }; });
   set(s => ({ sub: s.sub === from ? to : s.sub }));

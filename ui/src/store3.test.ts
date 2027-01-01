@@ -79,3 +79,9 @@ test('going back in the help leaves a place at once, however often it was chosen
   const was = useHelp.getState().trail.at(-1); await openHelp('b'); expect(at()).toEqual(['a#', 'b#']); expect(useHelp.getState().trail.at(-1)).not.toBe(was);
   go('b', 'x'); go('b'); expect(at()).toEqual(['a#', 'b#', 'b#x', 'b#']);
 });
+
+test('a subflow cannot get the name the main one is shown with', async () => {
+  file('A', [s('a')]); files.A.flow.subflows.push({ name: 'Hilfe', steps: [] }, { name: 'Haupt', steps: [] }); await S.openFlow('A'); const names = () => get().doc!.flow.subflows.map(x => x.name);
+  for (const n of ['haupt', ' Main ', 'HAUPT']) { set({ toasts: [] }); S.renameSubflow('Hilfe', n); expect(names()).toEqual(['Main', 'Hilfe', 'Haupt']); expect(told()[0]).toMatch(/„(haupt|Main|HAUPT)“.*anderen Namen/); }
+  S.renameSubflow('Haupt', 'Neu'); expect(names()).toEqual(['Main', 'Hilfe', 'Neu']);
+});

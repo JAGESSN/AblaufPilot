@@ -38,7 +38,7 @@ Ein Subflow ist ein eigener Abschnitt im selben Flow. Er lohnt sich, wenn du die
 2. Gib dem Subflow einen Namen. Umbenennen geht später per Doppelklick auf den Reiter.
 3. Füg an der passenden Stelle [Subflow ausführen](aktionen.md#subflow-ausführen) ein und wähl ihn aus.
 
-Alle Subflows teilen sich dieselben Variablen. „Haupt“ läuft immer zuerst und lässt sich nicht löschen.
+Alle Subflows teilen sich dieselben Variablen. „Haupt“ läuft immer zuerst und lässt sich nicht löschen. Ein anderer Subflow kann nicht „Haupt“ oder „Main“ heißen.
 
 Einen ganz anderen Flow startest du mit [Anderen Flow ausführen](aktionen.md#anderen-flow-ausführen). Er hat eigene Variablen und bekommt Werte nur über seine [Ein- und Ausgaben](03-variablen.md#ein--und-ausgaben). Benennst du einen Flow in der App um, passt AblaufPilot die Flows an, die ihn aufrufen. Solange ein Flow läuft, lassen er und die Flows, die er aufruft, sich nicht umbenennen.
 
