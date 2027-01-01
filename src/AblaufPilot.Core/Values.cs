@@ -77,6 +77,7 @@ public sealed class Table
         {
             var i = (int)d;
             if (i >= 0 && i < Columns.Count) return i;
+            if (Columns.IndexOf(Val.ToText(d)) is var named and >= 0) return named;
         }
         else
         {

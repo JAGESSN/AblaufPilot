@@ -172,4 +172,5 @@ public sealed class KernNachTests : IDisposable
         var f = F(S("table.join", "first=%A%", "second=%B%", "firstKey=K", "secondKey=K", "mode=full")); f.Variables = [new() { Name = "A" }, new() { Name = "B" }]; var w = System.Diagnostics.Stopwatch.StartNew();
         Assert.True((await _l.Try(f, new() { Inputs = new() { ["A"] = Big(0), ["B"] = Big(25_000) } })).Ok); Assert.Equal(75_000, ((Table)_l.Vars["JoinedTable"]!).Rows.Count); Assert.True(w.Elapsed.TotalSeconds < 10, w.Elapsed.ToString());
     }
+    [Fact] public void A_column_named_like_a_number_is_found() { var t = new Table(["2024", "b"]); t.AddRow([1d, 2d]); Assert.Equal(1d, Ev("%T[0][2024]%", ("T", t))); Assert.Equal(2d, Ev("%T[0][1]%", ("T", t))); Assert.Throws<FlowException>(() => Ev("%T[0][7]%", ("T", t))); }
 }
