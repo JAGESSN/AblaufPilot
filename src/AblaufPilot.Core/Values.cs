@@ -289,9 +289,8 @@ public static partial class Val
             try { return Compare(Bare(a), Bare(b)); }
             catch (FlowException) { throw new FlowException(L.T("Der geheime Wert lässt sich nicht mit einem Datum vergleichen.", "The secret value cannot be compared with a date.")); }
         if (IsEmpty(a) != IsEmpty(b) && Order(IsEmpty(a) ? b : a).Rank is 1 or 2) return null;
-        if (TryNum(a, out var x) && TryNum(b, out var y)) return Clean(x).CompareTo(Clean(y));
         if (a is DateTime || b is DateTime) return ToDate(a).CompareTo(ToDate(b));
-        return string.Compare(ToText(a), ToText(b), StringComparison.CurrentCultureIgnoreCase);
+        return Order(a).CompareTo(Order(b));
     }
 
     /// <summary>What takes the place of a value after find and replace: a number stays a number and a date a date when it can.</summary>
@@ -307,13 +306,13 @@ public static partial class Val
         return o.Rank < 3 ? Clean(o.Num).GetHashCode() : bool.TryParse(o.Text, out var b) ? (b ? 1d : 0d).GetHashCode() : o.Text.ToUpperInvariant().GetHashCode();
     }
 
-    /// <summary>Order for sorting: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
+    /// <summary>Order for sorting and comparing: empty, numbers, dates, text. Never fails and stays consistent for mixed values.</summary>
     public static SortKey Order(object? v)
     {
         v = Open(v);
         if (v is DateTime d) return new(2, d.Ticks, "");
         if (IsEmpty(v)) return new(0, 0, "");
-        if (TryNum(v, out var n)) return new(1, n, "");
+        if (TryNum(v, out var n)) return new(1, Clean(n), "");
         var s = ToText(v);
         return IsDate(s, out d) ? new(2, d.Ticks, "") : new(3, 0, s);
     }

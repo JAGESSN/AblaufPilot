@@ -1,0 +1,34 @@
+using static AblaufPilot.Tests.Lab;
+
+namespace AblaufPilot.Tests;
+
+/// <summary>One test per bug found in the second search through the engine.</summary>
+public sealed class KernNachTests : IDisposable
+{
+    readonly Lab _l = new();
+    public void Dispose() => _l.Dispose();
+    static object? Ev(string t, params (string, object?)[] vars) { var d = vars.ToDictionary(v => v.Item1, v => v.Item2); return Expr.Eval(t, d.TryGetValue); }
+    static FlowVar Hidden(string n, string v) => new() { Name = n, Default = v, Sensitive = true };
+    static Flow With(Flow f, params FlowVar[] v) { f.Variables = [.. v]; return f; }
+    string J(string v) => Val.ToJson(Val.Bare(_l.Vars[v]));
+    static List<string> Errors(Flow f) => [.. Validator.Check(Reg, f, []).Where(i => i.Level == "error").Select(i => i.Message)];
+    List<string> Logs(string level) { lock (_l.Events) return [.. _l.Events.Where(e => e.Kind == RunEventKind.Log && e.Level == level).Select(e => e.Text!)]; }
+    // ---- size comparisons
+    [Theory] [InlineData("%'31.12.2026' > '01.01.2027'%", false)] [InlineData("%'31.12.2026' < '2027-01-01'%", true)] [InlineData("%'2026-12-31 08:15' >= '31.12.2026'%", true)] [InlineData("%'9' < '10'%", true)] [InlineData("%'abc' < 'abd'%", true)] [InlineData("%'2026-12-31' = '31.12.2026'%", false)] [InlineData("%'' < 5%", false)]
+    public void Dates_as_text_compare_as_dates(string t, bool want) => Assert.Equal(want, Ev(t));
+    [Fact] public async Task Dates_as_text_compare_as_dates_in_a_filter()
+    {
+        await _l.Ok(S("table.fromCsv", "csv=Datum\n15.01.2027\n31.12.2026\n02.02.2027"), S("table.filter", "table=DataTable", "column=Datum", "op=lt", "value=01.01.2027"), S("var.set", "name=D", "value=31.12.2026"), S("if.if", "left=%D%", "op=lt", "right=01.01.2027").With(S("var.set", "name=Ja", "value=1")));
+        Assert.Equal("[{\"Datum\":\"31.12.2026\"}]", J("FilteredTable")); Assert.Equal("1", _l["Ja"]);
+    }
+    [Fact] public void Comparing_and_sorting_use_one_order()
+    {
+        object?[] a = [10d, "9", "9,5", "10,50", "1.234,56", "1,234.56", "1,234", "0,125", "1.234.567", "abc", "1a", "", null, true, 2d, "31.12.2026", "2027-01-01", "1.1.2027", "zz", 0.1 + 0.2, 0.3, "0,3"];
+        foreach (var x in a) foreach (var y in a)
+        {
+            var c = Val.Compare(x, y);
+            if (c is { } n) Assert.Equal(Math.Sign(Val.Order(x).CompareTo(Val.Order(y))), Math.Sign(n)); else Assert.True(Val.IsEmpty(x) != Val.IsEmpty(y));
+            foreach (var z in a) if (c < 0 && Val.Compare(y, z) < 0) Assert.True(Val.Compare(x, z) is null or < 0, $"{x} < {y} < {z}");
+        }
+    }
+}

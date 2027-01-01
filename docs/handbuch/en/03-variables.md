@@ -31,6 +31,7 @@ You can calculate between the percent signs:
 - Text goes in single or double quotes: `'text'`
 - `+` adds as soon as one side is a number and the other looks like one. Two texts are joined. Values from a CSV file or an input dialog are text: `10` and `5` would become `105`. To calculate with two such values, write `%number(A) + number(B)%`. A sum that starts with the number 0 counts on correctly. A number you type into [Set variable](aktionen.md#set-variable) is a number.
 - If a value is empty, `<`, `>`, `<=` and `>=` never match a number or a date.
+- `<`, `>`, `<=` and `>=`, filtering and sorting all use the same order: numbers first, then dates, then text. A text counts as a date too when it clearly is one, such as `31.12.2026` or `2026-12-31`. With `=` and `<>` two texts have to match exactly.
 
 > [!NOTE]
 > If a number arrives as text such as "1,234.56" from a file, [Convert text to number](aktionen.md#convert-text-to-number) turns it into a real number. Thousands separators have to be in the right place, anything else is an error. Very long numbers from JSON, such as customer numbers, stay text so that no digit is lost. Set **Notation** to "English" there, because "German" is the default.
