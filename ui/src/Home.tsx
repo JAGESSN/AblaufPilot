@@ -10,6 +10,7 @@ import { Field } from './Inspector';
 import { AssistantPanel, openAssistant } from './Assistant';
 import { openHelp } from './Help';
 import { startTour } from './Tour';
+import { UpdateNotice, UpdatePanel } from './Updates';
 import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
 
 const set = useStore.setState;
@@ -44,6 +45,7 @@ export function Home() {
   return (
     <div className="page"><header className="hero"><h1>Flows</h1><div className="search"><Search /><input value={q} placeholder={t('Flow suchen', 'Search flows')} aria-label={t('Flow suchen', 'Search flows')} spellCheck={false} onChange={e => setQ(e.target.value)} /></div>
       <button type="button" className="primary" data-tour="new-flow" onClick={() => void createFlow()}><Plus />{t('Neuer Flow', 'New flow')}</button></header>
+      <UpdateNotice />
       {hits.map(f => <Card key={f.name} f={f} />)}
       {!flows.length && <div className="blank"><h2>{t('Noch kein Flow', 'No flows yet')}</h2><p>{t('Ein Flow erledigt wiederkehrende Klicks, Eingaben und Dateien für dich.', 'A flow takes care of repeated clicks, input and files for you.')}</p>
         <button type="button" className="second show" onClick={() => startTour('first')}><Compass />{t('Zeig mir, wie es geht', 'Show me how')}</button>
@@ -115,6 +117,7 @@ export function SettingsPage() {
       <header className="tight"><h2>{t('Zugangsdaten', 'Credentials')}</h2><IconButton tour="secret-add" icon={Plus} label={t('Hinzufügen', 'Add')} onClick={e => popAt(e.currentTarget, <SecretForm done={setCreds} />, 280)} /></header>
       <section className="panel">{creds.map(c => <div className="card flat" key={c.name} data-tour="secret"><button type="button" className="open" onClick={e => popAt(e.currentTarget, <SecretForm name={c.name} user={c.user} done={setCreds} />, 280)}><span className="tile gray"><KeyRound /></span><span className="what"><b>{c.name}</b><span>{c.user}</span></span></button><IconButton icon={Trash2} label={t('Löschen', 'Delete')} onClick={e => menuAt(e.currentTarget, [{ label: t(`„${c.name}“ endgültig löschen`, `Delete "${c.name}" permanently`), icon: Trash2, bad: true, run: () => void ask<Cred[]>('credential.delete', { name: c.name }).then(l => l && setCreds(l)) }])} /></div>)}
         {!creds.length && <p className="none">{t('Kennwörter liegen verschlüsselt auf diesem Computer, nie im Flow.', 'Passwords are stored encrypted on this computer, never in a flow.')}</p>}</section>
+      <UpdatePanel />
       <p className="hint center">AblaufPilot {version} · <button type="button" className="link" onClick={() => void ask('licences')}>{t('Lizenzhinweise', 'Licence notices')}</button></p></div>
   );
 }

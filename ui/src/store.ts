@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
 import { all, copyOf, find, fit, insert, isBranch, move, newId, placeFor, put, remove, update, withBranches, type Loc } from './tree';
-import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement } from './types';
+import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement, UpdateState } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
 export interface Run { flow: string; state: 'running' | 'paused'; current?: string }
@@ -12,7 +12,7 @@ export type Side = 'step' | 'vars' | 'elements' | 'ai';
 
 interface State {
   ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[]; home: { data: string; flows: string; portable: boolean; stuck: boolean; earlier: number };
-  settings: Settings; flows: FlowInfo[]; view: View;
+  settings: Settings; update: UpdateState; flows: FlowInfo[]; view: View;
   doc: Doc | null; past: Doc[]; future: Doc[]; sub: string; sel: string[]; closed: Set<string>; issues: Issue[]; saving: boolean;
   breaks: Set<string>; run: Run | null; result: Result | null; times: Record<string, number>; log: LogLine[]; vars: Record<string, Preview>;
   side: Side; drawer: 'log' | 'issues' | null; palette: boolean; fresh: boolean; toasts: Toast[];
@@ -20,7 +20,7 @@ interface State {
   requests: AgentRequest[]; triggers: number;
 }
 export const useStore = create<State>(() => ({
-  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], home: { data: '', flows: '', portable: false, stuck: false, earlier: 0 }, settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, flows: [], view: 'flows',
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], home: { data: '', flows: '', portable: false, stuck: false, earlier: 0 }, settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, updates: { mode: 'unasked', skipped: '' }, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, update: { can: false, locked: false, stage: 'idle', percent: 0 }, flows: [], view: 'flows',
   doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
   breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [], requests: [], triggers: 0,
 }));
@@ -51,14 +51,17 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 let told = 0; // what the host has said about runs so far
 export async function init() {
   const before = told, d = await call<any>('init');
-  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home });
-  // A trigger may have started a flow before this page was ready. What arrived since the question is newer than the answer.
+  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home, ...(d.update && { update: d.update }) });
+  const was = localStorage.getItem('version');
+  if (was && was !== d.version) toast(t(`AblaufPilot läuft jetzt in Version ${d.version}.`, `AblaufPilot is now version ${d.version}.`));
+  localStorage.setItem('version', d.version);  // A trigger may have started a flow before this page was ready. What arrived since the question is newer than the answer.
   if (d.run && told === before) { shown = d.run.flow; set({ run: { flow: d.run.flow, state: 'running' }, log: [begun(d.run.at)] }); }
   if (d.home.stuck) toast(t(`Neben der EXE darf AblaufPilot nicht schreiben. Deine Daten liegen deshalb in ${d.home.data}.`, `AblaufPilot may not write next to the EXE. Your data is therefore in ${d.home.data}.`));
   const requests = await ask<AgentRequest[]>('agent.requests');
   if (requests) set({ requests });
 }
 on('agent.requests', (d: { list: AgentRequest[] }) => set({ requests: d.list }));
+on('update', (update: UpdateState) => set({ update }));
 on('triggers', () => set(s => ({ triggers: s.triggers + 1 })));
 export async function setSettings(p: Partial<Settings>) {
   const settings = { ...get().settings, ...p };

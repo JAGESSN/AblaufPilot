@@ -212,3 +212,7 @@ test('undoing the rename of a subflow keeps that subflow open', async () => {
   S.undo(); expect(get()).toMatchObject({ sub: 'S1', sel: ['b'] }); S.redo(); expect(get().sub).toBe('Neu');
   S.addSubflow(); S.undo(); expect(get().sub).toBe('Main');
 });
+test('the state of an update reaches the page', async () => {
+  await start(null); expect(get().update.can).toBe(false);
+  event('update', { can: true, locked: false, stage: 'loading', version: '9.0.0', percent: 40 }); expect(get().update).toMatchObject({ stage: 'loading', percent: 40 });
+});
