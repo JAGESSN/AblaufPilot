@@ -31,7 +31,7 @@ static class Program
             new Thread(() => { try { Process.GetProcessById(int.Parse(pid)).WaitForExit(); } catch (ArgumentException) { } Environment.Exit(0); }) { IsBackground = true }.Start();
         Application.EnableVisualStyles();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        using var logon = new Form { Text = "SAP Logon (nachgebaut)", ClientSize = new(360, 200), StartPosition = FormStartPosition.Manual, Location = app.Offscreen ? new(-4000, -4000) : new(60, 60), ShowInTaskbar = !app.Offscreen };
+        using var logon = new LogonForm(app.Offscreen) { Text = "SAP Logon (nachgebaut)", ClientSize = new(360, 200), StartPosition = FormStartPosition.Manual, Location = app.Offscreen ? new(-4000, -4000) : new(60, 60), ShowInTaskbar = !app.Offscreen };
         var list = new ListBox { Dock = DockStyle.Fill }; list.Items.AddRange([.. App.Systems]);
         list.DoubleClick += (_, _) => { if (list.SelectedItem is string s) app.OpenConnection(s, true, true); };
         logon.Controls.Add(list);
@@ -39,6 +39,8 @@ static class Program
         table.Revoke(cookie);
     }
 }
+
+sealed class LogonForm(bool quiet) : Form { protected override bool ShowWithoutActivation => quiet; }
 
 /// <summary>What stands in the running object table.</summary>
 [ComVisible(true), ClassInterface(ClassInterfaceType.AutoDispatch)]

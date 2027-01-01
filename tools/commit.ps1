@@ -2,7 +2,10 @@
 # Baut, testet und legt alle offenen Aenderungen als "v0.2.X - Beschreibung" ab. Uebertragen wird mit tools/push.ps1.
 #   tools/commit.ps1 "Beschreibung"
 # Schlaegt etwas fehl, bleibt die Versionsnummer unverbraucht.
-param([string]$Message, [switch]$DryRun)
+#   -Desktop  auch die Tests, die Fenster nach vorn holen oder Tasten druecken. Vor einem Release und nach Aenderungen an
+#             Fenstern, Eingaben oder Konsole. Solange Maus und Tastatur in Ruhe lassen.
+# Sind nur Handbuch, README oder deren Skript geaendert, laufen nur die Tests des Handbuchs.
+param([string]$Message, [switch]$DryRun, [switch]$Desktop)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 
@@ -17,6 +20,15 @@ $Message = "$Message".Trim()
 if (-not $Message -and -not $DryRun) { throw 'Die Beschreibung fehlt: tools/commit.ps1 "Beschreibung"' }
 if (-not (git status --porcelain)) { throw 'Es gibt nichts zu committen.' }
 
+$docs = -not $Desktop -and -not (git status --porcelain -uall | Where-Object { $_ -notmatch '^.. (docs/.*|[^/]+\.md|\.gitattributes|tools/manual-pdf\.mjs)$' })
+if (-not $docs) {
+    Add-Type -AssemblyName System.Windows.Forms
+    if ([Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline') { throw 'Der PC laeuft auf Akku. Die Tests dauern mehrere Minuten: bitte erst das Netzteil anschliessen.' }
+}
+if ($Desktop -and (Get-Process LogonUI -ErrorAction SilentlyContinue)) { throw 'Der Bildschirm ist gesperrt. Die Tests mit Fenstern und Tasten brauchen eine entsperrte Sitzung.' }
+# Wer am PC arbeitet, hat Vorrang. Alles, was von hier startet, erbt das.
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+
 $version = "0.2.$([int](git rev-list --count HEAD) + 1)"
 $file = "$PWD/VERSION"
 $old = [IO.File]::ReadAllText($file)
@@ -24,10 +36,15 @@ $done = $false
 
 try {
     [IO.File]::WriteAllText($file, "$version`n")
-    Invoke-Step 'Oberflaeche: Pakete' { npm --prefix ui ci --no-audit --no-fund }
-    Invoke-Step 'Oberflaeche: Tests' { npm --prefix ui test }
-    Invoke-Step 'Oberflaeche: Build' { npm --prefix ui run build }
-    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q --logger 'console;verbosity=minimal' }
+    if (-not $docs) {
+        Invoke-Step 'Oberflaeche: Pakete' { npm --prefix ui ci --no-audit --no-fund }
+        Invoke-Step 'Oberflaeche: Tests' { npm --prefix ui test }
+        Invoke-Step 'Oberflaeche: Build' { npm --prefix ui run build }
+    }
+    $filter = @()
+    if ($docs) { $filter = @('--filter', 'FullyQualifiedName~ManualTests'); Write-Host 'Nur Dokumentation geaendert: es laufen nur die Tests des Handbuchs.' }
+    elseif (-not $Desktop) { $filter = @('--filter', 'Disturbs!=User'); Write-Host 'Ohne die Tests mit Fenstern und Tasten. Mit ihnen: -Desktop' }
+    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=letzter-lauf.trx' @filter }
     if ($DryRun) { Write-Host "Probelauf in Ordnung, v$version waere bereit."; return }
     Invoke-Step 'Aenderungen vormerken' { git add -A }
     Invoke-Step 'Commit' { git commit --quiet -m "v$version - $Message" }

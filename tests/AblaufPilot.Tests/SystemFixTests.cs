@@ -16,7 +16,7 @@ public sealed class SystemFixTests : IDisposable
 
     static Step Shown() => S("cmd.open", "window=min");
     static Step CloseCmd() => S("cmd.close", "session=%CmdSession%");
-    [Fact] public async Task Cmd_window_is_a_real_console_that_stays_after_the_flow()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_is_a_real_console_that_stays_after_the_flow()
     {
         // ollama and others only talk to the user when they find a keyboard and a screen.
         await _l.Ok(Shown(), W("powershell -NoProfile -Command [Console]::IsInputRedirected,[Console]::IsOutputRedirected"), Wait("False", "30"), Read(), W("ping -n 4 127.0.0.1>nul"), W("echo fertig>ende.txt"));
@@ -30,14 +30,14 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { p.Kill(true); }
     }
-    [Fact] public async Task Cmd_window_reads_what_is_on_the_screen()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_reads_what_is_on_the_screen()
     {
         var wide = new string('x', 300);
         await _l.Ok(Shown(), W("echo Grüße Łódź"), Wait("Grüße Łódź"), Read(), W("echo " + wide), Read().To("CmdOutput", "Lang"), W("cls"), W("echo neu"), Read().To("CmdOutput", "Neu"), W("for /l %%i in (1,1,400) do @echo Zeile %%i"), Read().To("CmdOutput", "Viel"), CloseCmd());
         Assert.Contains("\nGrüße Łódź\n", _l["CmdOutput"]); Assert.Contains("\n" + wide + "\n", _l["Lang"]); Assert.Contains("\nneu\n", _l["Neu"]); Assert.DoesNotContain("xxx", _l["Neu"]);
         Assert.Equal(400, _l["Viel"].Split('\n').Count(x => x.StartsWith("Zeile ")));
     }
-    [Fact] public async Task Cmd_window_does_not_take_the_command_for_its_result()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_does_not_take_the_command_for_its_result()
     {
         Assert.Contains("nicht eingetreten", await _l.Fails(Shown(), W("rem Fertig"), Wait("Fertig", "2")).ContinueWith(t => { Kill(); return t.Result; }));
         await _l.Ok(Shown(), W("set /p N=Name?"), Wait("Name?"), W("Jörg"), W("echo [%%N%%]"), Wait("[Jörg]"), W("exit"), S("flow.wait", "seconds=1"), CloseCmd());
@@ -46,7 +46,7 @@ public sealed class SystemFixTests : IDisposable
     }
     static async Task<string> All(Terminal t) { var res = ""; for (string s; ; res += s) { await Task.Delay(500); if ((s = t.Read()).Length == 0) return res; } }
     static async Task<bool> Comes(Terminal t, string text) { for (var i = 0; i < 100; i++) { if (t.Seen(text)) return true; await Task.Delay(100); } return false; }
-    [Fact] public async Task Cmd_window_keeps_its_place_when_the_same_text_comes_again()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_keeps_its_place_when_the_same_text_comes_again()
     {
         var t = await Terminal.Open(_l.Dir, true, default);
         try
@@ -60,7 +60,7 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { await t.Close(); }
     }
-    [Fact, Trait("Needs", "Desktop")] public async Task Cmd_window_keeps_its_place_when_its_size_changes()
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task Cmd_window_keeps_its_place_when_its_size_changes()
     {
         var t = await Terminal.Open(_l.Dir, true, default);
         try
@@ -75,13 +75,13 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { await t.Close(); }
     }
-    [Fact] public async Task Cmd_window_reads_lines_with_wide_characters()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_reads_lines_with_wide_characters()
     {
         // The reading interface of Windows knows no emoji, but the text around them stays as it is.
         await _l.Ok(Shown(), W("chcp 65001"), W("echo a漢字😀b"), W("echo ✅ zwei"), W("echo drei"), Read(), W("echo vier"), Wait("vier"), Read().To("CmdOutput", "Danach"), CloseCmd());
         Assert.Contains($"\na漢字{(char)0xFFFD}b\n\n", _l["CmdOutput"]); Assert.Contains("\n✅ zwei\n\n", _l["CmdOutput"]); Assert.Contains("\ndrei\n\n", _l["CmdOutput"]); Assert.StartsWith("echo vier\nvier\n", _l["Danach"]);
     }
-    [Fact] public async Task Cmd_window_uses_UTF_8_like_the_hidden_session()
+    [Fact, Trait("Disturbs", "User")] public async Task Cmd_window_uses_UTF_8_like_the_hidden_session()
     {
         File.WriteAllText(_l.At("ein.txt"), "Grüße €\r\n");
         await _l.Ok(Shown(), W("type ein.txt"), Wait("Grüße €"), W("echo Köln €>aus.txt"), W("echo ok"), Wait("ok"), CloseCmd());
@@ -104,7 +104,7 @@ public sealed class SystemFixTests : IDisposable
         t.Start(); t.Join();
         Assert.True(there); Assert.IsType<FlowException>(key); Assert.Null(raise);
     }
-    [Fact] public async Task Closing_the_cmd_session_closes_its_window()
+    [Fact, Trait("Disturbs", "User")] public async Task Closing_the_cmd_session_closes_its_window()
     {
         await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());
         Assert.Throws<ArgumentException>(() => Process.GetProcessById(int.Parse(_l["Id"])));
@@ -139,7 +139,7 @@ public sealed class SystemFixTests : IDisposable
         File.WriteAllText(_l.At("mein lauf.cmd"), "@exit 9");
         await _l.Ok(S("system.run", "app=mein lauf.cmd", "style=hidden", "wait=exit")); Assert.Equal("9", _l["AppExitCode"]);
     }
-    [Fact, Trait("Needs", "Desktop")] public async Task A_form_takes_a_boolean_variable_as_the_default_of_a_checkbox()
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task A_form_takes_a_boolean_variable_as_the_default_of_a_checkbox()
     {
         var title = "ap-form-" + Path.GetFileName(_l.Dir);
         var run = _l.Try(S("var.set", "name=An", "value=%True%"), S("dialog.form", "title=" + title, "top=False", "fields=A | check | A | %An%\nB | check | B | ja\nC | check | C | False\nD | check | D"));
@@ -281,7 +281,7 @@ public sealed class SystemFixTests : IDisposable
 
     // The console ends by itself, so its window closes too.
     static string Console(string title) => $"args=/c title {title} & ping -n 9 127.0.0.1 >nul";
-    [Fact, Trait("Needs", "Desktop")] public async Task A_console_is_ready_when_its_terminal_window_is_there()
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task A_console_is_ready_when_its_terminal_window_is_there()
     {
         await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-bereit"), "wait=loaded", "timeout=6"));
         var w = Assert.IsType<WindowRef>(_l.Vars["Window"]); Assert.NotEqual(0, w.Handle); Assert.True(w.Bounds.Width > 100); Assert.Equal(true, w.Props["Exists"]);
@@ -291,7 +291,7 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(S("system.run", "app=cmd.exe", Console("ap-versteckt"), "style=hidden", "wait=loaded", "timeout=4"));
         Assert.Equal("", _l["Window"]);
     }
-    [Theory, Trait("Needs", "Desktop")] [InlineData("cmd")] [InlineData("cmd.exe")]
+    [Theory, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] [InlineData("cmd")] [InlineData("cmd.exe")]
     public async Task A_console_window_is_found_by_its_program(string process)
     {
         var title = "ap-suche-" + Guid.NewGuid().ToString("N")[..8]; await _l.Ok(S("system.run", "app=cmd.exe", Console(title)));
@@ -326,7 +326,7 @@ public sealed class SystemFixTests : IDisposable
         }
         finally { Close(w); }
     }
-    [Fact, Trait("Needs", "Desktop")] public async Task Hidden_windows_can_be_shown_again()
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task Hidden_windows_can_be_shown_again()
     {
         var title = "Versteckt " + Guid.NewGuid().ToString("N")[..8]; var w = await Open(title);
         try

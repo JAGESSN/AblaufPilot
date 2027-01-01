@@ -9,9 +9,13 @@ namespace AblaufPilot.Tests;
 
 static class OwnHome
 {
-    /// <summary>Before anything reads the paths: tests never touch the real flows.</summary>
+    /// <summary>Before anything reads the paths: tests never touch the real flows. Whoever works on the PC comes first, also for the programs the tests start.</summary>
     [ModuleInitializer]
-    internal static void Set() => Environment.SetEnvironmentVariable("ABLAUFPILOT_HOME", Directory.CreateTempSubdirectory("ablaufpilot-home-").FullName);
+    internal static void Set()
+    {
+        Environment.SetEnvironmentVariable("ABLAUFPILOT_HOME", Directory.CreateTempSubdirectory("ablaufpilot-home-").FullName);
+        using var me = System.Diagnostics.Process.GetCurrentProcess(); me.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal;
+    }
 }
 
 /// <summary>A real MCP client talks to the real tools, only the window is missing.</summary>
