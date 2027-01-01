@@ -386,7 +386,8 @@ export async function sapScript() {
   if (!r) return;
   if (!r.steps.length) return toast(t('In der Datei steht kein Schritt aus dem SAP-Rekorder.', 'The file has no step from the SAP recorder.'), true);
   place(r.steps, get().sel, r.elements);
-  if (r.lost) toast(r.lost === 1 ? t('Eine Zeile des Skripts steht als Kommentar im Flow, weil sie keinem Schritt entspricht.', 'One line of the script is in the flow as a comment because no step matches it.') : t(`${r.lost} Zeilen des Skripts stehen als Kommentar im Flow, weil sie keinem Schritt entsprechen.`, `${r.lost} lines of the script are in the flow as comments because no step matches them.`));
+  if (r.lost) toast((r.lost === 1 ? t('Eine Zeile des Skripts steht als Kommentar im Flow, weil sie keinem Schritt entspricht.', 'One line of the script is in the flow as a comment because no step matches it.') : t(`${r.lost} Zeilen des Skripts stehen als Kommentar im Flow, weil sie keinem Schritt entsprechen.`, `${r.lost} lines of the script are in the flow as comments because no step matches them.`))
+    + (r.steps.some(s => s.disabled) ? t(' Schritte aus Bedingungen, Schleifen und Prozeduren sind deaktiviert.', ' Steps from conditions, loops and procedures are disabled.') : '') + t(' Trag das bitte von Hand nach.', ' Please add this by hand.'));
 }
 /** Picks an element, stores it with a free name and returns that name. */
 export async function pickElement(kind: UiElement['kind'], url = '', replace?: string): Promise<string | undefined> {

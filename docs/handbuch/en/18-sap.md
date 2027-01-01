@@ -65,6 +65,8 @@ An SAP field has a fixed ID such as `wnd[0]/usr/ctxtVBAK-VBELN`. You can also en
 
 If you already have scripts from SAP's recorder, click **Record > Insert SAP script (.vbs)**. AblaufPilot reads the file and turns it into steps. The script is not run. Lines that match no step are in the flow as comments.
 
+AblaufPilot does not take over conditions, loops and procedures (`If`, `For`, `Do`, `Select Case`, `Sub`). The steps in them are disabled in the flow so that nothing runs by accident. Rebuild the condition with [If SAP](aktionen.md#if-sap) or a loop, then enable the steps.
+
 This also helps when recording does not work on your system: record in SAP and insert the file.
 
 ### Tables from SAP

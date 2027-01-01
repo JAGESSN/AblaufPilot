@@ -187,4 +187,29 @@ public class SapRecordTests
     }
     static (List<string> Steps, int Lost) Seen(string vbs) { var (steps, _, lost) = Read(vbs); return ([.. steps.Select(s => (s.Disabled == true ? "aus:" : "") + Show(s))], lost); }
     static void Becomes(string vbs, int lost, List<string> steps) { var r = Seen(vbs); Assert.Equal(steps, r.Steps); Assert.Equal(lost, r.Lost); }
+
+    [Fact]
+    public void Steps_under_a_condition_or_in_a_loop_are_switched_off()
+    {
+        const string press = "session.findById(\"wnd[0]/tbar[0]/btn[11]\").press", save = "sap.press(element=Knopf Strg+S)";
+        var (steps, lost) = Seen("If Not session.findById(\"wnd[1]\", False) Is Nothing Then\n" + press + "\nElse\n" + press + "\nEnd If\n" + press);
+        Assert.Equal(["flow.comment(text=Von Hand nachtragen, die Schritte darin sind deaktiviert: If Not session.findById(\"wnd[1]\", False) Is Nothing Then)", "aus:" + save, "flow.comment(text=Aus dem SAP-Skript nicht übernommen: Else)", "aus:" + save, "flow.comment(text=Aus dem SAP-Skript nicht übernommen: End If)", save], steps);
+        Assert.Equal(3, lost);
+        foreach (var (head, end) in new[] { ("For i = 1 To 3", "Next"), ("For Each x In y", "Next x"), ("Do While a", "Loop"), ("Do", "Loop Until b"), ("While a", "Wend"), ("Select Case \"Then\"", "End Select"), ("Sub Sichern()", "End Sub"), ("Private Function F(a)", "End Function"), ("If a Then ' immer", "End If"), ("If a Then : x = 1", "End If"), ("If IsObject(x) Then", "End If") })
+        {
+            (steps, _) = Seen(head + "\nIf b Then\n" + press + "\nEnd If : " + press + "\n" + end + "\n" + press);
+            Assert.Equal(["aus:" + save, "aus:" + save, save], steps.Where(s => !s.StartsWith("flow.comment")));
+            Assert.Contains(steps, s => s.EndsWith(": " + end + ")"));
+        }
+        // All in one line, and things that stop or start something.
+        foreach (var line in new[] { "If a Then " + press + " : " + press, "WScript.Quit", "Set x = y.Exec(\"calc\")" }) Becomes(line, 1, [$"flow.comment(text=Aus dem SAP-Skript nicht übernommen: {line})"]);
+    }
+
+    [Fact]
+    public void What_a_switched_off_part_points_at_does_not_count_afterwards()
+    {
+        const string grid = "session.findById(\"wnd[0]/usr/cntlG/shellcont/shell\")";
+        var (steps, _) = Seen(grid + ".setCurrentCell 1,\"A\"\nIf x Then\n" + grid + ".setCurrentCell 7,\"B\"\nEnd If\n" + grid + ".doubleClickCurrentCell");
+        Assert.Equal("sap.cell(element=G action=double row=1 column=A)", steps[^1]);
+    }
 }

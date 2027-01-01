@@ -65,6 +65,8 @@ Ein SAP-Feld hat eine feste Kennung wie `wnd[0]/usr/ctxtVBAK-VBELN`. Du kannst s
 
 Hast du schon Skripte aus dem Rekorder von SAP, klick auf **Aufzeichnen > SAP-Skript einfügen (.vbs)**. AblaufPilot liest die Datei und macht Schritte daraus. Das Skript wird dabei nicht ausgeführt. Zeilen, die keinem Schritt entsprechen, stehen als Kommentar im Flow.
 
+Bedingungen, Schleifen und Prozeduren (`If`, `For`, `Do`, `Select Case`, `Sub`) übernimmt AblaufPilot nicht. Die Schritte darin sind im Flow deaktiviert, damit nichts ungewollt läuft. Bau die Bedingung mit [Wenn SAP](aktionen.md#wenn-sap) oder einer Schleife nach und aktivier die Schritte danach.
+
 Das hilft auch, wenn das Aufzeichnen an deinem System nicht klappt: Nimm in SAP auf und füg die Datei ein.
 
 ### Tabellen aus SAP

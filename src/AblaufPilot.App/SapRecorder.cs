@@ -12,7 +12,10 @@ static class SapScript
     static readonly HashSet<string> Idle = new(["maximize", "restore", "iconify", "resizeWorkingPane", "resizeWorkingPaneEx", "caretPosition", "firstVisibleRow", "firstVisibleColumn", "setSelectionIndexes", "topNode", "ensureVisibleHorizontalItem", "triggerModified", "setColumnWidth", "columnWidth", "horizontalScrollbar.position", "deselectAll", "unselectNode", "unselectAll", "clearSelection"], StringComparer.OrdinalIgnoreCase);
     static readonly Regex Ours = new("""^session\.findById\("(?<id>[^"]+)"(?:\s*,\s*\w+)?\)\.(?<rest>.+)$""", RegexOptions.IgnoreCase), Word = new(@"^(?<m>[A-Za-z]+(?:\([^)]*\)(?=\.))?(?:\.[A-Za-z]+)*)\s*(?<eq>=)?\s*(?<args>.*)$", RegexOptions.Singleline);
     // The head every recorded script has: it looks for SAP and the session.
-    static readonly Regex Head = new(@"^(If\b.*\bThen|End If|Else|Set\s+\w+\s*=.*|WScript\..*|Dim\b.*|Option Explicit|On Error .*|'.*|Rem\b.*)?$", RegexOptions.IgnoreCase);
+    static readonly Regex Head = new(@"^(Set\s+\w+\s*=\s*(GetObject\(.*\)|\w+\.GetScriptingEngine(\(\))?|\w+\.Children\(.*\)|\w+\.ActiveSession|Nothing)|WScript\.ConnectObject\b.*|Dim\b.*|Option Explicit|On Error .*)$", RegexOptions.IgnoreCase), HeadIf = new(@"^If\s+(Not\s+)?IsObject\(\w+\)\s+Then$", RegexOptions.IgnoreCase);
+    // What decides whether, how often or when the lines up to its end run.
+    static readonly Regex Opens = new(@"^((?<k>If|For|Do|While|Class)\b|(?<k>Select)\s+Case\b|((Public|Private)\s+)?(Default\s+)?(?<k>Sub|Function|Property)\b)", RegexOptions.IgnoreCase), Ends = new(@"^(End\s*(?<k>If|Select|Sub|Function|Property|Class)|(?<k>Next|Loop|Wend))\b", RegexOptions.IgnoreCase);
+    static string Kind(Match m) => m.Groups["k"].Value.ToLowerInvariant() switch { "next" => "for", "loop" => "do", "wend" => "while", var k => k };
 
     public static string Load(string path) => Decode(File.ReadAllBytes(path));
     internal static string Decode(byte[] b)
@@ -60,19 +63,39 @@ static class SapScript
         string? focus = null, menu = null; // what was pointed at last, and the toolbar button whose menu is open
         var at = new Dictionary<string, (string Row, string Col)>(); // the current cell of each grid
         var top = new Dictionary<string, int>(); // how far each table is scrolled: its fields are numbered from the first visible line
-        var lines = Statements(vbs).Select(s => s.Text).ToList();
+        var all = Statements(vbs);
+        var lines = all.Select(s => s.Text).ToList();
+        int n = take.Done().Steps.Count;
+        var off = new List<int>(); // steps that would only run under a condition, in a loop or when called
+        var blocks = new Stack<string>();
+        var before = (At: at, Top: top, Focus: focus, Menu: menu);
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
             if (Head.IsMatch(line)) continue;
+            if (HeadIf.IsMatch(line) && lines.FindIndex(i + 1, l => !Head.IsMatch(l)) is var end and > 0 && Ends.Match(lines[end]) is { Success: true } e0 && Kind(e0) == "if") { i = end; continue; }
+            var bare = all[i].Bare;
+            if (Once.IsMatch(bare)) { Lost(line); continue; }
+            if (Opens.Match(bare) is { Success: true } o)
+            {
+                if (blocks.Count == 0) before = (new(at), new(top), focus, menu);
+                blocks.Push(Kind(o)); Lost(line, L.T("Von Hand nachtragen, die Schritte darin sind deaktiviert: ", "Add by hand, the steps in it are disabled: ")); continue;
+            }
+            if (Ends.Match(bare) is { Success: true } e && blocks.Contains(Kind(e)))
+            {
+                while (blocks.Pop() != Kind(e)) { }
+                // What was pointed at in there does not count, because those steps do not run.
+                if (blocks.Count == 0) (at, top, focus, menu) = before;
+                Lost(line); continue;
+            }
             if (Regex.Match(line, """^session\.(startTransaction|sendCommand)\s*\(?\s*"([^"]*)"\s*\)?$""", RegexOptions.IgnoreCase) is { Success: true } go) { top.Clear(); focus = null; Start(go.Groups[2].Value); continue; }
-            if (Regex.IsMatch(line, @"^session\.endTransaction\b", RegexOptions.IgnoreCase)) { take.Add("sap.start", "transaction", "SESSION_MANAGER"); continue; }
+            if (Regex.IsMatch(line, @"^session\.endTransaction\b", RegexOptions.IgnoreCase)) { Add("sap.start", "transaction", "SESSION_MANAGER"); continue; }
             if (Ours.Match(line) is not { Success: true } m || Word.Match(m.Groups["rest"].Value) is not { Success: true } w) { Lost(line); continue; }
             string id = SapRef.Short(m.Groups["id"].Value), what = w.Groups["m"].Value, last = id[(id.LastIndexOf('/') + 1)..];
             if (last.StartsWith("pwd") && what.Equals("text", StringComparison.OrdinalIgnoreCase))
             {
-                take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here."));
-                take.Add("sap.fill", "element", El(id), "text", ""); continue;
+                Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here."));
+                Add("sap.fill", "element", El(id), "text", ""); continue;
             }
             if (Idle.Contains(what)) continue;
             if (Values(w.Groups["args"].Value) is not { } a) { Lost(line); continue; }
@@ -85,11 +108,11 @@ static class SapScript
             {
                 if (focus is { } f && A(0) != "0")
                 {
-                    if (Cell(f) is { } x) take.Add("sap.cell", "element", El(x.Table), "action", "click", "row", x.Row, "column", x.Col);
-                    else take.Add("sap.focus", "element", El(f));
+                    if (Cell(f) is { } x) Add("sap.cell", "element", El(x.Table), "action", "click", "row", x.Row, "column", x.Col);
+                    else Add("sap.focus", "element", El(f));
                 }
                 focus = null;
-                if (Keys.Contains(A(0))) take.Add("sap.key", "key", A(0)); else take.Add("sap.key", "key", "other", "number", A(0));
+                if (Keys.Contains(A(0))) Add("sap.key", "key", A(0)); else Add("sap.key", "key", "other", "number", A(0));
                 continue;
             }
             focus = null;
@@ -97,29 +120,29 @@ static class SapScript
             if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/n)?\w[\w/]*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; top.Clear(); Start(A(0)); continue; }
 
             if (key == "verticalscrollbar.position" && last.StartsWith("tbl")) { top[id] = int.TryParse(A(0), out var p) ? p : 0; continue; }
-            if (Regex.Match(key, @"^getabsoluterow\((\d+)\)\.selected$") is { Success: true } r && Yes(0)) { take.Add("sap.cell", "element", El(id), "action", "row", "row", r.Groups[1].Value); continue; }
+            if (Regex.Match(key, @"^getabsoluterow\((\d+)\)\.selected$") is { Success: true } r && Yes(0)) { Add("sap.cell", "element", El(id), "action", "row", "row", r.Groups[1].Value); continue; }
             if (Cell(id) is { } c)
             {
-                if (key is "text" or "selected" or "value") { take.Add("sap.cell", "element", El(c.Table), "action", "set", "row", c.Row, "column", c.Col, "value", key == "selected" ? YesNo(Yes(0)) : Take.Lit(A(0))); continue; }
-                if (key == "press") { take.Add("sap.cell", "element", El(c.Table), "action", "button", "row", c.Row, "column", c.Col); continue; }
+                if (key is "text" or "selected" or "value") { Add("sap.cell", "element", El(c.Table), "action", "set", "row", c.Row, "column", c.Col, "value", key == "selected" ? YesNo(Yes(0)) : Take.Lit(A(0))); continue; }
+                if (key == "press") { Add("sap.cell", "element", El(c.Table), "action", "button", "row", c.Row, "column", c.Col); continue; }
             }
             (string Row, string Col) cur = at.GetValueOrDefault(id, ("0", "0"));
             switch (key)
             {
-                case "text": take.Add("sap.fill", "element", El(id), "text", Take.Lit(A(0))); break;
-                case "key" when last.StartsWith("cmb"): take.Add("sap.select", "element", El(id), "by", "key", "value", Take.Lit(A(0))); break;
-                case "value" when last.StartsWith("cmb"): take.Add("sap.select", "element", El(id), "by", "text", "value", Take.Lit(A(0))); break;
-                case "selected" when last.StartsWith("chk") || last.StartsWith("lbl"): take.Add("sap.check", "element", El(id), "state", Yes(0) ? "on" : "off"); break;
-                case "select" when last.StartsWith("rad") || last.StartsWith("tabp"): take.Add("sap.choose", "element", El(id)); break;
-                case "select" when last.StartsWith("menu"): take.Add("sap.press", "element", El(id)); break;
-                case "press": take.Add("sap.press", "element", El(id)); break;
-                case "close" when last.StartsWith("wnd"): take.Add("sap.press", "element", El(id)); break;
+                case "text": Add("sap.fill", "element", El(id), "text", Take.Lit(A(0))); break;
+                case "key" when last.StartsWith("cmb"): Add("sap.select", "element", El(id), "by", "key", "value", Take.Lit(A(0))); break;
+                case "value" when last.StartsWith("cmb"): Add("sap.select", "element", El(id), "by", "text", "value", Take.Lit(A(0))); break;
+                case "selected" when last.StartsWith("chk") || last.StartsWith("lbl"): Add("sap.check", "element", El(id), "state", Yes(0) ? "on" : "off"); break;
+                case "select" when last.StartsWith("rad") || last.StartsWith("tabp"): Add("sap.choose", "element", El(id)); break;
+                case "select" when last.StartsWith("menu"): Add("sap.press", "element", El(id)); break;
+                case "press": Add("sap.press", "element", El(id)); break;
+                case "close" when last.StartsWith("wnd"): Add("sap.press", "element", El(id)); break;
                 // ALV grid
                 case "currentcellrow": at[id] = (A(0), cur.Col); break;
                 case "currentcellcolumn": at[id] = (cur.Row, A(0)); break;
                 case "setcurrentcell": at[id] = (A(0), A(1)); break;
                 case "selectedrows" when A(0) == "": break;
-                case "selectedrows" when Regex.IsMatch(A(0), @"^\d+$"): take.Add("sap.cell", "element", El(id), "action", "row", "row", A(0)); break;
+                case "selectedrows" when Regex.IsMatch(A(0), @"^\d+$"): Add("sap.cell", "element", El(id), "action", "row", "row", A(0)); break;
                 case "click": OnCell("click", A(0), A(1)); break;
                 case "clickcurrentcell": OnCell("click", cur.Row, cur.Col); break;
                 case "doubleclick": OnCell("double", A(0), A(1)); break;
@@ -128,11 +151,11 @@ static class SapScript
                 case "pressbutton" when a.Count == 2 && Regex.IsMatch(A(0), @"^\d+$"): OnCell("button", A(0), A(1)); break;
                 case "modifycell": OnCell("set", A(0), A(1), Take.Lit(A(2))); break;
                 case "modifycheckbox": OnCell("set", A(0), A(1), YesNo(Yes(2))); break;
-                case "pressenter": take.Add("sap.key", "key", "0"); break;
-                case "presstoolbarbutton": take.Add("sap.toolbar", "element", El(id), "button", Take.Lit(A(0))); break;
-                case "pressbutton" when a.Count == 1: take.Add("sap.toolbar", "element", El(id), "button", Take.Lit(A(0))); break;
+                case "pressenter": Add("sap.key", "key", "0"); break;
+                case "presstoolbarbutton": Add("sap.toolbar", "element", El(id), "button", Take.Lit(A(0))); break;
+                case "pressbutton" when a.Count == 1: Add("sap.toolbar", "element", El(id), "button", Take.Lit(A(0))); break;
                 case "presstoolbarcontextbutton" or "presscontextbutton": menu = A(0); break;
-                case "selectcontextmenuitem" or "selectcontextmenuitembytext" or "selectmenuitem" or "selectmenuitembytext" when menu is not null: take.Add("sap.toolbar", "element", El(id), "button", Take.Lit(menu), "item", Take.Lit(A(0))); menu = null; break;
+                case "selectcontextmenuitem" or "selectcontextmenuitembytext" or "selectmenuitem" or "selectmenuitembytext" when menu is not null: Add("sap.toolbar", "element", El(id), "button", Take.Lit(menu), "item", Take.Lit(A(0))); menu = null; break;
                 // tree
                 case "expandnode": Node("expand"); break;
                 case "collapsenode": Node("collapse"); break;
@@ -150,19 +173,21 @@ static class SapScript
             {
                 at[id] = (row, col);
                 string[] kv = ["element", El(id), "action", action, "row", row, "column", col];
-                take.Add("sap.cell", value is null ? kv : [.. kv, "value", value]);
+                Add("sap.cell", value is null ? kv : [.. kv, "value", value]);
             }
             void Node(string action, string column = "")
             {
                 string[] kv = ["element", El(id), "by", "key", "path", Take.Lit(A(0)), "action", action];
-                take.Add("sap.tree", column.Length > 0 ? [.. kv, "column", column] : kv);
+                Add("sap.tree", column.Length > 0 ? [.. kv, "column", column] : kv);
             }
         }
+        if (off.Count > 0) { var steps = take.Done().Steps; foreach (var i in off) steps[i].Disabled = true; }
         return open;
 
+        void Add(string action, params string[] kv) { if (blocks.Count > 0 && action != "flow.comment") off.Add(n); n++; take.Add(action, kv); }
         static string YesNo(bool on) => on ? L.T("ja", "yes") : L.T("nein", "no");
-        void Start(string code) { var t = Regex.Replace(code.Trim(), "^/n", "", RegexOptions.IgnoreCase).ToUpperInvariant(); take.Add("sap.start", "transaction", t.Length > 0 ? Take.Lit(t) : "SESSION_MANAGER"); }
-        void Lost(string line) { open++; take.Add("flow.comment", "text", L.T("Aus dem SAP-Skript nicht übernommen: ", "Not taken over from the SAP script: ") + Take.Lit(line.Contains("/pwd") ? Regex.Match(line, @"^[^)]*\)").Value : line)); }
+        void Start(string code) { var t = Regex.Replace(code.Trim(), "^/n", "", RegexOptions.IgnoreCase).ToUpperInvariant(); Add("sap.start", "transaction", t.Length > 0 ? Take.Lit(t) : "SESSION_MANAGER"); }
+        void Lost(string line, string? why = null) { open++; Add("flow.comment", "text", (why ?? L.T("Aus dem SAP-Skript nicht übernommen: ", "Not taken over from the SAP script: ")) + Take.Lit(line.Contains("/pwd") ? Regex.Match(line, @"^[^)]*\)").Value : line)); }
         string El(string id) => take.Element(Name(id), "sap", id);
         // Only Enter may follow, and things that do nothing.
         bool Next(int i, out int enter)
