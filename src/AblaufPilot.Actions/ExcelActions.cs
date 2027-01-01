@@ -803,7 +803,8 @@ static class ExcelActions
         });
         g.Add("resize", "Spalten oder Zeilen anpassen", "Resize columns or rows").E().Enum("what", "Anpassen", "Resize", "columns|Spalten|Columns", "rows|Zeilen|Rows").Num("size", "Größe (leer = automatisch)", "Size (empty = automatic)", req: false).RangeOption(req: false).Do(c =>
         {
-            var a = Rng(c).RangeAddress; var s = a.Worksheet!; var z = c.NumOr("size");
+            var a = Rng(c).RangeAddress; var s = a.Worksheet!; var z = c.NumOr("size"); var max = c.Text("what") == "columns" ? 255 : 409;
+            if (z is not (null or >= 0) || z > max) throw new FlowException(L.T($"Die Größe geht von 0 bis {max}.", $"The size ranges from 0 to {max}."));
             if (c.Text("what") == "columns") { var k = s.Columns(a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber); if (z is { } w) k.Width = w; else X(c).Keep(() => k.AdjustToContents()); }
             else { var k = s.Rows(a.FirstAddress.RowNumber, a.LastAddress.RowNumber); if (z is { } h) k.Height = h; else X(c).Keep(() => k.AdjustToContents()); }
         });
