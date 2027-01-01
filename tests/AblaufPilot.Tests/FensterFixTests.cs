@@ -160,5 +160,12 @@ public sealed class FensterFixTests : IDisposable
             await _l.Ok(S("ui.click", $"element={win} >> ListItem[name=\"Posten 400\"]")); for (var i = 0; i < 40 && hit != "Posten 400"; i++) await Task.Delay(50); Assert.Equal("Posten 400", hit);
         }, on: true);
     }
+    [Fact, Trait("Needs", "Desktop")] public Task The_program_of_a_window_comes_from_Windows() => Form(() => [new WF.Button { Name = "knopf", Text = "Knopf" }], (win, f) =>
+    {
+        Assert.Equal("", Selector.ProcessName(0)); // not "Idle"
+        var me = Selector.ProcessName(Environment.ProcessId); var w = Selector.Parse(win).FindAll().Single();
+        foreach (var e in new[] { w, w.FindAllChildren()[0] }) Assert.Equal(Environment.ProcessId, Selector.Pid(e));
+        Assert.Equal(me, WindowRef.From(f.Invoke(() => f.Handle)).Props["Process"]); Assert.StartsWith($"Window[process=\"{me}\"]", Selector.Build(w.FindAllChildren()[0])); return Task.CompletedTask;
+    });
     // ----
 }

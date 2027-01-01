@@ -64,9 +64,18 @@ public sealed class Selector
     static string Get(AutomationElement e, string attr) => attr switch
     {
         "name" => e.Properties.Name.ValueOrDefault ?? "", "id" => e.Properties.AutomationId.ValueOrDefault ?? "", "class" => e.Properties.ClassName.ValueOrDefault ?? "",
-        _ => ProcessName(e.Properties.ProcessId.ValueOrDefault),
+        _ => ProcessName(Pid(e)),
     };
-    public static string ProcessName(int pid) { try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } }
+    /// <summary>The process of an element. UI Automation says 0 for some windows, Windows itself always knows.</summary>
+    public static int Pid(AutomationElement e)
+    {
+        var said = e.Properties.ProcessId.ValueOrDefault;
+        var w = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
+        for (var x = e; x is not null; x = said == 0 ? w.GetParent(x) : null)
+            if (x.Properties.NativeWindowHandle.ValueOrDefault is var h and not 0 && Native.GetWindowThreadProcessId(h, out var pid) != 0) return (int)pid;
+        return said;
+    }
+    public static string ProcessName(int pid) { if (pid == 0) return ""; try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } }
 
     static bool IsProgram(string process, string wanted) => process.Length > 0 && (process.Equals(wanted, StringComparison.OrdinalIgnoreCase) || (process + ".exe").Equals(wanted, StringComparison.OrdinalIgnoreCase));
 
@@ -239,8 +248,8 @@ public static class Look
         foreach (var h in Native.TopWindows())
             try
             {
-                if (Uia.From(h) is not { } e || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId || e.Properties.ClassName.ValueOrDefault is "Progman" or "Shell_TrayWnd") continue;
-                if (e.Properties.Name.ValueOrDefault is { Length: > 0 } title) res.Add(new(Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), title, Selector.Build(e)));
+                if (Uia.From(h) is not { } e || Selector.Pid(e) == Environment.ProcessId || e.Properties.ClassName.ValueOrDefault is "Progman" or "Shell_TrayWnd") continue;
+                if (e.Properties.Name.ValueOrDefault is { Length: > 0 } title) res.Add(new(Selector.ProcessName(Selector.Pid(e)), title, Selector.Build(e)));
             }
             catch (Exception x) when (Uia.Gone(x)) { /* closed while we were looking */ }
         return res;
@@ -286,7 +295,7 @@ public sealed class WindowRef(nint handle) : IProps
             if (Uia.From(handle) is not { } e) return new Obj { ["Exists"] = false };
             Rectangle r;
             try { r = e.BoundingRectangle; } catch (Exception x) when (Uia.Gone(x)) { return new Obj { ["Exists"] = false }; }
-            return new Obj { ["Exists"] = true, ["Title"] = e.Properties.Name.ValueOrDefault ?? "", ["Process"] = Selector.ProcessName(e.Properties.ProcessId.ValueOrDefault), ["Handle"] = (double)handle, ["X"] = (double)r.X, ["Y"] = (double)r.Y, ["Width"] = (double)r.Width, ["Height"] = (double)r.Height };
+            return new Obj { ["Exists"] = true, ["Title"] = e.Properties.Name.ValueOrDefault ?? "", ["Process"] = Selector.ProcessName(Selector.Pid(e)), ["Handle"] = (double)handle, ["X"] = (double)r.X, ["Y"] = (double)r.Y, ["Width"] = (double)r.Width, ["Height"] = (double)r.Height };
         }
     }
     public override string ToString()

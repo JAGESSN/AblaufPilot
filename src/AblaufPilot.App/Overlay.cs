@@ -123,7 +123,7 @@ sealed class Tracker : IDisposable
     {
         try
         {
-            return e is null || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId ? null
+            return e is null || Selector.Pid(e) == Environment.ProcessId ? null
                 : new(e, e.BoundingRectangle, Selector.Build(e), Selector.Describe(e), e.Properties.ControlType.ValueOrDefault.ToString(), e.Properties.IsPassword.ValueOrDefault);
         }
         catch (Exception) { return null; } // foreign programs answer with all sorts of errors
@@ -134,7 +134,7 @@ sealed class Tracker : IDisposable
         try
         {
             var e = Uia.Automation.FromPoint(new(x, y));
-            if (e is null || e.Properties.ProcessId.ValueOrDefault == Environment.ProcessId) return null;
+            if (e is null || Selector.Pid(e) == Environment.ProcessId) return null;
             e = AblaufPilot.Actions.Selector.Target(e);
             if (_last is { } l && l.El.Equals(e) && l.Box == e.BoundingRectangle) { Interlocked.Exchange(ref _seen, Key(x, y)); return l; }
             var type = e.Properties.ControlType.ValueOrDefault.ToString();

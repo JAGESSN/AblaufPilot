@@ -172,7 +172,7 @@ public sealed partial class AgentTools
         var s = AblaufPilot.Actions.Selector.Parse(selector);
         var program = new AblaufPilot.Actions.Selector();
         program.Levels.Add(new("*", [.. s.Levels[0].Conds.Where(c => c.Attr == "process")], -1, false));
-        return program.FindAll().All(w => May(AblaufPilot.Actions.Selector.ProcessName(w.Properties.ProcessId.ValueOrDefault))) ? s.FindAll().Count : null;
+        return program.FindAll().All(w => May(AblaufPilot.Actions.Selector.ProcessName(AblaufPilot.Actions.Selector.Pid(w)))) ? s.FindAll().Count : null;
     }
 
     [McpServerTool(Name = "save_element", Title = "Store a UI element", Destructive = false, Idempotent = true, OpenWorld = false), Description("Stores an element of a window or web page under a readable name in a flow, or changes it. Steps then use the name, and the user can pick the element again when the program changes.")]
