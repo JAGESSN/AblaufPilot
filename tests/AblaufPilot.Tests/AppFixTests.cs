@@ -221,4 +221,13 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         var (t, bad) = await call; Runs.Stop(); await run;
         Assert.True(bad, t); Assert.Contains("is running and uses", t);
     }
+
+    [Fact] public async Task A_flow_with_damaged_elements_does_not_stop_the_agents()
+    {
+        Save("Kaputt", S("flow.log", "text=x")); File.WriteAllText(Path.Combine(Host.Store.Dir("Kaputt"), "elements.json"), "[{");
+        _triggers.Add(new(new() { Flow = "Kaputt" }, null, null));
+        Assert.Contains("Kaputt", await Ok("list_flows", new { }));
+        await Ok("save_flow", new { name = "Anderer", steps = new[] { Log("x") } });
+        Assert.Contains("Kaputt", Assert.Throws<FlowException>(() => new Frozen("Kaputt").LoadElements("Kaputt")).Message);
+    }
 }

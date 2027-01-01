@@ -11,7 +11,7 @@ namespace AblaufPilot.App;
 public sealed class Frozen : IRunHost
 {
     readonly SortedDictionary<string, Flow?> _flows = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, List<UiElement>> _elements = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<UiElement>?> _elements = new(StringComparer.OrdinalIgnoreCase);
     readonly Host _host = new();
     readonly Flow? _changed;
     readonly List<UiElement>? _with;
@@ -40,7 +40,9 @@ public sealed class Frozen : IRunHost
         catch (Exception e) when (e is FlowException or IOException) { }
         _flows[name] = f;
         if (f is null) return;
-        _elements[name] = [.. f == _changed && _with is not null ? _with : Host.Store.LoadElements(name)];
+        // Damaged elements are kept in mind as null: only who runs this flow has to know.
+        try { _elements[name] = [.. f == _changed && _with is not null ? _with : Host.Store.LoadElements(name)]; }
+        catch (Exception e) when (e is FlowException or IOException) { _elements[name] = null; }
         foreach (var s in Steps(f))
             foreach (var p in Host.Actions.Find(s.Action)?.Params ?? [])
                 if (p.Type == "flow" && s.Params.GetValueOrDefault(p.Name) is { Length: > 0 } v)
@@ -67,7 +69,7 @@ public sealed class Frozen : IRunHost
     IEnumerable<Flow> Shown => Dynamic ? [Flow] : _flows.Values.OfType<Flow>();
 
     public Flow LoadFlow(string name) => _flows.GetValueOrDefault(name) ?? throw new FlowException(L.T($"Flow „{name}“ gibt es nicht.", $"Flow \"{name}\" does not exist."));
-    public IReadOnlyList<UiElement> LoadElements(string flow) => _elements.GetValueOrDefault(flow) ?? [];
+    public IReadOnlyList<UiElement> LoadElements(string flow) => !_elements.TryGetValue(flow, out var l) ? [] : l ?? throw new FlowException(L.T($"Die Datei elements.json mit den UI-Elementen von „{flow}“ ist beschädigt.", $"The file elements.json with the UI elements of \"{flow}\" is damaged."));
     public string FlowDir(string flow) => _host.FlowDir(flow);
     public (string User, SecretText Password) Credential(string name) => _host.Credential(name);
 }
