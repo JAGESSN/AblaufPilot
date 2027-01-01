@@ -289,7 +289,7 @@ public static class Uia
     /// <summary>Null when the window has just closed.</summary>
     public static AutomationElement? From(nint h) { try { return Automation.FromHandle(h); } catch (Exception x) when (Gone(x)) { return null; } }
     /// <summary>The window or element vanished, or its program does not answer.</summary>
-    public static bool Gone(Exception x) => x is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.FlaUIException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException;
+    public static bool Gone(Exception x) => x is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.FlaUIException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException or System.ComponentModel.Win32Exception;
     public static AutomationElement Desktop => Automation.GetDesktop();
 }
 

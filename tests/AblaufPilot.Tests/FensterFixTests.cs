@@ -300,5 +300,6 @@ public sealed class FensterFixTests : IDisposable
         Assert.Equal(["ui.click", "ui.check", "ui.setText", "ui.press", "flow.comment", "mouse.click", "flow.comment", "mouse.click"], r.Steps.Select(s => s.Action));
         Assert.Contains("Button[id=\"knopf\"]", El(0)); Assert.Equal(El(0), El(3)); Assert.EndsWith(">> Button[id=\"knopf\"][name=\"Weiter\"]", Selector.Build(facts)); Assert.Equal(("on", "neu", "right", "double", b.X.ToString()), (r.Steps[1].Params["state"], r.Steps[2].Params["text"], r.Steps[5].Params["button"], r.Steps[7].Params["event"], r.Steps[7].Params["x"]));
     });
+    [Fact] public void A_program_that_does_not_answer_is_passed_over() => Assert.True(Uia.Gone(new System.ComponentModel.Win32Exception(unchecked((int)0x80004005))));
     // ----
 }
