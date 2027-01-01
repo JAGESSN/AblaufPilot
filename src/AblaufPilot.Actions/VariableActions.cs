@@ -185,7 +185,7 @@ static class VariableActions
         T1("clear", "Tabelle leeren", "Clear table").Do(c => { var t = TableVar(c); t.Rows.Clear(); Touch(c, "table", t); });
         g.Add("merge", "Tabellen zusammenführen", "Merge tables").Text("first", "Erste Tabelle", "First table", true).Text("second", "Zweite Tabelle", "Second table", true).Out("MergedTable", "Tabelle", "Table").Do(c =>
         {
-            Table a = c.Table("first").Clone(), b = c.Table("second");
+            Table a = Rows(c, "first").Clone(), b = Rows(c, "second");
             foreach (var n in b.Columns.Where(n => !a.Columns.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList()) a.AddColumn(n);
             foreach (var row in b.Rows) { var x = Enumerable.Repeat<object?>("", a.Columns.Count).ToList(); for (var i = 0; i < b.Columns.Count; i++) x[a.ColumnIndex(b.Columns[i])] = row[i]; a.Rows.Add(x); }
             c.Out("MergedTable", a);
@@ -193,8 +193,11 @@ static class VariableActions
         g.Add("join", "Tabellen verknüpfen", "Join tables").Text("first", "Linke Tabelle", "Left table", true).Text("second", "Rechte Tabelle", "Right table", true).Text("firstKey", "Schlüsselspalte links", "Left key column", true).Text("secondKey", "Schlüsselspalte rechts", "Right key column", true)
             .Enum("mode", "Art", "Type", "inner|Nur Treffer|Inner", "left|Alle linken Zeilen|Left", "full|Alle Zeilen|Full").Out("JoinedTable", "Tabelle", "Table").Do(Join);
         g.Add("fromCsv", "CSV-Text in Tabelle umwandeln", "Read CSV text into table").Multi("csv", "CSV", "CSV", true).CsvOptions().Out("DataTable", "Tabelle", "Table").Do(c => c.Out("DataTable", Csv.Parse(c.Text("csv"), Csv.Sep(c), c.Bool("header"))));
-        g.Add("toText", "Tabelle in CSV-Text umwandeln", "Convert table to CSV text").Text("table", "Tabelle", "Table", true).CsvOptions().Out("CsvText", "Text", "Text").Do(c => c.Out("CsvText", Csv.Write(c.Table("table"), Csv.Sep(c), c.Bool("header"))));
+        g.Add("toText", "Tabelle in CSV-Text umwandeln", "Convert table to CSV text").Text("table", "Tabelle", "Table", true).CsvOptions().Out("CsvText", "Text", "Text").Do(c => c.Out("CsvText", Csv.Write(Rows(c, "table"), Csv.Sep(c), c.Bool("header"))));
     }
+
+    /// <summary>A table, or rows that were collected in a list.</summary>
+    static Table Rows(Ctx c, string p) => c.Value(p) is var v && (v is TableRow || v is List<object?> l && l.All(x => x is TableRow)) ? Val.RowsOrTable(v) : Val.ToTable(v);
 
     static int RowAt(Ctx c, Table t)
     {
@@ -204,7 +207,7 @@ static class VariableActions
 
     static void Join(Ctx c)
     {
-        Table a = c.Table("first"), b = c.Table("second");
+        Table a = Rows(c, "first"), b = Rows(c, "second");
         int ka = a.ColumnIndex(c.Value("firstKey")), kb = b.ColumnIndex(c.Value("secondKey"));
         var mode = c.Text("mode");
         var res = new Table(a.Columns);

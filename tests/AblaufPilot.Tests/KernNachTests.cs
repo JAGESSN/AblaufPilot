@@ -147,4 +147,12 @@ public sealed class KernNachTests : IDisposable
     [Theory] [InlineData("Tel +49 (0) 30 1234-567 / 030 12345 oder 0171/2345678", "+49 (0) 30 1234-567|030 12345|0171/2345678")] [InlineData("030 / 1234567, 030/1234567", "030 / 1234567|030/1234567")] [InlineData("IBAN DE89 3704 0044 0532 0130 00 Tel 0301 2345678", "0301 2345678")] [InlineData("030 12345/+49 171 2345678", "030 12345|+49 171 2345678")]
     public async Task Phone_numbers_are_found_one_by_one(string text, string want) { await _l.Ok(S("text.entities", "kind=phone", "text=" + text)); Assert.Equal(want, string.Join("|", Val.ToList(_l.Vars["Entities"]).Select(Val.ToText))); }
     [Theory] [InlineData("2026-12-31", "2026|12|31")] [InlineData("-5 bis -3,5, Saldo:-7 (-8)", "-5|-3,5|-7|-8")] public async Task A_hyphen_after_a_digit_is_no_minus(string text, string want) { await _l.Ok(S("text.entities", "kind=number", "text=" + text)); Assert.Equal(want, string.Join("|", Val.ToList(_l.Vars["Entities"]).Select(Val.ToText))); }
+    // ---- tables
+    [Fact] public async Task Collected_rows_are_a_table()
+    {
+        await _l.Ok(S("var.set", "name=T", "value=%{^['a','b'],[1,2],[3,4]}%"), S("list.create").To("List", "L"), S("table.toText", "table=%L%").To("CsvText", "Leer"), S("loop.foreach", "list=%T%").With(S("list.add", "list=L", "item=%CurrentItem%")),
+            S("table.toText", "table=%L%"), S("table.toText", "table=%T[0]%").To("CsvText", "Eine"), S("table.merge", "first=%L%", "second=%T%"), S("table.join", "first=%T%", "second=%L%", "firstKey=a", "secondKey=a"));
+        Assert.Equal("a;b|1;2|3;4|", _l["CsvText"].ReplaceLineEndings("|")); Assert.Equal("a;b|1;2|", _l["Eine"].ReplaceLineEndings("|")); Assert.Equal(4, ((Table)_l.Vars["MergedTable"]!).Rows.Count); Assert.Equal(2, ((Table)_l.Vars["JoinedTable"]!).Rows.Count); Assert.Equal("", _l["Leer"].Trim());
+        Assert.Contains("Tabelle erwartet", await _l.Fails(S("table.toText", "table=%['x', 'y']%")));
+    }
 }
