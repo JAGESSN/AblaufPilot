@@ -200,6 +200,15 @@ static class TextActions
         return res;
     }
 
+    /// <summary>The whole file, because AES-GCM only works in one piece. That ends at 2 GB.</summary>
+    static async Task<byte[]> Bytes(Ctx c, string f, int more = 0)
+    {
+        using var s = File.OpenRead(f);
+        if (s.Length > Array.MaxLength - more) throw new FlowException(L.T($"Die Datei ist zu groß, hier sind höchstens 2 GB möglich: {f}", $"The file is too large, the limit here is 2 GB: {f}"));
+        var b = new byte[s.Length]; var n = await s.ReadAtLeastAsync(b, b.Length, false, c.Ct);
+        return n == b.Length ? b : b[..n];
+    }
+
     static void Crypto(Group g)
     {
         string[] algos = ["SHA256", "SHA384", "SHA512", "SHA1|SHA1 (unsicher)|SHA1 (insecure)", "MD5|MD5 (unsicher)|MD5 (insecure)"];
@@ -208,6 +217,11 @@ static class TextActions
             var n = new HashAlgorithmName(c.Text("algorithm"));
             return Convert.ToHexStringLower(key ? CryptographicOperations.HmacData(n, Encoding.UTF8.GetBytes(c.Text("key")), data) : CryptographicOperations.HashData(n, data));
         }
+        static async Task<string> HashFile(Ctx c, bool key)
+        {
+            var n = new HashAlgorithmName(c.Text("algorithm")); using var s = File.OpenRead(c.Path("file"));
+            return Convert.ToHexStringLower(key ? await CryptographicOperations.HmacDataAsync(n, Encoding.UTF8.GetBytes(c.Text("key")), s, c.Ct) : await CryptographicOperations.HashDataAsync(n, s, c.Ct));
+        }
         g.Add("encrypt", "Text verschlüsseln (AES)", "Encrypt text (AES)").Multi("text", "Text", "Text", true).Text("password", "Kennwort", "Password", true).Out("EncryptedText", "Verschlüsselt (Base64)", "Encrypted (Base64)").Do(c => c.Out("EncryptedText", Convert.ToBase64String(Encrypt(Encoding.UTF8.GetBytes(c.Text("text")), c.Text("password")))));
         g.Add("decrypt", "Text entschlüsseln (AES)", "Decrypt text (AES)").Multi("text", "Verschlüsselter Text (Base64)", "Encrypted text (Base64)", true).Text("password", "Kennwort", "Password", true).Out("DecryptedText", "Text", "Text").Do(c =>
         {
@@ -215,12 +229,12 @@ static class TextActions
             try { b = Convert.FromBase64String(c.Text("text").Trim()); } catch (FormatException e) { throw new FlowException(L.T("Der Text ist kein gültiges Base64.", "The text is not valid Base64."), e); }
             c.Out("DecryptedText", Encoding.UTF8.GetString(Decrypt(b, c.Text("password"))));
         });
-        g.Add("encryptFile", "Datei verschlüsseln (AES)", "Encrypt file (AES)").P("file", "file", "Datei", "File", true).P("target", "save", "Zieldatei", "Target file", true).Text("password", "Kennwort", "Password", true).Do(async c => await File.WriteAllBytesAsync(c.Target("target"), Encrypt(await File.ReadAllBytesAsync(c.Path("file"), c.Ct), c.Text("password")), c.Ct));
-        g.Add("decryptFile", "Datei entschlüsseln (AES)", "Decrypt file (AES)").P("file", "file", "Datei", "File", true).P("target", "save", "Zieldatei", "Target file", true).Text("password", "Kennwort", "Password", true).Do(async c => await File.WriteAllBytesAsync(c.Target("target"), Decrypt(await File.ReadAllBytesAsync(c.Path("file"), c.Ct), c.Text("password")), c.Ct));
+        g.Add("encryptFile", "Datei verschlüsseln (AES)", "Encrypt file (AES)").P("file", "file", "Datei", "File", true).P("target", "save", "Zieldatei", "Target file", true).Text("password", "Kennwort", "Password", true).Do(async c => await File.WriteAllBytesAsync(c.Target("target"), Encrypt(await Bytes(c, c.Path("file"), 47), c.Text("password")), c.Ct));
+        g.Add("decryptFile", "Datei entschlüsseln (AES)", "Decrypt file (AES)").P("file", "file", "Datei", "File", true).P("target", "save", "Zieldatei", "Target file", true).Text("password", "Kennwort", "Password", true).Do(async c => await File.WriteAllBytesAsync(c.Target("target"), Decrypt(await Bytes(c, c.Path("file")), c.Text("password")), c.Ct));
         g.Add("hash", "Prüfsumme von Text", "Hash text").Multi("text", "Text", "Text").Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Prüfsumme", "Hash").Do(c => c.Out("HashedText", Hash(c, Encoding.UTF8.GetBytes(c.Text("text")), false)));
-        g.Add("hashFile", "Prüfsumme einer Datei", "Hash from file").P("file", "file", "Datei", "File", true).Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Prüfsumme", "Hash").Do(async c => c.Out("HashedText", Hash(c, await File.ReadAllBytesAsync(c.Path("file"), c.Ct), false)));
+        g.Add("hashFile", "Prüfsumme einer Datei", "Hash from file").P("file", "file", "Datei", "File", true).Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Prüfsumme", "Hash").Do(async c => c.Out("HashedText", await HashFile(c, false)));
         g.Add("hmac", "Text mit Schlüssel signieren (HMAC)", "Hash text with key").Multi("text", "Text", "Text").Text("key", "Schlüssel", "Key", true).Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Signatur", "Hash").Do(c => c.Out("HashedText", Hash(c, Encoding.UTF8.GetBytes(c.Text("text")), true)));
-        g.Add("hmacFile", "Datei mit Schlüssel signieren (HMAC)", "Hash from file with key").P("file", "file", "Datei", "File", true).Text("key", "Schlüssel", "Key", true).Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Signatur", "Hash").Do(async c => c.Out("HashedText", Hash(c, await File.ReadAllBytesAsync(c.Path("file"), c.Ct), true)));
+        g.Add("hmacFile", "Datei mit Schlüssel signieren (HMAC)", "Hash from file with key").P("file", "file", "Datei", "File", true).Text("key", "Schlüssel", "Key", true).Enum("algorithm", "Verfahren", "Algorithm", algos).Out("HashedText", "Signatur", "Hash").Do(async c => c.Out("HashedText", await HashFile(c, true)));
     }
 
     sealed class XmlDoc(XDocument d) : IProps

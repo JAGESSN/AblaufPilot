@@ -32,6 +32,7 @@ AblaufPilot arbeitet lokal. SharePoint, Azure, AWS und andere Cloud-Dienste komm
 - Der Browser ist immer Edge oder Chrome mit eigenem Profil.
 - Texterkennung braucht das passende Sprachpaket in Windows.
 - Einige Excel-Formeln lassen sich [nicht neu berechnen](06-excel-pdf.md#formeln).
+- Dateien verschlüsseln und entschlüsseln geht bis 2 GB je Datei.
 
 ## Vorhanden, aber von uns nicht praktisch erprobt
 

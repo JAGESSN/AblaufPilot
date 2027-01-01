@@ -32,6 +32,7 @@ AblaufPilot works locally. SharePoint, Azure, AWS and other cloud services will 
 - The browser is always Edge or Chrome with its own profile.
 - Text recognition needs the matching language pack in Windows.
 - Some Excel formulas [cannot be recalculated](06-excel-pdf.md#formulas).
+- Files can be encrypted and decrypted up to 2 GB each.
 
 ## Included, but not tried out by us
 
