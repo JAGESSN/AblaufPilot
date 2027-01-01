@@ -59,4 +59,28 @@ public sealed class DokumentFixTests : IDisposable
         await _l.Ok(S("crypto.decryptFile", "file=alt.bin", "target=neu.txt", "password=pw")); Assert.Equal("Grüße", File.ReadAllText(_l.At("neu.txt")));
         File.WriteAllBytes(_l.At("leer"), []); await _l.Ok(S("crypto.encryptFile", "file=leer", "target=l.bin", "password=pw"), S("crypto.decryptFile", "file=l.bin", "target=l.txt", "password=pw")); Assert.Empty(File.ReadAllBytes(_l.At("l.txt")));
     }
+
+    const string Soap = "<s:E xmlns:s='urn:s'><s:B><n:c xmlns:n='urn:n' n:k='1' xml:lang='de'>n</n:c></s:B></s:E>";
+    [Fact] public async Task Xml_prefixes_of_the_document_work_in_xpath_and_attribute_names()
+    {
+        await _l.Ok(S("xml.getValue", "xml=" + Soap, "xpath=/s:E/s:B/n:c"), S("xml.xpath", "xml=" + Soap, "xpath=//n:c/@n:k"), S("xml.getAttribute", "xml=" + Soap, "xpath=//n:c", "name=n:k"), S("xml.getAttribute", "xml=" + Soap, "xpath=//n:c", "name=xml:lang").To("XmlAttributeValue", "Sprache"),
+            S("xml.setAttribute", "xml=" + Soap, "xpath=//n:c", "name=n:k", "value=2"), S("xml.setAttribute", "xml=%XmlDocument%", "xpath=//n:c", "name=s:neu", "value=3"), S("xml.removeAttribute", "xml=%XmlDocument%", "xpath=//n:c", "name=xml:lang"));
+        Assert.Equal(("n", "1", "1", "de"), (_l["XmlElementValue"], _l["XPathResults"], _l["XmlAttributeValue"], _l["Sprache"]));
+        Assert.Contains("n:k=\"2\" s:neu=\"3\"", _l["XmlDocument"]); Assert.DoesNotContain("lang", _l["XmlDocument"]);
+        Assert.Contains("x", await _l.Fails(S("xml.getValue", "xml=" + Soap, "xpath=//x:c"))); Assert.Contains("Präfix „x“", await _l.Fails(S("xml.setAttribute", "xml=" + Soap, "xpath=//n:c", "name=x:y", "value=1")));
+    }
+    [Fact] public async Task Inserted_xml_takes_over_the_namespaces_of_its_place()
+    {
+        await _l.Ok(S("xml.insert", "xml=<a xmlns='urn:x' xmlns:n='urn:n'/>", "xpath=/*", "element=<b><n:c/></b>")); var d = XDocument.Parse(_l["XmlDocument"]);
+        Assert.Equal((XNamespace)"urn:x" + "b", d.Root!.Elements().Single().Name); Assert.DoesNotContain("xmlns=\"\"", _l["XmlDocument"]); Assert.NotNull(d.Descendants((XNamespace)"urn:n" + "c").Single());
+        await _l.Ok(S("xml.insert", "xml=<a/>", "xpath=/a", "element=<b x='1'>t</b>")); Assert.Equal("<a><b x=\"1\">t</b></a>", XDocument.Parse(_l["XmlDocument"]).ToString(SaveOptions.DisableFormatting));
+        Assert.Contains("local-name()", await _l.Fails(S("xml.getValue", "xml=<a xmlns='urn:x'><b/></a>", "xpath=//b")));
+    }
+    [Fact] public async Task Inserted_xml_cannot_read_files_or_grow_without_limit()
+    {
+        File.WriteAllText(_l.At("geheim.txt"), "geheim4711"); var uri = new Uri(_l.At("geheim.txt")).AbsoluteUri;
+        await _l.Try(S("xml.insert", "xml=<a/>", "xpath=/a", $"element=<!DOCTYPE b [<!ENTITY e SYSTEM '{uri}'>]><b>&e;</b>")); Assert.DoesNotContain("4711", _l.Vars.TryGetValue("XmlDocument", out var v) ? Val.ToText(v) : "");
+        var bomb = "<!DOCTYPE b [<!ENTITY a '" + new string('x', 1000) + "'>" + string.Concat(Enumerable.Range(0, 5).Select(i => $"<!ENTITY {(char)('b' + i)} '{string.Concat(Enumerable.Repeat($"&{(char)('a' + i)};", 10))}'>")) + "]><b>&f;</b>";
+        Assert.Contains("Ungültiges XML", await _l.Fails(S("xml.insert", "xml=<a/>", "xpath=/a", "element=" + bomb)));
+    }
 }

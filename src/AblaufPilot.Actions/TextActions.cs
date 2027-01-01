@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using System.Xml.XPath;
 
@@ -251,8 +252,34 @@ static class TextActions
         static XDocument Doc(Ctx c) => c.Value("xml") is XmlDoc x ? x.Doc : Parse(c.Text("xml"));
         static List<XElement> Find(Ctx c, XDocument d)
         {
-            var l = d.XPathSelectElements(c.Text("xpath")).ToList();
-            return l.Count > 0 ? l : throw new FlowException(L.T($"Kein Element passt auf „{c.Text("xpath")}“.", $"No element matches \"{c.Text("xpath")}\"."));
+            var x = c.Text("xpath"); var l = d.XPathSelectElements(x, Prefixes(x, d)).ToList();
+            if (l.Count > 0) return l;
+            var hint = d.Root?.GetDefaultNamespace() is { NamespaceName.Length: > 0 } && !x.Contains("local-name");
+            throw new FlowException(L.T($"Kein Element passt auf „{x}“.", $"No element matches \"{x}\".") + (hint ? L.T(" Das Dokument hat einen Namensraum ohne Präfix. Schreibe Elemente dann so: //*[local-name()='name']", " The document has a namespace without a prefix. Write elements like this: //*[local-name()='name']") : ""));
+        }
+        static XmlNamespaceManager? Prefixes(string path, XDocument d)
+        {
+            if (!path.Contains(':')) return null;
+            var m = new XmlNamespaceManager(new NameTable());
+            foreach (var a in d.Descendants().Attributes()) if (a.Name.Namespace == XNamespace.Xmlns && !m.HasNamespace(a.Name.LocalName)) m.AddNamespace(a.Name.LocalName, a.Value);
+            return m;
+        }
+        static XName Name(XElement e, string s)
+        {
+            var i = s.IndexOf(':');
+            if (i <= 0 || s[0] == '{') return s;
+            var ns = e.GetNamespaceOfPrefix(s[..i])?.NamespaceName ?? Prefixes(s, e.Document!)!.LookupNamespace(s[..i]);
+            return ns is null ? throw new FlowException(L.T($"Das Präfix „{s[..i]}“ ist im Dokument nicht deklariert.", $"The prefix \"{s[..i]}\" is not declared in the document.")) : XNamespace.Get(ns) + s[(i + 1)..];
+        }
+        // Reads the element as if it stood at its place, with the prefixes and the default namespace there.
+        static XElement Element(string s, XElement at)
+        {
+            var m = new XmlNamespaceManager(new NameTable());
+            foreach (var a in at.AncestorsAndSelf().Reverse().Attributes()) if (a.IsNamespaceDeclaration) m.AddNamespace(a.Name.Namespace == XNamespace.Xmlns ? a.Name.LocalName : "", a.Value);
+            // The same limits as XDocument.Parse: no external files, entities only up to a size.
+            var set = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 10_000_000, IgnoreWhitespace = true };
+            try { using var r = XmlReader.Create(new StringReader(s), set, new XmlParserContext(null, m, null, XmlSpace.None)); return XDocument.Load(r).Root!; }
+            catch (XmlException e) { throw new FlowException(L.T("Ungültiges XML: ", "Invalid XML: ") + e.Message, e); }
         }
         ActionDef X(string id, string de, string en) => g.Add(id, de, en).Text("xml", "XML-Dokument", "XML document", true).Text("xpath", "XPath", "XPath", true);
         void Change(string id, string de, string en, Func<ActionDef, ActionDef> more, Action<Ctx, List<XElement>> act) =>
@@ -268,16 +295,16 @@ static class TextActions
         g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
         {
-            var v = Doc(c).XPathEvaluate(c.Text("xpath"));
+            var v = Doc(c).XPathEvaluate(c.Text("xpath"), Prefixes(c.Text("xpath"), Doc(c)));
             c.Out("XPathResults", v is IEnumerable<object> e ? e.Select(x => (object?)(x switch { XAttribute a => a.Value, XElement { HasElements: true } el => el.ToString(), XElement el => el.Value, XText t => t.Value, _ => x.ToString() })).ToList() : v);
         });
         X("getValue", "Elementwert lesen", "Get XML element value").Out("XmlElementValue", "Wert", "Value").Do(c => c.Out("XmlElementValue", Find(c, Doc(c))[0].Value));
         X("getAttribute", "Attribut lesen", "Get XML element attribute").Text("name", "Attribut", "Attribute", true).Out("XmlAttributeValue", "Wert", "Value").Do(c =>
-            c.Out("XmlAttributeValue", Find(c, Doc(c))[0].Attribute(c.Text("name"))?.Value ?? throw new FlowException(L.T($"Attribut „{c.Text("name")}“ gibt es nicht.", $"Attribute \"{c.Text("name")}\" does not exist."))));
+            c.Out("XmlAttributeValue", Find(c, Doc(c))[0] is var e && e.Attribute(Name(e, c.Text("name"))) is { } a ? a.Value : throw new FlowException(L.T($"Attribut „{c.Text("name")}“ gibt es nicht.", $"Attribute \"{c.Text("name")}\" does not exist."))));
         Change("setValue", "Elementwert setzen", "Set XML element value", a => a.Text("value", "Wert", "Value"), (c, l) => l.ForEach(e => e.Value = c.Text("value")));
-        Change("setAttribute", "Attribut setzen", "Set XML element attribute", a => a.Text("name", "Attribut", "Attribute", true).Text("value", "Wert", "Value"), (c, l) => l.ForEach(e => e.SetAttributeValue(c.Text("name"), c.Text("value"))));
-        Change("removeAttribute", "Attribut entfernen", "Remove XML element attribute", a => a.Text("name", "Attribut", "Attribute", true), (c, l) => l.ForEach(e => e.SetAttributeValue(c.Text("name"), null)));
-        Change("insert", "Element einfügen", "Insert XML element", a => a.Multi("element", "Neues Element (XML)", "New element (XML)", true), (c, l) => l.ForEach(e => e.Add(Parse(c.Text("element")).Root)));
+        Change("setAttribute", "Attribut setzen", "Set XML element attribute", a => a.Text("name", "Attribut", "Attribute", true).Text("value", "Wert", "Value"), (c, l) => l.ForEach(e => e.SetAttributeValue(Name(e, c.Text("name")), c.Text("value"))));
+        Change("removeAttribute", "Attribut entfernen", "Remove XML element attribute", a => a.Text("name", "Attribut", "Attribute", true), (c, l) => l.ForEach(e => e.SetAttributeValue(Name(e, c.Text("name")), null)));
+        Change("insert", "Element einfügen", "Insert XML element", a => a.Multi("element", "Neues Element (XML)", "New element (XML)", true), (c, l) => l.ForEach(e => e.Add(Element(c.Text("element"), e))));
         Change("remove", "Element entfernen", "Remove XML element", a => a, (c, l) => l.ForEach(e => e.Remove()));
     }
 }
