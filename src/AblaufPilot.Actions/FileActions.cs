@@ -294,12 +294,21 @@ static class FileActions
         var part = Path.Combine(Path.GetDirectoryName(to)!, Guid.NewGuid().ToString("N") + ".tmp"); // a failure must not cost the file that is already there
         try
         {
-            using (var from = e.Open()) using (var file = File.Create(part)) await from.CopyToAsync(file, ct);
+            var crc = uint.MaxValue; var b = new byte[81920];
+            try
+            {
+                using var from = e.Open(); using var file = File.Create(part);
+                for (int n; (n = await from.ReadAsync(b, ct)) > 0; await file.WriteAsync(b.AsMemory(0, n), ct)) foreach (var x in b.AsSpan(0, n)) crc = Crc[(byte)(crc ^ x)] ^ crc >> 8;
+            }
+            catch (InvalidDataException x) { throw Broken(x); }
+            if (~crc != e.Crc32) throw Broken(null); // .NET itself does not compare it
             File.SetLastWriteTime(part, e.LastWriteTime.DateTime);
             File.Move(part, to, true);
         }
         finally { File.Delete(part); }
+        FlowException Broken(Exception? x) => new(L.T($"„{e.FullName}“ lässt sich nicht entpacken. Das Archiv ist beschädigt oder benutzt ein Verfahren, das AblaufPilot nicht kennt.", $"\"{e.FullName}\" cannot be extracted. The archive is damaged or uses a method AblaufPilot does not know."), x);
     }
+    static readonly uint[] Crc = [.. Enumerable.Range(0, 256).Select(n => { var c = (uint)n; for (var i = 0; i < 8; i++) c = (c & 1) == 0 ? c >> 1 : c >> 1 ^ 0xEDB88320; return c; })];
 
     static bool EndsLine(string f)
     {

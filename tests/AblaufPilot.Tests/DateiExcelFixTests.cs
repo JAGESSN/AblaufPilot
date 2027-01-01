@@ -79,4 +79,10 @@ public sealed class DateiExcelFixTests : IDisposable
         New("geheim.txt", "geheim geheim geheim"); await _l.Ok(S("zip.create", "files=geheim.txt", "archive=a.zip", "level=" + level)); Encrypt(_l.At("a.zip"));
         Assert.Contains("Kennwort geschützt", await _l.Fails(S("zip.extract", "archive=a.zip", "target=x"))); Assert.False(File.Exists(_l.At("x/geheim.txt")));
     }
+
+    [Fact] public async Task A_damaged_file_in_an_archive_is_reported()
+    {
+        New("a.txt", "AAAA"); await _l.Ok(S("zip.create", "files=a.txt", "archive=a.zip", "level=NoCompression")); var b = File.ReadAllBytes(_l.At("a.zip")); b[b.AsSpan().IndexOf("AAAA"u8)] = (byte)'Z'; File.WriteAllBytes(_l.At("a.zip"), b);
+        New("x/a.txt", "alt"); var e = await _l.Fails(S("zip.extract", "archive=a.zip", "target=x", "overwrite=true")); Assert.Contains("beschädigt", e); Assert.Contains("a.txt", e); Assert.Equal("alt", Txt("x/a.txt")); Assert.Equal("a.txt", Names("x"));
+    }
 }
