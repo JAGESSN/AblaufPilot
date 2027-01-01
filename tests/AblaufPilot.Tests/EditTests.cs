@@ -13,6 +13,18 @@ public class EditTests
     static string Ids(IEnumerable<Step> l) => string.Join(" ", l.Select(s => (s.Id.Length > 1 ? "+" + s.Action : s.Id) + (s.Children is { Count: > 0 } c ? "(" + Ids(c) + ")" : "")));
     static string Now(AiAnswer a) => a.Edited is null ? "same" : Ids(a.Edited.Main.Steps);
 
+    /// <summary>Large models count the level of new steps from the start of the flow.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void The_level_of_new_steps_counts_from_where_they_go(int up)
+    {
+        var (a, wrong) = Do(Copying(), "Kopiere die Dateien zusätzlich nach F:\\Zwei, wenn es sie gibt", $$"""{"do":"insert","place":"after","step":3,"steps":[{"action":"file.if","depth":{{up}},"params":[{"name":"file","value":"%CurrentItem%"},{"name":"state","value":"exists"}]},{"action":"file.copy","depth":{{up + 1}},"params":[{"name":"source","value":"%CurrentItem%"},{"name":"target","value":"F:\\Zwei"}]}]}""");
+        Assert.Empty(wrong);
+        Assert.Equal("a b(c +file.if(+file.copy)) d", Now(a));
+    }
+
     [Fact]
     public void Single_changes_leave_every_other_step_alone()
     {

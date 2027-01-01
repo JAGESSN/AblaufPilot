@@ -482,6 +482,8 @@ public static partial class AiFlow
         List<Step> Make(List<NestStep>? l)
         {
             var flat = Flat(l).ToList();
+            // Large models count the level from the start of the flow instead of from the place where the steps go.
+            if (flat.Count > 0 && flat.Min(x => x.Depth) is > 0 and var up) foreach (var x in flat) x.Depth -= up;
             foreach (var x in flat) Mend(x);
             foreach (var x in flat) foreach (var k in x.Params?.Keys.ToList() ?? [])
                 if (x.Params![k].Contains(Mask))

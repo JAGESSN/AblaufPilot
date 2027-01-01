@@ -60,6 +60,8 @@ foreach (var (task, i) in Tasks.All.Select((t, i) => (t, i + 1)).Where(x => filt
     var flat = a is null ? [] : FlatFlow.Flatten(a.Steps);
     var missing = task.Needs.Where(alt => !alt.Split('|').Any(id => flat.Any(s => id.EndsWith('*') ? s.Action.StartsWith(id[..^1]) : s.Action == id))).ToList();
     var text = string.Join("\n", flat.SelectMany(s => s.Params?.Values ?? Enumerable.Empty<string>()));
+    // A path that stands once at the top, in a variable of the flow, counts as well.
+    text += string.Concat((a?.Variables ?? []).Select(v => "\n" + v.Default));
     // A renamed result counts under its first name too.
     foreach (var (from, to) in flat.SelectMany(s => s.Outputs ?? [])) if (text.Contains(to.Trim('%', ' '), StringComparison.OrdinalIgnoreCase)) text += "\n" + from;
     missing.AddRange(task.Values.Where(v => !v.Split('|').Any(x => text.Contains(x, StringComparison.OrdinalIgnoreCase))));
