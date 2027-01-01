@@ -772,6 +772,7 @@ static class ExcelActions
             if (merged.Any(m => m.RowSpan > 1) || merged.GroupBy(m => (m.FirstAddress.ColumnNumber, m.LastAddress.ColumnNumber)).Any(k => k.Count() != x.RowCount())) throw new FlowException(L.T($"Im Bereich sind Zellen verbunden, zum Beispiel {merged[0]}. So lässt er sich nicht sortieren. Bitte die Verbindung vorher in Excel aufheben.", $"Cells in the range are merged, for example {merged[0]}. It cannot be sorted like this. Please unmerge them in Excel first."));
             X(c).Need(x.Column(Within(c, x)).Cells());
             X(c).Changed(x);
+            if (x.CellsUsed(XLCellsUsedOptions.All, k => k.HasHyperlink).Any()) c.Log(L.T("Links bleiben beim Sortieren in ihrer alten Zelle und passen danach vielleicht nicht mehr zur Zeile.", "Links stay in their old cell when sorting and may no longer match their row."), "warn");
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);
             X(c).Sorted(x);
         });
