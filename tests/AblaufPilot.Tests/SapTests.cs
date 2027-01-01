@@ -263,4 +263,13 @@ public class SapTests
         await lab.Ok(S("sap.attach"), S("sap.get", list), S("sap.select", list, "value=ta"), S("sap.get", list).To("SapValue", "Danach"));
         Assert.Equal(("Retoure", "Terminauftrag"), (lab["SapValue"], lab["Danach"]));
     }
+
+    [Fact]
+    public async Task A_failed_sign_in_leaves_no_window_behind()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        foreach (var s in new[] { Login(more: "client=999"), S("sap.login", "system=Fake [TEST]"), Login("Doppelt [TEST]"), Login("Gesperrt [TEST]") }) { await lab.Fails(s); Assert.Empty(Sap.Connections(Sap.Engine()!)); }
+        await lab.Ok(Login()); await lab.Fails(Login(more: "client=999"));
+        Assert.Single(Sap.Connections(Sap.Engine()!));
+    }
 }

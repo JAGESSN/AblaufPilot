@@ -95,7 +95,7 @@ public class Connection : Node
     /// <summary>A further session comes by itself after a moment, or never when there are too many.</summary>
     internal void Later(Action<Session> then) { if (Kids.Count < 3) { var t = new System.Windows.Forms.Timer { Interval = 300 }; t.Tick += (_, _) => { t.Dispose(); then(New()); }; t.Start(); } }
     public void CloseSession(string id) { if (Kids.Find(k => k.FullId == id) is Session s) End(s); else throw Gui.Err(619, "The control could not be found by id."); }
-    public void CloseConnection() { foreach (var s in Kids.OfType<Session>().ToList()) End(s); }
+    public void CloseConnection() { foreach (var s in Kids.OfType<Session>().ToList()) End(s); App.Kids.Remove(this); }
     internal void End(Session s) { Kids.Remove(s); s.View?.Close(); if (Kids.Count == 0) App.Kids.Remove(this); }
 }
 

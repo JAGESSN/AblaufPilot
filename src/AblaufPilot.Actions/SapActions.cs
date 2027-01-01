@@ -192,6 +192,18 @@ static class SapActions
             throw new FlowException(L.T($"SAP hat „{system}“ nicht geöffnet: {why}", $"SAP did not open \"{system}\": {why}"), e);
         }
         if (con is null) throw new FlowException(L.T($"SAP hat „{system}“ nicht geöffnet.", $"SAP did not open \"{system}\"."));
+        try { return SignIn(c, con, user, pass); }
+        catch
+        {
+            // The window of a failed sign-in would stay open, and "connect to running SAP" could end up there.
+            var ct = Ole.Ct; Ole.Ct = default; // also after Stop or when the time is up
+            try { Ole.Call(con, "CloseConnection"); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or System.Runtime.InteropServices.InvalidComObjectException or MissingMemberException) { /* already closed */ }
+            Ole.Ct = ct;
+            throw;
+        }
+    }
+    static SapRef SignIn(Ctx c, object con, string user, SecretText? pass)
+    {
         if (Ole.Try(() => Ole.Flag(con, "DisabledByServer"))) throw new FlowException(Actions.Sap.Explain(new System.Runtime.InteropServices.COMException("", 624))!);
         var s = new SapRef(Ole.Items(Ole.Get(con, "Children")).First(), con);
         s.Ready();
@@ -205,7 +217,7 @@ static class SapActions
         s.Act(true, () => Ole.Call(s.Find("wnd[0]")!, "SendVKey", 0));
         if (s.Find("wnd[1]/usr/radMULTI_LOGON_OPT2") is { } also)
         {
-            if (c.Text("again") != "keep") { Ole.Call(s.Connection, "CloseConnection"); throw new FlowException(L.T("Der Benutzer ist in SAP schon angemeldet.", "The user is already signed in to SAP.")); }
+            if (c.Text("again") != "keep") throw new FlowException(L.T("Der Benutzer ist in SAP schon angemeldet.", "The user is already signed in to SAP."));
             s.Act(true, () => { Ole.Call(also, "Select"); Ole.Call(s.Window, "SendVKey", 0); });
         }
         if (s.Find("wnd[0]/usr/pwdRSYST-BCODE") is not null || s.Find("wnd[1]/usr/pwdRSYST-NCODE") is not null)
