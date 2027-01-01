@@ -192,5 +192,12 @@ public sealed class FensterFixTests : IDisposable
     {
         foreach (var s in new[] { S("window.get", "window=%T%", "focus=false"), S("window.if", "window=%T%") }) Assert.Contains("Leerzeichen", await _l.Fails(S("var.set", "name=T", "value=%' '%"), s));
     }
+    [Fact] public async Task A_date_of_the_Explorer_is_a_date()
+    {
+        // It writes marks for the reading direction between the parts.
+        string lrm = ((char)0x200E).ToString(), t = $"{lrm}24.{lrm}12.{lrm}2026 {(char)0x200F}{lrm}10:05"; var want = new DateTime(2026, 12, 24, 10, 5, 0);
+        Assert.Equal(want, Val.ToDate(t));
+        foreach (var f in new[] { "", "dd.MM.yyyy HH:mm" }) { await _l.Ok(S("text.toDate", "text=" + t, "format=" + f)); Assert.Equal(want, _l.Vars["TextAsDateTime"]); }
+    }
     // ----
 }

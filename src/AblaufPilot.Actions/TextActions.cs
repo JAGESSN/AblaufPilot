@@ -104,7 +104,7 @@ static class TextActions
             .Do(c => c.Out("FormattedNumber", Val.Show(c.Num("number"), (c.Bool("group") && c.Text("culture") != "inv" ? "N" : "F") + Math.Clamp(c.Int("decimals"), 0, 20), Culture(c))));
         T("toDate", "Text in Datum umwandeln", "Convert text to datetime").Text("format", "Format (leer = automatisch)", "Format (empty = automatic)").Out("TextAsDateTime", "Datum", "Datetime").Do(c =>
         {
-            var f = c.Text("format"); var t = c.Text("text").Trim(); var shown = Val.Short(c.Value("text"));
+            var f = c.Text("format"); var t = Val.Plain(c.Text("text")).Trim(); var shown = Val.Short(c.Value("text"));
             if (f.Length == 0)
             {
                 try { c.Out("TextAsDateTime", Val.ToDate(t)); return; }

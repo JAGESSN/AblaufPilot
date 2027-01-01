@@ -228,13 +228,15 @@ public static partial class Val
         throw new FlowException(L.T($"„{Short(v)}“ ist weder Ja noch Nein.", $"\"{Short(v)}\" is neither true nor false."));
     }
 
+    /// <summary>Without the marks for the reading direction that Windows puts between the parts of a date.</summary>
+    public static string Plain(string s) => s.Replace(((char)0x200E).ToString(), "").Replace(((char)0x200F).ToString(), "");
     public static DateTime ToDate(object? v)
     {
         if (v is DateTime t) return t;
         if (v is SecretText x)
             try { return ToDate(x.Value); }
             catch (FlowException) { throw new FlowException(L.T($"„{x}“ ist kein Datum.", $"\"{x}\" is not a date.")); }
-        var s = ToText(v).Trim();
+        var s = Plain(ToText(v)).Trim();
         if (DateTime.TryParse(s, Inv, DateTimeStyles.None, out var r) && !s.Contains('.')) return r;
         if (DateTime.TryParse(s, CultureInfo.GetCultureInfo("de-DE"), DateTimeStyles.None, out r)) return r;
         if (DateTime.TryParse(s, Inv, DateTimeStyles.None, out r)) return r;
