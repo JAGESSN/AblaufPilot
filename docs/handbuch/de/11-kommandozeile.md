@@ -24,6 +24,15 @@ AblaufPilot run "Rechnungen" --quiet
 | 2 | falscher Aufruf oder Flow nicht gefunden |
 | 3 | mit `Strg+C` abgebrochen |
 
+### In PowerShell
+
+PowerShell wartet nicht auf ein Programm mit Fenster, und `$LASTEXITCODE` stimmt dann nicht. Mit `| Out-Host` wartet es:
+
+```
+AblaufPilot run "Rechnungen" | Out-Host
+if ($LASTEXITCODE -ne 0) { "Fehlgeschlagen: $LASTEXITCODE" }
+```
+
 ## Weitere Aufrufe
 
 - `AblaufPilot --tray` startet ohne Fenster im Infobereich.

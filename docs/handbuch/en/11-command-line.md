@@ -24,6 +24,15 @@ AblaufPilot run "Invoices" --quiet
 | 2 | wrong call or flow not found |
 | 3 | cancelled with `Ctrl+C` |
 
+### In PowerShell
+
+PowerShell does not wait for a program with a window, and `$LASTEXITCODE` is then wrong. With `| Out-Host` it waits:
+
+```
+AblaufPilot run "Invoices" | Out-Host
+if ($LASTEXITCODE -ne 0) { "Failed: $LASTEXITCODE" }
+```
+
 ## Other calls
 
 - `AblaufPilot --tray` starts without a window, in the tray.
