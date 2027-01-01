@@ -34,6 +34,10 @@ static class FileActions
         "overwrite" => true, "skip" => false, _ => throw new FlowException(L.T($"Gibt es schon: {target}", $"Already exists: {target}")),
     };
 
+    static string Today(string format)
+    {
+        try { return DateTime.Now.ToString(format); } catch (FormatException e) { throw new FlowException(L.T($"„{format}“ ist kein gültiges Datumsformat. Beispiel: yyyy-MM-dd", $"\"{format}\" is not a valid date format. Example: yyyy-MM-dd"), e); }
+    }
     static void NeedDir(string d) { if (!Directory.Exists(d)) throw new FlowException(L.T($"Ordner nicht gefunden: {d}", $"Folder not found: {d}")); }
 
     static ActionDef AlsoProtected(this ActionDef a, string? when = null) => a.Bool("readonly", "Auch schreibgeschützte löschen", "Also delete write-protected files", when: when);
@@ -146,9 +150,9 @@ static class FileActions
                         // Only something that looks like an extension replaces the old one, not the year in "Bericht 30.12.2026".
                         "name" => System.Text.RegularExpressions.Regex.Match(t, @"\.(7z|[a-z][a-z0-9]{0,4}|[A-Z][A-Z0-9]{0,4})$") is { Success: true } x ? t[..x.Index] + (n > 1 ? "_" + n : "") + x.Value : t + (n > 1 ? "_" + n : "") + e,
                         "prefix" => t + b + e, "suffix" => b + t + e, "replace" => b.Replace(t, c.Text("with")) + e, "extension" => b + "." + t.TrimStart('.'),
-                        "date" => b + "_" + DateTime.Now.ToString(c.Text("format")) + e, _ => b + "_" + n + e,
+                        "date" => b + "_" + Today(c.Text("format")) + e, _ => b + "_" + n + e,
                     };
-                    FlowStore.CheckName(name);
+                    FlowStore.CheckName(name, 255);
                     var target = Path.Combine(Path.GetDirectoryName(f)!, name);
                     if (target == f || !target.Equals(f, StringComparison.OrdinalIgnoreCase) && !MayWrite(c, target)) continue;
                     File.Move(f, target, true);
@@ -242,7 +246,7 @@ static class FileActions
         Pair("move", "Ordner verschieben", "Move folder").Out("MovedFolder", "Ordner", "Folder").Do(c => Tree(c, true, "MovedFolder"));
         g.Add("rename", "Ordner umbenennen", "Rename folder").P("folder", "folder", "Ordner", "Folder", true).Text("name", "Neuer Name", "New name", true).Out("RenamedFolder", "Ordner", "Folder").Do(c =>
         {
-            var d = Path.TrimEndingDirectorySeparator(c.Path("folder")); NeedDir(d); FlowStore.CheckName(c.Text("name"));
+            var d = Path.TrimEndingDirectorySeparator(c.Path("folder")); NeedDir(d); FlowStore.CheckName(c.Text("name"), 255);
             var t = Path.Combine(Path.GetDirectoryName(d)!, c.Text("name"));
             if (Path.Exists(t) && !t.Equals(d, StringComparison.OrdinalIgnoreCase)) throw new FlowException(L.T($"Gibt es schon: {t}", $"Already exists: {t}"));
             Directory.Move(d, t); c.Out("RenamedFolder", new FileItem(t));

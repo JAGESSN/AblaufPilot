@@ -139,4 +139,11 @@ public sealed class DateiExcelFixTests : IDisposable
         File.WriteAllText(_l.At("a.txt"), "abc"); await _l.Ok(S("file.write", "file=a.txt", "text=Köln", "mode=append", "encoding=" + chosen), S("file.write", "file=b.txt", "text=Köln", "mode=append", "encoding=" + chosen));
         Assert.Equal("abcKöln\r\n", File.ReadAllText(_l.At("a.txt"), chosen == "ansi" ? Encoding.Latin1 : Encoding.UTF8)); Assert.Equal("Köln\r\n", File.ReadAllText(_l.At("b.txt"), chosen == "ansi" ? Encoding.Latin1 : chosen == "utf16" ? Encoding.Unicode : Encoding.UTF8));
     }
+
+    [Fact] public async Task Files_may_have_long_names()
+    {
+        New("a.txt", "a"); var n = new string('n', 150); await _l.Ok(S("file.rename", "files=a.txt", "text=" + n)); Assert.Equal(n + ".txt", Names());
+        Assert.Contains("zu lang", await _l.Fails(S("file.rename", "files=*.txt", "text=" + new string('n', 260))));
+    }
+    [Fact] public async Task A_broken_date_format_is_explained() { New("a.txt"); Assert.Contains("Datumsformat", await _l.Fails(S("file.rename", "files=a.txt", "mode=date", "format=x"))); }
 }
