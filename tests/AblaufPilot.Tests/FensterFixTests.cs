@@ -233,5 +233,15 @@ public sealed class FensterFixTests : IDisposable
             Assert.Equal(new DateTime(2026, 12, 31), o!["date"]);
         }
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task Enter_in_a_date_field_confirms()
+    {
+        var o = await Ask<Obj>((w, done) => DialogActions.Inputs(w, done, "Wann?", [new("date", "date", "", "2026-12-24")]), w =>
+        {
+            var box = Parts<System.Windows.Controls.Primitives.DatePickerTextBox>(w).Single();
+            box.Text = "99.99.9999"; Press(box, System.Windows.Input.Key.Enter, System.Windows.Input.Keyboard.KeyDownEvent); Assert.True(w.IsVisible);
+            box.Text = new DateTime(2026, 12, 31).ToShortDateString(); Press(box, System.Windows.Input.Key.Enter, System.Windows.Input.Keyboard.KeyDownEvent); Assert.False(w.IsVisible);
+        });
+        Assert.Equal(new DateTime(2026, 12, 31), o!["date"]);
+    }
     // ----
 }

@@ -123,6 +123,12 @@ static class DialogActions
             done(o);
         }
         p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, Ok, true)));
+        foreach (var d in ctl.Select(x => x.c.Ui).OfType<DatePicker>())
+        {
+            // The field keeps Enter for itself. In the open calendar it only picks the day.
+            var open = false; d.PreviewKeyDown += (_, _) => open = d.IsDropDownOpen;
+            d.AddHandler(UIElement.KeyDownEvent, new System.Windows.Input.KeyEventHandler((_, e) => { if (e.Key == System.Windows.Input.Key.Enter && e.Handled && !open) Ok(); }), true);
+        }
         if (ctl.Count > 0) w.ContentRendered += (_, _) => { ctl[0].c.Ui.Focus(); if (ctl[0].c.Ui is TextBox t) t.SelectAll(); };
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = p };
     }
