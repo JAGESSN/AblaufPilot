@@ -283,4 +283,14 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         Assert.Contains("Endgültig", Assert.Throws<FlowException>(() => FileActions.NeedBin(@"\\server\freigabe\a.txt")).Message); FileActions.NeedBin(Path.GetPathRoot(Environment.SystemDirectory)! + "a.txt");
     }
+
+    [Fact] public async Task Messages_of_windows_are_explained()
+    {
+        foreach (var s in new[] { S("file.toBase64", "file=weg.txt"), S("file.toBinary", "file=weg.txt"), S("zip.extract", "archive=weg.zip", "target=z") }) { var e = await _l.Fails(s); Assert.Contains("nicht gefunden", e); Assert.Contains("weg.", e); }
+        New("a.txt"); New("z/b.txt"); File.SetAttributes(_l.At("z/b.txt"), FileAttributes.ReadOnly); New("b.txt");
+        foreach (var s in new[] { S("file.copy", "source=b.txt", "target=z", "exists=overwrite"), S("file.move", "source=b.txt", "target=z", "exists=overwrite"), S("file.write", "file=z/b.txt", "text=x") }) { var e = await _l.Fails(s); Assert.Contains("schreibgeschützt", e); Assert.Contains("b.txt", e); }
+        using (File.Open(_l.At("a.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+            foreach (var s in new[] { S("file.read", "file=a.txt"), S("file.write", "file=a.txt", "text=x"), S("file.copy", "source=a.txt", "target=n"), S("file.move", "source=a.txt", "target=n"), S("file.delete", "files=a.txt", "mode=permanent"), S("file.rename", "files=a.txt", "text=c"), S("zip.create", "files=a.txt", "archive=n.zip") })
+            { var e = await _l.Fails(s); Assert.Contains("anderen Programm geöffnet", e); Assert.Contains("a.txt", e); }
+    }
 }

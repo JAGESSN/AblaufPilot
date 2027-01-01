@@ -38,6 +38,12 @@ static class FileActions
     {
         try { return DateTime.Now.ToString(format); } catch (FormatException e) { throw new FlowException(L.T($"„{format}“ ist kein gültiges Datumsformat. Beispiel: yyyy-MM-dd", $"\"{format}\" is not a valid date format. Example: yyyy-MM-dd"), e); }
     }
+    /// <summary>Windows does not say which file could not be moved.</summary>
+    static void MoveFile(string from, string to)
+    {
+        try { File.Move(from, to, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && Runner.FileError(e, $"{from} → {to}") is { } t) { throw new FlowException(t, e); }
+    }
     static void NeedDir(string d) { if (!Directory.Exists(d)) throw new FlowException(L.T($"Ordner nicht gefunden: {d}", $"Folder not found: {d}")); }
 
     static ActionDef AlsoProtected(this ActionDef a, string? when = null) => a.Bool("readonly", "Auch schreibgeschützte löschen", "Also delete write-protected files", when: when);
@@ -140,7 +146,7 @@ static class FileActions
             c.Out(outName, done);
         });
         Transfer("copy", "Datei(en) kopieren", "Copy file(s)", "CopiedFiles", (f, t) => File.Copy(f, t, true));
-        Transfer("move", "Datei(en) verschieben", "Move file(s)", "MovedFiles", (f, t) => File.Move(f, t, true));
+        Transfer("move", "Datei(en) verschieben", "Move file(s)", "MovedFiles", MoveFile);
         g.Add("delete", "Datei(en) löschen", "Delete file(s)").P("files", "file", "Datei(en), auch *.tmp", "File(s), also *.tmp", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>
         {
             var files = Files(c, "files");
@@ -172,7 +178,7 @@ static class FileActions
                 // When overwriting, a file of this very list must not fall victim to another one: it steps aside first.
                 var over = c.Text("exists") == "overwrite"; var moved = new Stack<(string Now, string Before)>(); var aside = new Dictionary<string, string>();
                 if (over && plan.GroupBy(p => p.To, StringComparer.OrdinalIgnoreCase).FirstOrDefault(x => x.Count() > 1) is { } twice) throw new FlowException(L.T($"Mehrere Dateien bekämen denselben Namen: {twice.Key}. Es wurde nichts umbenannt.", $"Several files would get the same name: {twice.Key}. Nothing was renamed."));
-                void Move(string from, string to) { File.Move(from, to, true); moved.Push((to, from)); }
+                void Move(string from, string to) { MoveFile(from, to); moved.Push((to, from)); }
                 try
                 {
                     if (over) foreach (var (f, _) in plan.Where(p => p.From != p.To && plan.Any(q => q.From != p.From && q.To.Equals(p.From, StringComparison.OrdinalIgnoreCase)))) Move(f, aside[f] = f + "." + Guid.NewGuid().ToString("N")[..8]);

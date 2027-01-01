@@ -135,6 +135,27 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         return res;
     }
 
+    /// <summary>The usual errors of Windows about files, in the user's language. Null for any other. path: for those that do not say which file they mean.</summary>
+    public static string? FileError(Exception e, string? path = null)
+    {
+        path ??= (e as System.IO.FileNotFoundException)?.FileName ?? (System.Text.RegularExpressions.Regex.Match(e.Message, "'(.+)'") is { Success: true } m ? m.Groups[1].Value : "");
+        var p = path.Length > 0 ? ": " + path : "";
+        return e switch
+        {
+            System.IO.FileNotFoundException => L.T("Datei nicht gefunden", "File not found") + p,
+            System.IO.DirectoryNotFoundException => L.T("Pfad nicht gefunden", "Path not found") + p,
+            UnauthorizedAccessException => L.T("Kein Zugriff. Ist das schreibgeschützt, oder fehlt dir das Recht dazu?", "No access. Is this write-protected, or do you lack the permission?") + (p.Length > 0 ? " " + path : ""),
+            System.IO.IOException => (uint)e.HResult switch
+            {
+                0x80070020 or 0x80070021 => L.T("Von einem anderen Programm geöffnet", "Opened by another program") + p,
+                0x80070027 or 0x80070070 => L.T("Der Datenträger ist voll", "The disk is full") + p,
+                0x80070050 or 0x800700B7 => L.T("Gibt es schon", "Already exists") + p,
+                _ => null,
+            },
+            _ => null,
+        };
+    }
+
     public static string Describe(Exception e) => e switch
     {
         FlowException => e.Message,
@@ -144,6 +165,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         System.Text.RegularExpressions.RegexMatchTimeoutException => L.T("Das Muster braucht für diesen Text zu lange.", "The pattern takes too long for this text."),
         TimeoutException => L.T("Zeitüberschreitung: ", "Timed out: ") + e.Message,
         _ when e.GetType().Name == "ElementNotAvailableException" => L.T("Das UI-Element ist nicht mehr vorhanden.", "The UI element no longer exists."),
+        _ when FileError(e) is { } t => t,
         // Windows sometimes reports an error without any text.
         _ => e.Message.Length > 0 ? e.Message : $"{e.GetType().Name} 0x{e.HResult:X8}",
     };
