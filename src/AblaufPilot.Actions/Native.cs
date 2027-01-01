@@ -303,7 +303,8 @@ public static class Native
     public static Bitmap Capture(Rectangle r)
     {
         if (r.Width <= 0 || r.Height <= 0) throw new FlowException(L.T("Der Bereich ist leer.", "The area is empty."));
-        var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb);
+        Bitmap b;
+        try { b = new(r.Width, r.Height, PixelFormat.Format32bppArgb); } catch (ArgumentException e) { throw new FlowException(L.T($"Der Bereich ist zu groß: {r.Width} x {r.Height}", $"The area is too large: {r.Width} x {r.Height}"), e); }
         try { using var g = Graphics.FromImage(b); g.CopyFromScreen(r.Location, Point.Empty, r.Size); return b; }
         catch (System.ComponentModel.Win32Exception e) { b.Dispose(); throw new FlowException(L.T("Der Bildschirm kann nicht aufgenommen werden. Ist er gesperrt?", "The screen cannot be captured. Is it locked?"), e); }
     }

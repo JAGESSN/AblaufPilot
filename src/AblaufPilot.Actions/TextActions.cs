@@ -279,10 +279,16 @@ static class TextActions
         }
         static List<XElement> Find(Ctx c, XDocument d)
         {
-            var x = c.Text("xpath"); var l = d.XPathSelectElements(x, Prefixes(x, d)).ToList();
+            var x = c.Text("xpath"); var l = Query(x, () => d.XPathSelectElements(x, Prefixes(x, d)).ToList());
             if (l.Count > 0) return l;
             var hint = d.Root?.GetDefaultNamespace() is { NamespaceName.Length: > 0 } && !x.Contains("local-name");
             throw new FlowException(L.T($"Kein Element passt auf „{x}“.", $"No element matches \"{x}\".") + (hint ? L.T(" Das Dokument hat einen Namensraum ohne Präfix. Schreibe Elemente dann so: //*[local-name()='name']", " The document has a namespace without a prefix. Write elements like this: //*[local-name()='name']") : ""));
+        }
+        static T Query<T>(string x, Func<T> run)
+        {
+            try { return run(); }
+            catch (XPathException e) { throw new FlowException(L.T($"Der XPath „{x}“ ist ungültig: ", $"The XPath \"{x}\" is invalid: ") + e.Message, e); }
+            catch (InvalidOperationException e) { throw new FlowException(L.T($"Der XPath „{x}“ muss Elemente liefern, kein Attribut und keinen Wert.", $"The XPath \"{x}\" must return elements, not an attribute or a value."), e); }
         }
         static XmlNamespaceManager? Prefixes(string path, XDocument d)
         {
@@ -293,10 +299,11 @@ static class TextActions
         }
         static XName Name(XElement e, string s)
         {
+            XName Get(string n) { try { return n; } catch (Exception x) when (x is XmlException or ArgumentException) { throw new FlowException(L.T($"„{s}“ ist kein gültiger Name für ein Attribut.", $"\"{s}\" is not a valid attribute name."), x); } }
             var i = s.IndexOf(':');
-            if (i <= 0 || s[0] == '{') return s;
+            if (i <= 0 || s[0] == '{') return Get(s);
             var ns = e.GetNamespaceOfPrefix(s[..i])?.NamespaceName ?? Prefixes(s, e.Document!)!.LookupNamespace(s[..i]);
-            return ns is null ? throw new FlowException(L.T($"Das Präfix „{s[..i]}“ ist im Dokument nicht deklariert.", $"The prefix \"{s[..i]}\" is not declared in the document.")) : XNamespace.Get(ns) + s[(i + 1)..];
+            return ns is null ? throw new FlowException(L.T($"Das Präfix „{s[..i]}“ ist im Dokument nicht deklariert.", $"The prefix \"{s[..i]}\" is not declared in the document.")) : XNamespace.Get(ns) + Get(s[(i + 1)..]).LocalName;
         }
         // Reads the element as if it stood at its place, with the prefixes and the default namespace there.
         static XElement Element(string s, XElement at)
@@ -319,11 +326,11 @@ static class TextActions
             try { using var s = Open(f); c.Out("XmlDocument", new XmlDoc(Tidy(await XDocument.LoadAsync(s, LoadOptions.PreserveWhitespace, c.Ct)))); }
             catch (XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(Decode(await Bytes(c, f))))); }
         });
-        g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
+        g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { if (Doc(c).Root is null) throw new FlowException(L.T("Das Dokument hat kein Wurzelelement mehr und lässt sich nicht speichern.", "The document has no root element any more and cannot be saved.")); using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
         {
-            var v = Doc(c).XPathEvaluate(c.Text("xpath"), Prefixes(c.Text("xpath"), Doc(c)));
-            c.Out("XPathResults", v is IEnumerable<object> e ? e.Select(x => (object?)(x switch { XAttribute a => a.Value, XElement { HasElements: true } el => el.ToString(), XElement el => el.Value, XText t => t.Value, _ => x.ToString() })).ToList() : v);
+            var d = Doc(c); var x = c.Text("xpath"); var v = Query(x, () => d.XPathEvaluate(x, Prefixes(x, d)));
+            c.Out("XPathResults", v is IEnumerable<object> e ? e.Select(n => (object?)(n switch { XAttribute a => a.Value, XElement { HasElements: true } el => el.ToString(), XElement el => el.Value, XText t => t.Value, _ => n.ToString() })).ToList() : v);
         });
         X("getValue", "Elementwert lesen", "Get XML element value").Out("XmlElementValue", "Wert", "Value").Do(c => c.Out("XmlElementValue", Find(c, Doc(c))[0].Value));
         X("getAttribute", "Attribut lesen", "Get XML element attribute").Text("name", "Attribut", "Attribute", true).Out("XmlAttributeValue", "Wert", "Value").Do(c =>

@@ -202,4 +202,14 @@ public sealed class DokumentFixTests : IDisposable
         await _l.Ok(S("var.set", "name=v", "value="), S("crypto.encrypt", "text=%v%", "password=pw"), S("crypto.decrypt", "text=%EncryptedText%", "password=pw")); Assert.Equal("", _l["DecryptedText"]);
         Assert.Contains("fehlt", await _l.Fails(S("crypto.encrypt", "text=", "password=pw")));
     }
+
+    [Fact] public async Task Xml_and_screen_area_mistakes_are_explained_in_german()
+    {
+        const string x = "xml=<a><b k='1'>t</b></a>";
+        foreach (var s in new[] { S("xml.getValue", x, "xpath=//b/@k"), S("xml.getValue", x, "xpath=count(//b)") }) Assert.Contains("Elemente", await _l.Fails(s));
+        foreach (var s in new[] { S("xml.getValue", x, "xpath=//["), S("xml.xpath", x, "xpath=//[") }) Assert.Contains("XPath „//[“ ist ungültig", await _l.Fails(s));
+        foreach (var n in new[] { "a b", "1", ":a", "xml:" }) Assert.Contains("kein gültiger Name", await _l.Fails(S("xml.setAttribute", x, "xpath=//b", "name=" + n, "value=1")));
+        File.WriteAllText(_l.At("x.xml"), "<alt/>"); Assert.Contains("Wurzelelement", await _l.Fails(S("xml.remove", x, "xpath=/a"), S("xml.write", "xml=%XmlDocument%", "file=x.xml"))); Assert.Equal("<alt/>", File.ReadAllText(_l.At("x.xml")));
+        Assert.Contains("Bereich ist zu groß", await _l.Fails(S("ocr.text", "source=area", "area=0,0,100000,100000")));
+    }
 }
