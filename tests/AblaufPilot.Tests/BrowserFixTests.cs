@@ -1,0 +1,94 @@
+using System.Net;
+using System.Text;
+using AblaufPilot.App;
+using Microsoft.Playwright;
+using static AblaufPilot.Tests.Lab;
+
+namespace AblaufPilot.Tests;
+
+/// <summary>Second round of bugs around the browser, Fiori, web services and the web recorder. Invisible, with servers of its own on this PC.</summary>
+public sealed class BrowserFixTests : IDisposable
+{
+    readonly Lab _l = new();
+    readonly List<HttpListener> _srv = [];
+    public BrowserFixTests() => SapWebActions.Patience = 2;
+    public void Dispose() { foreach (var s in _srv) s.Close(); _l.Dispose(); }
+    string J(string v) => Val.ToJson(_l.Vars[v]);
+    /// <summary>A small server. Returns http://localhost:port</summary>
+    string Serve(Func<HttpListenerContext, byte[], Task> on)
+    {
+        for (var i = 0; ; i++)
+        {
+            var port = 20000 + Random.Shared.Next(20000); var s = new HttpListener(); s.Prefixes.Add($"http://localhost:{port}/");
+            try { s.Start(); } catch (HttpListenerException) when (i < 5) { continue; }
+            _srv.Add(s);
+            _ = Task.Run(async () =>
+            {
+                try { while (true) { var c = await s.GetContextAsync(); _ = Task.Run(async () => { try { using var m = new MemoryStream(); await c.Request.InputStream.CopyToAsync(m); await on(c, m.ToArray()); c.Response.Close(); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException) { } }); } }
+                catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { }
+            });
+            return $"http://localhost:{port}";
+        }
+    }
+    static Task Say(HttpListenerContext c, string text, string type = "text/html; charset=utf-8") { c.Response.ContentType = type; return c.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes((type.StartsWith("text/html") ? "<!doctype html><meta charset=utf-8>" : "") + text)).AsTask(); }
+    /// <summary>Pages by their path.</summary>
+    string Site(params (string Path, string Html)[] pages) => Serve((c, _) => Say(c, pages.FirstOrDefault(p => p.Path == c.Request.Url!.AbsolutePath).Html ?? ""));
+    string Page(string html, string name = "s.html") { File.WriteAllText(_l.At(name), "<!doctype html><meta charset=utf-8>" + html); return _l.At(name); }
+    static Step Open(string url) => S("browser.launch", "headless=true", "url=" + url);
+    static Step Js(string code) => S("browser.js", "code=() => " + code);
+
+    static async Task<Recording> Record(string url, Func<IPage, Task> act, Action<Take>? before = null)
+    {
+        await using var b = await BrowserRef.Launch("edge", url, true, false, default);
+        var t = new Take([]); before?.Invoke(t); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t)); await act(b.Page);
+        var n = -1; for (var i = 0; i < 20 && t.Done().Steps.Count != n || i < 2; i++) { n = t.Done().Steps.Count; await Task.Delay(300); }
+        await Recorder.Quiet(b.Page.Context); await Task.Delay(200); return t.Done();
+    }
+    static string Steps(Recording r) => string.Join(" / ", r.Steps.Select(s => s.Action + " " + (r.Elements.FirstOrDefault(e => e.Name == s.Params.GetValueOrDefault("element"))?.Selector ?? s.Params.GetValueOrDefault("element")) + string.Concat(s.Params.Where(p => p.Key != "element").Select(p => " " + p.Key + "=" + p.Value))));
+    /// <summary>Plays a recording and returns what the page says then.</summary>
+    async Task<string> Play(string url, Recording r, string ask) { _l.Elements.Clear(); _l.Elements.AddRange(r.Elements); await _l.Ok([Open(url), .. r.Steps, Js(ask)]); return _l["Result"]; }
+
+    const string Secret = "Hunter2!x";
+    [Fact] public async Task What_is_typed_never_names_an_element()
+    {
+        var u = Page("<input type=password id=pw><input id=t><textarea id=ta></textarea><div contenteditable id=ed></div><div contenteditable><p>alt</p></div><button>OK</button>");
+        var r = await Record(u, async p =>
+        {
+            foreach (var x in new[] { "#pw", "#t", "#ta", "#ed", "p" }) { await p.ClickAsync(x); await p.Keyboard.TypeAsync(Secret); }
+            await p.ClickAsync("p"); await p.ClickAsync("button");
+        });
+        Assert.DoesNotContain(r.Elements, e => (e.Name + e.Selector).Contains("Hunter2"));
+        Assert.Equal(4, r.Steps.Count(s => s.Params.GetValueOrDefault("text")?.Contains(Secret) == true)); // the other four fields, without the password
+        Assert.Contains(r.Elements, e => e is { Name: "pw", Selector: "#pw" });
+    }
+    [Theory] [InlineData("this.type = 'text'; this.type = 'text'")] [InlineData("")]
+    public async Task A_password_shown_as_text_stays_secret(string focus)
+    {
+        var u = Page("<label>Kennwort <input type=password id=pw title='' onfocus=\"" + focus + "\"></label><button id=eye onclick=\"pw.type = 'text'\">o</button><button id=ok>OK</button>");
+        var r = await Record(u, async p => { await p.ClickAsync("#eye"); await p.ClickAsync("#pw"); await p.Keyboard.TypeAsync(Secret); await p.EvaluateAsync("pw.title = pw.value"); await p.ClickAsync("#ok"); });
+        Assert.DoesNotContain("Hunter2", Steps(r) + Val.ToJson(r.Elements.SelectMany(e => new[] { e.Name, e.Selector }).Cast<object?>().ToList())); Assert.Contains("flow.comment", Steps(r));
+    }
+    [Fact] public async Task Fiori_fields_are_not_named_after_their_content()
+    {
+        var u = Page("<div data-sap-ui=x><input class=a><input class=b></div>");
+        var r = await Record(u, async p => { await p.ClickAsync(".a"); await p.Keyboard.TypeAsync(Secret); await p.ClickAsync(".b"); });
+        Assert.DoesNotContain(r.Elements, e => (e.Name + e.Selector).Contains("Hunter2")); Assert.StartsWith("fiori.fill", Steps(r));
+    }
+    [Fact, Trait("Needs", "Desktop")] public async Task A_program_that_names_a_field_after_its_content_does_not_name_the_element()
+    {
+        var ready = new TaskCompletionSource<(System.Windows.Window W, nint H)>();
+        var th = new Thread(() =>
+        {
+            var box = new System.Windows.Controls.TextBox { Text = Secret }; System.Windows.Automation.AutomationProperties.SetName(box, Secret);
+            var w = new System.Windows.Window { Title = "ap-feld", Width = 200, Height = 100, Left = -5000, WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false, Content = box };
+            w.Loaded += (_, _) => ready.SetResult((w, new System.Windows.Interop.WindowInteropHelper(w).Handle)); w.Closed += (_, _) => w.Dispatcher.InvokeShutdown(); w.Show(); System.Windows.Threading.Dispatcher.Run();
+        }) { IsBackground = true };
+        th.SetApartmentState(ApartmentState.STA); th.Start(); var (win, h) = await ready.Task;
+        try
+        {
+            var w = Uia.From(h)!; var e = w.FindFirstDescendant(f => f.ByControlType(FlaUI.Core.Definitions.ControlType.Edit))!;
+            Assert.Equal("Edit", Selector.Describe(e)); Assert.DoesNotContain("Hunter2", Selector.Build(e)); Assert.DoesNotContain(Look.Elements(w), x => (x.Name + x.Selector).Contains("Hunter2"));
+        }
+        finally { _ = win.Dispatcher.BeginInvoke(win.Close); }
+    }
+}

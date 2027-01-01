@@ -78,6 +78,13 @@ public sealed class Selector
         return said;
     }
     public static string ProcessName(int pid) { if (pid == 0) return ""; try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } }
+    /// <summary>Some programs give what stands in a field as its name. That changes and may be confidential, so it counts as no name.</summary>
+    internal static string Label(AutomationElement e)
+    {
+        var n = Get(e, "name");
+        return n.Length > 0 && Content(e, e.Properties.ControlType.ValueOrDefault) == n ? "" : n;
+    }
+    static string? Content(AutomationElement e, ControlType t) => t is ControlType.Edit or ControlType.Document or ControlType.ComboBox or ControlType.Spinner && e.FrameworkAutomationElement.TryGetPropertyValue<string>(Uia.Automation.PropertyLibrary.Value.Value, out var v) ? v : null;
 
     static bool IsProgram(string process, string wanted) => process.Length > 0 && (process.Equals(wanted, StringComparison.OrdinalIgnoreCase) || (process + ".exe").Equals(wanted, StringComparison.OrdinalIgnoreCase));
 
@@ -198,7 +205,7 @@ public sealed class Selector
         var top = e;
         for (var p = walker.GetParent(top); p is not null && !p.Equals(desktop); p = walker.GetParent(top)) top = p;
         string Type(AutomationElement x) => x.Properties.ControlType.ValueOrDefault.ToString();
-        return new(e, Type(e), Get(e, "id"), Get(e, "name"), Get(e, "class"), top, Type(top), Get(top, "process"), Get(top, "class"), Get(top, "name"));
+        return new(e, Type(e), Get(e, "id"), Label(e), Get(e, "class"), top, Type(top), Get(top, "process"), Get(top, "class"), Get(top, "name"));
     }
     internal static string Build(Facts f)
     {
@@ -249,7 +256,7 @@ public sealed class Selector
 
     public static string Describe(AutomationElement e)
     {
-        var n = Get(e, "name").ReplaceLineEndings(" ").Trim();
+        var n = Label(e).ReplaceLineEndings(" ").Trim();
         if (n.Length == 0) n = Get(e, "id");
         if (n.Length > 40) n = n[..40].Trim() + "…";
         return e.Properties.ControlType.ValueOrDefault + (n.Length > 0 ? " " + n : "");
@@ -284,9 +291,9 @@ public static class Look
         var p = Uia.Automation.PropertyLibrary.Element;
         // One call for everything; asking each element on its own takes seconds in large windows.
         var cr = new FlaUI.Core.CacheRequest { TreeScope = TreeScope.Element };
-        foreach (var x in new[] { p.Name, p.AutomationId, p.ClassName, p.ControlType }) cr.Add(x);
+        foreach (var x in new[] { p.Name, p.AutomationId, p.ClassName, p.ControlType, Uia.Automation.PropertyLibrary.Value.Value }) cr.Add(x);
         using (cr.Activate())
-            all = [.. window.FindAllDescendants().Select(e => (e.Properties.ControlType.ValueOrDefault.ToString(), e.Properties.Name.ValueOrDefault ?? "", e.Properties.AutomationId.ValueOrDefault ?? "", e.Properties.ClassName.ValueOrDefault ?? ""))];
+            all = [.. window.FindAllDescendants().Select(e => (e.Properties.ControlType.ValueOrDefault.ToString(), Selector.Label(e), e.Properties.AutomationId.ValueOrDefault ?? "", e.Properties.ClassName.ValueOrDefault ?? ""))];
         return Selector.For(win, all);
     }
 }
