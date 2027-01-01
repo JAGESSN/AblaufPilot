@@ -173,8 +173,8 @@ static class UiActions
         g.Add("focus", "Fenster aktivieren", "Focus window").Win().Do(async c => Focus((await NeedWindow(c)).Handle));
         g.Add("state", "Fensterzustand setzen", "Set window state").Win().Enum("state", "Zustand", "State", "9|Wiederherstellen|Restored", "3|Maximieren|Maximized", "6|Minimieren|Minimized").Do(async c => { Native.ShowWindow((await NeedWindow(c)).Handle, c.Int("state")); });
         g.Add("visibility", "Fenster ein-/ausblenden", "Set window visibility").Win().Enum("state", "Zustand", "State", "5|Einblenden|Visible", "0|Ausblenden|Hidden").Do(async c => { var s = c.Int("state"); Native.ShowWindow((await NeedWindow(c, s != 0)).Handle, s); });
-        g.Add("move", "Fenster verschieben", "Move window").Win().Num("x", "X", "X", "0").Num("y", "Y", "Y", "0").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, c.Int("x"), c.Int("y"), 0, 0, 0x15); });
-        g.Add("resize", "Fenstergröße ändern", "Resize window").Win().Num("width", "Breite", "Width", "1200").Num("height", "Höhe", "Height", "800").Do(async c => { Native.SetWindowPos((await NeedWindow(c)).Handle, 0, 0, 0, c.Int("width"), c.Int("height"), 0x16); });
+        g.Add("move", "Fenster verschieben", "Move window").Win().Num("x", "X", "X", "0").Num("y", "Y", "Y", "0").Do(async c => { Native.Place((await NeedWindow(c)).Handle, (c.Int("x"), c.Int("y")), null); });
+        g.Add("resize", "Fenstergröße ändern", "Resize window").Win().Num("width", "Breite", "Width", "1200").Num("height", "Höhe", "Height", "800").Do(async c => { Native.Place((await NeedWindow(c)).Handle, null, (c.Int("width"), c.Int("height"))); });
         g.Add("close", "Fenster schließen", "Close window").Win().Do(async c => { Native.PostMessage((await NeedWindow(c)).Handle, 0x10, 0, 0); });
         string[] states = ["open|Ist geöffnet|Is open", "closed|Ist nicht geöffnet|Is not open", "focused|Ist im Vordergrund|Is focused"];
         static bool WinState(Ctx c)

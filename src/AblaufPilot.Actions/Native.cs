@@ -56,6 +56,32 @@ public static class Native
     [DllImport("user32.dll")] public static extern bool IsIconic(nint h);
     [DllImport("user32.dll")] public static extern bool IsWindow(nint h);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
+    [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT { public int Length, Flags, Show, MinX, MinY, MaxX, MaxY, Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] static extern bool IsZoomed(nint h);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    /// <summary>
+    /// Moves or resizes a window. A minimized one stays minimized and has its new place when it is restored.
+    /// A maximized one has to be restored first, or Windows goes on treating it as maximized.
+    /// </summary>
+    public static void Place(nint h, (int X, int Y)? at, (int W, int H)? size)
+    {
+        if (IsIconic(h))
+        {
+            var p = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+            if (!GetWindowPlacement(h, ref p)) return;
+            int w = p.Right - p.Left, t = p.Bottom - p.Top;
+            if (at is { } a) { p.Left = a.X; p.Top = a.Y; }
+            if (size is { } s) { w = s.W; t = s.H; }
+            p.Right = p.Left + w; p.Bottom = p.Top + t; p.Flags &= ~2; p.Show = 7; // not back to maximized, and still minimized
+            SetWindowPlacement(h, ref p);
+            return;
+        }
+        if (IsZoomed(h) && GetWindowRect(h, out var r)) { ShowWindow(h, 4); at ??= (r.Left, r.Top); size ??= (r.Right - r.Left, r.Bottom - r.Top); }
+        SetWindowPos(h, 0, at?.X ?? 0, at?.Y ?? 0, size?.W ?? 0, size?.H ?? 0, 0x14u | (size is null ? 1u : 0) | (at is null ? 2u : 0));
+    }
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
     delegate bool Each(nint h, nint l);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each f, nint l);

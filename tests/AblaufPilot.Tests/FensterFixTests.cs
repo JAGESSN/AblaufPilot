@@ -167,5 +167,14 @@ public sealed class FensterFixTests : IDisposable
         foreach (var e in new[] { w, w.FindAllChildren()[0] }) Assert.Equal(Environment.ProcessId, Selector.Pid(e));
         Assert.Equal(me, WindowRef.From(f.Invoke(() => f.Handle)).Props["Process"]); Assert.StartsWith($"Window[process=\"{me}\"]", Selector.Build(w.FindAllChildren()[0])); return Task.CompletedTask;
     });
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public Task A_minimized_or_maximized_window_takes_its_new_place() => Wpf(() => new TextBlock(), async (win, w) =>
+    {
+        string W = "window=" + win; (double, double, double, double, WindowState) Now() => w.Dispatcher.Invoke(() => (w.Left, w.Top, w.ActualWidth, w.ActualHeight, w.WindowState));
+        var dpi = w.Dispatcher.Invoke(() => System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX);
+        await _l.Ok(S("window.state", W, "state=6"), S("window.move", W, "x=50", "y=60"), S("window.resize", W, "width=700", "height=500")); await Task.Delay(300); Assert.Equal(WindowState.Minimized, Now().Item5);
+        await _l.Ok(S("window.state", W, "state=9")); await Task.Delay(400); var n = Now(); Assert.Equal((50, 60, 700, 500, WindowState.Normal), ((int)Math.Round(n.Item1 * dpi), (int)Math.Round(n.Item2 * dpi), (int)Math.Round(n.Item3 * dpi), (int)Math.Round(n.Item4 * dpi), n.Item5));
+        await _l.Ok(S("window.state", W, "state=3"), S("window.resize", W, "width=500", "height=300")); await Task.Delay(400); n = Now(); Assert.Equal((500, 300, WindowState.Normal), ((int)Math.Round(n.Item3 * dpi), (int)Math.Round(n.Item4 * dpi), n.Item5));
+        await _l.Ok(S("window.state", W, "state=3")); await Task.Delay(400); n = Now(); Assert.Equal(WindowState.Maximized, n.Item5); Assert.True(n.Item3 * dpi > 600);
+    }, on: true);
     // ----
 }
