@@ -161,4 +161,15 @@ public sealed class KernNachTests : IDisposable
             S("table.addRow", "table=A", "values=%B[0]%"), S("table.addRow", "table=A", "values=%C[0]%"), S("table.addRow", "table=A", "values=%D[0]%"));
         Assert.Equal("[{\"Name\":\"Max\",\"Ort\":\"Bonn\"},{\"Name\":\"Eva\",\"Ort\":\"Ulm\"},{\"Name\":\"\",\"Ort\":\"Kiel\"}]", J("A"));
     }
+    [Fact] public async Task Joining_finds_every_equal_key()
+    {
+        await _l.Ok(S("var.set", "name=A", "value=%{^['K'],[1],['01'],['x']}%"), S("var.set", "name=B", "value=%{^['K','V'],['1.0','a'],['01','b'],['1','c'],['y','d'],[1,'e']}%"), S("table.join", "first=%A%", "second=%B%", "firstKey=K", "secondKey=K", "mode=full"));
+        Assert.Equal(["1a", "1b", "1c", "1e", "01b", "01e", "x", "d"], ((Table)_l.Vars["JoinedTable"]!).Rows.Select(r => Val.ToText(r[0]) + Val.ToText(r[2])));
+    }
+    [Fact] public async Task Joining_large_tables_is_fast()
+    {
+        Table Big(int from) { var t = new Table(["K"]); for (var i = 0; i < 50_000; i++) t.Rows.Add([(from + i).ToString()]); return t; }
+        var f = F(S("table.join", "first=%A%", "second=%B%", "firstKey=K", "secondKey=K", "mode=full")); f.Variables = [new() { Name = "A" }, new() { Name = "B" }]; var w = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True((await _l.Try(f, new() { Inputs = new() { ["A"] = Big(0), ["B"] = Big(25_000) } })).Ok); Assert.Equal(75_000, ((Table)_l.Vars["JoinedTable"]!).Rows.Count); Assert.True(w.Elapsed.TotalSeconds < 10, w.Elapsed.ToString());
+    }
 }

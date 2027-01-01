@@ -214,16 +214,16 @@ static class VariableActions
         var mode = c.Text("mode");
         var res = new Table(a.Columns);
         foreach (var n in b.Columns) res.AddColumn(res.UniqueName(n));
-        var right = b.Rows.ToLookup(x => x[kb], Same);
-        var used = new HashSet<object?>(Same);
+        // "1" and "01" are different texts, but both equal the number 1. So rows are found by hash and then compared one by one.
+        var right = b.Rows.ToLookup(x => Val.Hash(x[kb]));
+        var used = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (var x in a.Rows)
         {
-            var key = x[ka];
-            used.Add(key);
-            foreach (var y in right[key]) res.Rows.Add([.. x, .. y]);
-            if (mode != "inner" && !right.Contains(key)) res.Rows.Add([.. x, .. Enumerable.Repeat<object?>("", b.Columns.Count)]);
+            var any = false;
+            foreach (var y in right[Val.Hash(x[ka])].Where(y => Val.AreEqual(x[ka], y[kb]))) { any = true; used.Add(y); res.Rows.Add([.. x, .. y]); }
+            if (mode != "inner" && !any) res.Rows.Add([.. x, .. Enumerable.Repeat<object?>("", b.Columns.Count)]);
         }
-        if (mode == "full") foreach (var y in b.Rows.Where(y => !used.Contains(y[kb]))) res.Rows.Add([.. Enumerable.Repeat<object?>("", a.Columns.Count), .. y]);
+        if (mode == "full") foreach (var y in b.Rows.Where(y => !used.Contains(y))) res.Rows.Add([.. Enumerable.Repeat<object?>("", a.Columns.Count), .. y]);
         c.Out("JoinedTable", res);
     }
 }
