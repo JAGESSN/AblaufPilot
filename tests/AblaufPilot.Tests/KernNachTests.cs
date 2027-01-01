@@ -155,4 +155,10 @@ public sealed class KernNachTests : IDisposable
         Assert.Equal("a;b|1;2|3;4|", _l["CsvText"].ReplaceLineEndings("|")); Assert.Equal("a;b|1;2|", _l["Eine"].ReplaceLineEndings("|")); Assert.Equal(4, ((Table)_l.Vars["MergedTable"]!).Rows.Count); Assert.Equal(2, ((Table)_l.Vars["JoinedTable"]!).Rows.Count); Assert.Equal("", _l["Leer"].Trim());
         Assert.Contains("Tabelle erwartet", await _l.Fails(S("table.toText", "table=%['x', 'y']%")));
     }
+    [Fact] public async Task A_row_of_another_table_is_matched_by_name()
+    {
+        await _l.Ok(S("table.create", "columns=Name,Ort").To("DataTable", "A"), S("var.set", "name=B", "value=%{^['ort','Name'],['Bonn','Max']}%"), S("var.set", "name=C", "value=%{^['x','y'],['Eva','Ulm']}%"), S("var.set", "name=D", "value=%{^['Ort'],['Kiel']}%"),
+            S("table.addRow", "table=A", "values=%B[0]%"), S("table.addRow", "table=A", "values=%C[0]%"), S("table.addRow", "table=A", "values=%D[0]%"));
+        Assert.Equal("[{\"Name\":\"Max\",\"Ort\":\"Bonn\"},{\"Name\":\"Eva\",\"Ort\":\"Ulm\"},{\"Name\":\"\",\"Ort\":\"Kiel\"}]", J("A"));
+    }
 }

@@ -116,6 +116,8 @@ static class VariableActions
             var t = TableVar(c);
             var v = Val.Copy(c.Value("values"));
             List<object?> row;
+            // Columns of the same name belong together. A row with other columns goes in by position.
+            if (v is TableRow r0 && r0.Table.Columns.All(n => t.Columns.Contains(n, StringComparer.OrdinalIgnoreCase))) { var named = new Obj(); for (var i = 0; i < r0.Cells.Count; i++) named[r0.Table.Columns[i]] = r0.Cells[i]; v = named; }
             if (v is Obj o) { row = Enumerable.Repeat<object?>("", t.Columns.Count).ToList(); foreach (var k in o) row[t.ColumnIndex(k.Key)] = k.Value; }
             else row = Val.ToList(v).ToList();
             if (row.Count > t.Columns.Count) throw new FlowException(L.T($"{row.Count} Werte passen nicht in {t.Columns.Count} Spalten.", $"{row.Count} values do not fit into {t.Columns.Count} columns."));
