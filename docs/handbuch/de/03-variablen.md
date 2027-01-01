@@ -90,7 +90,7 @@ Beispiel: `%CurrentItem.NameWithoutExtension%` in einer Schleife über Dateien.
 
 `%format(now(), 'dd.MM.yyyy')%` ergibt das heutige Datum, wie du es schreibst. Für Dateinamen passt `%format(now(), 'yyyy-MM-dd')%`, weil sich solche Namen richtig sortieren.
 
-Zieht man zwei Daten voneinander ab, kommen Tage heraus. Mit [Zu Datum addieren](aktionen.md#zu-datum-addieren) rechnest du Tage oder Monate dazu.
+Zieht man zwei Daten voneinander ab, kommen Tage heraus. Mit [Zu Datum addieren](aktionen.md#zu-datum-addieren) rechnest du Tage oder Monate dazu. `%Datum + 1%` geht nicht und bringt eine Meldung. Einen Text wie in `%Datum + ' Uhr'%` darfst du anhängen.
 
 ## Ein- und Ausgaben
 

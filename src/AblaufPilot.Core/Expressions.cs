@@ -189,6 +189,7 @@ public static class Expr
                 {
                     var b = Mul();
                     if (Dry) continue;
+                    if (Val.Open(a) is DateTime && Val.Open(b) is double) throw Err("Zu einem Datum lässt sich so keine Zahl addieren. Nimm dafür die Aktion „Zu Datum addieren“", "a number cannot be added to a date this way. Use the action \"Add to datetime\"");
                     // Like in comparisons, digits next to a number are a number: 0 + "50" is 50. Two texts are joined.
                     a = Val.Open(a) is var p && Val.Open(b) is var q && (p is double && q is double or string || p is string && q is double) && Val.TryNum(p, out var x) && Val.TryNum(q, out var y) ? Sealed(x + y, a, b)
                         : a is List<object?> l ? l.Concat(b is List<object?> m ? m : [b]).ToList()

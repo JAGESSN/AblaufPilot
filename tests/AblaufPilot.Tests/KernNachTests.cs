@@ -124,4 +124,10 @@ public sealed class KernNachTests : IDisposable
     }
     // ---- expressions
     [Fact] public void A_long_chain_of_not_does_not_end_the_program() { Assert.Equal(true, Ev("%" + string.Concat(Enumerable.Repeat("not ", 100000)) + "true%")); Assert.Equal(false, Ev("%not true%")); Assert.Equal(true, Ev("%not not 1%")); Assert.Equal(1d, Ev("%1%")); }
+    [Fact] public void A_number_cannot_be_added_to_a_date()
+    {
+        var d = ("D", (object?)new DateTime(2026, 12, 31));
+        Assert.Contains("„Zu Datum addieren“", Assert.Throws<FlowException>(() => Ev("%D + 1%", d)).Message); Assert.Contains("„Zu Datum addieren“", Assert.Throws<FlowException>(() => Ev("%D + 1%", ("D", new SecretText(d.Item2!)))).Message);
+        Assert.Equal("2026-12-31 x", Ev("%D + ' x'%", d)); Assert.Equal("2026-12-311", Ev("%D + '1'%", d)); Assert.Equal("2026-12-311", Ev("%D + text(1)%", d)); Assert.Equal("2026-12-311", Ev("%'2026-12-31' + 1%"));
+    }
 }

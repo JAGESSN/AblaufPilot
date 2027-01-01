@@ -90,7 +90,7 @@ Example: `%CurrentItem.NameWithoutExtension%` in a loop over files.
 
 `%format(now(), 'dd/MM/yyyy')%` gives today's date. For file names use `%format(now(), 'yyyy-MM-dd')%`, because such names sort correctly.
 
-Subtracting one date from another gives days. [Add to datetime](aktionen.md#add-to-datetime) adds days or months.
+Subtracting one date from another gives days. [Add to datetime](aktionen.md#add-to-datetime) adds days or months. `%Date + 1%` does not work and gives a message. You may append text, as in `%Date + ' h'%`.
 
 ## Inputs and outputs
 
