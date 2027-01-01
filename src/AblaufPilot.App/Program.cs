@@ -53,7 +53,7 @@ static class Program
         Flow flow;
         try { flow = Host.Store.Load(a[1]); } catch (Exception e) { Console.Error.WriteLine(Runner.Describe(e)); return 2; }
         // A typing mistake would otherwise run the flow with its default values.
-        if (inputs.Keys.FirstOrDefault(k => !flow.Variables.Any(v => v.Name.Equals(k, StringComparison.OrdinalIgnoreCase))) is { } wrong)
+        if (inputs.Keys.FirstOrDefault(k => !flow.Variables.Any(v => v.Direction != "out" && v.Name.Equals(k, StringComparison.OrdinalIgnoreCase))) is { } wrong)
         {
             var names = string.Join(", ", flow.Variables.Where(v => v.Direction != "out").Select(v => v.Name));
             Console.Error.WriteLine(L.T($"Die Eingabe „{wrong}“ gibt es in „{flow.Name}“ nicht. Vorhanden: {names}", $"\"{flow.Name}\" has no input \"{wrong}\". Available: {names}"));

@@ -406,4 +406,11 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Assert.Contains("100", Assert.Throws<FlowException>(() => FlowStore.CheckName(l + "x")).Message);
         return 0;
     });
+
+    [Fact] public async Task An_output_cannot_be_filled_from_the_command_line()
+    {
+        var f = F(S("flow.log", "text=x")); f.Name = "A"; f.Variables.Add(new() { Name = "Aus", Direction = "out" }); f.Variables.Add(new() { Name = "Beides", Direction = "inout" }); Host.Store.Save(f);
+        var (code, text) = await Cli("run", "A", "--input", "Aus=von-aussen"); Assert.Equal(2, code); Assert.DoesNotContain("von-aussen", text); Assert.Contains("Beides", text);
+        (code, text) = await Cli("run", "A", "--input", "Beides=von-aussen"); Assert.Equal(0, code); Assert.Contains("Beides=von-aussen", text);
+    }
 }
