@@ -176,7 +176,7 @@ public sealed partial class AgentTools(IAgentDesk desk)
             foreach (var p in Host.Actions.Find(s.Action)?.Params ?? [])
                 if (s.Params.GetValueOrDefault(p.Name) is { Length: > 0 } v && !v.Contains('%'))
                     if (p.Type == "flow" && !Store.Exists(v)) l.Add("error: flow '" + v + "' does not exist (" + s.Action + ")");
-                    else if (p.Type == "credential" && !Secrets.Names.Contains(v)) l.Add("warn: credential '" + v + "' is not stored yet, the user has to add it (" + s.Action + ")");
+                    else if (p.Type == "credential" && !Secrets.Names.Contains(v, StringComparer.OrdinalIgnoreCase)) l.Add("warn: credential '" + v + "' is not stored yet, the user has to add it (" + s.Action + ")");
         return l.Count == 0 ? "No problems found." : l.Count + " problems (#n is the position in the list of steps, counted from 1):\n" + string.Join("\n", l);
     }
 

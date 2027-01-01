@@ -15,7 +15,7 @@ Passwords don't belong in a flow but in the credentials:
 
 SAP does not need steps 3 and 4: [Sign in to SAP](aktionen.md#sign-in-to-sap) and [Open SAP Fiori and sign in](aktionen.md#open-sap-fiori-and-sign-in) take the credentials directly.
 
-If you only change the user name later, leave the password field empty: the old password then stays.
+If you only change the user name later, leave the password field empty: the old password then stays. Upper and lower case do not matter in the name: "sap" and "SAP" are the same credentials.
 
 Windows encrypts the passwords for your user account. The log and the variables only show `••••••`.
 

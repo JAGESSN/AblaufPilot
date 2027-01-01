@@ -159,6 +159,22 @@ public sealed class TriggerTests : IDisposable
         try { Secrets.Set("Regression", "neu", ""); var (user, pw) = Secrets.Get("Regression"); Assert.Equal(("neu", "geheim"), (user, pw.Reveal())); }
         finally { Secrets.Delete("Regression"); }
     }
+    [Fact] public void Credentials_are_found_whatever_the_case()
+    {
+        string[] Ours() => [.. Secrets.Names.Where(n => n.StartsWith("Regress", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)];
+        string Read(string n) { var (user, pw) = Secrets.Get(n); return user + "/" + pw.Reveal(); }
+        try
+        {
+            Secrets.Set("Regress", "a", "eins"); Secrets.Set("REGRESS", "b", "");
+            Assert.Equal(["Regress"], Ours()); Assert.Equal("b/eins", Read("regress"));
+            // Two entries from before both stay, and the exact spelling counts first.
+            var all = Paths.Read<Dictionary<string, Secrets.Entry>>("credentials.json"); all["regress"] = new() { User = "c", Data = all["Regress"].Data }; Paths.Write("credentials.json", all);
+            Assert.Equal(["Regress", "regress"], Ours()); Assert.Equal("c/eins", Read("regress")); Assert.Equal("b/eins", Read("Regress"));
+            Secrets.Set("regress", "d", "zwei"); Assert.Equal("d/zwei", Read("regress")); Assert.Equal("b/eins", Read("Regress")); Assert.Equal("b/eins", Read("REGRESS"));
+            Secrets.Delete("regress"); Assert.Equal(["Regress"], Ours());
+        }
+        finally { foreach (var n in Ours()) Secrets.Delete(n); }
+    }
     [Fact] public Task A_broken_trigger_can_be_switched_off() => Desk((_, t) =>
     {
         t.Set(new() { Id = "x", Flow = "Weg", Kind = "file", Folder = Path.Combine(_in, "weg"), Enabled = false });

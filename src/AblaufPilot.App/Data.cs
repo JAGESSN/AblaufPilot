@@ -59,19 +59,23 @@ public static class Secrets
 
     public static IEnumerable<object> List() => All.OrderBy(x => x.Key).Select(x => new { name = x.Key, user = x.Value.User });
     public static List<string> Names => [.. All.Keys.Order()];
+    /// <summary>Upper and lower case do not matter. Older files can hold both spellings, so the exact one comes first.</summary>
+    static string Key(Dictionary<string, Entry> a, string name) => a.ContainsKey(name) ? name : a.Keys.Order(StringComparer.Ordinal).FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
     public static void Set(string name, string user, string password)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new FlowException(L.T("Der Name fehlt.", "The name is missing."));
         var a = All;
+        name = Key(a, name.Trim());
         // The form cannot show the old password, so an empty field means: keep it.
-        if (password.Length == 0 && a.TryGetValue(name.Trim(), out var old)) old.User = user;
-        else a[name.Trim()] = new() { User = user, Data = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)) };
+        if (password.Length == 0 && a.TryGetValue(name, out var old)) old.User = user;
+        else a[name] = new() { User = user, Data = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)) };
         Paths.Write(FileName, a);
     }
     public static void Delete(string name) { var a = All; a.Remove(name); Paths.Write(FileName, a); }
     public static (string, SecretText) Get(string name)
     {
-        if (!All.TryGetValue(name, out var e)) throw new FlowException(L.T($"Zugangsdaten „{name}“ gibt es nicht.", $"Credential \"{name}\" does not exist."));
+        var a = All;
+        if (!a.TryGetValue(Key(a, name), out var e)) throw new FlowException(L.T($"Zugangsdaten „{name}“ gibt es nicht.", $"Credential \"{name}\" does not exist."));
         try { return (e.User, new(Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(e.Data), null, DataProtectionScope.CurrentUser)))); }
         catch (CryptographicException x) { throw new FlowException(L.T($"„{name}“ lässt sich mit diesem Windows-Konto nicht entschlüsseln.", $"\"{name}\" cannot be decrypted with this Windows account."), x); }
     }

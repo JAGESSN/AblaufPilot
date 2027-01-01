@@ -15,7 +15,7 @@ Kennwörter gehören nicht in einen Flow, sondern in die Zugangsdaten:
 
 Bei SAP entfallen die Schritte 3 und 4: [Bei SAP anmelden](aktionen.md#bei-sap-anmelden) und [SAP Fiori öffnen und anmelden](aktionen.md#sap-fiori-öffnen-und-anmelden) nehmen die Zugangsdaten direkt.
 
-Änderst du später nur den Benutzernamen, lass das Kennwortfeld leer: Dann bleibt das alte Kennwort.
+Änderst du später nur den Benutzernamen, lass das Kennwortfeld leer: Dann bleibt das alte Kennwort. Beim Namen ist Groß- und Kleinschreibung egal: „sap“ und „SAP“ sind dieselben Zugangsdaten.
 
 Windows verschlüsselt die Kennwörter für dein Benutzerkonto. Im Protokoll und bei den Variablen steht nur `••••••`.
 
