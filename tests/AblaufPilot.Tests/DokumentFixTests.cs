@@ -93,4 +93,11 @@ public sealed class DokumentFixTests : IDisposable
         using (Busy("a.xml", FileShare.None)) Assert.Contains("gesperrt", await _l.Fails(S("crypto.hashFile", "file=a.xml")));
         foreach (var s in new[] { S("crypto.hashFile", "file=nix"), S("crypto.encryptFile", "file=nix", "target=x", "password=pw"), S("xml.read", "file=nix"), S("ocr.text", "source=file", "file=nix") }) Assert.Contains("Datei nicht gefunden", await _l.Fails(s));
     }
+
+    [Theory] [InlineData("")] [InlineData("<?xml version=\"1.0\" encoding=\"utf-8\"?>")]
+    public async Task Xml_in_windows_encoding_without_saying_so_keeps_its_umlauts(string declaration)
+    {
+        File.WriteAllText(_l.At("a.xml"), declaration + "<a>Müller</a>", Encoding.Latin1);
+        await _l.Ok(S("xml.read", "file=a.xml"), S("xml.getValue", "xml=%XmlDocument%", "xpath=/a")); Assert.Equal("Müller", _l["XmlElementValue"]);
+    }
 }

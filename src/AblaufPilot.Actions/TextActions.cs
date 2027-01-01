@@ -257,6 +257,10 @@ static class TextActions
     {
         static XDocument Parse(string s) { try { return XDocument.Parse(s); } catch (System.Xml.XmlException e) { throw new FlowException(L.T("Ungültiges XML: ", "Invalid XML: ") + e.Message, e); } }
         static XDocument Doc(Ctx c) => c.Value("xml") is XmlDoc x ? x.Doc : Parse(c.Text("xml"));
+        static string Decode(byte[] b)
+        {
+            try { using var r = new StreamReader(new MemoryStream(b), new UTF8Encoding(false, true)); return r.ReadToEnd(); } catch (DecoderFallbackException) { return Encoding.GetEncoding(1252).GetString(b); }
+        }
         static List<XElement> Find(Ctx c, XDocument d)
         {
             var x = c.Text("xpath"); var l = d.XPathSelectElements(x, Prefixes(x, d)).ToList();
@@ -297,7 +301,7 @@ static class TextActions
             var f = c.Path("file");
             // The declaration counts; a file whose declaration is wrong is still readable as text.
             try { using var s = Open(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
-            catch (XmlException) { using var t = new StreamReader(Open(f)); c.Out("XmlDocument", new XmlDoc(Parse(await t.ReadToEndAsync(c.Ct)))); }
+            catch (XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(Decode(await Bytes(c, f))))); }
         });
         g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
