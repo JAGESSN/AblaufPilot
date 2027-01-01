@@ -49,7 +49,23 @@ static class FileActions
     {
         Directory.CreateDirectory(to);
         foreach (var f in Directory.GetFiles(from)) { ct.ThrowIfCancellationRequested(); File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); }
-        foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)), ct);
+        foreach (var d in Directory.GetDirectories(from))
+        {
+            if (new DirectoryInfo(d).ResolveLinkTarget(true) is { } t && Inside(d, t.FullName)) throw new FlowException(L.T($"Die Verknüpfung „{d}“ führt im Kreis, der Ordner lässt sich nicht kopieren.", $"The link \"{d}\" leads in circles, the folder cannot be copied."));
+            CopyDir(d, Path.Combine(to, Path.GetFileName(d)), ct);
+        }
+    }
+    /// <summary>Everything in a folder, contents first. A link to another folder is listed, but not followed.</summary>
+    static IEnumerable<FileSystemInfo> Within(DirectoryInfo d) => d.LinkTarget is not null ? [] : d.EnumerateFileSystemInfos().ToList().SelectMany(x => x is DirectoryInfo s ? Within(s).Append(x) : [x]);
+    /// <summary>Deletes for good. The mark "write-protected" protects nothing on a folder, but Windows does not delete it then. all: files with that mark as well.</summary>
+    static void Remove(IEnumerable<FileSystemInfo> items, bool all, CancellationToken ct)
+    {
+        foreach (var x in items.ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((all || x is DirectoryInfo) && x.Attributes.HasFlag(FileAttributes.ReadOnly)) x.Attributes &= ~FileAttributes.ReadOnly;
+            x.Delete();
+        }
     }
     internal static bool Inside(string child, string parent) => (child + "\\").StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
 
@@ -173,14 +189,13 @@ static class FileActions
         g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").Danger().Do(c =>
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d);
-            if (c.Text("mode") == "permanent") Directory.Delete(d, true);
+            if (c.Text("mode") == "permanent") Remove(Within(new(d)).Append(new DirectoryInfo(d)), false, c.Ct);
             else Native.Recycle(d);
         });
         g.Add("empty", "Ordner leeren", "Empty folder").P("folder", "folder", "Ordner", "Folder", true).Danger().Do(c =>
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d);
-            foreach (var f in Directory.GetFiles(d)) File.Delete(f);
-            foreach (var x in Directory.GetDirectories(d)) Directory.Delete(x, true);
+            Remove(new DirectoryInfo(d).EnumerateFileSystemInfos().SelectMany(x => x is DirectoryInfo s ? Within(s).Append(x) : [x]), false, c.Ct);
         });
         ActionDef Pair(string id, string de, string en) => g.Add(id, de, en).P("source", "folder", "Ordner", "Folder", true).P("target", "folder", "Zielordner", "Target folder", true).IfExists();
         void Tree(Ctx c, bool move, string o)
@@ -191,12 +206,7 @@ static class FileActions
             if (move) NotVital(s);
             if (!MayWrite(c, t)) return;
             CopyDir(s, t, c.Ct);
-            if (move)
-            {
-                // Windows does not delete anything that is write-protected. The copies keep that mark.
-                foreach (var x in new DirectoryInfo(s).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Prepend(new DirectoryInfo(s)).Where(x => x.Attributes.HasFlag(FileAttributes.ReadOnly))) x.Attributes &= ~FileAttributes.ReadOnly;
-                Directory.Delete(s, true);
-            }
+            if (move) Remove(Within(new(s)).Append(new DirectoryInfo(s)), true, default); // the copies keep the mark "write-protected"
             c.Out(o, new FileItem(t));
         }
         Pair("copy", "Ordner kopieren", "Copy folder").Out("CopiedFolder", "Ordner", "Folder").Do(c => Tree(c, false, "CopiedFolder"));

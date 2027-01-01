@@ -85,4 +85,14 @@ public sealed class DateiExcelFixTests : IDisposable
         New("a.txt", "AAAA"); await _l.Ok(S("zip.create", "files=a.txt", "archive=a.zip", "level=NoCompression")); var b = File.ReadAllBytes(_l.At("a.zip")); b[b.AsSpan().IndexOf("AAAA"u8)] = (byte)'Z'; File.WriteAllBytes(_l.At("a.zip"), b);
         New("x/a.txt", "alt"); var e = await _l.Fails(S("zip.extract", "archive=a.zip", "target=x", "overwrite=true")); Assert.Contains("beschädigt", e); Assert.Contains("a.txt", e); Assert.Equal("alt", Txt("x/a.txt")); Assert.Equal("a.txt", Names("x"));
     }
+
+    [Theory] [InlineData("folder.delete", "folder=src", "mode=permanent")] [InlineData("folder.move", "source=src", "target=ziel")] [InlineData("folder.empty", "folder=src")] public async Task A_link_in_a_folder_goes_and_its_target_stays(string action, params string[] p)
+    {
+        New("target/wichtig.txt"); New("src/u/a.txt"); Junction("src/u/link", "target"); await _l.Ok(S(action, p)); Assert.True(File.Exists(_l.At("target/wichtig.txt"))); Assert.Equal(action == "folder.empty", Directory.Exists(_l.At("src"))); Assert.False(Directory.Exists(_l.At("src/u")));
+        if (action == "folder.move") Assert.Equal("x", Txt("ziel/src/u/link/wichtig.txt"));
+    }
+    [Theory] [InlineData("folder.copy")] [InlineData("folder.move")] public async Task A_link_that_leads_in_circles_is_explained(string action)
+    {
+        New("src/a.txt"); Junction("src/kreis", "src"); Assert.Contains("im Kreis", await _l.Fails(S(action, "source=src", "target=ziel"))); Assert.True(File.Exists(_l.At("src/a.txt"))); Assert.False(Directory.Exists(_l.At("ziel/src/kreis/kreis"))); Directory.Delete(_l.At("src/kreis"));
+    }
 }
