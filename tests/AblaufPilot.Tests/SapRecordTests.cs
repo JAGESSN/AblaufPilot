@@ -249,4 +249,7 @@ public class SapRecordTests
 
     [Theory, InlineData("session.startTransaction \"/ova03\""), InlineData("session.sendCommand \"/oVA03\""), InlineData("session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"/ova03\"\nsession.findById(\"wnd[0]\").sendVKey 0")]
     public void A_script_that_opens_another_session_still_does(string vbs) => Becomes(vbs, 0, ["sap.start(transaction=/oVA03)"]);
+
+    [Fact(Timeout = 20000)]
+    public async Task A_very_long_condition_in_one_line_is_read_quickly() => Assert.Equal(1, (await Task.Run(() => Seen("If a Then b" + new string(':', 300000)))).Lost);
 }

@@ -39,12 +39,12 @@ static class SapScript
         }
         foreach (var line in vbs.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()))
         {
-            bool quoted = false, note = false;
+            bool quoted = false, note = false, once = false;
             foreach (var ch in line)
             {
                 if (ch == '"') quoted = !quoted;
                 else if (!quoted && (ch == '\'' || (ch == ':' || char.IsWhiteSpace(ch)) && Rem())) { note = true; break; }
-                else if (!quoted && ch == ':' && !Once.IsMatch(bare.ToString())) { End(); continue; }
+                else if (!quoted && ch == ':' && !(once = once || Once.IsMatch(bare.ToString()))) { End(); continue; }
                 else if (text.Length == 0 && char.IsWhiteSpace(ch)) continue;
                 text.Append(ch);
                 if (!quoted || ch == '"') bare.Append(ch);
