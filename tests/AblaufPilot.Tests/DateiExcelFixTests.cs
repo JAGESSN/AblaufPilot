@@ -276,4 +276,11 @@ public sealed class DateiExcelFixTests : IDisposable
         await _l.Ok(Open, S("excel.write", "value=%{[1],[2]}%"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1"), S("excel.copy", "range=A:A", "target=C1", "sheet=B"), S("excel.copy", "range=A:A", "target=C2"), S("excel.read", "range=C2:C3")); Assert.Equal("[[1],[2]]", Cells());
         await _l.Ok(Open, S("excel.write", "value=x", "cell=B1048576"), S("excel.write", "value=1"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1")); Assert.Contains("Rand", await _l.Fails(Open, S("excel.write", "value=x", "cell=A1048576"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1"), S("excel.copy", "range=A:A", "target=C2", "sheet=B")));
     }
+
+    [Theory] [InlineData(3, @"\Device\HarddiskVolume3", true)] [InlineData(3, @"\??\C:\Daten", false)] [InlineData(2, @"\Device\HarddiskVolume9", false)] [InlineData(4, @"\Device\Mup\x", false)] [InlineData(6, @"\Device\Ram", false)]
+    public void Drives_without_a_recycle_bin_are_known(uint type, string device, bool has) => Assert.Equal(has, FileActions.HasBin(type, device));
+    [Fact] public void The_recycle_bin_is_not_promised_where_there_is_none()
+    {
+        Assert.Contains("Endgültig", Assert.Throws<FlowException>(() => FileActions.NeedBin(@"\\server\freigabe\a.txt")).Message); FileActions.NeedBin(Path.GetPathRoot(Environment.SystemDirectory)! + "a.txt");
+    }
 }

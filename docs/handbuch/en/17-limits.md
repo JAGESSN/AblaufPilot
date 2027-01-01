@@ -31,6 +31,7 @@ AblaufPilot works locally. SharePoint, Azure, AWS and other cloud services will 
 - Flows from other automation programs cannot be imported.
 - The browser is always Edge or Chrome with its own profile.
 - Text recognition needs the matching language pack in Windows.
+- USB sticks, network drives and drives created with `subst` have no recycle bin. [Delete file(s)](aktionen.md#delete-files) and [Delete folder](aktionen.md#delete-folder) stop there until you choose **Permanently**.
 - Some Excel formulas [cannot be recalculated](06-excel-pdf.md#formulas).
 - Files can be encrypted and decrypted up to 2 GB each.
 

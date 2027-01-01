@@ -50,6 +50,18 @@ static class FileActions
         Remove(l, all, c.Ct);
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetDriveTypeW(string root);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint QueryDosDeviceW(string drive, [Out] char[] target, uint max);
+    /// <summary>Only fixed drives have a recycle bin, and not the letter that SUBST gives to a folder.</summary>
+    internal static bool HasBin(uint type, string device) => type == 3 && !device.StartsWith(@"\??\", StringComparison.Ordinal);
+    /// <summary>Without a recycle bin Windows would delete for good and not say so.</summary>
+    internal static void NeedBin(string path)
+    {
+        var root = Path.GetPathRoot(Plain(path))!; var b = new char[1024];
+        if (!root.StartsWith(@"\\", StringComparison.Ordinal) && HasBin(GetDriveTypeW(root), new string(b, 0, (int)QueryDosDeviceW(root.TrimEnd('\\'), b, 1024)))) return;
+        throw new FlowException(L.T($"{root} hat keinen Papierkorb. Es wurde nichts gelöscht. Soll „{path}“ trotzdem weg, wähle bei „Löschen“ „Endgültig“.", $"{root} has no recycle bin. Nothing was deleted. If \"{path}\" should go anyway, choose \"Permanently\" under \"Delete\"."));
+    }
+
     /// <summary>Guards recursive deletes against a wrong or empty variable.</summary>
     internal static void NotVital(string d, bool link = false)
     {
@@ -133,6 +145,7 @@ static class FileActions
         {
             var files = Files(c, "files");
             if (c.Text("mode") == "permanent") { Erase(c, files.Select(f => new FileInfo(f))); return; }
+            files.ForEach(NeedBin);
             foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); Native.Recycle(f); }
         });
         g.Add("rename", "Datei(en) umbenennen", "Rename file(s)").P("files", "file", "Datei(en)", "File(s)", true)
@@ -247,7 +260,7 @@ static class FileActions
         {
             var d = c.Path("folder"); NeedDir(d); NotVital(d, true);
             if (c.Text("mode") == "permanent") Erase(c, Within(new(d)).Append(new DirectoryInfo(d)));
-            else Native.Recycle(d);
+            else { NeedBin(d); Native.Recycle(d); }
         });
         g.Add("empty", "Ordner leeren", "Empty folder").P("folder", "folder", "Ordner", "Folder", true).AlsoProtected().Danger().Do(c =>
         {
