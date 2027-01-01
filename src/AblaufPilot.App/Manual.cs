@@ -12,7 +12,7 @@ public static class Manual
 {
     public const string Reference = "aktionen";
     static readonly Dictionary<string, List<Chapter>> _all = [];
-    static readonly Dictionary<string, TextIndex<(Chapter, Section)>> _index = [];
+    static readonly Dictionary<(string, bool), TextIndex<(Chapter, Section)>> _index = [];
 
     public static List<Chapter> Chapters(string lang)
     {
@@ -38,16 +38,17 @@ public static class Manual
     /// <summary>The sections that fit a question best. Works for whole sentences.</summary>
     public static List<(Chapter Chapter, Section Section)> Find(string lang, string query, int max)
     {
-        TextIndex<(Chapter, Section)> x;
-        lock (_index)
-            if (!_index.TryGetValue(lang, out x!))
-                _index[lang] = x = new(Chapters(lang).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0).Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (s.Text, 1) }))));
-        var hits = x.Find(Widen(query), max + 40).Select(h => h.Item);
-        // SAP has its own word for nearly everything: key, menu, table, field. Whoever does not ask about it means the rest of the program.
-        return [.. (AboutSap(query) ? hits : hits.OrderBy(h => h.Item2.Action?.StartsWith("sap.") == true)).Take(max)];
+        // Everything about SAP only weighs in when the question is about it.
+        var sap = Registry.AboutSap(query);
+        var hits = Index(lang, sap).Find(Widen(query), max).Select(h => h.Item).ToList();
+        return sap || hits.Count >= max ? hits : [.. hits.Concat(Index(lang, true).Find(Widen(query), max).Select(h => h.Item)).Distinct().Take(max)];
     }
-    static readonly HashSet<string> SapWords = [.. "sap fiori transaktion transaktionen transaktionscode tcode mandant alv launchpad transaction transactions ui5".Split(' ')];
-    internal static bool AboutSap(string text) => TextIndex<int>.Words(text).Any(w => SapWords.Contains(w) || w.StartsWith("sap-"));
+    static TextIndex<(Chapter, Section)> Index(string lang, bool sap)
+    {
+        lock (_index)
+            return _index.TryGetValue((lang, sap), out var x) ? x : _index[(lang, sap)] = new(Chapters(lang).Where(c => sap || !c.Id.EndsWith("-sap")).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0 && (sap || !Registry.IsSap(s.Action)))
+                .Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (s.Text, 1) }))));
+    }
     // People ask with other words than the manual uses.
     static readonly HashSet<string> Filler = [.. "mein meinen meiner meinem diese dieser dieses diesen diesem macht mache machen machst kann per passiert etwas irgendwas gibt geht warum weshalb welche welcher welches welchen einfach mehr this that these those does did has have get got make makes happens happen something there why any was were".Split(' ')];
     static readonly (string Said, string Meant)[] Same =

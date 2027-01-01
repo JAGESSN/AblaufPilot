@@ -136,15 +136,15 @@ sealed class Starting(Task<BrowserRef> start) : IAsyncDisposable
 
 static class BrowserActions
 {
-    static readonly string[] Kinds = ["edge|Microsoft Edge|Microsoft Edge", "chrome|Google Chrome|Google Chrome"];
-    static ActionDef B(this ActionDef a) => a.Text("browser", "Browser", "Browser", true, "%Browser%");
+    internal static readonly string[] Kinds = ["edge|Microsoft Edge|Microsoft Edge", "chrome|Google Chrome|Google Chrome"];
+    internal static ActionDef B(this ActionDef a) => a.Text("browser", "Browser", "Browser", true, "%Browser%");
     static ActionDef El(this ActionDef a) => a.P("element", "element", "Web-Element", "Web element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "30");
-    static IPage Page(Ctx c)
+    internal static IPage Page(Ctx c)
     {
         var p = c.Handle<BrowserRef>("browser").Page;
         return !p.IsClosed ? p : throw new FlowException(L.T("Der Tab wurde geschlossen.", "The tab was closed."));
     }
-    static string Sel(Ctx c)
+    internal static string Sel(Ctx c)
     {
         var e = c.Runner.Element(c.Text("element"));
         if (e.Kind == "sap") throw new FlowException(L.T($"„{e.Name}“ ist ein Feld der SAP GUI. Dafür die Aktionen unter „SAP GUI“ verwenden.", $"\"{e.Name}\" is a field of SAP GUI. Use the actions under \"SAP GUI\" for it."));
@@ -164,7 +164,7 @@ static class BrowserActions
         return await c.Until(async () => (f = await Seek(c, sel)) is not null, Ms(c) / 1000, 100) ? f! : throw new TimeoutException();
     }
     static async Task<ILocator> Loc(Ctx c) { var s = Sel(c); return (await In(c, s)).Locator(s).First; }
-    static float Ms(Ctx c) => c.Template("timeout") is { Length: > 0 } ? (float)(Math.Max(0.1, c.Num("timeout")) * 1000) : 30000;
+    internal static float Ms(Ctx c) => c.Template("timeout") is { Length: > 0 } ? (float)(Math.Max(0.1, c.Num("timeout")) * 1000) : 30000;
 
     /// <summary>Many pages hide the real box and draw their own next to its label. Then the label is clicked, as a person would.</summary>
     static async Task Check(Ctx c, bool on)
@@ -175,7 +175,7 @@ static class BrowserActions
     }
 
     /// <summary>Turns Playwright's long log output into one readable sentence.</summary>
-    static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
+    internal static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
     {
         try { await run(c).WaitAsync(c.Ct); }
         catch (TimeoutException e) { var n = c.Template("element") is { Length: > 0 } x ? x : c.Template("url"); throw new FlowException(L.T($"„{n}“ war nicht rechtzeitig bereit.", $"\"{n}\" was not ready in time."), e); }

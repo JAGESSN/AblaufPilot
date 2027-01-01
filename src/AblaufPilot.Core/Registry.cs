@@ -75,13 +75,25 @@ public sealed class Registry
 
     public ActionDef? Find(string id) => Actions.GetValueOrDefault(id);
 
-    TextIndex<ActionDef>? _index;
+    // SAP has its own word for nearly everything: key, menu, table, field. Whoever does not ask about it means the rest of the program.
+    static readonly HashSet<string> SapWords = [.. "sap fiori transaktion transaktionen transaktionscode tcode mandant alv launchpad transaction transactions ui5".Split(' ')];
+    public static bool AboutSap(string text) => TextIndex<int>.Words(text).Any(SapWords.Contains);
+    public static bool IsSap(string? action) => action is not null && (action.StartsWith("sap.") || action.StartsWith("fiori."));
+
+    TextIndex<ActionDef>? _index, _plain;
     /// <summary>Best matching actions for a word or a whole sentence, German or English.</summary>
-    public List<ActionDef> Search(string text, int max) => (_index ??= new(Actions.Values.Select(a =>
+    /// <param name="sap">whether SAP actions may be among them; by itself the text decides, and they come last when it is not about SAP</param>
+    public List<ActionDef> Search(string text, int max, bool? sap = null)
+    {
+        if (sap ?? AboutSap(text)) return (_index ??= Index(Actions.Values)).Find(text, max).Select(x => x.Item).ToList();
+        var l = (_plain ??= Index(Actions.Values.Where(a => !IsSap(a.Id)))).Find(text, max).Select(x => x.Item).ToList();
+        return sap is null && l.Count < max ? [.. l.Concat(Search(text, max, true)).Distinct().Take(max)] : l;
+    }
+    TextIndex<ActionDef> Index(IEnumerable<ActionDef> actions) => new(actions.Select(a =>
     {
         var g = Groups.Find(x => x.Id == a.Group)!.Name;
         return (a, new (string, double)[] { (a.Name.De, 3), (a.Name.En, 3), (a.Keywords, 2.5), (g.De + " " + g.En, 2), (a.About.De + " " + a.About.En, 1.2), (string.Join(" ", a.Params.SelectMany(p => (p.Options ?? []).SelectMany(o => new[] { o.De, o.En }).Append(p.Label.De).Append(p.Label.En))), .6) });
-    }))).Find(text, max).Select(x => x.Item).ToList();
+    }));
     public Group Group(string id, string de, string en, string icon)
     {
         Groups.Add(new(id, new(de, en), icon));

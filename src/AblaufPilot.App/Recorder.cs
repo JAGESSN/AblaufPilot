@@ -53,6 +53,16 @@ sealed class Take
             return true;
         }
     }
+    public bool Starts(string action) { lock (_l) return _steps.FirstOrDefault()?.Action == action; }
+    /// <summary>Enter right after filling a Fiori field belongs to that step.</summary>
+    public bool Enter(string element)
+    {
+        lock (_l)
+        {
+            if (_steps.LastOrDefault() is not { Action: "fiori.fill" } s || s.Params["element"] != element) return false;
+            s.Params["then"] = "enter"; return true;
+        }
+    }
     public Recording Done() { lock (_l) return new([.. _steps], [.. _elements]); }
     /// <summary>Percent signs mark variables, so recorded text has to double them.</summary>
     public static string Lit(string s) => s.Replace("%", "%%");
@@ -194,17 +204,19 @@ static class Recorder
           // Listeners of an earlier recording stay in the page and must keep quiet.
           const on = (n, f) => window.addEventListener(n, ev => { if (window.__apRun === me) f(ev); }, true);
           const esc = s => CSS.escape(s), q = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-          const odd = s => /\d{4,}|[0-9a-f]{8}-|^:|^(ember|react|radix|headlessui)/i.test(s);
+          const odd = s => /\d{4,}|[0-9a-f]{8}-|^:|^(ember|react|radix|headlessui)|(^|-)__[a-z]+\d+/i.test(s);
+          // Pages of SAP Fiori draw their own fields. Generated ids like __button0 change, the part an app gave itself does not.
+          const ui5 = () => !!document.querySelector('[data-sap-ui]'), own = e => (e.id || '').match(/^__[a-z]+\d+(--[A-Za-z][\w.-]*)$/)?.[1];
           const text = e => (e.innerText || e.value || '').trim().replace(/\s+/g, ' ');
           const pathOf = e => { const p = []; for (; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) { if (e.id && !odd(e.id)) { p.unshift('#' + esc(e.id)); break; } const same = e.parentElement ? [...e.parentElement.children].filter(x => x.tagName === e.tagName) : [e]; p.unshift(e.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(e) + 1) + ')' : '')); } return p.join(' > '); };
-          const tries = e => { const t = e.tagName.toLowerCase(), r = []; if (e.id && !odd(e.id)) r.push('#' + esc(e.id)); for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'title', 'alt']) { const v = e.getAttribute(a); if (v && v.length < 80 && !odd(v)) r.push(t + '[' + a + '=' + q(v) + ']'); } const x = text(e); if (['a', 'button', 'label', 'summary', 'li', 'td', 'h1', 'h2', 'h3', 'span'].includes(t) && x && x.length < 60 && e.tagName !== 'INPUT') r.push(t + ':text-is(' + q(x) + ')'); r.push(pathOf(e)); return r; };
+          const tries = e => { const t = e.tagName.toLowerCase(), r = []; if (e.id && !odd(e.id)) r.push('#' + esc(e.id)); else if (own(e) && !odd(own(e))) r.push('[id$=' + q(own(e)) + ']'); for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'title', 'alt']) { const v = e.getAttribute(a); if (v && v.length < 80 && !odd(v)) r.push(t + '[' + a + '=' + q(v) + ']'); } const x = text(e); if (['a', 'button', 'label', 'summary', 'li', 'td', 'h1', 'h2', 'h3', 'span'].includes(t) && x && x.length < 60 && e.tagName !== 'INPUT') r.push(t + ':text-is(' + q(x) + ')'); const head = e.matches('.sapMLIB') && e.querySelector('.sapMSLITitle, .sapMSLITitleOnly'); if (head) r.push('.sapMLIB:has(.' + [...head.classList].find(c => c.startsWith('sapMSLITitle')) + ':text-is(' + q(text(head)) + '))'); r.push(pathOf(e)); return r; };
           const nameOf = e => { let l = e.labels && e.labels[0]; if (l) { l = l.cloneNode(true); l.querySelectorAll('select, textarea, button').forEach(x => x.remove()); l = l.textContent.trim().replace(/\s+/g, ' '); } return (l || e.getAttribute('aria-label') || e.placeholder || (e.matches('input,select,textarea') ? e.name : '') || text(e) || e.id || e.tagName.toLowerCase()).slice(0, 40).trim(); };
           // Checked right now too, because the click may remove the element. A text counts as Playwright's :text-is does.
           const flat = e => e.textContent.trim().replace(/\s+/g, ' ');
           const one = (s, e) => { try { const r = e.getRootNode(), m = s.match(/^([a-z0-9]+):text-is\(/), x = text(e), is = y => flat(y) === x && ![...y.children].some(k => flat(k) === x); return m ? is(e) && [...r.querySelectorAll(m[1])].filter(is).length === 1 : r.querySelectorAll(s).length === 1; } catch { return false; } };
           let sent; window.__apFlush = null;
-          const send = (kind, e, o) => { const all = tries(e); sent = window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ...o })); sent.catch(() => {}); };
-          const near = e => e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
+          const send = (kind, e, o) => { const all = tries(e); sent = window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ui5: ui5(), login: [...document.querySelectorAll('input[type=password]')].some(x => x.getClientRects().length), ...o })); sent.catch(() => {}); };
+          const near = e => ui5() && e.closest('[role=checkbox], [role=switch], [role=radio], .sapMSlt, .sapMGT, .sapUshellTile, li.sapMLIB') || e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
           on('mousemove', ev => { if (!box.isConnected) document.documentElement.append(box); const r = near(ev.composedPath()[0]).getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' }); });
           document.addEventListener('mouseleave', () => box.style.display = 'none');
@@ -218,8 +230,16 @@ static class Recorder
           on('focusout', flush); window.__apFlush = () => { flush(); return sent; };
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
           let enter = false; on('keyup', () => enter = false);
-          for (const n of ['click', 'dblclick']) on(n, ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; const e = near(ev.composedPath()[0]); if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
-          on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
+          // A list of Fiori opens in a place of its own. The choice belongs to the field that opened it.
+          let drop; const choice = ev => {
+            const at = ev.composedPath()[0], box = at.closest?.('.sapMSlt, .sapMComboBoxBase'), item = at.closest?.('[role=option], .sapMSelectListItem');
+            if (box && (box.matches('.sapMSlt') || at.closest('.sapMInputBaseIconContainer'))) { drop = box; return true; }
+            const list = item && !item.closest('.sapMTokenizer') && (drop?.isConnected ? drop : typed?.closest?.('.sapMComboBoxBase'));
+            if (list) { typed = null; send('select', list.matches('.sapMSlt') ? list : list.querySelector('input') ?? list, { value: text(item.querySelector('.sapMSLITitleOnly, .sapMSLITitle, .sapMSelectListFirstCell') ?? item) }); return true; }
+            return item && !!typed; // a suggestion ends up in the field, which is read when it is left
+          };
+          for (const n of ['click', 'dblclick']) on(n, ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; if (ui5() && (n === 'dblclick' || choice(ev))) return; const e = near(ev.composedPath()[0]); if (ui5() && e.matches('[role=checkbox], [role=switch]')) { if (e.getAttribute('aria-disabled') !== 'true') send('check', e, { on: e.getAttribute('aria-checked') !== 'true' /* it turns right after this */ }); return; } if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
+          on('change', ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input') && e.closest('[role=checkbox], [role=switch], [role=radio]:not(input)')) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=password]')) send('secret', e); else if (e.matches('input:not([type=file]), textarea')) send('fill', e, { value: e.value }); });
           on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { typed = null; if (e.type === 'password') send('secret', e); else if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) send('fill', e, { value: e.value }); send('enter', e); enter = true; } });
         })();
         """;
@@ -280,12 +300,12 @@ static class Recorder
         finally { bar.Close(); }
     }
 
-    public static async Task<Recording?> Web(string url, IEnumerable<string> taken)
+    public static async Task<Recording?> Web(string url, IEnumerable<string> taken, bool fiori = false)
     {
         var take = new Take(taken);
         var (b, started) = await Browser(url);
         await using var __ = b;
-        if (started) take.Add("browser.launch", "url", Take.Lit(url)); else take.Add("browser.attach");
+        if (started) take.Add(fiori ? "fiori.login" : "browser.launch", "url", Take.Lit(url)); else take.Add("browser.attach");
         var end = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var bar = new HintBar(L.T("Aufnahme im Browser läuft", "Recording in the browser"), (L.T("Verwerfen", "Discard"), () => end.TrySetResult(false)), (L.T("Fertig", "Done"), () => end.TrySetResult(true)));
         bar.Show();
@@ -305,17 +325,36 @@ static class Recorder
     internal static Func<IFrame, JsonElement, Task> Writer(Take take)
     {
         var gate = new SemaphoreSlim(1); // keeps the order
-        var last = "";
+        var last = ""; var told = false;
         return async (p, m) =>
             {
                 await gate.WaitAsync();
                 try
                 {
-                    string kind = m.GetProperty("kind").GetString()!, el = take.Element(m.GetProperty("name").GetString()!, "web", await Best(p, m)), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
+                    var ui5 = m.TryGetProperty("ui5", out var u) && u.GetBoolean();
+                    // The first step signs in by itself, with a stored credential.
+                    if (take.Starts("fiori.login") && m.TryGetProperty("login", out var l) && l.GetBoolean())
+                    {
+                        if (!told) take.Add("flow.comment", "text", L.T("Anmeldung nicht aufgezeichnet. Im ersten Schritt Zugangsdaten wählen.", "Sign-in not recorded. Choose a credential in the first step."));
+                        told = true; return;
+                    }
+                    var name = m.GetProperty("name").GetString()!; var best = await Best(p, m);
+                    // A label outlasts a position, which is all that is left without a fixed id.
+                    var label = ui5 && best == m.GetProperty("tries").EnumerateArray().Last().GetString() && await SapWebActions.Count(p, name, m.GetProperty("kind").GetString() == "click" ? "press" : "field") == 1;
+                    string kind = m.GetProperty("kind").GetString()!, el = label ? Take.Lit(name) : take.Element(name, "web", best), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
                     // Enter reports the text and leaving the field reports it again.
                     var key = kind + el + v;
                     if (kind is "fill" or "secret" && key == last) return;
                     last = kind == "enter" ? last : key;
+                    if (ui5)
+                        switch (kind)
+                        {
+                            case "click": take.Add("fiori.press", "element", el); return;
+                            case "fill": take.Add("fiori.fill", "element", el, "text", v); return;
+                            case "select": take.Add("fiori.select", "element", el, "option", v); return;
+                            case "check": take.Add("fiori.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); return;
+                            case "enter" when take.Enter(el): return;
+                        }
                     switch (kind)
                     {
                         case "click": take.Add("browser.click", "element", el); break;

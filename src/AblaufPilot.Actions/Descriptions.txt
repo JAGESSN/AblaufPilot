@@ -133,6 +133,17 @@ sap.tree | Wählt einen Eintrag in einem SAP-Baum nach seinem Pfad und klappt ih
 sap.status | Liest die Meldung in der Statusleiste von SAP, etwa eine neue Belegnummer. | Reads the message in the SAP status bar, such as a new document number.
 sap.if | Führt die Schritte darin aus, wenn SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt. | Runs the steps inside when SAP shows a field, a dialog window, a message or a transaction.
 sap.wait | Wartet, bis SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion zeigt. | Waits until SAP shows a field, a dialog window, a message or a transaction.
+fiori.login | Öffnet das Fiori-Launchpad oder eine SAP-App im Browser und meldet sich mit gespeicherten Zugangsdaten an. Damit beginnt fast jeder Fiori-Ablauf. | Opens the Fiori launchpad or an SAP app in the browser and signs in with a stored credential. Almost every Fiori flow begins here.
+fiori.app | Öffnet eine App im Launchpad über den Titel ihrer Kachel oder ihr Ziel, etwa PurchaseOrder-manage. | Opens an app in the launchpad by the title of its tile or its target, such as PurchaseOrder-manage.
+fiori.fill | Schreibt Text in ein Feld einer Fiori-App, das über seine Beschriftung gefunden wird. | Writes text into a field of a Fiori app, found by its label.
+fiori.press | Klickt in einer Fiori-App auf einen Knopf, Link, Reiter oder Listeneintrag und wartet, bis SAP fertig ist. | Clicks a button, link, tab or list entry in a Fiori app and waits until SAP is done.
+fiori.select | Wählt einen oder mehrere Einträge in einer Auswahlliste einer Fiori-App. | Selects one or more entries in a drop-down list of a Fiori app.
+fiori.check | Schaltet ein Häkchen, einen Schalter oder ein Optionsfeld einer Fiori-App. | Sets a checkbox, a switch or a radio button of a Fiori app.
+fiori.get | Liest den Inhalt eines Felds einer Fiori-App über seine Beschriftung. | Reads the content of a field of a Fiori app by its label.
+fiori.table | Liest eine Tabelle oder Liste einer Fiori-App vollständig in eine Datentabelle, auch wenn sie erst beim Blättern nachlädt. | Reads a table or list of a Fiori app completely into a data table, even if it only loads while scrolling.
+fiori.row | Sucht eine Zeile in einer Fiori-Tabelle und öffnet oder markiert sie oder drückt einen Knopf darin. | Finds a row in a Fiori table and opens it, selects it or presses a button in it.
+fiori.message | Liest die Meldung einer Fiori-App, etwa eine neue Belegnummer oder einen Fehler. | Reads the message of a Fiori app, such as a new document number or an error.
+fiori.wait | Wartet, bis eine Fiori-App fertig geladen hat und auf Wunsch ein bestimmter Text zu sehen ist. | Waits until a Fiori app has finished loading and, if wanted, a certain text is visible.
 mouse.click | Klickt an der aktuellen Stelle oder an festen Bildschirmkoordinaten. Zuverlässiger ist „UI-Element anklicken“. | Clicks at the current spot or at fixed screen coordinates. "Click UI element" is more reliable.
 mouse.move | Bewegt den Mauszeiger zu einer Position auf dem Bildschirm oder im Fenster. | Moves the mouse pointer to a position on the screen or in the window.
 mouse.position | Liefert die aktuelle Position des Mauszeigers. | Returns the current position of the mouse pointer.

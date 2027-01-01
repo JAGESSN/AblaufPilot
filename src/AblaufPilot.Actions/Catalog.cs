@@ -12,6 +12,7 @@ public static class Catalog
         BrowserActions.Register(r);
         UiActions.Register(r);
         SapActions.Register(r);
+        SapWebActions.Register(r);
         InputActions.Register(r);
         ExcelActions.Register(r);
         FileActions.Register(r);

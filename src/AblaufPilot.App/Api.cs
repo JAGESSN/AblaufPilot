@@ -148,7 +148,7 @@ public sealed class Api : IAgentDesk, IDisposable
 
         // Picking and recording: the window steps aside and comes back with the result.
         _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") switch { "web" => await Recorder.PickWeb(S(a, "url")), "sap" => await SapRecorder.Pick(), _ => await Picker.Desktop() }); };
-        _m["record"] = a => { Free(); var taken = a.GetProperty("taken").Deserialize<string[]>()!; return aside(async () => S(a, "kind") switch { "web" => await Recorder.Web(S(a, "url"), taken), "sap" => await SapRecorder.Record(taken, a.GetProperty("attach").GetBoolean()), _ => await Recorder.Desktop(taken) }); };
+        _m["record"] = a => { Free(); var taken = a.GetProperty("taken").Deserialize<string[]>()!; return aside(async () => S(a, "kind") switch { "web" => await Recorder.Web(S(a, "url"), taken), "fiori" => await Recorder.Web(S(a, "url"), taken, true), "sap" => await SapRecorder.Record(taken, a.GetProperty("attach").GetBoolean()), _ => await Recorder.Desktop(taken) }); };
         On("sap.script", a =>
         {
             var (take, lost) = SapRecorder.Import(SapScript.Load(S(a, "path")), a.GetProperty("taken").Deserialize<string[]>()!, a.GetProperty("attach").GetBoolean());

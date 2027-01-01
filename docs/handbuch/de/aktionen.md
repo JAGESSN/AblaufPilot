@@ -1,6 +1,6 @@
 # Alle Aktionen
 
-Alle 314 Aktionen mit ihren Einstellungen und Ergebnissen. Dieses Kapitel entsteht aus dem Programm selbst und passt deshalb immer zur Version.
+Alle 325 Aktionen mit ihren Einstellungen und Ergebnissen. Dieses Kapitel entsteht aus dem Programm selbst und passt deshalb immer zur Version.
 
 ## Variablen
 
@@ -1757,6 +1757,170 @@ Wartet, bis SAP ein Feld, ein Dialogfenster, eine Meldung oder eine Transaktion 
 - **Höchstens (s, 0 = unbegrenzt)** (Zahl): Standard `60`
 
 Kennung `sap.wait`
+
+## SAP Fiori
+
+### SAP Fiori öffnen und anmelden
+
+Öffnet das Fiori-Launchpad oder eine SAP-App im Browser und meldet sich mit gespeicherten Zugangsdaten an. Damit beginnt fast jeder Fiori-Ablauf.
+
+**Einstellungen**
+
+- **Adresse des Launchpads oder der App** (Text, Pflicht)
+- **Zugangsdaten (leer bei Single Sign-on)** (Zugangsdaten)
+- **Mandant (leer = Vorgabe)** (Text)
+- **Sprache, z. B. DE (leer = Vorgabe)** (Text)
+- **Browser** (Auswahl): Microsoft Edge · Google Chrome; Standard Microsoft Edge
+- **Unsichtbar im Hintergrund** (ein oder aus): Standard aus
+- **Höchstens warten (s)** (Zahl): Standard `90`
+
+**Ergebnis**
+
+- `Browser`: Browser
+
+Kennung `fiori.login`
+
+### Fiori-App öffnen
+
+Öffnet eine App im Launchpad über den Titel ihrer Kachel oder ihr Ziel, etwa PurchaseOrder-manage.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Titel der Kachel oder Ziel, z. B. PurchaseOrder-manage** (Text, Pflicht)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.app`
+
+### Fiori-Feld ausfüllen
+
+Schreibt Text in ein Feld einer Fiori-App, das über seine Beschriftung gefunden wird.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Beschriftung oder Web-Element** (UI-Element, Pflicht)
+- **Text** (mehrzeiliger Text)
+- **Danach** (Auswahl): Feld verlassen · Enter drücken; Standard Feld verlassen
+- **Abbrechen, wenn SAP den Wert nicht annimmt** (ein oder aus): Standard ein
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.fill`
+
+### In Fiori klicken
+
+Klickt in einer Fiori-App auf einen Knopf, Link, Reiter oder Listeneintrag und wartet, bis SAP fertig ist.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Beschriftung oder Web-Element** (UI-Element, Pflicht)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.press`
+
+### In Fiori-Liste auswählen
+
+Wählt einen oder mehrere Einträge in einer Auswahlliste einer Fiori-App.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Beschriftung oder Web-Element** (UI-Element, Pflicht)
+- **Eintrag (mehrere: Liste)** (Text, Pflicht)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.select`
+
+### Fiori-Häkchen setzen
+
+Schaltet ein Häkchen, einen Schalter oder ein Optionsfeld einer Fiori-App.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Beschriftung oder Web-Element** (UI-Element, Pflicht)
+- **Zustand** (Auswahl): An · Aus; Standard An
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.check`
+
+### Fiori-Feld auslesen
+
+Liest den Inhalt eines Felds einer Fiori-App über seine Beschriftung.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Beschriftung oder Web-Element** (UI-Element, Pflicht)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+**Ergebnis**
+
+- `FioriValue`: Wert
+
+Kennung `fiori.get`
+
+### Fiori-Tabelle auslesen
+
+Liest eine Tabelle oder Liste einer Fiori-App vollständig in eine Datentabelle, auch wenn sie erst beim Blättern nachlädt.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Tabelle als Web-Element (leer = die einzige)** (UI-Element)
+- **Höchstens Zeilen** (Zahl): Standard `5000`
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+**Ergebnis**
+
+- `FioriTable`: Tabelle
+
+Kennung `fiori.table`
+
+### Zeile in Fiori-Tabelle bedienen
+
+Sucht eine Zeile in einer Fiori-Tabelle und öffnet oder markiert sie oder drückt einen Knopf darin.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Tabelle als Web-Element (leer = die einzige)** (UI-Element)
+- **Zeile, in der steht** (Text, Pflicht)
+- **In Spalte (leer = egal)** (Text)
+- **Aktion** (Auswahl): Öffnen (anklicken) · Markieren · Knopf in der Zeile drücken; Standard Öffnen (anklicken)
+- **Beschriftung des Knopfs** (Text, Pflicht), nur bei Aktion = Knopf in der Zeile drücken
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.row`
+
+### Fiori-Meldung lesen
+
+Liest die Meldung einer Fiori-App, etwa eine neue Belegnummer oder einen Fehler.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Höchstens warten (s)** (Zahl): Standard `10`
+
+**Ergebnis**
+
+- `MessageText`: Text der Meldung (leer = keine)
+- `MessageType`: Art (S, W, E, I)
+
+Kennung `fiori.message`
+
+### Warten, bis Fiori geladen hat
+
+Wartet, bis eine Fiori-App fertig geladen hat und auf Wunsch ein bestimmter Text zu sehen ist.
+
+**Einstellungen**
+
+- **Browser** (Text): Standard `%Browser%`
+- **Und dieser Text zu sehen ist (optional)** (Text)
+- **Höchstens warten (s)** (Zahl): Standard `60`
+
+Kennung `fiori.wait`
 
 ## Maus
 

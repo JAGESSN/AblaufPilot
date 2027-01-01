@@ -1,6 +1,6 @@
 # All actions
 
-All 314 actions with their settings and results. This chapter is written by the program itself, so it always matches the version.
+All 325 actions with their settings and results. This chapter is written by the program itself, so it always matches the version.
 
 ## Variables
 
@@ -1757,6 +1757,170 @@ Waits until SAP shows a field, a dialog window, a message or a transaction.
 - **Timeout (s, 0 = none)** (number): default `60`
 
 Id `sap.wait`
+
+## SAP Fiori
+
+### Open SAP Fiori and sign in
+
+Opens the Fiori launchpad or an SAP app in the browser and signs in with a stored credential. Almost every Fiori flow begins here.
+
+**Settings**
+
+- **Address of the launchpad or app** (text, required)
+- **Credential (empty for single sign-on)** (credential)
+- **Client (empty = default)** (text)
+- **Language, e.g. EN (empty = default)** (text)
+- **Browser** (choice): Microsoft Edge · Google Chrome; default Microsoft Edge
+- **Invisible (headless)** (on or off): default off
+- **Wait at most (s)** (number): default `90`
+
+**Result**
+
+- `Browser`: Browser
+
+Id `fiori.login`
+
+### Open Fiori app
+
+Opens an app in the launchpad by the title of its tile or its target, such as PurchaseOrder-manage.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Title of the tile or target, e.g. PurchaseOrder-manage** (text, required)
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.app`
+
+### Fill Fiori field
+
+Writes text into a field of a Fiori app, found by its label.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Label or web element** (UI element, required)
+- **Text** (multi-line text)
+- **Afterwards** (choice): Leave the field · Press Enter; default Leave the field
+- **Stop when SAP does not accept the value** (on or off): default on
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.fill`
+
+### Click in Fiori
+
+Clicks a button, link, tab or list entry in a Fiori app and waits until SAP is done.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Label or web element** (UI element, required)
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.press`
+
+### Select in Fiori list
+
+Selects one or more entries in a drop-down list of a Fiori app.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Label or web element** (UI element, required)
+- **Entry (several: list)** (text, required)
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.select`
+
+### Set Fiori checkbox
+
+Sets a checkbox, a switch or a radio button of a Fiori app.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Label or web element** (UI element, required)
+- **State** (choice): On · Off; default On
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.check`
+
+### Read Fiori field
+
+Reads the content of a field of a Fiori app by its label.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Label or web element** (UI element, required)
+- **Wait at most (s)** (number): default `60`
+
+**Result**
+
+- `FioriValue`: Value
+
+Id `fiori.get`
+
+### Read Fiori table
+
+Reads a table or list of a Fiori app completely into a data table, even if it only loads while scrolling.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Table as web element (empty = the only one)** (UI element)
+- **Maximum rows** (number): default `5000`
+- **Wait at most (s)** (number): default `60`
+
+**Result**
+
+- `FioriTable`: Table
+
+Id `fiori.table`
+
+### Use row in Fiori table
+
+Finds a row in a Fiori table and opens it, selects it or presses a button in it.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Table as web element (empty = the only one)** (UI element)
+- **Row that contains** (text, required)
+- **In column (empty = any)** (text)
+- **Action** (choice): Open (click) · Select · Press button in the row; default Open (click)
+- **Label of the button** (text, required), only with Action = Press button in the row
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.row`
+
+### Read Fiori message
+
+Reads the message of a Fiori app, such as a new document number or an error.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **Wait at most (s)** (number): default `10`
+
+**Result**
+
+- `MessageText`: Text of the message (empty = none)
+- `MessageType`: Type (S, W, E, I)
+
+Id `fiori.message`
+
+### Wait until Fiori has loaded
+
+Waits until a Fiori app has finished loading and, if wanted, a certain text is visible.
+
+**Settings**
+
+- **Browser** (text): default `%Browser%`
+- **And this text is visible (optional)** (text)
+- **Wait at most (s)** (number): default `60`
+
+Id `fiori.wait`
 
 ## Mouse
 
