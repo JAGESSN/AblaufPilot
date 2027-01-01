@@ -632,9 +632,10 @@ static class ExcelActions
         g.Add("close", "Excel schließen", "Close Excel").E().Bool("save", "Vorher speichern", "Save first").Do(async c => { var x = X(c); if (c.Bool("save")) Save(x, x.FilePath); await x.DisposeAsync(); });
         g.Add("read", "Aus Excel lesen", "Read from Excel worksheet").E().RangeOption(req: false).Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names").Bool("text", "Als formatierten Text", "As formatted text").Out("ExcelData", "Daten", "Data").Do(c =>
         {
-            if (c.Text("range").Trim().Length == 0 && X(c).Sheet.RangeUsed() is null) { c.Out("ExcelData", new Table()); return; }
+            var given = Rng(c); var single = c.Text("range").Trim().Length > 0 && given.RowCount() == 1 && given.ColumnCount() == 1;
+            if ((c.Text("range").Trim().Length == 0 || given.RowCount() == XLHelper.MaxRowNumber || given.ColumnCount() == XLHelper.MaxColumnNumber) && given.Worksheet.RangeUsed() is null) { c.Out("ExcelData", new Table()); return; }
             var x = X(c); var rg = Data(c); bool tx = c.Bool("text"), head = c.Bool("header");
-            if (rg.RowCount() == 1 && rg.ColumnCount() == 1 && c.Text("range").Length > 0) { c.Out("ExcelData", Read(x, rg.FirstCell(), tx)); return; }
+            if (single) { c.Out("ExcelData", Read(x, rg.FirstCell(), tx)); return; }
             var t = new Table();
             for (var i = 1; i <= rg.ColumnCount(); i++) t.AddColumn(t.UniqueName(head && Val.ToText(Read(x, rg.Cell(1, i), false)) is { Length: > 0 } n ? n : "Column" + i));
             for (var y = head ? 2 : 1; y <= rg.RowCount(); y++) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); var yy = y; t.Rows.Add(Enumerable.Range(1, t.Columns.Count).Select(i => Read(x, rg.Cell(yy, i), tx)).ToList()); }

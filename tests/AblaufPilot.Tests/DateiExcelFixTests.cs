@@ -227,4 +227,11 @@ public sealed class DateiExcelFixTests : IDisposable
         var f = Merged("A1:A3", ("A1", "v"), ("B1", 1), ("B2", 2), ("B3", 3)); Assert.Contains("verbunden", await _l.Fails(S("excel.open", f), S("excel.sort", "range=A1:B3", "column=2", "desc=true", "header=false")));
         f = Merged("A1:B1;A2:B2", ("A1", "b"), ("A2", "a"), ("C1", 1), ("C2", 2)); await _l.Ok(S("excel.open", f), S("excel.sort", "range=A1:C2", "header=false"), S("excel.read", "range=A1:C2")); Assert.Equal("[[\"a\",\"\",2],[\"b\",\"\",1]]", Cells());
     }
+
+    [Fact] public async Task A_whole_column_is_always_a_table()
+    {
+        await _l.Ok(Open, S("excel.write", "value=Name"), S("excel.read", "range=A:A", "header=true")); var t = (Table)_l.Vars["ExcelData"]!; Assert.Empty(t.Rows); Assert.Equal(["Name"], t.Columns);
+        await _l.Ok(Open, S("excel.write", "value=Name"), S("excel.read", "range=A:A")); Assert.Equal("[[\"Name\"]]", Cells()); await _l.Ok(Open, S("excel.read", "range=A:A")); Assert.Equal("[]", Cells());
+        await _l.Ok(Open, S("excel.write", "value=Name"), S("excel.read", "range=A1")); Assert.Equal("Name", _l["ExcelData"]);
+    }
 }
