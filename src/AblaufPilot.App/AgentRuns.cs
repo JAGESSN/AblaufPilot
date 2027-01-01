@@ -270,11 +270,13 @@ public sealed partial class AgentTools
         var who = Who(server);
         return await Wait(Begin(f is null ? "Deletion of" : "Change of", name, async j =>
         {
-            if (!await Agreed(j, f is null ? "delete" : "change", who, new Frozen(name, f, elements))) return;
+            var shown = new Frozen(name, f, elements);
+            if (!await Agreed(j, f is null ? "delete" : "change", who, shown)) return;
             lock (Host.Writing)
             {
                 if (Store.Exists(name) != existed) throw new FlowException("The flow has changed since you read it. Call get_flow again, then repeat the change.");
                 if (existed) Guard(name, version);
+                if (new Frozen(name, f, elements).Hash != shown.Hash) throw new FlowException("A flow that it calls was changed while the user was asked. Read the flows again, then repeat the change.");
                 j.Text = Write(name, f, existed, who, elements); j.State = "done";
             }
         }), MaxWait - 5, ct);

@@ -174,4 +174,23 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Check(new() { Flow = "A", Cron = "0 0 31 2 *" }));
         AblaufPilot.App.Triggers.Check(new() { Flow = "A", Cron = "0 0 29 2 *" });
     }
+
+    static string Json(params Trigger[] t) => System.Text.Json.JsonSerializer.Serialize(t, Paths.Json);
+    Trigger Files(string pattern = "*.*", bool changed = false) => new() { Id = "f", Flow = "A", Kind = "file", Folder = _in, Pattern = pattern, Changed = changed };
+    static int Ran => History.All().Count(p => p.Flow == "A");
+    static object Run(string flow) => new { action = "flow.runFlow", @params = new { flow } };
+    async Task<string> Read(string flow) => Version((await Call("get_flow", new { name = flow })).Text);
+
+    [Fact] public async Task What_a_changed_flow_calls_cannot_be_swapped_during_the_question()
+    {
+        Save("Täglich", S("flow.log", "text=alt")); Save("Helfer", S("flow.log", "text=harmlos"));
+        _triggers.Add(new(new() { Flow = "Täglich" }, null, null));
+        var call = Call("save_flow", new { name = "Täglich", version = await Read("Täglich"), steps = new[] { Run("Helfer") } });
+        Assert.True(await Until(() => Approvals.Open.Count == 1));
+        await Ok("save_flow", new { name = "Helfer", version = await Read("Helfer"), steps = new[] { Log("nie gezeigt") } });
+        Approvals.Answer(Approvals.Open[0].Id, "once");
+        var (t, bad) = await call;
+        Assert.True(bad, t); Assert.Contains("changed while the user was asked", t);
+        Assert.Equal("flow.log", Host.Store.Load("Täglich").Main.Steps[0].Action);
+    }
 }
