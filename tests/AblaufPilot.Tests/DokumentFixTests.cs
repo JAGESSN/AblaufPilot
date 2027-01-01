@@ -121,4 +121,11 @@ public sealed class DokumentFixTests : IDisposable
         File.WriteAllText(_l.At("a.xml"), "<a>\n" + string.Concat(Enumerable.Range(0, 200_000).Select(i => $"  <b i=\"{i}\">{i}</b>\n")) + "</a>"); var w = System.Diagnostics.Stopwatch.StartNew();
         await _l.Ok(S("xml.read", "file=a.xml"), S("xml.xpath", "xml=%XmlDocument%", "xpath=count(//b)"), S("var.set", "name=XmlDocument", "value=0")); Assert.Equal("200000", _l["XPathResults"]); Assert.True(w.ElapsedMilliseconds < 15_000, w.ElapsedMilliseconds + " ms");
     }
+
+    [Fact] public void Text_recognition_finds_single_signs()
+    {
+        List<Ocr.Word> w = [new("Summe", new(0, 0, 50, 10), 0), new("99,50", new(60, 0, 40, 10), 0), new("€", new(110, 0, 10, 10), 0)];
+        Assert.Equal(new Rectangle(110, 0, 10, 10), Ocr.Find(w, "€")); Assert.Equal(new Rectangle(60, 0, 40, 10), Ocr.Find(w, " , ")); Assert.Null(Ocr.Find(w, "$"));
+        Assert.Equal(new Rectangle(0, 0, 100, 10), Ocr.Find(w, "summe: 99.50")); Assert.Throws<FlowException>(() => Ocr.Find(w, " "));
+    }
 }

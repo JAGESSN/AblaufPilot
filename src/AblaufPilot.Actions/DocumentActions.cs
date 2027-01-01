@@ -54,18 +54,20 @@ public static class Ocr
     /// <summary>Ignores spaces, punctuation and case, because recognition often gets those wrong.</summary>
     public static Rectangle? Find(List<Word> words, string text)
     {
-        var want = Norm(text);
-        if (want.Length == 0) return null;
+        // Signs alone are compared as they are.
+        Func<string, string> norm = Norm(text).Length > 0 ? Norm : s => string.Concat(s.Where(x => !char.IsWhiteSpace(x)));
+        var want = norm(text);
+        if (want.Length == 0) throw new FlowException(L.T("Der gesuchte Text besteht nur aus Leerzeichen.", "The text to find consists of spaces only."));
         foreach (var line in words.GroupBy(w => w.Line).Select(g => g.ToList()))
             for (var i = 0; i < line.Count; i++)
             {
                 var sb = "";
                 for (var j = i; j < line.Count; j++)
                 {
-                    sb += Norm(line[j].Text);
+                    sb += norm(line[j].Text);
                     if (!sb.Contains(want)) continue;
                     var from = i;
-                    while (from < j && string.Concat(line.Skip(from + 1).Take(j - from).Select(w => Norm(w.Text))).Contains(want)) from++;
+                    while (from < j && string.Concat(line.Skip(from + 1).Take(j - from).Select(w => norm(w.Text))).Contains(want)) from++;
                     return line.Skip(from).Take(j - from + 1).Select(w => w.Box).Aggregate(Rectangle.Union);
                 }
             }
