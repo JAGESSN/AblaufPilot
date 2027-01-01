@@ -181,5 +181,12 @@ public sealed class FensterFixTests : IDisposable
         Assert.Contains("regulärer Ausdruck", await _l.Fails(S("window.if", "window=Window[name~=\"(\"]")));
         File.WriteAllText(_l.At("kein.png"), "Text"); Assert.Contains("kann nicht gelesen werden", await _l.Fails(S("mouse.ifImage", "image=kein.png")));
     }
+    [Fact] public async Task Half_a_position_and_an_unknown_layout_are_named()
+    {
+        // Both fail before anything is sent.
+        Assert.Contains("X und Y", await _l.Fails(S("mouse.click", "x=5"))); Assert.Contains("X und Y", await _l.Fails(S("mouse.click", "y=5")));
+        foreach (var id in new[] { "zzzz", "0000ffff", "12345678901" }) Assert.Contains("nicht verfügbar", await _l.Fails(S("keys.setLayout", "id=" + id)));
+        Assert.True(InputActions.IsLayout("00000407") && InputActions.IsLayout("407") && !InputActions.IsLayout("../x"));
+    }
     // ----
 }

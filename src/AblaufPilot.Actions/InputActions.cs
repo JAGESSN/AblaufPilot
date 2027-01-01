@@ -41,13 +41,22 @@ static class InputActions
     }
     static ActionDef ClickOption(this ActionDef a) => a.Enum("click", "Danach klicken", "Then click", "none|Nein|No", "left|Linksklick|Left click", "double|Doppelklick|Double click", "right|Rechtsklick|Right click").Out("X", "X", "X").Out("Y", "Y", "Y");
 
+    /// <summary>Windows takes the current layout for an unknown one and says nothing.</summary>
+    internal static bool IsLayout(string id)
+    {
+        if (id.Length is 0 or > 8 || !id.All(char.IsAsciiHexDigit)) return false;
+        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\" + id.PadLeft(8, '0')); return k is not null;
+    }
+
     public static void Register(Registry r)
     {
         var g = r.Group("mouse", "Maus", "Mouse", "mouse");
         g.Add("click", "Maus klicken", "Send mouse click").Enum("button", "Taste", "Button", Buttons).Enum("event", "Art", "Event", "click|Klick|Click", "double|Doppelklick|Double click", "down|Drücken|Press", "up|Loslassen|Release")
             .Num("x", "X (leer = aktuelle Position)", "X (empty = current)", req: false).Num("y", "Y", "Y", req: false).Do(async c =>
             {
-                if (c.NumOr("x") is { } x && c.NumOr("y") is { } y) await Native.MoveTo((int)x, (int)y, false, c.Ct);
+                var (x, y) = (c.NumOr("x"), c.NumOr("y"));
+                if (x is null != y is null) throw new FlowException(L.T("Für eine feste Stelle braucht es X und Y. Lass beide leer, um an der aktuellen Position zu klicken.", "A fixed spot needs both X and Y. Leave both empty to click at the current position."));
+                if (x is { } px && y is { } py) await Native.MoveTo((int)px, (int)py, false, c.Ct);
                 var b = c.Text("button");
                 switch (c.Text("event")) { case "down": Native.MouseButton(b, true); c.Runner.Own(new Held(b switch { "right" => 2, "middle" => 4, _ => 1 }, () => Native.MouseButton(b, false))); break; case "up": Native.MouseButton(b, false); break; case var e: await Native.Click(b, e == "double" ? 2 : 1, c.Ct); break; }
             });
@@ -99,7 +108,7 @@ static class InputActions
         });
         g.Add("waitShortcut", "Auf Tastenkombination warten", "Wait for shortcut key").P("key", "key", "Tasten, z. B. Ctrl+F9", "Keys, e.g. Ctrl+F9", true).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0").Do(c => { var k = Native.Combo(c.Text("key")); return c.WaitFor(() => Task.FromResult(k.All(x => Native.GetAsyncKeyState(x) < 0)), c.Num("timeout"), 20); });
         g.Add("getLayout", "Tastaturlayout lesen", "Get keyboard identifier").Out("KeyboardLayoutId", "Layout", "Layout").Do(c => c.Out("KeyboardLayoutId", (Native.GetKeyboardLayout(Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _)) & 0xFFFF).ToString("X8")));
-        g.Add("setLayout", "Tastaturlayout setzen", "Set keyboard identifier").Text("id", "Layout, z. B. 00000407 (Deutsch)", "Layout, e.g. 00000409 (US)", true, "00000407").Do(c => { var h = Native.LoadKeyboardLayout(c.Text("id"), 1); if (h == 0) throw new FlowException(L.T("Dieses Layout ist nicht verfügbar.", "This layout is not available.")); Native.PostMessage(Native.GetForegroundWindow(), 0x50, 0, h); });
+        g.Add("setLayout", "Tastaturlayout setzen", "Set keyboard identifier").Text("id", "Layout, z. B. 00000407 (Deutsch)", "Layout, e.g. 00000409 (US)", true, "00000407").Do(c => { var id = c.Text("id").Trim(); var h = IsLayout(id) ? Native.LoadKeyboardLayout(id.PadLeft(8, '0'), 1) : 0; if (h == 0) throw new FlowException(L.T("Dieses Layout ist nicht verfügbar.", "This layout is not available.")); Native.PostMessage(Native.GetForegroundWindow(), 0x50, 0, h); });
         g.Add("block", "Maus und Tastatur sperren", "Block input").Enum("state", "Eingaben", "Input", "on|Sperren|Block", "off|Freigeben|Unblock").Do(c =>
         {
             var on = c.Text("state") == "on";
