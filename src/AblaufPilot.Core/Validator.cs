@@ -19,7 +19,7 @@ public static class Validator
                 if (reg.Find(s.Action) is { } d)
                 {
                     foreach (var o in d.Outputs) known.Add(s.Outputs is { } so && so.TryGetValue(o.Name, out var n) ? n.Trim().Trim('%') : o.Name);
-                    foreach (var p in d.Params.Where(p => p.Type == "variable")) known.Add(s.Params.GetValueOrDefault(p.Name, "").Trim().Trim('%'));
+                    foreach (var p in d.Params.Where(p => p.Type == "variable")) known.Add(s.Params.GetValueOrDefault(p.Name, p.Default).Trim().Trim('%'));
                 }
                 if (s.Children is { } c) Collect(c);
             }

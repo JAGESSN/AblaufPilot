@@ -78,4 +78,5 @@ public sealed class KernNachTests : IDisposable
         Assert.Empty(Errors(F(S("text.replace", "text=a b", "find= "), S("text.pad", "text=5", "char= "), S("text.split", "text=a b", "separator=custom", "custom= "), S("text.replace", "text=a", "find=\n"))));
         Assert.Equal(["„Datei“ fehlt.", "„Suchen nach“ fehlt."], Errors(F(S("file.read", "file= "), S("text.replace", "text=a", "find="))));
     }
+    [Fact] public void The_suggested_name_counts_as_set() => Assert.Empty(Errors(F(S("var.set"), S("flow.log", "text=%NewVar%"))));
 }
