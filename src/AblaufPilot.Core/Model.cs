@@ -54,7 +54,7 @@ public sealed class UiElement
 {
     public string Id { get; set; } = Step.NewId();
     public string Name { get; set; } = "";
-    public string Kind { get; set; } = "desktop"; // desktop | web
+    public string Kind { get; set; } = "desktop"; // desktop | web | sap
     public string Selector { get; set; } = "";
 }
 

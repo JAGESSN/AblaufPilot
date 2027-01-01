@@ -1705,8 +1705,10 @@ Picks an entry in an SAP tree by its path, expanding it on the way.
 
 - **SAP session** (text): default `%SAP%`
 - **SAP field** (UI element, required)
-- **Path, e.g. Favorites > Orders** (text, required)
-- **Action** (choice): Double click · Select · Expand · Collapse; default Double click
+- **Find by** (choice): Path · Key of the node; default Path
+- **Path, e.g. Favorites > Orders, or key** (text, required)
+- **Action** (choice): Double click · Select · Expand · Collapse · Click link in the column · Press button in the column; default Double click
+- **Column (technical name, only for trees with columns)** (text), except with Action = Expand or Collapse
 - **Stop when SAP reports an error** (on or off): default on
 - **Wait at most (s)** (number): default `60`
 

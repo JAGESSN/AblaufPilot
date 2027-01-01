@@ -141,6 +141,7 @@ public class Win : Visual
         Ses!.Note(this, $".sendVKey {key}"); Ses.Server(() => Ses.Key(this, key));
     }
     public bool IsVKeyAllowed(int key) => key is 0 or 2 or 3 or 4 or 8 or 11 or 12 or 15;
+    public int Handle => (int)Ses!.View!.Handle;
     public void Maximize() => Ses!.Note(this, ".maximize");
     public void ResizeWorkingPane(int w, int h, bool split) => Ses!.Note(this, $".resizeWorkingPane {w},{h},{(split ? "true" : "false")}");
     public void Close() { Ses!.Note(this, ".close"); Ses.Shut(this); }

@@ -1,0 +1,139 @@
+using AblaufPilot.App;
+using static AblaufPilot.Tests.Lab;
+
+namespace AblaufPilot.Tests;
+
+public class SapRecordTests
+{
+    static (List<Step> Steps, List<UiElement> Elements, int Lost) Read(string vbs) { var (r, lost) = SapRecorder.Import(vbs, [], false); return (r.Steps, r.Elements, lost); }
+    static string Show(Step s) => s.Action + "(" + string.Join(" ", s.Params.Select(p => p.Key + "=" + p.Value)) + ")";
+
+    /// <summary>In the form SAP's own recorder writes.</summary>
+    const string Script = """"
+        If Not IsObject(application) Then
+           Set SapGuiAuto  = GetObject("SAPGUI")
+           Set application = SapGuiAuto.GetScriptingEngine
+        End If
+        If Not IsObject(connection) Then
+           Set connection = application.Children(0)
+        End If
+        If Not IsObject(session) Then
+           Set session    = connection.Children(0)
+        End If
+        If IsObject(WScript) Then
+           WScript.ConnectObject session,     "on"
+           WScript.ConnectObject application, "on"
+        End If
+        session.findById("wnd[0]").maximize
+        session.findById("wnd[0]/tbar[0]/okcd").text = "/nva03"
+        session.findById("wnd[0]").sendVKey 0
+        session.findById("wnd[0]/usr/ctxtVBAK-VBELN").text = "50% ""neu"""
+        session.findById("wnd[0]/usr/ctxtVBAK-VBELN").caretPosition = 4
+        session.findById("wnd[0]/usr/ctxtVBAK-VBELN").setFocus
+        session.findById("wnd[0]").sendVKey 4
+        session.findById("wnd[1]/tbar[0]/btn[0]").press
+        session.findById("wnd[0]/usr/cmbVBAK-AUART").key = "TA"
+        session.findById("wnd[0]/usr/tblSAPMV45ATCTRL").verticalScrollbar.position = 5
+        session.findById("wnd[0]/usr/tblSAPMV45ATCTRL/txtRV45A-KWMENG[2,3]").text = "7"
+        session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell").currentCellRow = 3
+        session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell").currentCellColumn = "MATNR"
+        session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell").doubleClickCurrentCell
+        session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell").pressToolbarContextButton "&MB_EXPORT"
+        session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell").selectContextMenuItem "&XXL"
+        session.findById("wnd[0]/shellcont/shell").selectedNode = "          4"
+        session.findById("wnd[0]/shellcont/shell").doubleClickNode "          4"
+        session.findById("wnd[0]/usr/txtLANG").text = "a" + vbCr + "b"
+        session.findById("wnd[0]/usr/pwdX").text = "streng geheim"
+        session.findById("wnd[0]").sendVKey 33
+        session.findById("wnd[0]/usr/cntlX/shellcont/shell").dragDrop "1","2"
+        """";
+
+    [Fact]
+    public void A_script_of_sap_becomes_steps()
+    {
+        var (steps, elements, lost) = Read(Script);
+        Assert.Equal([
+            "sap.start(transaction=VA03)", "sap.fill(element=VBAK-VBELN text=50%% \"neu\")", "sap.focus(element=VBAK-VBELN)", "sap.key(key=4)", "sap.press(element=Knopf Enter (Dialog))", "sap.select(element=VBAK-AUART by=key value=TA)",
+            "sap.cell(element=SAPMV45ATCTRL action=set row=8 column=2 value=7)", "sap.cell(element=GRID1 action=double row=3 column=MATNR)", "sap.toolbar(element=GRID1 button=&MB_EXPORT item=&XXL)", "sap.tree(element=SAP-Bereich by=key path=          4 action=double)",
+            "sap.fill(element=LANG text=a\nb)", "flow.comment(text=Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.)", "sap.fill(element=X text=)", "sap.key(key=other number=33)", "flow.comment(text=Aus dem SAP-Skript nicht übernommen: session.findById(\"wnd[0]/usr/cntlX/shellcont/shell\").dragDrop \"1\",\"2\")"],
+            steps.Select(Show));
+        Assert.Equal(1, lost);
+        Assert.All(elements, e => Assert.Equal("sap", e.Kind));
+        Assert.Equal("wnd[0]/usr/ctxtVBAK-VBELN", elements[0].Selector);
+        Assert.Equal(steps.Count, steps.Count(s => Lab.Reg.Actions.ContainsKey(s.Action)));
+    }
+
+    [Theory, InlineData("x = CreateObject(\"WScript.Shell\").Run(\"calc\")"), InlineData("session.findById(\"wnd[0]/usr/txtA\").text = InputBox(\"Nummer?\")"), InlineData("session.findById(\"wnd[0]/usr/txtA\").text = nummer"), InlineData("session.findById(\"wnd[0]/usr/txtA\").text = \"offen")]
+    public void What_cannot_be_read_is_shown_and_never_guessed(string line)
+    {
+        var (steps, _, lost) = Read(line);
+        Assert.Equal((1, "flow.comment"), (lost, Assert.Single(steps).Action));
+        Assert.EndsWith(line, steps[0].Params["text"]);
+    }
+
+    [Fact]
+    public void Scripts_are_read_in_every_usual_encoding()
+    {
+        const string s = "session.findById(\"wnd[0]/usr/txtA\").text = \"Müller\"";
+        foreach (var b in new[] { System.Text.Encoding.Latin1.GetBytes(s), System.Text.Encoding.UTF8.GetBytes(s), [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes(s)] }) Assert.Equal(s, SapScript.Decode(b));
+        Assert.Empty(SapRecorder.Import("' nur ein Kommentar\r\n", [], true).Take.Steps);
+    }
+
+    [Fact]
+    public async Task What_was_recorded_does_the_same_again()
+    {
+        using var sap = new FakeSapRun(); SapRecorder.Folders = [sap.Scripts];
+        using var lab = new Lab();
+        await lab.Ok(S("sap.login", "system=Fake [TEST]", "credential=x"));
+        var (s, name) = await SapRecorder.Begin();
+        // A person at work: what they do reaches SAP without AblaufPilot.
+        object O(string id) { s.Ready(); return s.Find(id)!; }
+        void Key(int k) { s.Ready(); Ole.Call(s.Window, "SendVKey", k); s.Ready(); }
+        Ole.Set(O("wnd[0]/tbar[0]/okcd"), "Text", "/nzform"); Key(0);
+        Ole.Set(O("wnd[0]/usr/ctxtVBAK-VBELN"), "Text", "4711"); Ole.Set(O("wnd[0]/usr/txtVBAK-BNAME"), "Text", "100 % \"Müller\"");
+        Ole.Set(O("wnd[0]/usr/cmbVBAK-AUART"), "Key", "RE"); Ole.Set(O("wnd[0]/usr/chkEIL"), "Selected", true); Ole.Call(O("wnd[0]/usr/radR2"), "Select"); Ole.Call(O("wnd[0]/usr/tabsTAB/tabpT2"), "Select");
+        Ole.Set(O("wnd[0]/usr/pwdGEHEIM"), "Text", "nicht zeigen");
+        Ole.Call(O("wnd[0]/usr/ctxtVBAK-VBELN"), "SetFocus"); Key(4); Ole.Call(O("wnd[1]/tbar[0]/btn[0]"), "Press"); Key(11);
+        var saved = s.Message().Text;
+        Ole.Set(O("wnd[0]/tbar[0]/okcd"), "Text", "zgrid"); Key(0);
+        Ole.Call(O("wnd[0]/usr/cntlGRID1/shellcont/shell"), "ModifyCell", 2, "NETWR", "5"); Ole.Call(O("wnd[0]/usr/cntlGRID1/shellcont/shell"), "SetCurrentCell", 2, "VBELN"); Ole.Call(O("wnd[0]/usr/cntlGRID1/shellcont/shell"), "DoubleClickCurrentCell"); s.Ready();
+        var script = await SapRecorder.End(s, name);
+
+        Assert.NotNull(script); Assert.Empty(Directory.GetFiles(sap.Scripts)); Assert.DoesNotContain("nicht zeigen", script);
+        var (r, lost) = SapRecorder.Import(script, [], true);
+        Assert.Equal(0, lost);
+        lab.Elements.AddRange(r.Elements);
+        r.Steps.InsertRange(r.Steps.FindIndex(x => x.Params.GetValueOrDefault("transaction") == "ZGRID"), [S("sap.status").To("SapMessage", "Gesichert")]);
+        await lab.Ok([.. r.Steps, S("sap.get", "element=wnd[0]/usr/ctxtVBAK-VBELN")]);
+        Assert.Equal((saved, "4702"), (lab["Gesichert"], lab["SapValue"]));
+    }
+
+    [Fact]
+    public async Task Recording_says_when_the_server_forbids_it()
+    {
+        using var sap = new FakeSapRun("--norecord"); using var lab = new Lab();
+        await lab.Ok(S("sap.login", "system=Fake [TEST]", "credential=x"));
+        Assert.Contains("disable_recording", (await Assert.ThrowsAsync<FlowException>(SapRecorder.Begin)).Message);
+    }
+
+    [Fact]
+    public async Task The_field_at_a_point_is_found_with_a_readable_name()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        await lab.Ok(S("sap.login", "system=Fake [TEST]", "credential=x"), S("sap.start", "transaction=ZFORM"));
+        var s = Sap.Attach("", "");
+        SapRecorder.Hit? At(string id) { var o = s.Find(id)!; return SapRecorder.Under(s, Ole.Int(o, "ScreenLeft") + 5, Ole.Int(o, "ScreenTop") + 5); }
+        Assert.Equal(("wnd[0]/usr/ctxtVBAK-VBELN", "Verkaufsbeleg"), (At("wnd[0]/usr/ctxtVBAK-VBELN")!.Id, At("wnd[0]/usr/ctxtVBAK-VBELN")!.Name));
+        Assert.Equal("Eilauftrag", At("wnd[0]/usr/chkEIL")!.Name);
+        Assert.Equal(("wnd[0]/tbar[1]/btn[8]", "Ausführen"), (At("wnd[0]/tbar[1]/btn[8]")!.Id, At("wnd[0]/tbar[1]/btn[8]")!.Name));
+        Assert.Null(SapRecorder.Under(s, -9000, -9000));
+    }
+
+    [Fact]
+    public async Task Elements_of_sap_are_told_apart_from_others()
+    {
+        using var lab = new Lab();
+        lab.Elements.Add(new() { Name = "Feld", Kind = "sap", Selector = "wnd[0]/usr/txtA" });
+        Assert.Contains("SAP-Feld", await lab.Fails(S("ui.click", "element=Feld")));
+    }
+}

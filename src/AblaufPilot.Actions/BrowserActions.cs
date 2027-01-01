@@ -147,6 +147,7 @@ static class BrowserActions
     static string Sel(Ctx c)
     {
         var e = c.Runner.Element(c.Text("element"));
+        if (e.Kind == "sap") throw new FlowException(L.T($"„{e.Name}“ ist ein Feld der SAP GUI. Dafür die Aktionen unter „SAP GUI“ verwenden.", $"\"{e.Name}\" is a field of SAP GUI. Use the actions under \"SAP GUI\" for it."));
         return e.Kind != "desktop" ? e.Selector : throw new FlowException(L.T($"„{e.Name}“ ist ein Desktop-Element. Dafür die UI-Automation verwenden.", $"\"{e.Name}\" is a desktop element. Use UI automation for it."));
     }
     /// <summary>The first frame that contains the element. Embedded pages are searched too.</summary>

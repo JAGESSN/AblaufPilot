@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace AblaufPilot.Actions;
 
 /// <summary>Late bound COM calls. Nothing of SAP has to be shipped, and 32-bit and 64-bit programs both answer.</summary>
-static class Com
+static class Ole
 {
     /// <summary>Set for the thread that works on a step. A step that was stopped or ran out of time must not go on clicking.</summary>
     [ThreadStatic] internal static CancellationToken Ct;
@@ -77,10 +77,10 @@ static class Sap
     /// <summary>The scripting engine of the running SAP GUI, null when there is none. Kept, because SAP may ask the user each time.</summary>
     public static object? Engine()
     {
-        if (_app is { } known) try { Com.Int(Com.Get(known, "Children")!, "Count"); return known; } catch (Exception e) when (e is COMException or InvalidComObjectException or MissingMemberException) { _app = null; }
+        if (_app is { } known) try { Ole.Int(Ole.Get(known, "Children")!, "Count"); return known; } catch (Exception e) when (e is COMException or InvalidComObjectException or MissingMemberException) { _app = null; }
         Exception? last = null;
         foreach (var o in Running())
-            try { if (Com.Call(o, "GetScriptingEngine") is { } app) return _app = app; }
+            try { if (Ole.Call(o, "GetScriptingEngine") is { } app) return _app = app; }
             catch (Exception e) when (e is COMException or MissingMemberException or UnauthorizedAccessException) { last = e; }
         if (last is not null) throw new FlowException(Off, last);
         return null;
@@ -124,20 +124,20 @@ static class Sap
     {
         using var end = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = end.Token;
-        var task = Task.Run(() => { Com.Ct = token; try { return work(); } finally { Com.Ct = default; } }, CancellationToken.None);
+        var task = Task.Run(() => { Ole.Ct = token; try { return work(); } finally { Ole.Ct = default; } }, CancellationToken.None);
         try { return await task.WaitAsync(seconds > 0 ? TimeSpan.FromSeconds(seconds) : Timeout.InfiniteTimeSpan, ct); }
         catch (TimeoutException) { throw new FlowException(L.T($"SAP hat nach {Val.NumText(seconds)} Sekunden nicht geantwortet. Vielleicht wartet dort eine Rückfrage, etwa ob ein Skript zugreifen darf.", $"SAP did not answer within {Val.NumText(seconds)} seconds. It may be waiting for an answer, such as whether a script may connect.")); }
         catch (Exception e) when (e is not (FlowException or OperationCanceledException) && Explain(e) is { } text) { throw new FlowException(text, e); }
         finally { end.Cancel(); _ = task.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
     }
 
-    public static IEnumerable<object> Connections(object app) => Com.Items(Com.Get(app, "Children"));
+    public static IEnumerable<object> Connections(object app) => Ole.Items(Ole.Get(app, "Children"));
     public static IEnumerable<SapRef> Sessions(object app)
     {
         foreach (var con in Connections(app))
         {
-            if (Com.Try(() => Com.Flag(con, "DisabledByServer"))) continue;
-            foreach (var s in Com.Items(Com.Get(con, "Children"))) yield return new(s, con);
+            if (Ole.Try(() => Ole.Flag(con, "DisabledByServer"))) continue;
+            foreach (var s in Ole.Items(Ole.Get(con, "Children"))) yield return new(s, con);
         }
     }
     public static object NeedEngine() => Engine() ?? throw new FlowException(System.Diagnostics.Process.GetProcesses().Any(p => p.ProcessName.StartsWith("saplogon", StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals("sapgui", StringComparison.OrdinalIgnoreCase))
@@ -147,9 +147,9 @@ static class Sap
     {
         var app = NeedEngine();
         var all = Sessions(app).ToList();
-        bool Is(SapRef s) => (system.Length == 0 || s.Info("SystemName").Equals(system, StringComparison.OrdinalIgnoreCase) || (Com.Try(() => Com.Text(s.Connection, "Description")) ?? "").Contains(system, StringComparison.OrdinalIgnoreCase))
+        bool Is(SapRef s) => (system.Length == 0 || s.Info("SystemName").Equals(system, StringComparison.OrdinalIgnoreCase) || (Ole.Try(() => Ole.Text(s.Connection, "Description")) ?? "").Contains(system, StringComparison.OrdinalIgnoreCase))
             && (transaction.Length == 0 || s.Info("Transaction").Equals(transaction, StringComparison.OrdinalIgnoreCase));
-        var active = Com.Try(() => Com.Get(app, "ActiveSession") is { } a ? Com.Text(a, "Id") : null);
+        var active = Ole.Try(() => Ole.Get(app, "ActiveSession") is { } a ? Ole.Text(a, "Id") : null);
         return all.Where(Is).OrderByDescending(s => s.Id == active).FirstOrDefault()
             ?? throw new FlowException(all.Count > 0 ? L.T($"Keine offene SAP-Sitzung passt. Offen: {string.Join(", ", all.Select(s => s.ToString()))}", $"No open SAP session matches. Open: {string.Join(", ", all.Select(s => s.ToString()))}")
                 : Connections(app).Any() ? OffServer : L.T("In SAP ist keine Sitzung offen. Zuerst anmelden.", "No session is open in SAP. Sign in first."));
@@ -176,11 +176,11 @@ public sealed class SapRef(object session, object connection) : IProps
     internal object Session => session;
     internal object Connection => connection;
     public string Kind => "SAP";
-    internal string Id => Com.Text(session, "Id");
-    internal string Info(string name) => Com.Text(Com.Get(session, "Info")!, name);
+    internal string Id => Ole.Text(session, "Id");
+    internal string Info(string name) => Ole.Text(Ole.Get(session, "Info")!, name);
 
     /// <summary>The object of a closed session may go on answering, so the list of open ones decides.</summary>
-    internal bool Open => Com.Items(Com.Get(connection, "Children")).Any(s => Com.Text(s, "Id") == Id);
+    internal bool Open => Ole.Items(Ole.Get(connection, "Children")).Any(s => Ole.Text(s, "Id") == Id);
 
     static readonly Obj Closed = new() { ["Exists"] = false };
     public IReadOnlyDictionary<string, object?> Props
@@ -191,15 +191,15 @@ public sealed class SapRef(object session, object connection) : IProps
             var t = Task.Run(() => !Open ? Closed : new Obj
             {
                 ["Exists"] = true, ["System"] = Info("SystemName"), ["Client"] = Info("Client"), ["User"] = Info("User"), ["Language"] = Info("Language"), ["Transaction"] = Info("Transaction"),
-                ["Program"] = Info("Program"), ["Screen"] = Info("ScreenNumber"), ["Session"] = Info("SessionNumber"), ["Title"] = Com.Text(Com.Get(session, "ActiveWindow")!, "Text"),
+                ["Program"] = Info("Program"), ["Screen"] = Info("ScreenNumber"), ["Session"] = Info("SessionNumber"), ["Title"] = Ole.Text(Ole.Get(session, "ActiveWindow")!, "Text"),
             });
             try { return t.Wait(3000) ? t.Result : Closed; } catch (AggregateException) { return Closed; }
         }
     }
     public override string ToString() => Props is Obj o && o.Count > 1 ? $"{o["System"]} {o["Client"]} {o["Transaction"]}".Trim() : L.T("(geschlossen)", "(closed)");
 
-    internal void Ready() { while (Com.Flag(session, "Busy")) Thread.Sleep(100); }
-    internal object Window => Com.Get(session, "ActiveWindow") ?? throw new FlowException(Sap.Gone);
+    internal void Ready() { while (Ole.Flag(session, "Busy")) Thread.Sleep(100); }
+    internal object Window => Ole.Get(session, "ActiveWindow") ?? throw new FlowException(Sap.Gone);
 
     /// <summary>The part of an id below the session: "wnd[0]/usr/ctxtVBAK-VBELN".</summary>
     internal static string Short(string id) => Regex.Replace(id.Trim(), @"^/?app/con\[\d+\]/ses\[\d+\]/", "");
@@ -209,16 +209,16 @@ public sealed class SapRef(object session, object connection) : IProps
     {
         id = Short(id);
         object? o = null;
-        if (!id.Contains('*')) try { o = Com.Call(session, "FindById", id, false); } catch (COMException e) when ((e.HResult & 0xFFFF) is 619 or 614 or 613) { }
+        if (!id.Contains('*')) try { o = Ole.Call(session, "FindById", id, false); } catch (COMException e) when ((e.HResult & 0xFFFF) is 619 or 614 or 613) { }
         if (o is not null || !Regex.IsMatch(id, @"\*|:\d{4}(?=/|$)")) return o;
         // Parts of a screen carry a number that changes with what is folded out: subSUB0:SAPLMEGUI:0013. Any number will do then, and "*" stands for anything.
         string Rx(string s) => "^" + Regex.Replace(Regex.Escape(s).Replace(@"\*", "[^/]*"), @":\d{4}(?=/|$)", @":\d{4}") + "$";
         var whole = new Regex(Rx(id)); var parts = Enumerable.Range(0, id.Length).Where(i => id[i] == '/').Select(i => new Regex(Rx(id[..i]))).ToList();
         object? Down(object at)
         {
-            foreach (var kid in Com.Try(() => Com.Items(Com.Get(at, "Children")).ToList()) ?? [])
+            foreach (var kid in Ole.Try(() => Ole.Items(Ole.Get(at, "Children")).ToList()) ?? [])
             {
-                var k = Short(Com.Text(kid, "Id"));
+                var k = Short(Ole.Text(kid, "Id"));
                 if (whole.IsMatch(k)) return kid;
                 if (parts.Any(p => p.IsMatch(k)) && Down(kid) is { } hit) return hit;
             }
@@ -229,15 +229,15 @@ public sealed class SapRef(object session, object connection) : IProps
 
     internal (string Type, string Text, string Id, string Number) Message()
     {
-        var bar = Com.Try(() => Find(Short(Com.Text(Window, "Id")) + "/sbar")) ?? Find("wnd[0]/sbar");
-        return bar is null ? ("", "", "", "") : (Com.Text(bar, "MessageType"), Com.Text(bar, "Text"), Com.Try(() => Com.Text(bar, "MessageId")) ?? "", Com.Try(() => Com.Text(bar, "MessageNumber")) ?? "");
+        var bar = Ole.Try(() => Find(Short(Ole.Text(Window, "Id")) + "/sbar")) ?? Find("wnd[0]/sbar");
+        return bar is null ? ("", "", "", "") : (Ole.Text(bar, "MessageType"), Ole.Text(bar, "Text"), Ole.Try(() => Ole.Text(bar, "MessageId")) ?? "", Ole.Try(() => Ole.Text(bar, "MessageNumber")) ?? "");
     }
 
     /// <summary>Does something that may reach the server, waits for the answer and turns an error message of SAP into one of the step.</summary>
     internal void Act(bool check, Action run)
     {
         Ready();
-        if (Com.Try(() => Com.Flag(Com.Get(session, "Info")!, "ScriptingModeReadOnly"))) throw new FlowException(Sap.ReadOnly);
+        if (Ole.Try(() => Ole.Flag(Ole.Get(session, "Info")!, "ScriptingModeReadOnly"))) throw new FlowException(Sap.ReadOnly);
         var (trips, before) = (Info("RoundTrips"), Message());
         run();
         Ready();

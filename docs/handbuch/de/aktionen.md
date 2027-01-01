@@ -1705,8 +1705,10 @@ Wählt einen Eintrag in einem SAP-Baum nach seinem Pfad und klappt ihn dabei auf
 
 - **SAP-Sitzung** (Text): Standard `%SAP%`
 - **SAP-Feld** (UI-Element, Pflicht)
-- **Pfad, z. B. Favoriten > Aufträge** (Text, Pflicht)
-- **Aktion** (Auswahl): Doppelklick · Markieren · Aufklappen · Zuklappen; Standard Doppelklick
+- **Suchen nach** (Auswahl): Pfad · Kennung des Knotens; Standard Pfad
+- **Pfad, z. B. Favoriten > Aufträge, oder Kennung** (Text, Pflicht)
+- **Aktion** (Auswahl): Doppelklick · Markieren · Aufklappen · Zuklappen · Verknüpfung in der Spalte anklicken · Knopf in der Spalte drücken; Standard Doppelklick
+- **Spalte (technischer Name, nur bei Bäumen mit Spalten)** (Text), außer bei Aktion = Aufklappen oder Zuklappen
 - **Bei einer Fehlermeldung von SAP abbrechen** (ein oder aus): Standard ein
 - **Höchstens warten (s)** (Zahl): Standard `60`
 

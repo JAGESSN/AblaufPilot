@@ -147,8 +147,13 @@ public sealed class Api : IAgentDesk, IDisposable
         On("agent.forget", a => { Approvals.Forget(S(a, "hash")); return Approvals.All; });
 
         // Picking and recording: the window steps aside and comes back with the result.
-        _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") == "web" ? await Recorder.PickWeb(S(a, "url")) : await Picker.Desktop()); };
-        _m["record"] = a => { Free(); var taken = a.GetProperty("taken").Deserialize<string[]>()!; return aside(async () => S(a, "kind") == "web" ? await Recorder.Web(S(a, "url"), taken) : await Recorder.Desktop(taken)); };
+        _m["element.pick"] = a => { Free(); return aside(async () => S(a, "kind") switch { "web" => await Recorder.PickWeb(S(a, "url")), "sap" => await SapRecorder.Pick(), _ => await Picker.Desktop() }); };
+        _m["record"] = a => { Free(); var taken = a.GetProperty("taken").Deserialize<string[]>()!; return aside(async () => S(a, "kind") switch { "web" => await Recorder.Web(S(a, "url"), taken), "sap" => await SapRecorder.Record(taken, a.GetProperty("attach").GetBoolean()), _ => await Recorder.Desktop(taken) }); };
+        On("sap.script", a =>
+        {
+            var (take, lost) = SapRecorder.Import(SapScript.Load(S(a, "path")), a.GetProperty("taken").Deserialize<string[]>()!, a.GetProperty("attach").GetBoolean());
+            return new { take.Steps, take.Elements, lost };
+        });
         _m["image.pick"] = a => aside(async () =>
         {
             using var b = await Picker.Region();
@@ -194,6 +199,7 @@ public sealed class Api : IAgentDesk, IDisposable
             if (S(a, "type") == "folder") { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog() == true ? d.FolderName : null; }
             Microsoft.Win32.FileDialog f = S(a, "type") == "save" ? new Microsoft.Win32.SaveFileDialog() : new Microsoft.Win32.OpenFileDialog();
             if (S(a, "type") == "image") f.Filter = L.T("Bilder", "Images") + "|*.png;*.jpg;*.jpeg;*.bmp";
+            if (S(a, "type") == "vbs") f.Filter = L.T("SAP-Skript", "SAP script") + "|*.vbs";
             return f.ShowDialog() == true ? f.FileName : null;
         });
         _agents = new(() => new(this));
