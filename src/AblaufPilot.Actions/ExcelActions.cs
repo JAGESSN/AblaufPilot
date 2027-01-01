@@ -586,6 +586,14 @@ static class ExcelActions
         var n = int.TryParse(t, out var i) ? i : t.Length is > 0 and <= 3 && t.All(char.IsAsciiLetter) ? XLHelper.GetColumnNumberFromLetter(t.ToUpperInvariant()) : 0;
         return n is >= 1 and <= 16384 ? n : throw new FlowException(L.T($"„{t}“ ist keine Spalte. Beispiele: A, 3", $"\"{t}\" is not a column. Examples: A, 3"));
     }
+    /// <summary>The number of a column within a range.</summary>
+    static int Within(Ctx c, IXLRange r, bool beyond = false)
+    {
+        int n = c.Int("column"), all = r.ColumnCount(); var (de, en) = (all == 1 ? "1 Spalte" : $"{all} Spalten", all == 1 ? "1 column" : $"{all} columns");
+        if (n < 1 || n > all && !beyond) throw new FlowException(L.T($"Spalte Nr. {n} gibt es im Bereich {r.RangeAddress} nicht, er hat {de}. Gezählt wird ab 1.", $"There is no column no. {n} in the range {r.RangeAddress}, it has {en}. Counting starts at 1."));
+        if (n > all) c.Log(L.T($"Spalte Nr. {n} liegt außerhalb des Bereichs {r.RangeAddress}, er hat {de}.", $"Column no. {n} lies outside the range {r.RangeAddress}, it has {en}."), "warn");
+        return n;
+    }
     static int Row(Ctx c)
     {
         var n = c.Int("row");
@@ -749,8 +757,8 @@ static class ExcelActions
         });
         g.Add("lookup", "Wert nachschlagen (SVERWEIS)", "Lookup range").E().Text("value", "Suchwert", "Lookup value", true).RangeOption(req: false).Num("column", "Rückgabe aus Spalte Nr. im Bereich", "Return from column no. in range", "2").Out("LookupResult", "Ergebnis", "Result").Out("Found", "Gefunden", "Found").Do(c =>
         {
-            var v = c.Value("value"); var x = X(c); var hit = Data(c).Rows().FirstOrDefault(r => Val.AreEqual(Read(x, r.Cell(1), false), v, true));
-            c.Out("LookupResult", hit is null ? "" : Read(x, hit.Cell(c.Int("column")), false)); c.Out("Found", hit is not null);
+            var v = c.Value("value"); var x = X(c); var d = Data(c); var n = Within(c, d, true); var hit = d.Rows().FirstOrDefault(r => Val.AreEqual(Read(x, r.Cell(1), false), v, true));
+            c.Out("LookupResult", hit is null ? "" : Read(x, hit.Cell(n), false)); c.Out("Found", hit is not null);
         });
         g.Add("sort", "Zellen in Excel sortieren", "Sort cells").E().RangeOption(req: false).Num("column", "Nach Spalte Nr. im Bereich", "By column no. in range", "1").Bool("desc", "Absteigend", "Descending").Bool("header", "Erste Zeile ist Überschrift", "First row is header", true).Do(c =>
         {
@@ -758,14 +766,14 @@ static class ExcelActions
             if (c.Bool("header")) { if (x.RowCount() < 3) return; x = x.Worksheet.Range(x.Cell(2, 1), x.LastCell()); }
             var merged = x.Worksheet.MergedRanges.Where(m => m.Intersects(x)).Select(m => m.RangeAddress).ToList();
             if (merged.Any(m => m.RowSpan > 1) || merged.GroupBy(m => (m.FirstAddress.ColumnNumber, m.LastAddress.ColumnNumber)).Any(k => k.Count() != x.RowCount())) throw new FlowException(L.T($"Im Bereich sind Zellen verbunden, zum Beispiel {merged[0]}. So lässt er sich nicht sortieren. Bitte die Verbindung vorher in Excel aufheben.", $"Cells in the range are merged, for example {merged[0]}. It cannot be sorted like this. Please unmerge them in Excel first."));
-            X(c).Need(x.Column(c.Int("column")).Cells());
+            X(c).Need(x.Column(Within(c, x)).Cells());
             X(c).Changed(x);
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);
             X(c).Sorted(x);
         });
         g.Add("filter", "Zellen in Excel filtern", "Filter cells").E().RangeOption(req: false).Num("column", "Spalte Nr. im Bereich", "Column no. in range", "1").Enum("op", "Vergleich", "Operator", "eq|ist gleich|equals", "ne|ist nicht gleich|does not equal", "gt|ist größer als|is greater than", "lt|ist kleiner als|is less than", "contains|enthält|contains", "starts|beginnt mit|starts with").Text("value", "Wert", "Value", true).Do(c =>
         {
-            X(c).Need(Data(c).Column(c.Int("column")).Cells());
+            X(c).Need(Data(c).Column(Within(c, Data(c))).Cells());
             var rg = Rng(c); var at = rg.RangeAddress.FirstAddress.ColumnNumber + c.Int("column") - 1; int First(IXLTable x) => x.RangeAddress.FirstAddress.ColumnNumber;
             // A table has its own filter, the one of the sheet cannot lie on it.
             var own = rg.Worksheet.Tables.FirstOrDefault(x => x.ShowHeaderRow && x.Intersects(rg) && at >= First(x) && at <= x.RangeAddress.LastAddress.ColumnNumber); if (own is not null) { ExcelRef.Unfilter(own); own.ShowAutoFilter = true; }

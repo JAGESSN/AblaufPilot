@@ -234,4 +234,11 @@ public sealed class DateiExcelFixTests : IDisposable
         await _l.Ok(Open, S("excel.write", "value=Name"), S("excel.read", "range=A:A")); Assert.Equal("[[\"Name\"]]", Cells()); await _l.Ok(Open, S("excel.read", "range=A:A")); Assert.Equal("[]", Cells());
         await _l.Ok(Open, S("excel.write", "value=Name"), S("excel.read", "range=A1")); Assert.Equal("Name", _l["ExcelData"]);
     }
+
+    [Theory] [InlineData("excel.sort", "column=0")] [InlineData("excel.sort", "column=3")] [InlineData("excel.filter", "column=0", "value=1")] [InlineData("excel.filter", "column=9", "value=1")] [InlineData("excel.lookup", "column=0", "value=1")] [InlineData("excel.lookup", "column=-1", "value=1")]
+    public async Task A_column_outside_the_range_is_explained(string action, params string[] p) => Assert.Contains("2 Spalten", await _l.Fails([Open, S("excel.write", "value=%{[1,2,3],[4,5,6],[7,8,9]}%"), S(action, ["range=A1:B3", .. p])]));
+    [Fact] public async Task A_lookup_beyond_the_range_is_mentioned()
+    {
+        await _l.Ok(Open, S("excel.write", "value=%{['x',2,'y']}%"), S("excel.lookup", "value=x", "range=A1:B1", "column=3")); Assert.Equal("y", _l["LookupResult"]); Assert.True(Warned("2 Spalten"));
+    }
 }
