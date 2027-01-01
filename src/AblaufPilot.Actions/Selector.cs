@@ -179,21 +179,29 @@ public sealed class Selector
     static readonly Regex Volatile = new(@"[0-9a-f]{8}-|\d{5,}", RegexOptions.IgnoreCase);
 
     /// <summary>Shortest selector that still finds exactly this element.</summary>
-    public static string Build(AutomationElement e)
+    public static string Build(AutomationElement e) => Build(Note(e));
+    /// <summary>What a selector is made of. Noted before a click, because the click may remove the element.</summary>
+    internal sealed record Facts(AutomationElement Element, string Type, string Id, string Name, string Class, AutomationElement Top, string TopType, string Process, string TopClass, string TopName);
+    internal static Facts Note(AutomationElement e)
     {
         var desktop = Uia.Desktop;
         var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
         var top = e;
         for (var p = walker.GetParent(top); p is not null && !p.Equals(desktop); p = walker.GetParent(top)) top = p;
         string Type(AutomationElement x) => x.Properties.ControlType.ValueOrDefault.ToString();
-        bool Unique(string s, AutomationElement x) { var f = Parse(s).FindAll(); return f.Count == 1 && f[0].Equals(x); }
+        return new(e, Type(e), Get(e, "id"), Get(e, "name"), Get(e, "class"), top, Type(top), Get(top, "process"), Get(top, "class"), Get(top, "name"));
+    }
+    internal static string Build(Facts f)
+    {
+        var (e, t, id, name, c, top) = (f.Element, f.Type, f.Id, f.Name, f.Class, f.Top);
+        bool Same(AutomationElement a, AutomationElement b) { try { return a.Equals(b); } catch (Exception x) when (Uia.Gone(x)) { return false; } }
+        bool Unique(string s, AutomationElement x) { var l = Parse(s).FindAll(); return l.Count == 1 && Same(l[0], x); }
 
-        var win = Type(top) + "[process=" + Q(Get(top, "process")) + "]";
-        if (!Unique(win, top) && Get(top, "class") is { Length: > 0 } cls && !Volatile.IsMatch(cls)) win += "[class=" + Q(cls) + "]";
-        if (!Unique(win, top)) win += "[name=" + Q(Get(top, "name")) + "]";
-        if (top.Equals(e)) return win;
+        var win = f.TopType + "[process=" + Q(f.Process) + "]";
+        if (!Unique(win, top) && f.TopClass is { Length: > 0 } cls && !Volatile.IsMatch(cls)) win += "[class=" + Q(cls) + "]";
+        if (!Unique(win, top)) win += "[name=" + Q(f.TopName) + "]";
+        if (Same(top, e)) return win;
 
-        string t = Type(e), id = Get(e, "id"), name = Get(e, "name"), c = Get(e, "class");
         if (Volatile.IsMatch(id)) id = ""; // WinForms and others hand out a new number on every start
         var tries = new List<string>();
         if (id.Length > 0) tries.Add("[id=" + Q(id) + "]");
@@ -202,7 +210,9 @@ public sealed class Selector
         if (c.Length > 0 && !Volatile.IsMatch(c)) tries.Add("[class=" + Q(c) + "]");
         foreach (var x in tries) if (Unique($"{win} >> {t}{x}", e)) return $"{win} >> {t}{x}";
         var baseSel = $"{win} >> {t}{(name.Length is > 0 and < 120 ? "[name=" + Q(name) + "]" : "")}";
-        var at = Parse(baseSel).FindAll().FindIndex(x => x.Equals(e));
+        var at = Parse(baseSel).FindAll().FindIndex(x => Same(x, e));
+        // It is gone already, so what is known about it has to do.
+        if (at < 0 && tries.Count > 0) return $"{win} >> {t}{(id.Length > 0 && name.Length is > 0 and < 120 ? tries[2] : tries[0])}";
         return baseSel + $"[index={Math.Max(0, at)}]";
     }
 

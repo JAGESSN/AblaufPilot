@@ -53,6 +53,13 @@ sealed class Take
             return true;
         }
     }
+    /// <summary>A click whose element stayed unknown.</summary>
+    public void Place(int x, int y, bool right, bool twice)
+    {
+        lock (_l) if (twice && _steps.LastOrDefault() is { Action: "mouse.click" } s) { s.Params["event"] = "double"; return; }
+        Add("flow.comment", "text", L.T("Zu diesem Klick ließ sich kein Element finden, aufgezeichnet ist nur die Stelle auf dem Bildschirm. Wähle das Element am besten selbst aus.", "No element was found for this click, only the spot on the screen is recorded. It is best to pick the element yourself."));
+        Add("mouse.click", ["x", x.ToString(), "y", y.ToString(), .. right ? ["button", "right"] : Array.Empty<string>()]);
+    }
     public bool Starts(string action) { lock (_l) return _steps.FirstOrDefault()?.Action == action; }
     /// <summary>Enter right after filling a Fiori field belongs to that step.</summary>
     public bool Enter(string element)
@@ -91,7 +98,7 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     public void Click(Tracker.Hit h)
     {
         if (_field is { Before: not null } same && same.Hit.Selector == h.Selector) { _unsure = false; return; } // a second click in the same field
-        Leave(); Set(h, Value(h) ?? "");
+        Leave(); Set(h, h.Text ?? Value(h) ?? "");
     }
     /// <summary>A key that changes the text, whichever it was.</summary>
     /// <param name="at">the window that had the focus then</param>
@@ -138,9 +145,57 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     }
 }
 
-static class Recorder
+/// <summary>Turns every click into a step. What cannot be told in time becomes a click at its position, none is lost.</summary>
+/// <param name="wait">how long a click may be held up at most, in ms</param>
+sealed class Clicks(Take take, Typing typing, Tracker t, int wait = 200)
 {
     [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+    long _down; System.Drawing.Point _at;
+
+    /// <summary>Called before the program sees the click. The result writes the step, whenever its turn comes.</summary>
+    public Action Down(int x, int y, bool right)
+    {
+        var now = Environment.TickCount64;
+        var twice = !right && now - _down < GetDoubleClickTime() && Math.Abs(x - _at.X) < 5 && Math.Abs(y - _at.Y) < 5;
+        _down = twice || right ? 0 : now; _at = new(x, y);
+        // The element may vanish with the click (menus), so it is looked up before the program sees it. The selector may take longer.
+        var look = Task.Run(() => t.Look(x, y));
+        var made = Task.Run(async () =>
+        {
+            if (await look is not { } s) return null;
+            var text = !s.Secret && s.Facts.Type is "Edit" or "Document" ? Text(s.Facts.Element) : null;
+            return t.Build(s) is { } h ? h with { Text = text } : null;
+        });
+        made.Wait(wait);
+        // An answer that is still missing now would be about what the click has opened.
+        var hit = look.IsCompleted ? made : Task.FromResult(t.Known(x, y));
+        return () => { if (hit.Result is { } h) Write(h, right, twice); else { typing.Leave(); take.Place(x, y, right, twice); } };
+    }
+    static string? Text(FlaUI.Core.AutomationElements.AutomationElement e) { try { return e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault : null; } catch (Exception) { return null; } }
+    void Write(Tracker.Hit hit, bool right, bool twice)
+    {
+        if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;
+        // The second click of a double click only marks a word in the field.
+        if (hit.Type is "Edit" or "Document" && !right) { typing.Click(hit); return; }
+        typing.Leave();
+        var el = take.Element(hit.Name, "desktop", hit.Selector);
+        if (right) { take.Add("ui.click", "element", el, "kind", "right"); return; }
+        if (hit.Type == "CheckBox")
+            try
+            {
+                if (hit.El.Patterns.Toggle.IsSupported)
+                {
+                    Thread.Sleep(250); // the click has to arrive first
+                    take.Add("ui.check", "element", el, "state", hit.El.Patterns.Toggle.Pattern.ToggleState.Value == FlaUI.Core.Definitions.ToggleState.On ? "on" : "off"); return;
+                }
+            }
+            catch (Exception e) when (Uia.Gone(e)) { /* closed with the click */ }
+        take.Add(hit.Type switch { "RadioButton" => "ui.radio", "TabItem" => "ui.tab", "Button" => "ui.press", _ => "ui.click" }, "element", el);
+    }
+}
+
+static class Recorder
+{
 
     /// <summary>
     /// Records clicks and special keys in any program. Typed text is not logged key by key: the field is read once
@@ -160,33 +215,12 @@ static class Recorder
         var typing = new Typing(take, h => h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "", () => Tracker.About(Tracker.Focus()));
 
         using var t = new Tracker(true);
-        long lastDown = 0; System.Drawing.Point lastAt = default;
+        var clicks = new Clicks(take, typing, t);
         using var hooks = new Hooks((m, x, y) =>
         {
             if (m is not (0x201 or 0x204)) return false;
-            var right = m == 0x204;
-            var now = Environment.TickCount64;
-            var twice = !right && now - lastDown < GetDoubleClickTime() && Math.Abs(x - lastAt.X) < 5 && Math.Abs(y - lastAt.Y) < 5;
-            lastDown = twice || right ? 0 : now; lastAt = new(x, y);
-            // The element may vanish with the click (menus), so it is looked up before the program sees it.
-            var hit = t.Known(x, y);
-            if (hit is null) { var look = Task.Run(() => t.At(x, y)); if (look.Wait(200)) hit = look.Result; }
-            if (hit is null) return false;
-            work.Writer.TryWrite(() =>
-            {
-                if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;
-                // The second click of a double click only marks a word in the field.
-                if (hit.Type is "Edit" or "Document" && !right) { typing.Click(hit); return; }
-                typing.Leave();
-                var el = take.Element(hit.Name, "desktop", hit.Selector);
-                if (right) take.Add("ui.click", "element", el, "kind", "right");
-                else if (hit.Type == "CheckBox" && hit.El.Patterns.Toggle.IsSupported)
-                {
-                    Thread.Sleep(250); // the click has to arrive first
-                    take.Add("ui.check", "element", el, "state", hit.El.Patterns.Toggle.Pattern.ToggleState.ValueOrDefault == FlaUI.Core.Definitions.ToggleState.On ? "on" : "off");
-                }
-                else take.Add(hit.Type switch { "RadioButton" => "ui.radio", "TabItem" => "ui.tab", "Button" => "ui.press", _ => "ui.click" }, "element", el);
-            });
+            if (Hooks.Own(x, y)) return false;
+            work.Writer.TryWrite(clicks.Down(x, y, m == 0x204));
             return false;
         }, (vk, down) =>
         {

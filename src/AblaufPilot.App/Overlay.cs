@@ -35,6 +35,10 @@ sealed class Hooks : IDisposable
     }
     public void Dispose() { if (_m != 0) UnhookWindowsHookEx(_m); if (_k != 0) UnhookWindowsHookEx(_k); }
     public static bool Down(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+    [DllImport("user32.dll")] static extern nint WindowFromPoint(System.Drawing.Point p);
+    [DllImport("user32.dll")] static extern nint GetAncestor(nint h, uint what);
+    /// <summary>Whether a window of AblaufPilot lies there.</summary>
+    public static bool Own(int x, int y) => Native.GetWindowThreadProcessId(GetAncestor(WindowFromPoint(new(x, y)), 2), out var pid) != 0 && pid == Environment.ProcessId;
     [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int Size, Flags; public nint Active, Focus, Capture, Menu, Move, Caret; public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO i);
     /// <summary>The window that gets the keys now, a field of its own in older programs.</summary>
@@ -96,15 +100,20 @@ sealed class HintBar : Window
 /// <summary>Follows the pointer and prepares the selector while hovering, so a click never has to wait for it.</summary>
 sealed class Tracker : IDisposable
 {
-    public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret);
+    public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret, string? Text = null);
+    /// <summary>What lies at a point. Quick to get, unlike the selector.</summary>
+    public sealed record Spot(Selector.Facts Facts, Rect Box, string Name, bool Secret);
     readonly CancellationTokenSource _stop = new();
     readonly Frame? _frame;
+    readonly int _own;
     volatile Hit? _last;
     long _seen = -1; // the point _last belongs to
     static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 
-    public Tracker(bool frame)
+    /// <param name="own">the process to leave out, AblaufPilot itself</param>
+    public Tracker(bool frame, int? own = null)
     {
+        _own = own ?? Environment.ProcessId;
         if (frame) { _frame = new(); _frame.Show(); }
         _ = Task.Run(async () =>
         {
@@ -128,17 +137,29 @@ sealed class Tracker : IDisposable
         }
         catch (Exception) { return null; } // foreign programs answer with all sorts of errors
     }
+    public Spot? Look(int x, int y)
+    {
+        try
+        {
+            var e = Uia.Automation.FromPoint(new(x, y));
+            if (e is null || Selector.Pid(e) == _own) return null;
+            e = AblaufPilot.Actions.Selector.Target(e);
+            return new(Selector.Note(e), e.BoundingRectangle, Selector.Describe(e), e.Properties.IsPassword.ValueOrDefault);
+        }
+        catch (Exception) { return null; } // foreign programs answer with all sorts of errors
+    }
+    public Hit? Build(Spot s)
+    {
+        try { return _last is { } l && l.El.Equals(s.Facts.Element) && l.Box == s.Box && l.Name == s.Name ? l : new(s.Facts.Element, s.Box, Selector.Build(s.Facts), s.Name, s.Facts.Type, s.Secret); }
+        catch (Exception) { return null; }
+    }
     /// <summary>The element at a point, null over AblaufPilot itself.</summary>
     public Hit? At(int x, int y)
     {
         try
         {
-            var e = Uia.Automation.FromPoint(new(x, y));
-            if (e is null || Selector.Pid(e) == Environment.ProcessId) return null;
-            e = AblaufPilot.Actions.Selector.Target(e);
-            if (_last is { } l && l.El.Equals(e) && l.Box == e.BoundingRectangle) { Interlocked.Exchange(ref _seen, Key(x, y)); return l; }
-            var type = e.Properties.ControlType.ValueOrDefault.ToString();
-            var hit = new Hit(e, e.BoundingRectangle, Selector.Build(e), Selector.Describe(e), type, e.Properties.IsPassword.ValueOrDefault);
+            if (Look(x, y) is not { } s || Build(s) is not { } hit) return null;
+            if (ReferenceEquals(hit, _last)) { Interlocked.Exchange(ref _seen, Key(x, y)); return hit; }
             _last = hit; Interlocked.Exchange(ref _seen, Key(x, y));
             _frame?.Dispatcher.BeginInvoke(() => { if (!_stop.IsCancellationRequested) _frame.Around(hit.Box, hit.Name); });
             return hit;

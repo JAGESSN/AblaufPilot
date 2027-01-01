@@ -283,5 +283,22 @@ public sealed class FensterFixTests : IDisposable
         at = "E"; t.Click(Field("E")); text["E"] = "hallo"; t.Typed(); _ = Task.Run(async () => { await Task.Delay(60); text["E"] = ""; }); t.Key("Enter", "{Enter}"); t.Leave();
         Assert.Equal(["ui.setText M a\r\nb", "ui.setText E hallo", "ui.focus E", "keys.send {Enter}"], Seen(take));
     }
+    static System.Drawing.Point Middle(string selector) { var r = Selector.Parse(selector).FindAll().Single().BoundingRectangle; return new(r.X + r.Width / 2, r.Y + r.Height / 2); }
+    [Fact, Trait("Needs", "Desktop")] public Task Every_click_becomes_a_step() => Form(() => [new WF.Button { Name = "knopf", Text = "Weiter" }, new WF.CheckBox { Name = "haken", Text = "Haken", Checked = true, Top = 40 }, new WF.TextBox { Name = "feld", Text = "alt", Top = 80 }], async (win, f) =>
+    {
+        // Only the lookup, nothing is clicked for real.
+        using var t = new Tracker(false, -1); var take = new Take([]); var typing = new Typing(take, h => h.El.Patterns.Value.Pattern.Value.Value, () => null); var c = new Clicks(take, typing, t, 5000);
+        System.Drawing.Point a = Middle(win + " >> Button[name=\"Weiter\"]"), b = Middle(win + " >> CheckBox[name=\"Haken\"]"), e = Middle(win + " >> Edit[id=\"feld\"]");
+        var one = c.Down(a.X, a.Y, true); var two = c.Down(b.X, b.Y, false); var three = c.Down(e.X, e.Y, false); var four = c.Down(a.X, a.Y, false);
+        var facts = Selector.Note(Selector.Parse(win + " >> Button[name=\"Weiter\"]").FindAll().Single());
+        // The click took the button away, and the worker comes late: the text was typed by then.
+        f.Invoke(() => { f.Controls[2].Text = "neu"; f.Controls.RemoveAt(0); }); await Task.Delay(100);
+        one(); two(); three(); four();
+        // The program did not answer in time.
+        var slow = new Clicks(take, typing, t, 0); slow.Down(b.X, b.Y, true)(); var d = slow.Down(b.X, b.Y, false); var dd = slow.Down(b.X, b.Y, false); d(); dd();
+        var r = take.Done(); string El(int i) => r.Elements.Single(x => x.Name == r.Steps[i].Params["element"]).Selector;
+        Assert.Equal(["ui.click", "ui.check", "ui.setText", "ui.press", "flow.comment", "mouse.click", "flow.comment", "mouse.click"], r.Steps.Select(s => s.Action));
+        Assert.Contains("Button[id=\"knopf\"]", El(0)); Assert.Equal(El(0), El(3)); Assert.EndsWith(">> Button[id=\"knopf\"][name=\"Weiter\"]", Selector.Build(facts)); Assert.Equal(("on", "neu", "right", "double", b.X.ToString()), (r.Steps[1].Params["state"], r.Steps[2].Params["text"], r.Steps[5].Params["button"], r.Steps[7].Params["event"], r.Steps[7].Params["x"]));
+    });
     // ----
 }
