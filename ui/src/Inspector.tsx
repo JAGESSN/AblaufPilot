@@ -6,7 +6,7 @@ import { change, editStep, pickElement, renameUses, ask, stepsOf, t, toast, togg
 import { all, find, isActive, newId } from './tree';
 import type { ErrorPolicy, FlowVar, ParamDef, Preview, Step, UiElement } from './types';
 import { openHelp } from './Help';
-import { ActionIcon, closePop, IconButton, menuAt, popAt, Toggle } from './ui';
+import { ActionIcon, closePop, dropped, IconButton, menuAt, popAt, Toggle } from './ui';
 
 const set = useStore.setState;
 
@@ -154,7 +154,7 @@ function ElementForm({ id }: { id: string }) {
   const put = (p: Partial<UiElement>, key = '') => change(d => ({ ...d, elements: d.elements.map(x => (x.id === id ? { ...x, ...p } : x)) }), key && id + key);
   const rename = () => {
     const to = name.trim();
-    if (!to || to === e.name) return setName(e.name);
+    if (dropped || !to || to === e.name) return setName(e.name);
     if (useStore.getState().doc!.elements.some(x => x.id !== id && x.name.toLowerCase() === to.toLowerCase())) { toast(t(`„${to}“ gibt es schon.`, `"${to}" already exists.`), true); return setName(e.name); }
     change(d => { const r = renameUses('element', e.name, to, d); return { ...r, elements: r.elements.map(x => (x.id === id ? { ...x, name: to } : x)) }; });
   };

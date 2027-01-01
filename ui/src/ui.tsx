@@ -50,10 +50,13 @@ const usePop = create<{ pop: Pop | null }>(() => ({ pop: null }));
 let popKey = 0;
 /** Where the keyboard was before. Taken when opening, because a menu takes the focus at once. */
 let back: HTMLElement | null = null;
+/** Closed with Esc: what was typed and not taken over yet is not wanted. */
+export let dropped = false;
 export const closePop = () => usePop.setState({ pop: null });
 export function popAt(at: { x: number; y: number } | HTMLElement, body: ReactNode, w?: number) {
   const r = at instanceof HTMLElement ? at.getBoundingClientRect() : null, now = document.activeElement as HTMLElement | null;
   if (!now?.closest('.pop')) back = now;
+  dropped = false;
   usePop.setState({ pop: { key: ++popKey, body, w, ...(r ? { x: r.left, y: r.bottom + 6, up: r.top - 6 } : { x: (at as any).x, y: (at as any).y, up: (at as any).y }) } });
 }
 export const menuAt = (at: { x: number; y: number } | HTMLElement, items: (MenuItem | null)[], tour?: string) => popAt(at, <Menu items={items} tour={tour} />);
@@ -80,7 +83,7 @@ export function PopLayer() {
   useEffect(() => {
     if (!pop) { const at = document.activeElement; if (back?.isConnected && (at === document.body || at?.closest('.pop'))) back.focus(); back = null; return; }
     const down = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.pop, .tour')) closePop(); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); dropped = true; closePop(); } };
     // A form stays, because the user may be fetching a value from another program.
     const away = () => { if (!document.querySelector('.pop .form')) closePop(); };
     window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true); window.addEventListener('blur', away);
