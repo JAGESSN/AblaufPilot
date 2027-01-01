@@ -218,6 +218,7 @@ static class Recorder
         var clicks = new Clicks(take, typing, t);
         using var hooks = new Hooks((m, x, y) =>
         {
+            if (m is 0x20A or 0x20E) t.Forget();
             if (m is not (0x201 or 0x204)) return false;
             if (Hooks.Own(x, y)) return false;
             work.Writer.TryWrite(clicks.Down(x, y, m == 0x204));

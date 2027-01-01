@@ -301,5 +301,16 @@ public sealed class FensterFixTests : IDisposable
         Assert.Contains("Button[id=\"knopf\"]", El(0)); Assert.Equal(El(0), El(3)); Assert.EndsWith(">> Button[id=\"knopf\"][name=\"Weiter\"]", Selector.Build(facts)); Assert.Equal(("on", "neu", "right", "double", b.X.ToString()), (r.Steps[1].Params["state"], r.Steps[2].Params["text"], r.Steps[5].Params["button"], r.Steps[7].Params["event"], r.Steps[7].Params["x"]));
     });
     [Fact] public void A_program_that_does_not_answer_is_passed_over() => Assert.True(Uia.Gone(new System.ComponentModel.Win32Exception(unchecked((int)0x80004005))));
+    [Fact, Trait("Needs", "Desktop")] public Task After_scrolling_the_element_now_under_the_pointer_counts() => Wpf(() =>
+    {
+        var l = new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 300).Select(i => "Posten " + i).ToList() }; VirtualizingPanel.SetVirtualizationMode(l, VirtualizationMode.Recycling); return l;
+    }, async (win, w) =>
+    {
+        // Lists may use the same entry at the same place again.
+        using var t = new Tracker(false, -1); var p = Middle(win + " >> ListItem[name=\"Posten 1\"]"); Assert.Contains("Posten 1", t.At(p.X, p.Y)!.Name); Assert.NotNull(t.Known(p.X, p.Y));
+        w.Dispatcher.Invoke(() => ((ListBox)w.Content).ScrollIntoView("Posten 200")); await Task.Delay(200);
+        var take = new Take([]); new Clicks(take, new(take, _ => "", () => null), t, 5000).Down(p.X, p.Y, false)(); Assert.DoesNotContain("Posten 1\"", take.Done().Elements.Single().Selector);
+        t.Forget(); Assert.Null(t.Known(p.X, p.Y));
+    });
     // ----
 }

@@ -117,11 +117,12 @@ sealed class Tracker : IDisposable
         if (frame) { _frame = new(); _frame.Show(); }
         _ = Task.Run(async () =>
         {
-            var old = new System.Drawing.Point(-1, -1);
+            var old = new System.Drawing.Point(-1, -1); var rest = 0;
             while (!_stop.IsCancellationRequested)
             {
                 var p = Native.Cursor;
-                if (p != old || _last is null) { old = p; if (At(p.X, p.Y) is null) _last = null; }
+                // Also at rest, because the content may change under it.
+                if (p != old || _last is null || ++rest >= 4) { old = p; rest = 0; if (At(p.X, p.Y) is null) _last = null; }
                 await Task.Delay(60);
             }
         });
@@ -168,6 +169,8 @@ sealed class Tracker : IDisposable
     }
     /// <summary>What is already known about exactly this point. Anything older may be what lay there before.</summary>
     public Hit? Known(int x, int y) => Interlocked.Read(ref _seen) == Key(x, y) && _last is { } l && l.Box.Contains(x, y) ? l : null;
+    /// <summary>The content moves under the resting pointer, so what was known no longer counts.</summary>
+    public void Forget() { _last = null; Interlocked.Exchange(ref _seen, -1); }
     public void Dispose() { _stop.Cancel(); _frame?.Close(); }
 }
 
@@ -186,7 +189,7 @@ static class Picker
             if (m == 0x202 && eat) { eat = false; return true; }
             if (m != 0x201 || !Hooks.Down(0x11)) return false;
             eat = true;
-            _ = Task.Run(() => { if ((t.Known(x, y) ?? t.At(x, y)) is { } hit) done.TrySetResult(new() { Name = hit.Name, Kind = "desktop", Selector = hit.Selector }); });
+            _ = Task.Run(() => { if (t.At(x, y) is { } hit) done.TrySetResult(new() { Name = hit.Name, Kind = "desktop", Selector = hit.Selector }); });
             return true;
         }, (vk, down) => { if (vk != 0x1B) return false; if (down) done.TrySetResult(null); return true; });
         try { return await done.Task; } finally { bar.Close(); }
