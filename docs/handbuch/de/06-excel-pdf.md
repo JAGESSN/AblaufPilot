@@ -63,3 +63,6 @@ Eine Rechnungsnummer oder ein Datum holst du danach mit [Text durchsuchen](aktio
 
 > [!NOTE]
 > Ein Scan enthält oft nur ein Bild. Dann ist der Text leer, und du brauchst [Text per OCR lesen](aktionen.md#text-per-ocr-lesen) mit einer Bilddatei.
+
+> [!NOTE]
+> Ausfüllbare Formulare verlieren beim Übernehmen und Zusammenfügen ihre Felder. Der Flow läuft weiter, im Protokoll steht ein Hinweis.

@@ -63,3 +63,6 @@ To get an invoice number or a date out of the text afterwards, use [Parse text](
 
 > [!NOTE]
 > A scan often contains only a picture. The text is then empty, and you need [Extract text with OCR](aktionen.md#extract-text-with-ocr) with an image file.
+
+> [!NOTE]
+> Fillable forms lose their fields when pages are extracted or merged. The flow goes on, and the log says so.

@@ -170,6 +170,13 @@ static class DocumentActions
         return raw;
     }
 
+    // The builder copies pages, not the form of the document.
+    static void WarnForm(Ctx c, UglyToad.PdfPig.PdfDocument d, string f)
+    {
+        bool form; try { form = d.TryGetForm(out var x) && x.Fields.Count > 0; } catch (Exception) { return; } // unreadable form, nothing to lose
+        if (form) c.Log(L.T($"Formularfelder lassen sich im neuen PDF nicht mehr ausfüllen: {f}", $"Form fields can no longer be filled in in the new PDF: {f}"), "warn");
+    }
+
     static void Save(PdfDocumentBuilder b, string target)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -216,7 +223,7 @@ static class DocumentActions
         });
         g.Add("extract", "Seiten in neues PDF übernehmen", "Extract PDF file pages to new PDF file").Pdf().P("target", "save", "Neue PDF-Datei", "New PDF file", true).Find("split teilen").Do(c =>
         {
-            using var s = Open(c); using var b = new PdfDocumentBuilder();
+            using var s = Open(c); using var b = new PdfDocumentBuilder(); WarnForm(c, s, c.Path("file"));
             foreach (var n in Pages(c.Text("pages"), s.NumberOfPages)) b.AddPage(s, n);
             Save(b, c.Path("target"));
         });
@@ -231,7 +238,7 @@ static class DocumentActions
             var open = new List<UglyToad.PdfPig.PdfDocument>();
             try
             {
-                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(Environment.ExpandEnvironmentVariables(f.Trim().Trim('"')), root), c.Text("password")); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
+                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(Environment.ExpandEnvironmentVariables(f.Trim().Trim('"')), root), c.Text("password")); open.Add(d); WarnForm(c, d, f); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
                 Save(b, c.Path("target"));
             }
             finally { open.ForEach(d => d.Dispose()); }

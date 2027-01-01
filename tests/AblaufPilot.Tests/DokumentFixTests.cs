@@ -187,4 +187,13 @@ public sealed class DokumentFixTests : IDisposable
         Raw(f, $"/Encrypt 6 0 R /ID [{Hex(id)}{Hex(id)}]", ("<< /Type /Catalog /Pages 2 0 R >>", null), ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", null), ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 5 0 R >> >> /Contents 4 0 R >>", null),
             ("", Rc4(Md5([.. key, 4, 0, 0, 0, 0])[..10], "BT /F 20 Tf 50 700 Td (Streng geheim) Tj ET"u8.ToArray())), ("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", null), ($"<< /Filter /Standard /V 1 /R 2 /O {Hex(owner)} /U {Hex(Rc4(key, pad))} /P -4 >>", null));
     }
+
+    [Fact] public async Task Losing_a_pdf_form_is_said_in_the_log()
+    {
+        Raw("form.pdf", "", ("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>", null), ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", null), ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Annots [5 0 R] >>", null), ("", "q Q"u8.ToArray()),
+            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Mustermann) /Rect [50 600 300 630] /P 3 0 R >>", null));
+        Blank("a.pdf"); await _l.Ok(S("pdf.extract", "file=a.pdf", "target=b.pdf"), S("pdf.merge", "files=a.pdf", "target=c.pdf")); Assert.False(Logged("ausfüll"));
+        await _l.Ok(S("pdf.extract", "file=form.pdf", "target=d.pdf")); Assert.True(Logged("form.pdf")); _l.Events.Clear();
+        await _l.Ok(S("pdf.merge", "files=a.pdf\nform.pdf", "target=e.pdf")); Assert.True(Logged("form.pdf"));
+    }
 }
