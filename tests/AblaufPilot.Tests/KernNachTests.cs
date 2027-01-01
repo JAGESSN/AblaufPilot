@@ -72,4 +72,10 @@ public sealed class KernNachTests : IDisposable
     {
         var e = (await _l.Try(With(F(S("file.read", "file=Ordner x%P%y\\a.txt")), Hidden("P", "q7")))).Error!; Assert.Contains("Ordner x••••••y", e); Assert.DoesNotContain("q7", e);
     }
+    // ---- checking a flow
+    [Fact] public void Blanks_are_a_value_in_a_text_field()
+    {
+        Assert.Empty(Errors(F(S("text.replace", "text=a b", "find= "), S("text.pad", "text=5", "char= "), S("text.split", "text=a b", "separator=custom", "custom= "), S("text.replace", "text=a", "find=\n"))));
+        Assert.Equal(["„Datei“ fehlt.", "„Suchen nach“ fehlt."], Errors(F(S("file.read", "file= "), S("text.replace", "text=a", "find="))));
+    }
 }

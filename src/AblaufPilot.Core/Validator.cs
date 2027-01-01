@@ -66,7 +66,7 @@ public static class Validator
                     {
                         if (!ActionDef.IsActive(p, Get)) continue;
                         var v = Get(p.Name);
-                        if (p.Required && string.IsNullOrWhiteSpace(v)) { Add("error", p.Name, $"„{p.Label.De}“ fehlt.", $"\"{p.Label.En}\" is missing."); continue; }
+                        if (p.Required && (p.Type is "text" or "multiline" ? v.Length == 0 : string.IsNullOrWhiteSpace(v))) { Add("error", p.Name, $"„{p.Label.De}“ fehlt.", $"\"{p.Label.En}\" is missing."); continue; }
                         var used = new List<string>();
                         if (Expr.Check(v, used) is { } err) { Add("error", p.Name, err, err); continue; }
                         foreach (var u in used.Distinct(StringComparer.OrdinalIgnoreCase).Where(u => !known.Contains(u)))
