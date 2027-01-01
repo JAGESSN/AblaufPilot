@@ -80,7 +80,15 @@ export function openAssistant(quick = false) {
   requestAnimationFrame(() => document.getElementById('ask')?.focus());
 }
 export const closeAssistant = () => put({ open: false, quick: false });
-export function assistantKey() { if (useStore.getState().view !== 'designer' && get().open) put({ open: false, quick: true }); else openAssistant(true); }
+let before = useStore.getState().side;
+useStore.subscribe((s, old) => { if (s.side === 'ai' && old.side !== 'ai') before = old.side; });
+export function assistantKey() {
+  const { view, side } = useStore.getState();
+  if (view === 'designer' ? side !== 'ai' : !get().open) return openAssistant(true);
+  if (view !== 'designer') return put({ open: false, quick: true });
+  useStore.setState({ side: before });
+  requestAnimationFrame(() => document.getElementById('steps')?.focus());
+}
 
 /** The number a step will have, so the next wish can name it. */
 const numbers = (l: Step[]) => new Map(all(l).map((s, i) => [s.id, i + 1]));

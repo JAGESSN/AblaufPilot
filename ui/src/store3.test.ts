@@ -64,3 +64,9 @@ test('what is changed while a flow is being left is saved as well', async () => 
   // The same flow once more: what was just changed is part of it.
   wait['flow.load'] = later(100); const again = S.openFlow('B'); await later(20); off(true); await again; expect(main()[0].disabled).toBe(true); expect(get().view).toBe('designer');
 }, 20_000);
+
+test('the key of the assistant also closes it in the designer', async () => {
+  const { assistantKey } = await import('./Assistant'); file('A', [s('a')]); await S.openFlow('A'); set({ side: 'vars' });
+  assistantKey(); expect(get().side).toBe('ai'); assistantKey(); expect(get().side).toBe('vars');
+  set({ side: 'elements' }); set({ side: 'ai' }); assistantKey(); expect(get().side).toBe('elements');
+});
