@@ -28,7 +28,7 @@ Beendest du AblaufPilot, während ein Flow läuft, stoppt es ihn vorher. Der Lau
 
 ## Zahlen oder Daten stimmen nicht
 
-Aus `1.234,56` wird erst mit [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) eine Zahl. Daten wie `31.12.2026` versteht AblaufPilot. Bei anderen Schreibweisen gibst du in [Text in Datum umwandeln](aktionen.md#text-in-datum-umwandeln) das Format an.
+Zum Rechnen wird aus `1.234,56` erst mit [Text in Zahl umwandeln](aktionen.md#text-in-zahl-umwandeln) eine Zahl. Größer, kleiner, Filtern und Sortieren verstehen es auch so. Daten wie `31.12.2026` versteht AblaufPilot. Bei anderen Schreibweisen gibst du in [Text in Datum umwandeln](aktionen.md#text-in-datum-umwandeln) das Format an.
 
 ## Excel meldet, die Datei sei gesperrt
 

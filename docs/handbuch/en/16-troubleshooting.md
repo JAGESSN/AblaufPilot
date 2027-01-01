@@ -28,7 +28,7 @@ If you quit AblaufPilot while a flow is running, it stops the flow first. The ru
 
 ## Numbers or dates are wrong
 
-`1,234.56` only becomes a number with [Convert text to number](aktionen.md#convert-text-to-number), and "English" has to be set as the notation there. AblaufPilot understands dates such as `2026-12-31`. For other notations, enter the format in [Convert text to datetime](aktionen.md#convert-text-to-datetime).
+For calculating, `1,234.56` only becomes a number with [Convert text to number](aktionen.md#convert-text-to-number), and "English" has to be set as the notation there. Greater, less, filtering and sorting understand it as it is. AblaufPilot understands dates such as `2026-12-31`. For other notations, enter the format in [Convert text to datetime](aktionen.md#convert-text-to-datetime).
 
 ## Excel says the file is locked
 
