@@ -10,10 +10,12 @@ static class SapActions
     static ActionDef Wait(this ActionDef a, int secs = 60) => a.Num("timeout", "Höchstens warten (s)", "Wait at most (s)", secs.ToString());
     static ActionDef Check(this ActionDef a) => a.Bool("check", "Bei einer Fehlermeldung von SAP abbrechen", "Stop when SAP reports an error", true).Wait();
 
+    static SapRef Session(Ctx c) => c.Value("sap") as SapRef ?? throw new FlowException(L.T("SAP-Sitzung: Hier wird die Ausgabe von „Bei SAP anmelden“ oder „Mit laufendem SAP verbinden“ erwartet, z. B. %SAP%.", "SAP session: Expects the output of \"Sign in to SAP\" or \"Connect to running SAP\", e.g. %SAP%."));
+
     /// <summary>Runs beside the surface, can be stopped and ends after the given time.</summary>
     static ActionDef Sap(this ActionDef a, Action<Ctx, SapRef> run) => a.Do(async c =>
     {
-        var s = c.Handle<SapRef>("sap");
+        var s = Session(c);
         await Actions.Sap.Run(() => { if (!s.Open) throw new FlowException(Actions.Sap.Gone); run(c, s); return 0; }, c.Num("timeout"), c.Ct);
     });
     /// <summary>For actions that change something or may reach the SAP server.</summary>
@@ -148,10 +150,10 @@ static class SapActions
             "message" => s.Message().Text.Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase), "title" => Ole.Text(s.Window, "Text").Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase), _ => Same(s.Info("Transaction"), c.Text("text")),
         };
         ActionDef State(ActionDef a, string de, string en) => a.S().Enum("state", de, en, states).P("element", "element", "SAP-Feld", "SAP field", true, when: "state=field|noField").Text("text", "Text", "Text", true, when: "state=message|title|transaction");
-        State(g.Add("if", "Wenn SAP", "If SAP", Shape.If), "Prüfen, ob", "Check if").If(c => Actions.Sap.Run(() => { var s = c.Handle<SapRef>("sap"); s.Ready(); return Is(c, s); }, 60, c.Ct));
+        State(g.Add("if", "Wenn SAP", "If SAP", Shape.If), "Prüfen, ob", "Check if").If(c => Actions.Sap.Run(() => { var s = Session(c); s.Ready(); return Is(c, s); }, 60, c.Ct));
         State(g.Add("wait", "Auf SAP warten", "Wait for SAP"), "Bis", "Until").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "60").Do(async c =>
         {
-            var s = c.Handle<SapRef>("sap");
+            var s = Session(c);
             await c.WaitFor(() => Actions.Sap.Run(() => !Ole.Flag(s.Session, "Busy") && Is(c, s), 60, c.Ct), c.Num("timeout"), 300);
         });
     }

@@ -95,16 +95,20 @@ static class Sap
         "The SAP system allows scripting for reading only. It does not accept changes or key presses (parameter sapgui/user_scripting_set_readonly).");
     internal static string Gone => L.T("Die SAP-Sitzung ist nicht mehr offen.", "The SAP session is no longer open.");
 
+    static string NoSuch => L.T("Das gibt es in diesem SAP-Feld nicht. Prüf Knoten, Spalte, Menüeintrag oder Position.", "This SAP field has no such thing. Check the node, column, menu entry or position.");
+
     /// <summary>Error numbers as the SAP GUI Scripting API describes them, in plain words.</summary>
     public static string? Explain(Exception e) => e.HResult switch
     {
         unchecked((int)0x80010108) or unchecked((int)0x800706BA) or unchecked((int)0x800706BE) or unchecked((int)0x80010007) or unchecked((int)0x80010012) or unchecked((int)0x800401FD) => Gone,
         unchecked((int)0x80070005) => Off,
+        unchecked((int)0x80070057) => NoSuch,
         _ when e is InvalidComObjectException => Gone,
         unchecked((int)0x80020006) or unchecked((int)0x80020003) => L.T("Dieses SAP-Feld kann das nicht.", "This SAP field cannot do that."),
         _ when e is COMException => (e.HResult & 0xFFFF) switch
         {
             621 => Gone,
+            613 or 614 or 619 or 620 => NoSuch,
             624 => OffServer,
             617 => L.T("Diese Taste ist auf der aktuellen SAP-Maske nicht belegt.", "This key is not available on the current SAP screen."),
             623 => L.T("Dieser Menüeintrag ist gerade ausgegraut.", "This menu item is disabled right now."),
@@ -125,7 +129,7 @@ static class Sap
         using var end = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = end.Token;
         var task = Task.Run(() => { Ole.Ct = token; try { return work(); } finally { Ole.Ct = default; } }, CancellationToken.None);
-        try { return await task.WaitAsync(seconds > 0 ? TimeSpan.FromSeconds(seconds) : Timeout.InfiniteTimeSpan, ct); }
+        try { return await task.WaitAsync(seconds > 0 ? TimeSpan.FromSeconds(Math.Min(seconds, 4_000_000)) : Timeout.InfiniteTimeSpan, ct); }
         catch (TimeoutException) { throw new FlowException(L.T($"SAP hat nach {Val.NumText(seconds)} Sekunden nicht geantwortet. Vielleicht wartet dort eine Rückfrage, etwa ob ein Skript zugreifen darf.", $"SAP did not answer within {Val.NumText(seconds)} seconds. It may be waiting for an answer, such as whether a script may connect.")); }
         catch (Exception e) when (e is not (FlowException or OperationCanceledException) && Explain(e) is { } text) { throw new FlowException(text, e); }
         finally { end.Cancel(); _ = task.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); }

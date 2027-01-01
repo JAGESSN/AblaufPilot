@@ -272,4 +272,14 @@ public class SapTests
         await lab.Ok(Login()); await lab.Fails(Login(more: "client=999"));
         Assert.Single(Sap.Connections(Sap.Engine()!));
     }
+
+    [Fact]
+    public async Task Wrong_entries_are_explained_in_plain_words()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        const string tree = "element=wnd[0]/usr/cntlTREE/shellcont/shell", bar = "element=wnd[0]/usr/cntlTB/shellcont/shell";
+        await lab.Ok(Login(), Start("ZCOL"), S("sap.status", "timeout=5000000"));
+        foreach (var s in new[] { S("sap.tree", tree, "by=key", "path=99"), S("sap.tree", tree, "path=Wurzel", "action=link", "column=XX"), S("sap.toolbar", bar, "button=MORE", "item=Nix") }) Assert.Contains("gibt es in diesem SAP-Feld nicht", await lab.Fails(S("sap.attach"), s));
+        foreach (var s in new[] { S("sap.status", "sap=abc"), S("sap.if", "sap=abc", "state=popup"), S("sap.wait", "sap=abc", "state=popup") }) Assert.Contains("%SAP%", await lab.Fails(s));
+    }
 }
