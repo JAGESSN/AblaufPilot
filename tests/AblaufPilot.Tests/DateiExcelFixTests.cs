@@ -165,4 +165,10 @@ public sealed class DateiExcelFixTests : IDisposable
         Directory.CreateDirectory(_l.At("o")); Assert.Contains("Name", await _l.Fails(S("folder.create", "folder=o", "name=" + string.Format(name, _l.Dir)))); Assert.Equal("o", Names());
     }
     [Fact] public async Task A_new_folder_may_have_several_levels() { await _l.Ok(S("folder.create", "folder=neu", "name=2027\\Januar"), S("folder.create", "folder=neu", "name=" + _l.At("neu/2028"))); Assert.Equal("neu neu/2027 neu/2027/Januar neu/2028", Names()); }
+
+    [Fact] public async Task Information_about_a_missing_file_has_no_dates()
+    {
+        await _l.Ok(S("file.info", "file=nix.txt"), S("var.set", "name=V", "value=%[File.Exists, File.CreationTime, File.LastModified]%")); Assert.Equal("[false,null,null]", Val.ToJson(_l.Vars["V"])); Assert.True(Warned("nix.txt"));
+        New("da.txt"); _l.Events.Clear(); await _l.Ok(S("file.info", "file=da.txt"), S("var.set", "name=V", "value=%File.CreationTime%")); Assert.IsType<DateTime>(_l.Vars["V"]); Assert.False(Warned("da.txt"));
+    }
 }

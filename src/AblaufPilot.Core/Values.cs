@@ -115,7 +115,7 @@ public sealed class FileItem(string path) : IProps
                 ["FullName"] = FullPath, ["Name"] = i.Name, ["NameWithoutExtension"] = Path.GetFileNameWithoutExtension(FullPath),
                 ["Extension"] = i.Extension, ["Directory"] = Path.GetDirectoryName(FullPath) ?? "", ["Exists"] = i.Exists,
                 ["Size"] = i is FileInfo { Exists: true } f ? (double)f.Length : 0d,
-                ["CreationTime"] = i.CreationTime, ["LastModified"] = i.LastWriteTime,
+                ["CreationTime"] = i.Exists ? i.CreationTime : null, ["LastModified"] = i.Exists ? i.LastWriteTime : null,
             };
         }
     }

@@ -196,7 +196,11 @@ static class FileActions
             if (app && !EndsLine(f)) t = Environment.NewLine + t;
             if (app) await File.AppendAllTextAsync(f, t, Same(c, f, t), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
         });
-        g.Add("info", "Datei-Informationen lesen", "Get file info").P("file", "file", "Datei", "File", true).Out("File", "Datei", "File").Find("größe datum pfad teil part").Do(c => c.Out("File", new FileItem(c.Path("file"))));
+        g.Add("info", "Datei-Informationen lesen", "Get file info").P("file", "file", "Datei", "File", true).Out("File", "Datei", "File").Find("größe datum pfad teil part").Do(c =>
+        {
+            var f = c.Path("file"); c.Out("File", new FileItem(f));
+            if (!Path.Exists(f)) c.Log(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"), "warn");
+        });
         g.Add("pathPart", "Teil des Dateipfads lesen", "Get file path part").Text("path", "Pfad", "Path", true).Out("RootPath", "Laufwerk", "Root").Out("Directory", "Ordner", "Directory").Out("FileName", "Dateiname", "File name").Out("FileNameNoExtension", "Name ohne Endung", "Name without extension").Out("FileExtension", "Endung", "Extension").Do(c =>
         {
             var p = c.Text("path").Trim().Trim('"');
