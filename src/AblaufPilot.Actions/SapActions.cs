@@ -152,8 +152,8 @@ static class SapActions
         });
     }
 
-    /// <summary>"/nVA03" is what one types into the command field; the call wants the bare code.</summary>
-    static string Code(string t) => System.Text.RegularExpressions.Regex.Replace(t.Trim(), "^/[no]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <summary>"/nVA03" is what one types into the command field; the call wants the bare code. "/NFM/MONITOR" is a code itself: its namespace stands between two slashes.</summary>
+    internal static string Code(string t) => System.Text.RegularExpressions.Regex.Replace(t.Trim(), @"^/[no](?!\w+/)\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     static SapRef Login(Ctx c, string user, SecretText? pass)
     {

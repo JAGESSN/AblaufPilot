@@ -218,4 +218,13 @@ public class SapTests
         await lab.Ok(Login("PRD Produktion", "client=200"));
         Assert.Contains("PRD 200 (PRD Produktion)", await lab.Fails(S("sap.attach", "system=PRD")));
     }
+
+    [Fact]
+    public async Task Transactions_of_a_namespace_keep_their_name()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        await lab.Ok(Login());
+        foreach (var (typed, code) in new[] { ("/OPT/VIM_WP", "/OPT/VIM_WP"), ("/nfm/monitor", "/NFM/MONITOR"), ("/n/OPT/VIM_WP", "/OPT/VIM_WP"), ("/SAPAPO/X", "/SAPAPO/X") }) Assert.Equal($"SAP meldet: Transaktion {code} existiert nicht", await lab.Fails(S("sap.attach"), Start(typed)));
+        await lab.Ok(S("sap.attach"), Start("/n zform"), S("sap.wait", "state=transaction", "text=ZFORM", "timeout=5"));
+    }
 }

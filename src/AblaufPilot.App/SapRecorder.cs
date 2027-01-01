@@ -144,7 +144,7 @@ static class SapScript
             }
             focus = null;
             // The command field with Enter is how most people start a transaction.
-            if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/n)?\w[\w/]*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; top.Clear(); Start(A(0)); continue; }
+            if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/n)?(/\w+/)?\w[\w/]*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; top.Clear(); Start(A(0)); continue; }
 
             if (key == "verticalscrollbar.position" && last.StartsWith("tbl")) { if (int.TryParse(A(0), out var p)) top[id] = p; else Lost(line); continue; }
             if (Regex.Match(key, @"^getabsoluterow\((\d+)\)\.selected$") is { Success: true } r && Yes(0)) { Add("sap.cell", "element", El(id), "action", "row", "row", r.Groups[1].Value); continue; }
@@ -213,7 +213,7 @@ static class SapScript
 
         void Add(string action, params string[] kv) { if (blocks.Count > 0 && action != "flow.comment") off.Add(n); n++; take.Add(action, kv); }
         static string YesNo(bool on) => on ? L.T("ja", "yes") : L.T("nein", "no");
-        void Start(string code) { var t = Regex.Replace(code.Trim(), "^/n", "", RegexOptions.IgnoreCase).ToUpperInvariant(); Add("sap.start", "transaction", t.Length > 0 ? Take.Lit(t) : "SESSION_MANAGER"); }
+        void Start(string code) { var t = SapActions.Code(code).ToUpperInvariant(); Add("sap.start", "transaction", t.Length > 0 ? Take.Lit(t) : "SESSION_MANAGER"); }
         void Lost(string line, string? why = null) { open++; Add("flow.comment", "text", (why ?? L.T("Aus dem SAP-Skript nicht übernommen: ", "Not taken over from the SAP script: ")) + Take.Lit(secret[now] ? Shown.Replace(line, m => m.Groups["keep"].Success ? m.Value : "***") : line)); }
         string El(string id) => take.Element(Name(id), "sap", id);
         // Only Enter may follow, and things that do nothing.

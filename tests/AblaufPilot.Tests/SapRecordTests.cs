@@ -242,4 +242,8 @@ public class SapRecordTests
         Assert.Equal(["sap.fill(element=A text=€ä)"], Seen("session.findById(\"wnd[0]/usr/txtA\").text = chr(128) & Chr(228)").Item1);
         Assert.Equal(["sap.cell(element=T action=set row=2147483650 column=0 value=1)"], Seen("session.findById(\"wnd[0]/usr/tblT\").verticalScrollbar.position = 2147483647\nsession.findById(\"wnd[0]/usr/tblT/txtA[0,3]\").text = \"1\"").Item1);
     }
+
+    [Theory, InlineData("/NFM/MONITOR", "/NFM/MONITOR"), InlineData("/n/opt/vim", "/OPT/VIM"), InlineData("/nva03", "VA03"), InlineData("va03", "VA03")]
+    public void The_command_field_keeps_the_name_of_a_transaction(string typed, string code) =>
+        Becomes($"session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"{typed}\"\nsession.findById(\"wnd[0]\").sendVKey 0", 0, [$"sap.start(transaction={code})"]);
 }
