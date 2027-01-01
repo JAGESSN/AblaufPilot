@@ -111,4 +111,10 @@ public sealed class BrowserFixTests : IDisposable
         var r = await Record(u, async p => { foreach (var f in new[] { p.Frames[2], p.Frames[0] }) { await f.ClickAsync("input"); await p.Keyboard.TypeAsync("abc"); await f.ClickAsync("button"); } });
         Assert.Equal(await Play(u, r, "document.title"), "innen" + "b" + "abcaussen");
     }
+    [Fact] public async Task Choices_inside_components_are_recorded()
+    {
+        var u = Page(Cards); var r = await Record(u, async p => { await p.ClickAsync("#h2 input"); await p.SelectOptionAsync("#h2 select", "b"); await p.SelectOptionAsync("#h2 select", "a"); await p.SelectOptionAsync("#h2 select", "b"); });
+        Assert.Equal("browser.check,browser.select,browser.select,browser.select", string.Join(",", r.Steps.Select(s => s.Action)));
+        Assert.Equal("true|b", await Play(u, r, "h2.shadowRoot.querySelector('input').checked + '|' + h2.shadowRoot.querySelector('select').value"));
+    }
 }
