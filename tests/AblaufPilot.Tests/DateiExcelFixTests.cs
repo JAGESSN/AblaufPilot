@@ -171,4 +171,9 @@ public sealed class DateiExcelFixTests : IDisposable
         await _l.Ok(S("file.info", "file=nix.txt"), S("var.set", "name=V", "value=%[File.Exists, File.CreationTime, File.LastModified]%")); Assert.Equal("[false,null,null]", Val.ToJson(_l.Vars["V"])); Assert.True(Warned("nix.txt"));
         New("da.txt"); _l.Events.Clear(); await _l.Ok(S("file.info", "file=da.txt"), S("var.set", "name=V", "value=%File.CreationTime%")); Assert.IsType<DateTime>(_l.Vars["V"]); Assert.False(Warned("da.txt"));
     }
+
+    [Theory] [InlineData("folder.copy", "CopiedFolder")] [InlineData("folder.move", "MovedFolder")] public async Task A_skipped_folder_is_still_named(string action, string output)
+    {
+        New("a/x.txt"); New("z/a/alt.txt"); await _l.Ok(S(action, "source=a", "target=z")); Assert.Equal(_l.At("z\\a"), _l[output]); Assert.Equal(("x.txt", "alt.txt"), (Names("a"), Names("z/a")));
+    }
 }

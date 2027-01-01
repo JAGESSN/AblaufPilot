@@ -261,7 +261,7 @@ static class FileActions
             var t = Path.Combine(c.Path("target"), Path.GetFileName(s));
             if (Inside(t, s)) throw new FlowException(L.T("Ein Ordner kann nicht in sich selbst kopiert werden.", "A folder cannot be copied into itself."));
             if (move) NotVital(s);
-            if (!MayWrite(c, t)) return;
+            if (!MayWrite(c, t)) { c.Out(o, new FileItem(t)); return; }
             CopyDir(s, t, c.Ct);
             if (move) Remove(Within(new(s)).Append(new DirectoryInfo(s)), true, default); // the copies keep the mark "write-protected"
             c.Out(o, new FileItem(t));
