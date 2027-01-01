@@ -1239,7 +1239,7 @@ Id `ui.press`
 
 ### Populate text field
 
-Writes text into an input field of a program.
+Writes text into an input field of a program. Appending to a password only works with "Simulate typing".
 
 **Settings**
 
@@ -1311,7 +1311,7 @@ Id `ui.tab`
 
 ### Select menu option
 
-Opens a menu of the window and picks an entry by its path.
+Opens a menu of the window and picks an entry by its path. The beginning of an entry is enough if only one begins like that.
 
 **Settings**
 
@@ -1388,7 +1388,7 @@ Id `ui.selected`
 
 ### Extract data from window
 
-Reads a table or list from a program window into a data table.
+Reads a table or list from a program window into a data table, at most 10,000 entries of a long list.
 
 **Settings**
 

@@ -14,6 +14,9 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 
 Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
+- **Einfügen:** Fügst du mit `Strg+V` in ein leeres Feld ein, nimmt der Flow später, was dann in der Zwischenablage liegt. Hast du im Feld schon etwas getippt, wird der fertige Text aufgezeichnet.
+- **Klick ohne Element:** Antwortet ein Programm nicht rechtzeitig, steht im Flow ein Kommentar und ein Klick auf die Stelle am Bildschirm. Ersetz ihn am besten durch [UI-Element anklicken](aktionen.md#ui-element-anklicken), denn das Fenster kann beim nächsten Mal woanders liegen.
+
 > [!NOTE]
 > Kennwörter werden nie aufgezeichnet. An ihrer Stelle steht ein Hinweis und ein leeres Feld. Setz dort [Zugangsdaten](12-datenschutz.md#zugangsdaten) ein.
 

@@ -13,6 +13,10 @@ Etwas klappt nicht? Such dir die Überschrift, die zu deinem Problem passt. Daru
 
 Nimm [Schaltfläche drücken](aktionen.md#schaltfläche-drücken) oder „Auslösen ohne Maus“. Und lass während des Laufs die Hände von der Maus.
 
+- **„nicht zu sehen oder verdeckt“:** AblaufPilot rollt das Element selbst ins Bild. Diese Meldung kommt, wenn danach noch etwas davor liegt oder das Fenster neben dem Bildschirm steht.
+- **„deaktiviert“:** Das Element ist grau. Oft wartet davor noch ein anderes Fenster auf eine Antwort.
+- **„schreibgeschützt“:** In dieses Feld kann auch ein Mensch nichts eintragen.
+
 ## Der Flow hört nicht auf
 
 `Strg+Umschalt+F12` stoppt ihn von überall. Meist fehlt in einer Schleife [Solange](aktionen.md#solange) etwas, das die Bedingung irgendwann falsch werden lässt.

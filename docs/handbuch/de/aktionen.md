@@ -1239,7 +1239,7 @@ Kennung `ui.press`
 
 ### Textfeld ausfüllen
 
-Schreibt Text in ein Eingabefeld eines Programms.
+Schreibt Text in ein Eingabefeld eines Programms. An ein Kennwort lässt sich nur mit „Tastatureingabe nachahmen“ etwas anhängen.
 
 **Einstellungen**
 
@@ -1311,7 +1311,7 @@ Kennung `ui.tab`
 
 ### Menüeintrag auswählen
 
-Öffnet ein Menü des Fensters und wählt einen Eintrag nach seinem Pfad.
+Öffnet ein Menü des Fensters und wählt einen Eintrag nach seinem Pfad. Der Anfang eines Eintrags genügt, wenn er eindeutig ist.
 
 **Einstellungen**
 
@@ -1388,7 +1388,7 @@ Kennung `ui.selected`
 
 ### Daten aus Tabelle oder Liste lesen
 
-Liest eine Tabelle oder Liste aus einem Programmfenster in eine Datentabelle.
+Liest eine Tabelle oder Liste aus einem Programmfenster in eine Datentabelle, höchstens 10.000 Einträge einer langen Liste.
 
 **Einstellungen**
 

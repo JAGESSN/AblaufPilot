@@ -13,6 +13,10 @@ Something does not work? Find the heading that fits your problem. Below it is wh
 
 Use [Press button](aktionen.md#press-button) or "Invoke without mouse". And keep your hands off the mouse during the run.
 
+- **"out of view or covered":** AblaufPilot scrolls the element into view by itself. This message appears when something still lies above it, or when the window is beside the screen.
+- **"disabled":** The element is greyed out. Often another window in front of it is still waiting for an answer.
+- **"read-only":** A person cannot enter anything in this field either.
+
 ## The flow does not stop
 
 `Ctrl+Shift+F12` stops it from anywhere. Usually a [Loop condition](aktionen.md#loop-condition) is missing something that makes the condition false at some point.

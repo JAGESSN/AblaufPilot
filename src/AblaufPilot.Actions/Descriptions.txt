@@ -96,19 +96,19 @@ window.if | Führt die Schritte darin aus, wenn ein Fenster geöffnet, nicht ge�
 window.wait | Wartet, bis ein Fenster erscheint, sich schließt oder nach vorn kommt. | Waits until a window appears, closes or comes to the front.
 ui.click | Klickt auf ein Element eines Programmfensters. „Auslösen ohne Maus“ lässt den Zeiger stehen. | Clicks an element of a program window. "Invoke without mouse" leaves the pointer alone.
 ui.press | Löst eine Schaltfläche in einem Programm aus, möglichst ohne den Mauszeiger zu bewegen. | Triggers a button in a program, if possible without moving the pointer.
-ui.setText | Schreibt Text in ein Eingabefeld eines Programms. | Writes text into an input field of a program.
+ui.setText | Schreibt Text in ein Eingabefeld eines Programms. An ein Kennwort lässt sich nur mit „Tastatureingabe nachahmen“ etwas anhängen. | Writes text into an input field of a program. Appending to a password only works with "Simulate typing".
 ui.focus | Setzt den Eingabefokus auf ein Element eines Programms. | Moves the input focus to an element of a program.
 ui.check | Setzt oder entfernt den Haken in einem Kontrollkästchen eines Programms. | Checks or unchecks a checkbox in a program.
 ui.radio | Wählt ein Optionsfeld in einem Programm aus. | Selects a radio button in a program.
 ui.select | Wählt einen Eintrag in einer Auswahlliste eines Programms. | Selects an entry in a drop-down list of a program.
 ui.tab | Wechselt in einem Programmfenster zu einer Registerkarte. | Switches to a tab inside a program window.
-ui.menu | Öffnet ein Menü des Fensters und wählt einen Eintrag nach seinem Pfad. | Opens a menu of the window and picks an entry by its path.
+ui.menu | Öffnet ein Menü des Fensters und wählt einen Eintrag nach seinem Pfad. Der Anfang eines Eintrags genügt, wenn er eindeutig ist. | Opens a menu of the window and picks an entry by its path. The beginning of an entry is enough if only one begins like that.
 ui.expand | Klappt einen Knoten in einer Baumansicht auf oder zu. | Expands or collapses a node in a tree view.
 ui.hover | Bewegt den Zeiger über ein Element, ohne zu klicken. | Moves the pointer over an element without clicking.
 ui.drag | Zieht ein Element auf ein anderes und lässt es dort los. | Drags one element onto another and drops it there.
 ui.get | Liest Text, Name, Zustand oder Position eines Elements in einem Programm. | Reads text, name, state or position of an element in a program.
 ui.selected | Liefert die Namen aller angehakten Kästchen und gewählten Optionen in einem Fenster. | Returns the names of all checked boxes and selected options in a window.
-ui.extract | Liest eine Tabelle oder Liste aus einem Programmfenster in eine Datentabelle. | Reads a table or list from a program window into a data table.
+ui.extract | Liest eine Tabelle oder Liste aus einem Programmfenster in eine Datentabelle, höchstens 10.000 Einträge einer langen Liste. | Reads a table or list from a program window into a data table, at most 10,000 entries of a long list.
 ui.screenshot | Speichert ein Bild nur von diesem Element. | Saves a picture of just this element.
 ui.if | Führt die Schritte darin aus, wenn ein Element vorhanden, aktiviert ist oder einen Text enthält. | Runs the steps inside when an element exists, is enabled or contains a text.
 ui.wait | Wartet, bis ein Element erscheint, verschwindet, bedienbar ist oder einen Text zeigt. | Waits until an element appears, disappears, becomes usable or shows a text.
