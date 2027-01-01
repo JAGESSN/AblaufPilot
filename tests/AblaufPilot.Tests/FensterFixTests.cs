@@ -256,5 +256,18 @@ public sealed class FensterFixTests : IDisposable
             var l = Parts<ComboBox>(w).Single(); var d = Parts<DatePicker>(w).Single(); void Esc() => Press(w, System.Windows.Input.Key.Escape, System.Windows.Input.Keyboard.PreviewKeyDownEvent);
             l.IsDropDownOpen = true; Esc(); Assert.True(w.IsVisible); l.IsDropDownOpen = false; d.IsDropDownOpen = true; Esc(); Assert.True(w.IsVisible); d.IsDropDownOpen = false; Esc(); Assert.False(w.IsVisible);
         }, on: true);
+    static Tracker.Hit Field(string n, string type = "Edit", bool secret = false) => new(null!, default, n, n, type, secret);
+    static string[] Seen(Take t) => [.. t.Done().Steps.Select(s => string.Join(" ", new[] { s.Action }.Concat(s.Params.Values)))];
+    [Fact] public void Pasted_text_is_recorded_once()
+    {
+        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "", ["C"] = "alt" }; var take = new Take([]); var at = "A"; var t = new Typing(take, h => text[h.Name], () => Field(at));
+        void Into(string to) { at = to; t.Click(Field(to)); }
+        // The program has pasted already when the field is read.
+        Into("A"); text["A"] = "x"; t.Typed(); text["A"] = "xPASTE"; t.Key("V", "{Ctrl+V}"); t.Key("Z", "{Ctrl+Z}"); text["A"] = "x"; t.Key("Y", "{Ctrl+Y}"); text["A"] = "xPASTE";
+        Into("C"); text["C"] = "altPASTE"; t.Key("V", "{Ctrl+V}"); t.Leave(); Assert.Equal(["ui.setText A xPASTE", "ui.setText C altPASTE"], Seen(take));
+        // An empty field takes whatever is in the clipboard when the flow runs.
+        take = new([]); t = new(take, h => text[h.Name], () => Field(at)); Into("B"); text["B"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Leave();
+        Into("C"); t.Key("A", "{Ctrl+A}"); text["C"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Leave(); Assert.Equal(["{Ctrl+V}", "{Ctrl+A}", "{Ctrl+V}"], take.Done().Steps.Where(s => s.Action != "ui.focus").Select(s => s.Params.GetValueOrDefault("keys") ?? s.Action));
+    }
     // ----
 }

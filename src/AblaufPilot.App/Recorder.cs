@@ -72,6 +72,7 @@ sealed class Take
 sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?> focused)
 {
     (Tracker.Hit Hit, string? Before)? _field; // without Before only typing counts, not what the program changes itself
+    bool _keyed; // a key was recorded for this field, the next ones go on from there
     bool _typed, _unsure = true; // unsure: the focus may have moved on its own, for example into a dialog
     string? Value(Tracker.Hit h)
     {
@@ -79,7 +80,7 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         try { return read(h); } catch (Exception e) when (Uia.Gone(e)) { return null; }
     }
     nint _at; // the window that had the focus at the last key
-    void Set(Tracker.Hit h, string? before) { _field = (h, before); _typed = _unsure = false; }
+    void Set(Tracker.Hit h, string? before) { _field = (h, before); _typed = _unsure = _keyed = false; }
     void Sync()
     {
         _unsure = false;
@@ -114,10 +115,12 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         if (_unsure) Sync();
         var f = _field;
         if (name == "Enter" && f?.Hit.Type == "Document") { _typed = true; return; }
-        Leave();
+        // These change the text, which is read when the field is left. Only an empty field takes what the clipboard holds later.
+        if (f is not null && (keys is "{Ctrl+Z}" or "{Ctrl+Y}" || keys == "{Ctrl+V}" && (_typed || !_keyed && f.Value.Before != ""))) { _typed = true; return; }
+        if (f is null || keys != "{Ctrl+V}") Leave(); // what was pasted comes from the key
         take.Add("keys.send", "keys", keys);
         // After Ctrl+A, for example, typing goes on in the same field.
-        if (f is { } g) { Set(g.Hit, null); _unsure = true; }
+        if (f is { } g) { Set(g.Hit, null); _unsure = _keyed = true; }
     }
 }
 
@@ -182,7 +185,7 @@ static class Recorder
                 work.Writer.TryWrite(() => typing.Tab(Tracker.About(to.Result)));
                 return false;
             }
-            if (ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) { var at = Hooks.Focus(); work.Writer.TryWrite(() => typing.Typed(at)); }
+            if (ctrl && !alt && vk is 0x08 or 0x2E || ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) { var at = Hooks.Focus(); work.Writer.TryWrite(() => typing.Typed(at)); }
             // Letters without Ctrl are typing and belong to the field, not into the recording.
             var name = vk switch { 0x0D => "Enter", 0x1B => "Esc", >= 0x70 and <= 0x7B => "F" + (vk - 0x6F), >= 0x41 and <= 0x5A when ctrl && !alt => ((char)vk).ToString(), _ => null };
             if (name is null) return false;
