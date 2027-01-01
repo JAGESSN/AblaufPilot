@@ -61,7 +61,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     readonly HashSet<string> _sensitive = new(flow.Variables.Where(v => v.Sensitive).Select(v => v.Name.Trim().Trim('%')), StringComparer.OrdinalIgnoreCase);
     readonly List<IAsyncDisposable> _resources = [];
     IReadOnlyList<UiElement>? _elements;
-    string? _label;
+    string? _label, _shown; // _shown: the label as a message may quote it
     string? _from; // the step that jumped there
     string? _stopError;
     int _depth;
@@ -119,7 +119,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
             var sig = await RunList(sub.Steps, sub, options.StartAt is { } id ? PathTo(sub.Steps, id) : null);
-            if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_label}“ wurde nicht gefunden.", $"Label \"{_label}\" was not found."));
+            if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_shown}“ wurde nicht gefunden.", $"Label \"{_shown}\" was not found."));
             error = _stopError;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { cancelled = true; }
@@ -145,8 +145,8 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         _ => e.Message.Length > 0 ? e.Message : $"{e.GetType().Name} 0x{e.HResult:X8}",
     };
 
-    Subflow FindSub(string name) => flow.Subflows.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-        ?? throw new FlowException(L.T($"Subflow „{name}“ gibt es nicht.", $"Subflow \"{name}\" does not exist."));
+    Subflow FindSub(string name, string? shown = null) => flow.Subflows.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        ?? throw new FlowException(L.T($"Subflow „{shown ?? name}“ gibt es nicht.", $"Subflow \"{shown ?? name}\" does not exist."));
 
     static List<int>? PathTo(List<Step> steps, string id)
     {
@@ -158,16 +158,16 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         return null;
     }
 
-    async Task<Sig> RunSubflow(string name)
+    async Task<Sig> RunSubflow(string name, string? shown = null)
     {
         if (_depth >= 200) throw new FlowException(L.T("Subflows rufen sich endlos gegenseitig auf.", "Subflows call each other endlessly."));
         _depth++;
         // Every level of blocks takes a piece of the stack. Going on elsewhere begins a fresh one; an overflow would end the program.
         if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) await Task.Yield();
         Sig sig;
-        try { var sub = FindSub(name); sig = await RunList(sub.Steps, sub, null); }
+        try { var sub = FindSub(name, shown); sig = await RunList(sub.Steps, sub, null); }
         finally { _depth--; }
-        if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_label}“ gibt es in „{name}“ nicht.", $"Label \"{_label}\" does not exist in \"{name}\"."));
+        if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_shown}“ gibt es in „{shown ?? name}“ nicht.", $"Label \"{_shown}\" does not exist in \"{shown ?? name}\"."));
         return sig == Sig.Stop ? Sig.Stop : Sig.None;
     }
 
@@ -276,7 +276,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 switch (p?.Mode)
                 {
                     case "continue": Emit(new(RunEventKind.Log, s.Id, L.T("Fehler übergangen: ", "Error ignored: ") + LastError, "warn")); return Sig.None;
-                    case "goto": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); _label = p.Target; _from = s.Id; return Sig.Goto;
+                    case "goto": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); _label = _shown = p.Target; _from = s.Id; return Sig.Goto;
                     case "subflow": Emit(new(RunEventKind.Log, s.Id, LastError, "warn")); return await RunSubflow(p.Target ?? "");
                 }
                 throw;
@@ -309,8 +309,8 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             case "loop.exit": return Sig.Break;
             case "loop.next": return Sig.Continue;
             case "flow.exitSubflow": return Sig.ExitSubflow;
-            case "flow.goto": _label = c.Text("label"); _from = s.Id; return Sig.Goto;
-            case "flow.runSubflow": return await RunSubflow(c.Text("subflow"));
+            case "flow.goto": _label = c.Text("label"); _shown = c.Show("label"); _from = s.Id; return Sig.Goto;
+            case "flow.runSubflow": return await RunSubflow(c.Text("subflow"), c.Show("subflow"));
             case "flow.stop":
                 if (c.Text("result") == "error") { _stopError = Val.ToText(c.Value("message")) is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
                 return Sig.Stop;
@@ -402,21 +402,21 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 switch (c.Text("then"))
                 {
                     case "continue": return Sig.None;
-                    case "goto": _label = c.Text("target"); _from = c.Step.Id; return Sig.Goto;
-                    case "subflow": return await RunSubflow(c.Text("target"));
+                    case "goto": _label = c.Text("target"); _shown = c.Show("target"); _from = c.Step.Id; return Sig.Goto;
+                    case "subflow": return await RunSubflow(c.Text("target"), c.Show("target"));
                     default: throw;
                 }
             }
         }
     }
 
-    public async Task<RunResult> RunChild(string name, Dictionary<string, object?> inputs)
+    public async Task<RunResult> RunChild(string name, Dictionary<string, object?> inputs, string? shown = null)
     {
         if (FlowDepth >= 20) throw new FlowException(L.T("Flows rufen sich endlos gegenseitig auf.", "Flows call each other endlessly."));
         var child = new Runner(registry, host.LoadFlow(name), host, new() { Inputs = inputs, StepDelayMs = options.StepDelayMs }) { FlowDepth = FlowDepth + 1, Gate = Gate };
         child.Event += e =>
         {
-            if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{name}] {e.Text}" });
+            if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{shown ?? name}] {e.Text}" });
             // The called flow is not on screen, the step that calls it is.
             else if (e.Kind is RunEventKind.Paused or RunEventKind.Resumed) Emit(e with { StepId = _at.Id, Subflow = _at.Subflow });
         };
@@ -466,6 +466,8 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     }
     string Lbl(string p) => def.Params.FirstOrDefault(x => x.Name == p) is { } d ? L.T(d.Label.De, d.Label.En) + ": " : "";
     public string Text(string p) => Val.Raw(Value(p));
+    /// <summary>The text as people may see it, with its secrets covered.</summary>
+    public string Show(string p) => Val.ToText(Value(p));
     public double Num(string p) => Val.ToNum(Value(p), Lbl(p));
     public int Int(string p)
     {

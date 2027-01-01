@@ -54,7 +54,7 @@ static class ControlActions
                 inputs[line[..i].Trim()] = c.Runner.Eval(line[(i + 1)..].Trim());
             }
         var name = c.Text("flow");
-        var res = await c.Runner.RunChild(name, inputs);
+        var res = await c.Runner.RunChild(name, inputs, c.Show("flow"));
         c.Ct.ThrowIfCancellationRequested();
         if (!res.Ok) throw new FlowException($"{name}: {res.Error}");
         var outs = new Obj();

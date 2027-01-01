@@ -39,4 +39,16 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("table.fromCsv", "csv=P\n1,50\n10,50\n9,50"), S("table.filter", "table=DataTable", "column=P", "op=gt", "value=5"), S("table.sort", "table=DataTable", "column=P"), S("var.set", "name=L", "value=%['9,5','10,5','100,0','2,0','1.000,0']%"), S("list.sort", "list=L"));
         Assert.Equal("[{\"P\":\"10,50\"},{\"P\":\"9,50\"}]", J("FilteredTable")); Assert.Equal("[{\"P\":\"1,50\"},{\"P\":\"9,50\"},{\"P\":\"10,50\"}]", J("DataTable")); Assert.Equal("[\"2,0\",\"9,5\",\"10,5\",\"100,0\",\"1.000,0\"]", J("L"));
     }
+    // ---- secrets in messages
+    [Theory] [InlineData("flow.runSubflow", "subflow=%P%")] [InlineData("flow.goto", "label=%P%")] [InlineData("flow.onError", "then=subflow", "target=%P%")] [InlineData("flow.onError", "then=goto", "target=x%P%")]
+    public async Task A_secret_target_is_not_quoted(string action, params string[] ps)
+    {
+        foreach (var inside in new[] { false, true })
+        {
+            var s = S(action, ps); if (action == "flow.onError") s.With(S("flow.throw", "message=x"));
+            var f = With(F(inside ? S("flow.runSubflow", "subflow=T") : s), Hidden("P", "Zebra(Secret77")); f.Subflows.Add(new() { Name = "T", Steps = [s] });
+            var r = await _l.Try(f); Assert.Contains("••••••", r.Error); Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("Zebra"));
+        }
+    }
+    [Fact] public async Task A_secret_flow_name_is_not_logged() { _l.Flows["Zebra77"] = F(S("flow.log", "text=a")); Assert.True((await _l.Try(With(F(S("flow.runFlow", "flow=%P%")), Hidden("P", "Zebra77")))).Ok); Assert.Equal(["[••••••] a"], Logs("info")); }
 }
