@@ -3039,7 +3039,7 @@ Kennung `zip.create`
 
 ### ZIP-Archiv entpacken
 
-Entpackt ein ZIP-Archiv in einen Ordner.
+Entpackt ein ZIP-Archiv in einen Ordner. Vorhandene Dateien bleiben, wenn du das Überschreiben nicht einschaltest. Archive mit Kennwort gehen nicht.
 
 **Einstellungen**
 

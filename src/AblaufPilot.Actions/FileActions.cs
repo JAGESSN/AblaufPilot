@@ -51,7 +51,7 @@ static class FileActions
         foreach (var f in Directory.GetFiles(from)) { ct.ThrowIfCancellationRequested(); File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); }
         foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)), ct);
     }
-    static bool Inside(string child, string parent) => (child + "\\").StartsWith(Path.TrimEndingDirectorySeparator(parent) + "\\", StringComparison.OrdinalIgnoreCase);
+    internal static bool Inside(string child, string parent) => (child + "\\").StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
 
     public static void Register(Registry r)
     {
@@ -260,15 +260,44 @@ static class FileActions
             finally { File.Delete(part); }
             c.Out("ZipFile", new FileItem(z));
         });
-        g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(c =>
+        g.Add("extract", "ZIP-Archiv entpacken", "Unzip files").P("archive", "file", "ZIP-Datei", "ZIP file", true).P("target", "folder", "Zielordner", "Target folder", true).Bool("overwrite", "Vorhandene überschreiben", "Overwrite existing").Do(async c =>
         {
-            var z = c.Path("archive");
+            var z = c.Path("archive"); var dir = c.Path("target"); var over = c.Bool("overwrite"); var kept = 0;
             // Explorer writes names in the OEM code page and does not mark them. Read as UTF-8 they contain replacement characters.
             bool oem;
             try { using var a = ZipFile.OpenRead(z); oem = a.Entries.Any(e => e.FullName.Contains('\uFFFD')); }
             catch (InvalidDataException e) { throw new FlowException(L.T("Die Datei ist kein lesbares ZIP-Archiv.", "The file is not a readable ZIP archive."), e); }
-            return ZipFile.ExtractToDirectoryAsync(z, c.Path("target"), oem ? Encoding.GetEncoding(Native.GetOEMCP()) : null, c.Bool("overwrite"), c.Ct);
+            using var zip = ZipFile.Open(z, ZipArchiveMode.Read, oem ? Encoding.GetEncoding(Native.GetOEMCP()) : null);
+            // Every name is checked before the first file is written.
+            var all = zip.Entries.Select(e => (Entry: e, To: InTarget(dir, e.FullName))).ToList();
+            Directory.CreateDirectory(dir);
+            foreach (var (e, to) in all)
+            {
+                c.Ct.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                if (Path.EndsInDirectorySeparator(to)) continue;
+                if (!over && File.Exists(to)) kept++; else await Unzip(e, to, c.Ct);
+            }
+            if (kept > 0) c.Log(L.T($"{kept} Dateien gab es schon, sie wurden nicht überschrieben.", $"{kept} files already existed and were not overwritten."), "warn");
         });
+    }
+
+    /// <summary>Where an entry of an archive goes. Characters Windows does not allow become underscores, a name that leads out of the folder is an error.</summary>
+    static string InTarget(string dir, string entry)
+    {
+        var to = Path.GetFullPath(Path.Combine(dir, System.Text.RegularExpressions.Regex.Replace(entry, @"[\x00-\x1F""*:<>?|]", "_")));
+        return Inside(to, dir) ? to : throw new FlowException(L.T($"„{entry}“ läge außerhalb des Zielordners. Es wurde nichts entpackt.", $"\"{entry}\" would be outside the target folder. Nothing was extracted."));
+    }
+    static async Task Unzip(ZipArchiveEntry e, string to, CancellationToken ct)
+    {
+        var part = Path.Combine(Path.GetDirectoryName(to)!, Guid.NewGuid().ToString("N") + ".tmp"); // a failure must not cost the file that is already there
+        try
+        {
+            using (var from = e.Open()) using (var file = File.Create(part)) await from.CopyToAsync(file, ct);
+            File.SetLastWriteTime(part, e.LastWriteTime.DateTime);
+            File.Move(part, to, true);
+        }
+        finally { File.Delete(part); }
     }
 
     static bool EndsLine(string f)

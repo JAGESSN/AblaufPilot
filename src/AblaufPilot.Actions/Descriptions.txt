@@ -225,7 +225,7 @@ folder.move | Verschiebt einen Ordner mit Inhalt an einen anderen Ort. | Moves a
 folder.rename | Gibt einem Ordner einen neuen Namen. | Gives a folder a new name.
 folder.special | Liefert den Pfad eines bekannten Ordners wie Desktop, Dokumente oder Downloads. | Returns the path of a well-known folder such as Desktop, Documents or Downloads.
 zip.create | Packt Dateien oder Ordner in ein ZIP-Archiv. | Packs files or folders into a ZIP archive.
-zip.extract | Entpackt ein ZIP-Archiv in einen Ordner. | Extracts a ZIP archive to a folder.
+zip.extract | Entpackt ein ZIP-Archiv in einen Ordner. Vorhandene Dateien bleiben, wenn du das Überschreiben nicht einschaltest. Archive mit Kennwort gehen nicht. | Extracts a ZIP archive to a folder. Existing files stay unless you turn on overwriting. Archives with a password are not supported.
 text.append | Hängt eine neue Zeile an einen Text an. | Adds a new line to a text.
 text.sub | Schneidet ab einer Position eine Anzahl Zeichen heraus. | Takes a number of characters starting at a position.
 text.crop | Holt den Text zwischen, vor oder nach bestimmten Wörtern heraus, etwa den Betrag hinter „Summe:“. | Extracts the text between, before or after certain words, such as the amount after "Total:".

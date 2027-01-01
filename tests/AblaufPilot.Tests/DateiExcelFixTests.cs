@@ -40,4 +40,30 @@ public sealed class DateiExcelFixTests : IDisposable
         using var stop = new CancellationTokenSource(); var run = _l.Try(F(S("zip.create", "files=g.bin", "archive=r.zip", "level=SmallestSize")), ct: stop.Token); stop.CancelAfter(300);
         Assert.True((await run).Cancelled); Assert.False(File.Exists(_l.At("r.zip")));
     }
+
+    [Fact] public async Task Unzipping_skips_what_is_there_and_restores_the_rest()
+    {
+        New("s/a.txt", "alt"); New("s/sub/b.txt", "b"); Directory.CreateDirectory(_l.At("s/leer")); await _l.Ok(S("zip.create", "files=s", "archive=o.zip"), S("zip.extract", "archive=o.zip", "target=x")); Assert.False(Warned("gab es schon"));
+        New("x/s/a.txt", "neu"); File.Delete(_l.At("x/s/sub/b.txt")); await _l.Ok(S("zip.extract", "archive=o.zip", "target=x"));
+        Assert.Equal(("neu", "b"), (Txt("x/s/a.txt"), Txt("x/s/sub/b.txt"))); Assert.True(Warned("1 Dateien gab es schon")); Assert.True(Directory.Exists(_l.At("x/s/leer")));
+        await _l.Ok(S("zip.extract", "archive=o.zip", "target=x", "overwrite=true")); Assert.Equal("alt", Txt("x/s/a.txt"));
+    }
+    [Theory] [InlineData("../raus.txt")] [InlineData("..\\raus.txt")] [InlineData("a/../../raus.txt")] [InlineData("/raus.txt")] [InlineData("\\\\server\\share\\raus.txt")] [InlineData("../ziel2/raus.txt")] [InlineData("../raus/")]
+    public async Task Unzipping_writes_nothing_when_an_entry_leads_outside(string entry)
+    {
+        using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create)) { using (var w = new StreamWriter(a.CreateEntry("gut.txt").Open())) w.Write("x"); var bad = a.CreateEntry(entry); if (!entry.EndsWith('/')) { using var w = new StreamWriter(bad.Open()); w.Write("x"); } }
+        foreach (var over in new[] { "true", "false" }) Assert.Contains("außerhalb", await _l.Fails(S("zip.extract", "archive=a.zip", "target=ziel", "overwrite=" + over)));
+        Assert.Equal("a.zip", Names().Replace("a.zip ziel", "a.zip"));
+    }
+    [Fact] public async Task Unzipping_replaces_characters_windows_does_not_allow()
+    {
+        using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create)) foreach (var n in new[] { "C:/x?.txt", "a:b.txt" }) { using var w = new StreamWriter(a.CreateEntry(n).Open()); w.Write("x"); }
+        await _l.Ok(S("zip.extract", "archive=a.zip", "target=ziel")); Assert.Equal("C_ C_/x_.txt a_b.txt", Names("ziel"));
+    }
+    [Theory] [InlineData(".. /raus.txt")] [InlineData(".../raus.txt")] [InlineData("a/.. /../raus.txt")] public async Task Unzipping_odd_names_never_leaves_the_folder(string entry)
+    {
+        using (var a = new ZipArchive(File.Create(_l.At("a.zip")), ZipArchiveMode.Create)) { using var w = new StreamWriter(a.CreateEntry(entry).Open()); w.Write("x"); }
+        await _l.Try(S("zip.extract", "archive=a.zip", "target=u/ziel")); Assert.All(Directory.GetFiles(_l.Dir, "raus.txt", SearchOption.AllDirectories), f => Assert.StartsWith(_l.At("u\\ziel") + "\\", f)); Assert.False(File.Exists(_l.At("u/raus.txt")));
+    }
+    [Fact] public void A_drive_contains_its_folders() { Assert.True(FileActions.Inside(@"D:\a", @"D:\")); Assert.False(FileActions.Inside(@"D:\ab", @"D:\a")); }
 }

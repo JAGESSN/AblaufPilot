@@ -3039,7 +3039,7 @@ Id `zip.create`
 
 ### Unzip files
 
-Extracts a ZIP archive to a folder.
+Extracts a ZIP archive to a folder. Existing files stay unless you turn on overwriting. Archives with a password are not supported.
 
 **Settings**
 
