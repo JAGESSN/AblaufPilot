@@ -19,7 +19,7 @@ public static class Validator
                 if (reg.Find(s.Action) is { } d)
                 {
                     foreach (var o in d.Outputs) known.Add(s.Outputs is { } so && so.TryGetValue(o.Name, out var n) ? n.Trim().Trim('%') : o.Name);
-                    foreach (var p in d.Params.Where(p => p.Type == "variable")) known.Add(s.Params.GetValueOrDefault(p.Name, p.Default).Trim().Trim('%'));
+                    foreach (var p in d.Params.Where(p => p.Type == "variable" && d.Group is not ("list" or "table"))) known.Add(s.Params.GetValueOrDefault(p.Name, p.Default).Trim().Trim('%'));
                 }
                 if (s.Children is { } c) Collect(c);
             }
@@ -71,6 +71,8 @@ public static class Validator
                         if (Expr.Check(v, used) is { } err) { Add("error", p.Name, err, err); continue; }
                         foreach (var u in used.Distinct(StringComparer.OrdinalIgnoreCase).Where(u => !known.Contains(u)))
                             Add("error", p.Name, $"Variable „{u}“ wird nirgends gesetzt.", $"Variable \"{u}\" is never set.");
+                        // Unlike a number or an object, a list or table has to exist before it can be changed.
+                        if (p.Type == "variable" && d.Group is "list" or "table" && used.Count == 0 && v.Trim().Trim('%') is { Length: > 0 } own && !known.Contains(own)) Add("error", p.Name, $"Variable „{own}“ wird nirgends gesetzt.", $"Variable \"{own}\" is never set.");
                         if (v.Contains('%') || v.Length == 0) continue;
                         if (p.Type == "enum" && p.Options!.All(o => o.Value != v)) Add("error", p.Name, $"„{v}“ ist keine gültige Auswahl.", $"\"{v}\" is not a valid choice.");
                         if (p.Type == "number" && !Val.TryNum(v, out _)) Add("error", p.Name, $"„{v}“ ist keine Zahl.", $"\"{v}\" is not a number.");

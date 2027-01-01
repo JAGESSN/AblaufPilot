@@ -79,4 +79,9 @@ public sealed class KernNachTests : IDisposable
         Assert.Equal(["„Datei“ fehlt.", "„Suchen nach“ fehlt."], Errors(F(S("file.read", "file= "), S("text.replace", "text=a", "find="))));
     }
     [Fact] public void The_suggested_name_counts_as_set() => Assert.Empty(Errors(F(S("var.set"), S("flow.log", "text=%NewVar%"))));
+    [Fact] public void Lists_and_tables_have_to_come_from_somewhere()
+    {
+        Assert.Equal(["Variable „L“ wird nirgends gesetzt.", "Variable „T“ wird nirgends gesetzt."], Errors(F(S("list.add", "list=L", "item=1"), S("table.sort", "table=%T%", "column=a"))));
+        Assert.Empty(Errors(With(F(S("list.create").To("List", "L"), S("list.add", "list= %L% ", "item=1"), S("var.set", "name=T", "value=%{^['a'],[1]}%"), S("table.sort", "table=t", "column=a"), S("var.increase", "name=N"), S("json.setField", "object=O", "field=a"), S("list.clear", "list=Ein"), S("flow.log", "text=%N% %O%")), new FlowVar { Name = "Ein" })));
+    }
 }
