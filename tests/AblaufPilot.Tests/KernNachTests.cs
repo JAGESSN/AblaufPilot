@@ -84,4 +84,15 @@ public sealed class KernNachTests : IDisposable
         Assert.Equal(["Variable „L“ wird nirgends gesetzt.", "Variable „T“ wird nirgends gesetzt."], Errors(F(S("list.add", "list=L", "item=1"), S("table.sort", "table=%T%", "column=a"))));
         Assert.Empty(Errors(With(F(S("list.create").To("List", "L"), S("list.add", "list= %L% ", "item=1"), S("var.set", "name=T", "value=%{^['a'],[1]}%"), S("table.sort", "table=t", "column=a"), S("var.increase", "name=N"), S("json.setField", "object=O", "field=a"), S("list.clear", "list=Ein"), S("flow.log", "text=%N% %O%")), new FlowVar { Name = "Ein" })));
     }
+    [Theory] [InlineData("%round()%", false)] [InlineData("%replace('a', 'b')%", false)] [InlineData("%if(true, 1)%", false)] [InlineData("%contains(x)%", false)] [InlineData("%now()%", true)] [InlineData("%round(1)%", true)] [InlineData("%join(x)%", true)] [InlineData("%replace('a', 'b', 'c')%", true)] [InlineData("%if(true, 1, 2)%", true)] [InlineData("%upper('a', 'b')%", true)] [InlineData("%max(1, 2, 3)%", true)]
+    public void A_function_without_enough_values_is_reported(string t, bool good) => Assert.Equal(good, Expr.Check(t, new List<string>()) is null);
+    [Fact] public void Every_function_works_with_the_fewest_values_the_check_allows()
+    {
+        foreach (var n in Functions.Names)
+        {
+            var need = Enumerable.Range(0, 4).First(i => Expr.Check($"%{n}({string.Join(", ", Enumerable.Repeat("'1'", i))})%", new List<string>()) is null);
+            Assert.NotNull((object?)Ev($"%{n}({string.Join(", ", Enumerable.Repeat("'1'", need))})%") ?? "");
+            if (need > 0) Assert.Throws<FlowException>(() => Ev($"%{n}({string.Join(", ", Enumerable.Repeat("'1'", need - 1))})%"));
+        }
+    }
 }

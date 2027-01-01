@@ -280,7 +280,7 @@ public static class Expr
                     Need(")");
                     return res;
                 }
-                if (Op("(")) { var args = Items(")"); return Dry ? CheckFn(t.Text) : Fn(t.Text, args); }
+                if (Op("(")) { var args = Items(")"); return Dry ? CheckFn(t.Text, _vars is null ? args.Count : 9) : Fn(t.Text, args); }
                 if (Dry) { Used?.Add(t.Text); return null; }
                 return _vars!(t.Text, out var val) ? val
                     : throw new FlowException(L.T($"Variable „{t.Text}“ gibt es noch nicht.", $"Variable \"{t.Text}\" does not exist yet."));
@@ -381,12 +381,14 @@ public static class Expr
             return Val.Norm(res);
         }
 
-        object? CheckFn(string name) => Functions.Names.Contains(name) ? null : throw Err($"Funktion „{name}“ gibt es nicht", $"function \"{name}\" does not exist");
+        object? CheckFn(string name, int count = 9) => Functions.Names.Contains(name) ? count >= Functions.Least(name) ? null : throw Few(name) : throw Err($"Funktion „{name}“ gibt es nicht", $"function \"{name}\" does not exist");
+        FlowException Few(string name) => Err($"„{name}“ hat zu wenige oder ungültige Angaben", $"\"{name}\" has too few or invalid arguments");
+
         object? Fn(string name, List<object?> a)
         {
             CheckFn(name);
             try { return Val.Norm(Functions.Call(name.ToLowerInvariant(), a)); }
-            catch (ArgumentOutOfRangeException) { throw Err($"„{name}“ hat zu wenige oder ungültige Angaben", $"\"{name}\" has too few or invalid arguments"); }
+            catch (ArgumentOutOfRangeException) { throw Few(name); }
         }
     }
 }
@@ -398,6 +400,9 @@ public static class Functions
         "upper", "lower", "trim", "len", "round", "floor", "ceil", "abs", "min", "max", "contains", "startsWith", "endsWith",
         "replace", "split", "join", "now", "today", "format", "if", "isEmpty", "number", "text", "match",
     };
+
+    /// <summary>How many values a function needs at least.</summary>
+    public static int Least(string name) => name.ToLowerInvariant() switch { "now" or "today" => 0, "contains" or "startswith" or "endswith" or "split" or "format" or "match" => 2, "replace" or "if" => 3, _ => 1 };
 
     /// <summary>Works on the real value of a secret, and what is made from it stays secret. Secret text is refused where a number belongs.</summary>
     public static object? Call(string name, List<object?> a)
