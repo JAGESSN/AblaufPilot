@@ -105,8 +105,8 @@ static class DocumentActions
     static UglyToad.PdfPig.PdfDocument Open(Ctx c) => Open(c.Path("file"), c.Text("password"));
     static UglyToad.PdfPig.PdfDocument Open(string f, string password)
     {
-        if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
-        try { return UglyToad.PdfPig.PdfDocument.Open(f, new ParsingOptions { Password = password, UseLenientParsing = true }); }
+        using var s = TextActions.Open(f); using var m = new MemoryStream(); s.CopyTo(m);
+        try { return UglyToad.PdfPig.PdfDocument.Open(m.ToArray(), new ParsingOptions { Password = password, UseLenientParsing = true }); }
         catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException e) { throw new FlowException(L.T("Das PDF ist geschützt. Das Kennwort fehlt oder ist falsch.", "The PDF is protected. The password is missing or wrong."), e); }
         catch (UglyToad.PdfPig.Core.PdfDocumentFormatException e) { throw new FlowException(L.T("Die Datei ist kein lesbares PDF.", "The file is not a readable PDF."), e); }
     }
@@ -237,8 +237,9 @@ static class DocumentActions
         Src(g.Add("text", "Text per OCR lesen", "Extract text with OCR"), true).P("file", "image", "Bilddatei", "Image file", true, when: "source=file").Out("OcrText", "Text", "Text").Do(async c =>
         {
             Bitmap b;
-            if (c.Text("source") != "file") b = Native.Capture(Area(c));
-            else try { b = new Bitmap(c.Path("file")); } catch (Exception e) when (e is ArgumentException or FileNotFoundException) { throw new FlowException(L.T("Die Bilddatei kann nicht gelesen werden.", "The image file cannot be read."), e); }
+            using var s = c.Text("source") == "file" ? TextActions.Open(c.Path("file")) : null;
+            if (s is null) b = Native.Capture(Area(c));
+            else try { b = new Bitmap(s); } catch (ArgumentException e) { throw new FlowException(L.T("Die Bilddatei kann nicht gelesen werden.", "The image file cannot be read."), e); }
             using (b) c.Out("OcrText", Ocr.Join(await Ocr.Read(b, c.Text("lang"))));
         });
         string[] st = ["exists|Vorhanden ist|Exists", "missing|Nicht vorhanden ist|Does not exist"];

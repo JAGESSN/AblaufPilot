@@ -83,4 +83,14 @@ public sealed class DokumentFixTests : IDisposable
         var bomb = "<!DOCTYPE b [<!ENTITY a '" + new string('x', 1000) + "'>" + string.Concat(Enumerable.Range(0, 5).Select(i => $"<!ENTITY {(char)('b' + i)} '{string.Concat(Enumerable.Repeat($"&{(char)('a' + i)};", 10))}'>")) + "]><b>&f;</b>";
         Assert.Contains("Ungültiges XML", await _l.Fails(S("xml.insert", "xml=<a/>", "xpath=/a", "element=" + bomb)));
     }
+
+    [Fact] public async Task Files_another_program_is_writing_can_be_read()
+    {
+        File.WriteAllText(_l.At("a.xml"), "<a>1</a>"); Blank("a.pdf"); using (var b = new Bitmap(60, 60)) b.Save(_l.At("a.png"));
+        FileStream Busy(string f, FileShare s) => new(_l.At(f), FileMode.Open, FileAccess.ReadWrite, s);
+        using (Busy("a.xml", FileShare.ReadWrite)) using (Busy("a.pdf", FileShare.ReadWrite)) using (Busy("a.png", FileShare.ReadWrite))
+            await _l.Ok(S("crypto.hashFile", "file=a.xml"), S("crypto.hmacFile", "file=a.xml", "key=k"), S("crypto.encryptFile", "file=a.xml", "target=a.bin", "password=pw"), S("xml.read", "file=a.xml"), S("pdf.text", "file=a.pdf"), S("pdf.merge", "files=a.pdf", "target=b.pdf"), S("ocr.text", "source=file", "file=a.png"));
+        using (Busy("a.xml", FileShare.None)) Assert.Contains("gesperrt", await _l.Fails(S("crypto.hashFile", "file=a.xml")));
+        foreach (var s in new[] { S("crypto.hashFile", "file=nix"), S("crypto.encryptFile", "file=nix", "target=x", "password=pw"), S("xml.read", "file=nix"), S("ocr.text", "source=file", "file=nix") }) Assert.Contains("Datei nicht gefunden", await _l.Fails(s));
+    }
 }

@@ -201,10 +201,17 @@ static class TextActions
         return res;
     }
 
+    /// <summary>Opens a file even while another program has it open for writing.</summary>
+    internal static FileStream Open(string f)
+    {
+        if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
+        try { return new(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
+        catch (IOException e) when ((e.HResult & 0xFFFF) == 32) { throw new FlowException(L.T($"Die Datei ist durch ein anderes Programm gesperrt: {f}", $"The file is locked by another program: {f}"), e); }
+    }
     /// <summary>The whole file, because AES-GCM only works in one piece. That ends at 2 GB.</summary>
     static async Task<byte[]> Bytes(Ctx c, string f, int more = 0)
     {
-        using var s = File.OpenRead(f);
+        using var s = Open(f);
         if (s.Length > Array.MaxLength - more) throw new FlowException(L.T($"Die Datei ist zu groß, hier sind höchstens 2 GB möglich: {f}", $"The file is too large, the limit here is 2 GB: {f}"));
         var b = new byte[s.Length]; var n = await s.ReadAtLeastAsync(b, b.Length, false, c.Ct);
         return n == b.Length ? b : b[..n];
@@ -220,7 +227,7 @@ static class TextActions
         }
         static async Task<string> HashFile(Ctx c, bool key)
         {
-            var n = new HashAlgorithmName(c.Text("algorithm")); using var s = File.OpenRead(c.Path("file"));
+            var n = new HashAlgorithmName(c.Text("algorithm")); using var s = Open(c.Path("file"));
             return Convert.ToHexStringLower(key ? await CryptographicOperations.HmacDataAsync(n, Encoding.UTF8.GetBytes(c.Text("key")), s, c.Ct) : await CryptographicOperations.HashDataAsync(n, s, c.Ct));
         }
         g.Add("encrypt", "Text verschlüsseln (AES)", "Encrypt text (AES)").Multi("text", "Text", "Text", true).Text("password", "Kennwort", "Password", true).Out("EncryptedText", "Verschlüsselt (Base64)", "Encrypted (Base64)").Do(c => c.Out("EncryptedText", Convert.ToBase64String(Encrypt(Encoding.UTF8.GetBytes(c.Text("text")), c.Text("password")))));
@@ -289,8 +296,8 @@ static class TextActions
         {
             var f = c.Path("file");
             // The declaration counts; a file whose declaration is wrong is still readable as text.
-            try { using var s = File.OpenRead(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
-            catch (System.Xml.XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(await File.ReadAllTextAsync(f, c.Ct)))); }
+            try { using var s = Open(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
+            catch (XmlException) { using var t = new StreamReader(Open(f)); c.Out("XmlDocument", new XmlDoc(Parse(await t.ReadToEndAsync(c.Ct)))); }
         });
         g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
         X("xpath", "XPath ausführen", "Execute XPath expression").Out("XPathResults", "Ergebnis", "Results").Do(c =>
