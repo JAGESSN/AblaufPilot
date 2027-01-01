@@ -645,8 +645,17 @@ static class ExcelActions
             object? N(object? a) => c.Bool("numbers") ? Number(a) : a;
             var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not TableRow);
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
-            var s = o.Worksheet; x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !head ? 1 : 0), w);
+            var s = o.Worksheet; if (v is Table && !head) h--;
+            var merged = s.MergedRanges.Where(m => m.RangeAddress is var a && a.LastAddress.RowNumber >= o.Address.RowNumber && a.FirstAddress.RowNumber < o.Address.RowNumber + h && a.LastAddress.ColumnNumber >= o.Address.ColumnNumber && a.FirstAddress.ColumnNumber < o.Address.ColumnNumber + w).Select(m => (m.RangeAddress.ToString(), m.Cells().Skip(1).Select(k => k.Address).ToList())).ToList();
             IXLCell At(int dy, int dx) => s.Cell(o.Address.RowNumber + dy, o.Address.ColumnNumber + dx);
+            foreach (var (m, hidden) in merged)
+            {
+                object? For(int dy, int dx) => dy < 0 || dx < 0 ? null : v switch { Table t => (head ? dy - 1 : dy) is var i && i < 0 ? t.Columns.ElementAtOrDefault(dx) : t.Rows.ElementAtOrDefault(i)?.ElementAtOrDefault(dx), TableRow t => dy == 0 ? t.Cells.ElementAtOrDefault(dx) : null, List<object?> l => dx == 0 ? l.ElementAtOrDefault(dy) : null, _ => dy == 0 && dx == 0 ? v : null };
+                if (hidden.FirstOrDefault(a => Val.Raw(For(a.RowNumber - o.Address.RowNumber, a.ColumnNumber - o.Address.ColumnNumber)).Length > 0) is not { } at) continue;
+                if (v is not (Table or TableRow or List<object?>)) throw new FlowException(L.T($"{at} gehört zu den verbundenen Zellen {m}. Sichtbar ist dort nur die erste, bitte dorthin schreiben.", $"{at} belongs to the merged cells {m}. Only the first one is visible there, please write to that one."));
+                c.Log(L.T($"Der Wert in {at} ist nicht zu sehen, denn die Zellen {m} sind verbunden.", $"The value in {at} cannot be seen because the cells {m} are merged."), "warn");
+            }
+            x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h, w);
             switch (v)
             {
                 case Table t:
@@ -746,6 +755,8 @@ static class ExcelActions
         {
             var x = Data(c);
             if (c.Bool("header")) { if (x.RowCount() < 3) return; x = x.Worksheet.Range(x.Cell(2, 1), x.LastCell()); }
+            var merged = x.Worksheet.MergedRanges.Where(m => m.Intersects(x)).Select(m => m.RangeAddress).ToList();
+            if (merged.Any(m => m.RowSpan > 1) || merged.GroupBy(m => (m.FirstAddress.ColumnNumber, m.LastAddress.ColumnNumber)).Any(k => k.Count() != x.RowCount())) throw new FlowException(L.T($"Im Bereich sind Zellen verbunden, zum Beispiel {merged[0]}. So lässt er sich nicht sortieren. Bitte die Verbindung vorher in Excel aufheben.", $"Cells in the range are merged, for example {merged[0]}. It cannot be sorted like this. Please unmerge them in Excel first."));
             X(c).Need(x.Column(c.Int("column")).Cells());
             X(c).Changed(x);
             x.Sort(c.Int("column"), c.Bool("desc") ? XLSortOrder.Descending : XLSortOrder.Ascending);

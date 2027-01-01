@@ -214,4 +214,17 @@ public sealed class DateiExcelFixTests : IDisposable
         await _l.Ok(S("date.add", "date=2027-01-30", "amount=1"), Open, S("excel.write", "value=5"), S("excel.fill", "source=A1", "range=A1:B2", "mode=" + mode), S("excel.read", "range=A1:B2"), S("excel.write", "value=%ResultedDate%", "cell=D1"), S("excel.fill", "source=D1", "range=D1:D2", "mode=" + mode), S("excel.read", "range=D2").To("ExcelData", "D"));
         Assert.Equal(want, Cells()); Assert.Equal(DateTime.Parse(day), _l.Vars["D"]);
     }
+
+    string Merged(string range, params (string, object)[] cells) { using var b = new XLWorkbook(); var s = b.AddWorksheet("S"); foreach (var (c, v) in cells) s.Cell(c).Value = XLCellValue.FromObject(v); foreach (var r in range.Split(';')) s.Range(r).Merge(); b.SaveAs(_l.At("a.xlsx")); return "file=a.xlsx"; }
+    [Fact] public async Task A_value_for_a_covered_cell_does_not_vanish_silently()
+    {
+        var f = Merged("A1:C1", ("A1", "Titel")); var e = await _l.Fails(S("excel.open", f), S("excel.write", "value=5", "cell=B1")); Assert.Contains("B1", e); Assert.Contains("A1:C1", e);
+        await _l.Ok(S("excel.open", f), S("excel.write", "value=%{[1,'',''],[2,3,4]}%", "cell=A1")); Assert.False(Warned("A1:C1"));
+        await _l.Ok(S("excel.open", f), S("excel.write", "value=%{[1,2,3],[4,5,6]}%", "cell=A1"), S("excel.read", "range=A2:C2")); Assert.True(Warned("A1:C1")); Assert.Equal("[[4,5,6]]", Cells());
+    }
+    [Fact] public async Task Merged_cells_are_sorted_only_when_all_rows_look_alike()
+    {
+        var f = Merged("A1:A3", ("A1", "v"), ("B1", 1), ("B2", 2), ("B3", 3)); Assert.Contains("verbunden", await _l.Fails(S("excel.open", f), S("excel.sort", "range=A1:B3", "column=2", "desc=true", "header=false")));
+        f = Merged("A1:B1;A2:B2", ("A1", "b"), ("A2", "a"), ("C1", 1), ("C2", 2)); await _l.Ok(S("excel.open", f), S("excel.sort", "range=A1:C2", "header=false"), S("excel.read", "range=A1:C2")); Assert.Equal("[[\"a\",\"\",2],[\"b\",\"\",1]]", Cells());
+    }
 }
