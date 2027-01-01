@@ -140,4 +140,14 @@ public sealed class DokumentFixTests : IDisposable
         }
         await _l.Ok(S("ocr.text", "source=file", "file=f.jpg")); Assert.Contains("4711", _l["OcrText"]);
     }
+
+    [Fact, Trait("Needs", "Desktop")] public async Task Text_recognition_reads_every_page_of_a_tiff()
+    {
+        using (var a = Words("Erste Seite")) using (var b = Words("Zweite Seite"))
+        {
+            static EncoderParameters Flag(EncoderValue v) => new(1) { Param = [new(System.Drawing.Imaging.Encoder.SaveFlag, (long)v)] };
+            a.Save(_l.At("m.tif"), ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/tiff"), Flag(EncoderValue.MultiFrame)); a.SaveAdd(b, Flag(EncoderValue.FrameDimensionPage)); a.SaveAdd(Flag(EncoderValue.Flush));
+        }
+        await _l.Ok(S("ocr.text", "source=file", "file=m.tif")); Assert.Contains("Erste", _l["OcrText"]); Assert.Contains("\n\nZweite", _l["OcrText"].ReplaceLineEndings("\n"));
+    }
 }
