@@ -12,23 +12,26 @@ public static class Expr
 {
     public delegate bool Lookup(string name, out object? value);
 
-    public static object? Eval(string? template, Lookup vars)
+    public static object? Eval(string? template, Lookup vars) => Eval(template, vars, out _);
+    /// <param name="hidden">where in a text made of several parts the secret ones stand; null when there are none or the whole value is one expression</param>
+    public static object? Eval(string? template, Lookup vars, out List<(int At, int Length)>? hidden)
     {
+        hidden = null;
         if (string.IsNullOrEmpty(template)) return "";
         if (!template.Contains('%')) return template;
         var parts = Split(template);
         if (parts is [{ IsExpr: true } only]) return new Parser(only.Text, vars).Run();
         var sb = new StringBuilder();
         var secret = new List<string>();
-        var any = false;
         foreach (var p in parts)
         {
             if (!p.IsExpr) { sb.Append(p.Text); continue; }
             var v = new Parser(p.Text, vars).Run();
-            if (Val.HasSecret(v)) { any = true; secret.AddRange(Val.Pieces(v).Take(20)); }
+            var at = sb.Length;
             sb.Append(Val.Raw(v));
+            if (Val.HasSecret(v)) { (hidden ??= []).Add((at, sb.Length - at)); secret.AddRange(Val.Pieces(v).Take(20)); }
         }
-        return any ? new SecretText(sb.ToString(), secret) : sb.ToString();
+        return hidden is not null ? new SecretText(sb.ToString(), secret) : sb.ToString();
     }
 
     /// <summary>Checks the syntax and collects the variables that are used.</summary>

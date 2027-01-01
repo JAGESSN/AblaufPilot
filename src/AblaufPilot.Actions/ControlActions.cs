@@ -31,10 +31,10 @@ static class ControlActions
         g.Add("onError", "Bei Fehler im Block", "On block error", Shape.OnError).Num("retries", "Block wiederholen (Anzahl)", "Retry block (times)", "0").Num("delay", "Wartezeit vor Wiederholung (s)", "Delay before retry (s)", "2")
             .Enum("then", "Danach", "Then", "continue|Hinter dem Block weitermachen|Continue after the block", "stop|Fehler auslösen|Throw the error", "goto|Zu Sprungmarke gehen|Go to label", "subflow|Subflow ausführen|Run subflow")
             .Text("target", "Ziel (Sprungmarke oder Subflow)", "Target (label or subflow)", true, when: "then=goto|subflow").Out("ErrorMessage", "Fehlermeldung", "Error message").Find("try catch");
-        g.Add("throw", "Eigenen Fehler auslösen", "Throw custom error").Text("message", "Meldung", "Message", true).Do((Action<Ctx>)(c => throw new FlowException(c.Text("message"))));
+        g.Add("throw", "Eigenen Fehler auslösen", "Throw custom error").Text("message", "Meldung", "Message", true).Do((Action<Ctx>)(c => throw new FlowException(c.Show("message"))));
         g.Add("lastError", "Letzten Fehler lesen", "Get last error").Out("LastError", "Fehler", "Error").Do(c => c.Out("LastError", c.Runner.LastError ?? ""));
         g.Add("stop", "Flow beenden", "Stop flow").Enum("result", "Ergebnis", "Result", "ok|Erfolgreich|Successful", "error|Mit Fehler|With error").Text("message", "Fehlermeldung", "Error message", when: "result=error");
-        g.Add("log", "Protokollieren", "Log message").Multi("text", "Nachricht", "Message", true).Enum("level", "Stufe", "Level", "info|Info|Info", "warn|Warnung|Warning", "error|Fehler|Error").Do(c => c.Log(Val.ToText(c.Value("text")), c.Text("level")));
+        g.Add("log", "Protokollieren", "Log message").Multi("text", "Nachricht", "Message", true).Enum("level", "Stufe", "Level", "info|Info|Info", "warn|Warnung|Warning", "error|Fehler|Error").Do(c => c.Log(c.Show("text"), c.Text("level")));
         g.Add("credential", "Zugangsdaten lesen", "Get credential").P("name", "credential", "Zugangsdaten", "Credential", true).Out("UserName", "Benutzername", "User name").Out("Password", "Kennwort", "Password").Do(c =>
         {
             var (u, p) = c.Runner.Host.Credential(c.Text("name"));

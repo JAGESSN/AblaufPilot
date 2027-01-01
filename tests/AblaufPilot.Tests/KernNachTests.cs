@@ -51,4 +51,25 @@ public sealed class KernNachTests : IDisposable
         }
     }
     [Fact] public async Task A_secret_flow_name_is_not_logged() { _l.Flows["Zebra77"] = F(S("flow.log", "text=a")); Assert.True((await _l.Try(With(F(S("flow.runFlow", "flow=%P%")), Hidden("P", "Zebra77")))).Ok); Assert.Equal(["[••••••] a"], Logs("info")); }
+    [Fact] public async Task Only_the_secret_part_of_a_message_is_covered()
+    {
+        Flow Fl(Step s) => With(F(s), Hidden("P", "Zebra77"), new() { Name = "U", Default = "max" });
+        await _l.Try(Fl(S("flow.log", "text=Hallo %U%, %P% und %upper(P)%."))); Assert.Equal(["Hallo max, •••••• und ••••••."], Logs("info"));
+        Assert.Equal("Kennwort •••••• falsch", (await _l.Try(Fl(S("flow.throw", "message=Kennwort %P% falsch")))).Error);
+        Assert.Equal("Anmeldung max mit •••••• fehlgeschlagen", (await _l.Try(Fl(S("flow.stop", "result=error", "message=Anmeldung %U% mit %P% fehlgeschlagen")))).Error);
+        Assert.Equal("••••••", (await _l.Try(Fl(S("flow.throw", "message=%'Kennwort ' + P%")))).Error);
+        Assert.DoesNotContain(_l.Events, e => (e.Text + Val.ToText(e.Value)).Contains("zebra", StringComparison.OrdinalIgnoreCase));
+    }
+    [Theory] [InlineData("7", "a%P%b %P%x", "a••••••b ••••••x")] [InlineData(" ", "a%P%b", "a••••••b")] [InlineData("7", "Schritt 7: x%P%", "Schritt ••••••: x••••••")] [InlineData("aa", "%P%a", "••••••a")] [InlineData("geheim", "geheim ist %P%", "•••••• ist ••••••")] [InlineData("a\"b\\c", "-%P%-", "-••••••-")]
+    public async Task A_short_secret_never_shows_in_the_log(string secret, string text, string want) { await _l.Try(With(F(S("flow.log", "text=" + text)), Hidden("P", secret))); Assert.Equal([want], Logs("info")); }
+    [Fact] public async Task A_multiline_secret_is_covered_as_a_whole_and_by_line()
+    {
+        await _l.Try(With(F(S("flow.log", "text=Anfang\n%P%\nEnde")), Hidden("P", "erste1\nab\ndritte3"))); Assert.Equal(["Anfang\n••••••\nEnde"], Logs("info"));
+        var r = await _l.Try(With(F(S("text.toNumber", "text=Zeile eins\n%P%")), Hidden("P", "erste1\ndritte3"))); Assert.DoesNotContain("erste", r.Error); Assert.DoesNotContain("dritte", r.Error);
+    }
+    [Fact] public async Task A_literal_line_that_equals_the_secret_is_covered() { await _l.Try(With(F(S("flow.log", "text=Zebra77\nx %P%")), Hidden("P", "Zebra77"))); Assert.Equal(["••••••\nx ••••••"], Logs("info")); }
+    [Fact] public async Task Only_the_secret_part_of_a_quoted_path_is_covered()
+    {
+        var e = (await _l.Try(With(F(S("file.read", "file=Ordner x%P%y\\a.txt")), Hidden("P", "q7")))).Error!; Assert.Contains("Ordner x••••••y", e); Assert.DoesNotContain("q7", e);
+    }
 }

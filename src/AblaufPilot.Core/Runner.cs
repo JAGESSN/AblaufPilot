@@ -312,7 +312,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             case "flow.goto": _label = c.Text("label"); _shown = c.Show("label"); _from = s.Id; return Sig.Goto;
             case "flow.runSubflow": return await RunSubflow(c.Text("subflow"), c.Show("subflow"));
             case "flow.stop":
-                if (c.Text("result") == "error") { _stopError = Val.ToText(c.Value("message")) is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
+                if (c.Text("result") == "error") { _stopError = c.Show("message") is { Length: > 0 } m ? m : L.T("Vom Flow beendet.", "Stopped by the flow."); LastErrorStep = s.Id; }
                 return Sig.Stop;
         }
         await c.Masked(async () => { await def.Run!(c); return true; });
@@ -432,18 +432,57 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public Runner Runner => runner;
     public Step Step => step;
     public CancellationToken Ct => runner.Ct;
-    readonly HashSet<string> _secrets = []; // the parameters that were secret
+    readonly Dictionary<string, List<(int At, int Length)>?> _secrets = []; // what was secret in the parameters; null: all of it, else only these places
 
-    void Note(object? v)
+    static string Json(string s) => Val.ToJson(s)[1..^1]; // JSON writes quotes differently
+    void Note(object? v, List<(int At, int Length)>? hidden = null)
     {
         foreach (var x in Val.Parts(v)) Note(x);
         if (v is not SecretText s) return;
-        foreach (var x in Val.Pieces(s).Append(s.Reveal()).SelectMany(x => x.Contains('\n') ? x.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 3).Append(x) : [x])) { _secrets.Add(x); _secrets.Add(Val.ToJson(x)[1..^1]); } // JSON writes quotes differently
-        if (s.Value is DateTime) _secrets.Add(Val.ToJson(s.Value)[1..^1]);
+        var own = s.Reveal();
+        foreach (var x in s.From.Concat(hidden is null ? [own] : [])) foreach (var (at, n) in Lines(x)) { var l = x.Substring(at, n); _secrets[l] = null; _secrets[Json(l)] = null; }
+        if (hidden is not null)
+            foreach (var (at, n) in Lines(own))
+            {
+                var l = own.Substring(at, n);
+                var here = hidden.Select(h => (From: Math.Clamp(h.At - at, 0, n), To: Math.Clamp(h.At + h.Length - at, 0, n))).Where(h => h.To > h.From).ToList();
+                Partly(l, here.Select(h => (h.From, h.To - h.From)));
+                Partly(Json(l), here.Select(h => (Json(l[..h.From]).Length, Json(l[..h.To]).Length - Json(l[..h.From]).Length)));
+            }
+        if (s.Value is DateTime) _secrets[Val.ToJson(s.Value)[1..^1]] = null;
+        void Partly(string t, IEnumerable<(int, int)> where) { if (!_secrets.TryGetValue(t, out var l)) _secrets[t] = [.. where]; else l?.AddRange(where.Except(l).ToList()); }
+        // The whole text, and each line long enough not to appear by chance.
+        static IEnumerable<(int At, int Length)> Lines(string x)
+        {
+            for (int at = 0, end; x.Contains('\n') && at < x.Length; at = end + 1)
+            {
+                end = x.IndexOf('\n', at) is var i and >= 0 ? i : x.Length;
+                var l = x[at..end];
+                if (l.Trim().Length > 3) yield return (at + l.Length - l.TrimStart().Length, l.Trim().Length);
+            }
+            yield return (0, x.Length);
+        }
     }
     /// <summary>Short secrets only count as whole words, else every "1" in a message would turn into dots.</summary>
-    string Mask(string t) => _secrets.Where(s => s.Trim().Length > 0).OrderByDescending(s => s.Length).Aggregate(t, (r, s) =>
-        System.Text.RegularExpressions.Regex.Replace(r, s.Length > 3 ? System.Text.RegularExpressions.Regex.Escape(s) : $@"(?<![\p{{L}}\d]){System.Text.RegularExpressions.Regex.Escape(s)}(?![\p{{L}}\d])", "••••••"));
+    string Mask(string t)
+    {
+        if (_secrets.Count == 0) return t;
+        var hide = new bool[t.Length];
+        foreach (var (s, parts) in _secrets)
+        {
+            if (string.IsNullOrWhiteSpace(s)) continue;
+            for (int i = t.IndexOf(s, StringComparison.Ordinal), done = 0; i >= 0; i = i + 1 < t.Length ? t.IndexOf(s, i + 1, StringComparison.Ordinal) : -1)
+            {
+                var end = i + s.Length;
+                if (s.Length <= 3 && (i > 0 && char.IsLetterOrDigit(t[i - 1]) || end < t.Length && char.IsLetterOrDigit(t[end]))) continue;
+                if (parts is null) { done = Math.Max(done, i); Array.Fill(hide, true, done, end - done); done = end; }
+                else foreach (var (at, n) in parts) Array.Fill(hide, true, i + at, n);
+            }
+        }
+        var res = new StringBuilder();
+        for (var i = 0; i < t.Length; i++) if (!hide[i]) res.Append(t[i]); else if (i == 0 || !hide[i - 1]) res.Append("••••••");
+        return res.ToString();
+    }
     /// <summary>Messages of actions and of Windows may quote a parameter. A secret one must not show up.</summary>
     internal async Task<T> Masked<T>(Func<Task<T>> run)
     {
@@ -457,8 +496,8 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public string Template(string p) => step.Params.TryGetValue(p, out var t) ? t : def.Params.FirstOrDefault(x => x.Name == p)?.Default ?? "";
     public object? Value(string p)
     {
-        var v = runner.Eval(Template(p));
-        Note(v);
+        var v = Expr.Eval(Template(p), runner.TryGet, out var hidden);
+        Note(v, hidden);
         var d = def.Params.FirstOrDefault(x => x.Name == p);
         if (d is { Required: true } && v is null or "" && ActionDef.IsActive(d, Template) && !(Template(p).Length > 0 && (MayBeEmpty.Contains(def.Id + "." + p) || def.Group == "text" && p == "text")))
             throw new FlowException(L.T($"„{d.Label.De}“ fehlt.", $"\"{d.Label.En}\" is missing."));
@@ -467,7 +506,11 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     string Lbl(string p) => def.Params.FirstOrDefault(x => x.Name == p) is { } d ? L.T(d.Label.De, d.Label.En) + ": " : "";
     public string Text(string p) => Val.Raw(Value(p));
     /// <summary>The text as people may see it, with its secrets covered.</summary>
-    public string Show(string p) => Val.ToText(Value(p));
+    public string Show(string p)
+    {
+        var v = Value(p);
+        return v is not SecretText s ? Val.ToText(v) : s.Reveal() is var t && t.Trim().Length > 0 && _secrets.GetValueOrDefault(t) is not null ? Mask(t) : s.ToString();
+    }
     public double Num(string p) => Val.ToNum(Value(p), Lbl(p));
     public int Int(string p)
     {
@@ -502,7 +545,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     public void Out(string name, object? v)
     {
         var target = step.Outputs is { } o && o.TryGetValue(name, out var t) ? t : name;
-        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" || v is string s && Mask(s) != s ? Val.Hide(v, _secrets) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : def.Id is "json.parse" or "table.fromCsv" || def.Group == "xml" ? Val.SealAll(v) : v);
+        if (!string.IsNullOrWhiteSpace(target)) runner.Set(target, _secrets.Count == 0 ? v : def.Group == "text" || def.Id is "json.write" or "table.toText" || v is string s && Mask(s) != s ? Val.Hide(v, _secrets.Keys) : def.Group is "var" or "date" || def.Id == "loop.count" ? Val.Seal(v) : def.Id is "json.parse" or "table.fromCsv" || def.Group == "xml" ? Val.SealAll(v) : v);
     }
     public void Log(string text, string level = "info") => runner.Emit(new(RunEventKind.Log, step.Id, Mask(text), level));
 
