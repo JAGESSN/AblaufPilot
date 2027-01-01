@@ -106,4 +106,5 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("flow.goto", "label=100%%"), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=100%%")); Assert.False(_l.Vars.ContainsKey("Falsch"));
         await _l.Ok(S("flow.throw", "message=x").Err("goto", "100%%"), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=100%%")); Assert.False(_l.Vars.ContainsKey("Falsch"));
     }
+    [Fact] public async Task A_start_at_a_missing_step_runs_nothing() { var r = await _l.Try(F(S("var.set", "name=E", "value=1")), new() { StartAt = "weg" }); Assert.Contains("gibt es nicht mehr", r.Error); Assert.False(_l.Vars.ContainsKey("E")); }
 }

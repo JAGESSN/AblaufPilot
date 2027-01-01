@@ -118,7 +118,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             }
             if (options.Step) Gate.Pause();
             var sub = options.StartSubflow is { } s ? FindSub(s) : flow.Main;
-            var sig = await RunList(sub.Steps, sub, options.StartAt is { } id ? PathTo(sub.Steps, id) : null);
+            var sig = await RunList(sub.Steps, sub, options.StartAt is { } id ? PathTo(sub.Steps, id) ?? throw new FlowException(L.T("Die Aktion, ab der gestartet werden soll, gibt es nicht mehr.", "The action to start from no longer exists.")) : null);
             if (sig == Sig.Goto) throw Lost(L.T($"Sprungmarke „{_shown}“ wurde nicht gefunden.", $"Label \"{_shown}\" was not found."));
             error = _stopError;
         }
