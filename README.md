@@ -11,7 +11,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-1f66f0)
 ![Sprachen: Deutsch, Englisch](https://img.shields.io/badge/Sprachen-DE%20%7C%20EN-1f66f0)
 
-**[Herunterladen](../../releases/latest)** · [Handbuch](docs/handbuch/de/01-erste-schritte.md) · [Alle Aktionen](docs/handbuch/de/aktionen.md) · [English](README.en.md)
+**[Herunterladen](../../releases/latest)** · [Handbuch](docs/handbuch/de/00-wegweiser.md) ([PDF](docs/handbuch/AblaufPilot-Handbuch.pdf)) · [Alle Aktionen](docs/handbuch/de/aktionen.md) · [English](README.en.md)
 
 </div>
 
@@ -99,6 +99,9 @@ dotnet run --project src/AblaufPilot.App
 # Tests
 npm --prefix ui test
 dotnet test tests/AblaufPilot.Tests
+
+# Handbuch als PDF neu erzeugen
+node tools/manual-pdf.mjs
 ```
 
 </details>
@@ -132,7 +135,7 @@ Der Rückgabewert ist 0 bei Erfolg. Details im [Handbuch](docs/handbuch/de/11-ko
 <details>
 <summary><b>Versionen</b></summary>
 
-`v0.2.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an, `tools/push.ps1` überträgt ihn.
+`v0.2.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an (mit `-Desktop` auch die Tests, die Fenster und Tastatur benutzen), `tools/push.ps1` überträgt ihn.
 
 </details>
 

@@ -11,7 +11,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-1f66f0)
 ![Languages: German, English](https://img.shields.io/badge/Languages-DE%20%7C%20EN-1f66f0)
 
-**[Download](../../releases/latest)** · [Manual](docs/handbuch/en/01-first-steps.md) · [All actions](docs/handbuch/en/aktionen.md) · [Deutsch](README.md)
+**[Download](../../releases/latest)** · [Manual](docs/handbuch/en/00-guide.md) ([PDF](docs/handbuch/AblaufPilot-Manual.pdf)) · [All actions](docs/handbuch/en/aktionen.md) · [Deutsch](README.md)
 
 </div>
 
@@ -99,6 +99,9 @@ dotnet run --project src/AblaufPilot.App
 # Tests
 npm --prefix ui test
 dotnet test tests/AblaufPilot.Tests
+
+# Make the manual PDFs again
+node tools/manual-pdf.mjs
 ```
 
 </details>
@@ -132,7 +135,7 @@ The exit code is 0 on success. Details in the [manual](docs/handbuch/en/11-comma
 <details>
 <summary><b>Versions</b></summary>
 
-`v0.2.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit, `tools/push.ps1` uploads it.
+`v0.2.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit (with `-Desktop` also the tests that use windows and the keyboard), `tools/push.ps1` uploads it.
 
 </details>
 
