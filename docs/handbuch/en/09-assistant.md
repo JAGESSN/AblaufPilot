@@ -48,6 +48,7 @@ Enter any service here that offers the interface of OpenAI, for example LM Studi
 - The **address** goes up to and including `/v1`, for example `http://localhost:1234/v1`. With Azure OpenAI it ends in `/openai/v1`.
 - An **API key** is only needed if the service asks for one. It counts for this server only. Without `https`, AblaufPilot only sends it to your own PC.
 - For small models, switch on **Work in small steps**.
+- For Ollama, rather use **On this PC**. The same model answers much faster there.
 
 If the address is on your PC (`localhost`), the text is not shown before it is sent. AblaufPilot does not know whether the program there passes the text on.
 
@@ -122,11 +123,13 @@ The first question takes longer because Ollama has to load the model. Even an an
 
 **Changes:** `gemma4:e4b` got 64 of 68 changes right, usually in 3 seconds. We improved it with these as well. Of ten requests that were new at their first run, 7 succeeded. `gemma4:e2b` managed 37 of 58, so changing flows with it is hardly worth it.
 
+**At a provider:** with `qwen/qwen4-35b-a3b` at NVIDIA NIM, 46 of 58 new flows and 65 of 68 changes were right, usually in 17 and 4 seconds. Some of the other flows only had an extra message in them. Other models perform differently.
+
 So read the proposal before you apply it, and try the flow with unimportant files first. Split big tasks into several requests.
 
 ## Work in small steps
 
-This setting is on, and it is what makes small models useful: AblaufPilot asks them many small questions instead of one big one. Only switch it off for large local models that can take in more at once.
+With Ollama this setting is on, with an address of your own it is off. It is what makes small models useful: AblaufPilot asks them many small questions instead of one big one. Only switch it off for large local models that can take in more at once.
 
 ## Having errors explained
 

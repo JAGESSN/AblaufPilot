@@ -48,6 +48,7 @@ Hier trägst du jeden Dienst ein, der die Schnittstelle von OpenAI anbietet, zum
 - Die **Adresse** reicht bis einschließlich `/v1`, zum Beispiel `http://localhost:1234/v1`. Bei Azure OpenAI endet sie auf `/openai/v1`.
 - Ein **API-Schlüssel** ist nur nötig, wenn der Dienst einen verlangt. Er gilt nur für diesen Server. Ohne `https` sendet AblaufPilot ihn nur an deinen eigenen PC.
 - Für kleine Modelle schaltest du **In kleinen Schritten arbeiten** ein.
+- Für Ollama nimm lieber **Auf diesem PC**. Dort antwortet dasselbe Modell deutlich schneller.
 
 Liegt die Adresse auf deinem PC (`localhost`), entfällt die Anzeige vor dem Senden. Ob das Programm dort den Text selbst weitergibt, weiß AblaufPilot nicht.
 
@@ -122,11 +123,13 @@ Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Ant
 
 **Änderungen:** `gemma4:e4b` setzte 64 von 68 Änderungen richtig um, meist in 3 Sekunden. Auch daran haben wir ihn verbessert. Von zehn Wünschen, die beim ersten Durchgang neu waren, gelangen 7. `gemma4:e2b` schaffte 37 von 58, damit lohnt sich das Ändern kaum.
 
+**Bei einem Anbieter:** Mit `qwen/qwen4-35b-a3b` bei NVIDIA NIM waren 46 von 58 neuen Flows und 65 von 68 Änderungen richtig, meist in 17 und 4 Sekunden. Bei einem Teil der übrigen Flows kam nur eine zusätzliche Meldung dazu. Andere Modelle schneiden anders ab.
+
 Lies den Vorschlag also, bevor du ihn übernimmst, und probier den Flow zuerst mit unwichtigen Dateien aus. Teil große Aufgaben in mehrere Wünsche.
 
 ## In kleinen Schritten arbeiten
 
-Diese Einstellung ist an und macht kleine Modelle erst brauchbar: AblaufPilot stellt ihnen viele kleine Fragen statt einer großen. Schalt sie nur bei großen lokalen Modellen aus, die auf einmal mehr überblicken.
+Bei Ollama ist diese Einstellung an, bei einer eigenen Adresse aus. Sie macht kleine Modelle erst brauchbar: AblaufPilot stellt ihnen viele kleine Fragen statt einer großen. Schalt sie nur bei großen lokalen Modellen aus, die auf einmal mehr überblicken.
 
 ## Fehler erklären lassen
 
