@@ -167,7 +167,8 @@ public static partial class Val
     /// <summary>A double carries noise behind its 15th digit: 1.005 is stored as 1.00499… and 0.29 * 100 as 28.999… As a decimal it is what people see.</summary>
     static bool Exact(double d, out decimal m) { var ok = d == 0 || Math.Abs(d) is >= 1e-13 and < 1e15; m = ok ? (decimal)d : 0; return ok; }
     public static double Clean(double d) => Exact(d, out var m) ? (double)m : Math.Abs(d) < 5e-16 ? 0 : d; // what is left of 0.1 + 0.2 - 0.3 is nothing
-    public static double Round(double d, int digits = 0) => Exact(d, out var m) ? (double)Math.Round(m, digits, MidpointRounding.AwayFromZero) : Math.Round(d, digits, MidpointRounding.AwayFromZero);
+    public static double Round(double d, int digits = 0) => digits < 0 ? throw new FlowException(L.T("Die Anzahl der Nachkommastellen darf nicht negativ sein.", "The number of decimal places must not be negative."))
+        : Exact(d, out var m) ? (double)Math.Round(m, Math.Min(digits, 28), MidpointRounding.AwayFromZero) : Math.Round(d, Math.Min(digits, 15), MidpointRounding.AwayFromZero);
     public static string Show(double d, string format, CultureInfo c) => Exact(d, out var m) ? m.ToString(format, c) : d.ToString(format, c);
 
     public static string ToText(object? v) => v switch

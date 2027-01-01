@@ -181,4 +181,9 @@ public sealed class KernNachTests : IDisposable
         _l.Flows["Kind"] = With(F(S("flow.log", "text=%Name%")), new FlowVar { Name = "Name" }); await _l.Ok(S("flow.runFlow", "flow=Kind", "inputs=name=a\nNmae=b"));
         Assert.Equal(["[Kind] a"], Logs("info")); Assert.Equal(["Der Flow „Kind“ hat keine Eingabe „Nmae“, der Wert wird nicht benutzt."], Logs("warn"));
     }
+    [Fact] public async Task Rounding_to_too_many_or_negative_places()
+    {
+        await _l.Ok(S("var.truncate", "mode=round", "value=1.25", "digits=40"), S("var.truncate", "mode=round", "value=1e16", "digits=20").To("TruncatedValue", "G")); Assert.Equal((1.25, 1e16), ((double)_l.Vars["TruncatedValue"]!, (double)_l.Vars["G"]!));
+        Assert.Contains("nicht negativ", await _l.Fails(S("var.truncate", "mode=round", "value=1", "digits=-2"))); Assert.Contains("nicht negativ", Assert.Throws<FlowException>(() => Ev("%round(1, -2)%")).Message);
+    }
 }
