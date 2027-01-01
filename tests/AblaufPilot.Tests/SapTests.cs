@@ -240,4 +240,15 @@ public class SapTests
         await lab.Ok(S("sap.attach", "transaction=ZFORM"), Start("/o ZTAB"), S("sap.get", name));
         Assert.Contains("Höchstzahl", await lab.Fails(S("sap.attach", "transaction=ZFORM"), Start("/oZTAB")));
     }
+
+    [Fact]
+    public async Task An_empty_text_only_chooses_an_empty_entry()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        const string list = "element=wnd[0]/usr/cmbVBAK-AUART", reason = "element=wnd[0]/usr/cmbGRUND";
+        await lab.Ok(Login(), Start("ZFORM"), S("sap.fill", list, "text=RE"));
+        Assert.Contains("keinen leeren Eintrag", await lab.Fails(S("sap.attach"), S("sap.fill", list, "text=")));
+        await lab.Ok(S("sap.attach"), S("sap.get", list), S("sap.fill", reason, "text=Defekt"), S("sap.fill", reason, "text= "), S("sap.get", reason).To("SapValue", "Grund"));
+        Assert.Equal(("Retoure", ""), (lab["SapValue"], lab["Grund"]));
+    }
 }

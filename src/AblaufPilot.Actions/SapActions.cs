@@ -216,6 +216,12 @@ static class SapActions
     static void Choose(object box, string value, bool key)
     {
         var all = Ole.Items(Ole.Get(box, "Entries")).Select(e => (Key: Ole.Text(e, "Key"), Value: Ole.Text(e, "Value"))).ToList();
+        // An empty text, such as from an empty variable, is part of every entry. It only stands for an empty one.
+        if (!key && value.Trim().Length == 0)
+        {
+            if (!all.Any(e => e.Value.Trim().Length == 0)) throw new FlowException(L.T($"Der Text ist leer, aber die SAP-Auswahlliste hat keinen leeren Eintrag. Vorhanden: {string.Join(", ", all.Take(20).Select(e => e.Value))}", $"The text is empty, but the SAP list has no empty item. Available: {string.Join(", ", all.Take(20).Select(e => e.Value))}"));
+            Ole.Set(box, "Key", all.First(e => e.Value.Trim().Length == 0).Key); return;
+        }
         var hit = all.Where(e => Same(key ? e.Key : e.Value, value)).Concat(key ? [] : all.Where(e => Same(e.Key, value))).Concat(key ? [] : all.Where(e => e.Value.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase))).Select(e => e.Key).FirstOrDefault()
             ?? throw new FlowException(L.T($"Eintrag „{value}“ gibt es nicht. Vorhanden: {string.Join(", ", all.Take(20).Select(e => e.Value))}", $"Item \"{value}\" does not exist. Available: {string.Join(", ", all.Take(20).Select(e => e.Value))}"));
         Ole.Set(box, "Key", hit);
