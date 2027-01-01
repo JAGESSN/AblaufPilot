@@ -150,4 +150,12 @@ public sealed class DokumentFixTests : IDisposable
         }
         await _l.Ok(S("ocr.text", "source=file", "file=m.tif")); Assert.Contains("Erste", _l["OcrText"]); Assert.Contains("\n\nZweite", _l["OcrText"].ReplaceLineEndings("\n"));
     }
+
+    [Fact] public async Task Jpeg_images_packed_once_more_in_a_pdf_are_found()
+    {
+        using var z = new MemoryStream(); using (var s = new ZLibStream(z, CompressionLevel.Optimal, true)) s.Write(Jpg(Color.Red));
+        Raw("p.pdf", "", ("<< /Type /Catalog /Pages 2 0 R >>", null), ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", null), ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /XObject << /I 5 0 R >> >> /Contents 4 0 R >>", null), ("", "q 400 0 0 100 50 500 cm /I Do Q"u8.ToArray()),
+            ("/Type /XObject /Subtype /Image /Width 40 /Height 40 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", z.ToArray()));
+        await _l.Ok(S("pdf.images", "file=p.pdf", "folder=b")); Assert.Equal(Jpg(Color.Red), File.ReadAllBytes(_l.At(@"b\Bild_1.jpg")));
+    }
 }

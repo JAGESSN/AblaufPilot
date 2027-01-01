@@ -157,6 +157,19 @@ static class DocumentActions
         return res;
     }
 
+    /// <summary>A JPEG can be packed once more, e.g. [FlateDecode DCTDecode]. Everything before the JPEG is undone here.</summary>
+    static byte[] Unpacked(IPdfImage img)
+    {
+        var raw = img.RawBytes.ToArray(); var all = UglyToad.PdfPig.Filters.DefaultFilterProvider.Instance;
+        try
+        {
+            var f = all.GetFilters(img.ImageDictionary);
+            if (f.Count > 1 && f[^1] is UglyToad.PdfPig.Filters.DctDecodeFilter) for (var i = 0; i < f.Count - 1; i++) raw = f[i].Decode(raw, img.ImageDictionary, all, i).ToArray();
+        }
+        catch (Exception) { } // unreadable: counted as skipped by the caller
+        return raw;
+    }
+
     static void Save(PdfDocumentBuilder b, string target)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -187,7 +200,7 @@ static class DocumentActions
                 {
                     c.Ct.ThrowIfCancellationRequested();
                     byte[]? data = null; var ext = ".png";
-                    var raw = img.RawBytes.ToArray();
+                    var raw = Unpacked(img);
                     if (raw.Length > 3 && raw[0] == 0xFF && raw[1] == 0xD8) { data = raw; ext = ".jpg"; }
                     else if (img.TryGetPng(out var png)) data = png;
                     if (data is null) { skipped++; continue; }
