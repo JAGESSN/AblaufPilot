@@ -100,4 +100,25 @@ public sealed class DokumentFixTests : IDisposable
         File.WriteAllText(_l.At("a.xml"), declaration + "<a>Müller</a>", Encoding.Latin1);
         await _l.Ok(S("xml.read", "file=a.xml"), S("xml.getValue", "xml=%XmlDocument%", "xpath=/a")); Assert.Equal("Müller", _l["XmlElementValue"]);
     }
+
+    [Fact] public async Task Spaces_between_xml_elements_survive()
+    {
+        File.WriteAllText(_l.At("a.xml"), "<r>\n  <p><b>Hallo</b> <i>Welt</i></p>\n  <q>Text <b>a</b>\n<i>b</i></q>\n</r>");
+        await _l.Ok(S("xml.read", "file=a.xml"), S("xml.write", "xml=%XmlDocument%", "file=b.xml"), S("xml.read", "file=b.xml"), S("xml.getValue", "xml=%XmlDocument%", "xpath=//p"), S("xml.getValue", "xml=%XmlDocument%", "xpath=//q").To("XmlElementValue", "Q"), S("xml.getValue", "xml=<p><b>Hallo</b> <i>Welt</i></p>", "xpath=/p").To("XmlElementValue", "T"));
+        Assert.Equal(("Hallo Welt", "Text a\nb", "Hallo Welt"), (_l["XmlElementValue"], _l["Q"], _l["T"])); Assert.Contains("</b> <i>", File.ReadAllText(_l.At("b.xml")));
+    }
+    // Indentation is not content: everything else must come out as it always did.
+    [Theory] [InlineData("<a>\n  <b>1</b>\n  <b> </b>\n  <c>\n  </c>\n  <d/>\n</a>")] [InlineData("<!-- k -->\n<a> <!-- k --> <b/>\r\n\t<c x=\"1\"></c> </a>\n")] [InlineData("<a xml:space=\"preserve\">\n <b> </b>\n</a>")] [InlineData("<a><![CDATA[ ]]></a>")] [InlineData("<a>\n<b><![CDATA[\n]]></b>\n</a>")] [InlineData("<a>\n <s xml:space=\"preserve\">\n <t/>\n </s>\n</a>")]
+    public async Task Indented_xml_is_read_as_before(string xml)
+    {
+        File.WriteAllText(_l.At("a.xml"), xml); await _l.Ok(S("xml.read", "file=a.xml"), S("var.set", "name=X", "value=%XmlDocument%"));
+        static string Same(string s) => s.Replace("<!-- k --> <b", "<!-- k --><b").ReplaceLineEndings("\n"); var old = XDocument.Parse(xml);
+        if (!xml.Contains("k -->")) Assert.Equal(old.ToString().ReplaceLineEndings("\n"), _l["XmlDocument"].ReplaceLineEndings("\n"));
+        Assert.Equal(old.Root!.ToString(SaveOptions.DisableFormatting).ReplaceLineEndings("\n"), Same(XDocument.Parse(_l["XmlDocument"]).Root!.ToString(SaveOptions.DisableFormatting)));
+    }
+    [Fact] public async Task A_large_indented_xml_file_is_still_read_quickly()
+    {
+        File.WriteAllText(_l.At("a.xml"), "<a>\n" + string.Concat(Enumerable.Range(0, 200_000).Select(i => $"  <b i=\"{i}\">{i}</b>\n")) + "</a>"); var w = System.Diagnostics.Stopwatch.StartNew();
+        await _l.Ok(S("xml.read", "file=a.xml"), S("xml.xpath", "xml=%XmlDocument%", "xpath=count(//b)"), S("var.set", "name=XmlDocument", "value=0")); Assert.Equal("200000", _l["XPathResults"]); Assert.True(w.ElapsedMilliseconds < 15_000, w.ElapsedMilliseconds + " ms");
+    }
 }

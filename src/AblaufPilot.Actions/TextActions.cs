@@ -255,7 +255,23 @@ static class TextActions
 
     static void Xml(Group g)
     {
-        static XDocument Parse(string s) { try { return XDocument.Parse(s); } catch (System.Xml.XmlException e) { throw new FlowException(L.T("Ungültiges XML: ", "Invalid XML: ") + e.Message, e); } }
+        // Indentation goes as always. A space between two elements is text and stays, in running text a line break as well.
+        static XDocument Tidy(XDocument d)
+        {
+            static bool Blank(string s) => s.Trim(' ', '\t', '\r', '\n').Length == 0;
+            d.Nodes().OfType<XText>().ToList().ForEach(t => t.Remove());
+            foreach (var e in d.Descendants().ToList())
+            {
+                if (e.IsEmpty || !e.HasElements && !Blank(e.Value)) continue;
+                var all = e.Nodes().ToList(); var text = all.Any(x => x is XText t && !Blank(t.Value));
+                var keep = all.Where((x, i) => x is not XText { NodeType: XmlNodeType.Text } t || !Blank(t.Value) || i > 0 && i < all.Count - 1 && (text || t.Value.IndexOfAny(['\r', '\n']) < 0)).ToArray();
+                if (keep.Length == all.Count || e.AncestorsAndSelf().Select(x => (string?)x.Attribute(XNamespace.Xml + "space")).FirstOrDefault(x => x is not null) == "preserve") continue;
+                e.RemoveNodes();
+                if (keep.Length > 0) e.Add(keep); else e.Value = "";
+            }
+            return d;
+        }
+        static XDocument Parse(string s) { try { return Tidy(XDocument.Parse(s, LoadOptions.PreserveWhitespace)); } catch (System.Xml.XmlException e) { throw new FlowException(L.T("Ungültiges XML: ", "Invalid XML: ") + e.Message, e); } }
         static XDocument Doc(Ctx c) => c.Value("xml") is XmlDoc x ? x.Doc : Parse(c.Text("xml"));
         static string Decode(byte[] b)
         {
@@ -288,8 +304,8 @@ static class TextActions
             var m = new XmlNamespaceManager(new NameTable());
             foreach (var a in at.AncestorsAndSelf().Reverse().Attributes()) if (a.IsNamespaceDeclaration) m.AddNamespace(a.Name.Namespace == XNamespace.Xmlns ? a.Name.LocalName : "", a.Value);
             // The same limits as XDocument.Parse: no external files, entities only up to a size.
-            var set = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 10_000_000, IgnoreWhitespace = true };
-            try { using var r = XmlReader.Create(new StringReader(s), set, new XmlParserContext(null, m, null, XmlSpace.None)); return XDocument.Load(r).Root!; }
+            var set = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = null, MaxCharactersFromEntities = 10_000_000 };
+            try { using var r = XmlReader.Create(new StringReader(s), set, new XmlParserContext(null, m, null, XmlSpace.None)); return Tidy(XDocument.Load(r, LoadOptions.PreserveWhitespace)).Root!; }
             catch (XmlException e) { throw new FlowException(L.T("Ungültiges XML: ", "Invalid XML: ") + e.Message, e); }
         }
         ActionDef X(string id, string de, string en) => g.Add(id, de, en).Text("xml", "XML-Dokument", "XML document", true).Text("xpath", "XPath", "XPath", true);
@@ -300,7 +316,7 @@ static class TextActions
         {
             var f = c.Path("file");
             // The declaration counts; a file whose declaration is wrong is still readable as text.
-            try { using var s = Open(f); c.Out("XmlDocument", new XmlDoc(await XDocument.LoadAsync(s, LoadOptions.None, c.Ct))); }
+            try { using var s = Open(f); c.Out("XmlDocument", new XmlDoc(Tidy(await XDocument.LoadAsync(s, LoadOptions.PreserveWhitespace, c.Ct)))); }
             catch (XmlException) { c.Out("XmlDocument", new XmlDoc(Parse(Decode(await Bytes(c, f))))); }
         });
         g.Add("write", "XML in Datei schreiben", "Write XML to file").Text("xml", "XML-Dokument", "XML document", true).P("file", "save", "Datei", "File", true).Do(c => { using var m = new MemoryStream(); Doc(c).Save(m); File.WriteAllBytes(c.Target("file"), m.ToArray()); });
