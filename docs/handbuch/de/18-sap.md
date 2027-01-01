@@ -41,7 +41,7 @@ Fragt SAP GUI bei jedem Zugriff nach, ob ein Skript zugreifen darf, wartet der F
 2. Füg [Bei SAP anmelden](aktionen.md#bei-sap-anmelden) ein. Als Eintrag gibst du den Namen an, wie er in SAP Logon steht.
 3. Wähl die Zugangsdaten. Bei Single Sign-on bleibt das Feld leer.
 
-Ist SAP schon offen und du bist angemeldet, nimm [Mit laufendem SAP verbinden](aktionen.md#mit-laufendem-sap-verbinden).
+Ist SAP schon offen und du bist angemeldet, nimm [Mit laufendem SAP verbinden](aktionen.md#mit-laufendem-sap-verbinden). Sind mehrere Systeme offen, gib das System an, etwa `PRD`. Der genaue Systemname geht vor, danach gilt der Eintrag in SAP Logon oder ein Teil davon. Passen mehrere, bricht der Schritt ab und nennt sie.
 
 Beide Aktionen liefern die Variable `SAP`. Alle weiteren Aktionen nutzen sie von selbst. Die Sitzung bleibt nach dem Flow offen; [SAP-Sitzung schließen](aktionen.md#sap-sitzung-schließen) beendet sie.
 

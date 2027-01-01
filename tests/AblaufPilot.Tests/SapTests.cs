@@ -198,4 +198,24 @@ public class SapTests
         var r = await run;
         Assert.Equal("Die SAP-Sitzung ist nicht mehr offen.", r.Error);
     }
+
+    [Fact]
+    public async Task The_exact_system_goes_before_an_entry_that_only_mentions_it()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        // The copy was opened last and is the active one.
+        await lab.Ok(Login("PRD Produktion"), Login("QAS (Kopie PRD)"));
+        foreach (var (asked, got) in new[] { ("PRD", "PRD"), ("qas", "QAS"), ("PRD Produktion", "PRD"), ("Kopie", "QAS"), ("", "QAS") })
+        {
+            await lab.Ok(S("sap.attach", "system=" + asked), S("var.set", "name=T", "value=%SAP.System%"));
+            Assert.Equal(got, lab["T"]);
+        }
+        var many = await lab.Fails(S("sap.attach", "system=P"));
+        Assert.Contains("mehreren", many); Assert.Contains("PRD 100 (PRD Produktion)", many); Assert.Contains("QAS 100 (QAS (Kopie PRD))", many);
+        // Not open there: the copy must not step in.
+        Assert.Contains("Keine offene", await lab.Fails(S("sap.attach"), Start("ZFORM"), S("sap.attach", "system=PRD", "transaction=ZFORM")));
+        // The same system twice, but with other data in it.
+        await lab.Ok(Login("PRD Produktion", "client=200"));
+        Assert.Contains("PRD 200 (PRD Produktion)", await lab.Fails(S("sap.attach", "system=PRD")));
+    }
 }

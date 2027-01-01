@@ -235,7 +235,16 @@ public class TreeCtl : Visual
     internal Action<string>? Opened;
     internal string Marked = "";
     public string SubType => "Tree";
-    public int GetTreeType() => 0;
+    internal int Kind;
+    public int GetTreeType() => Kind;
+    public object GetColumnNames() => new Coll(["C1", "C2"]);
+    public string GetColumnTitleFromName(string n) => n == "C1" ? "Auftrag" : "Text";
+    public string GetItemText(string k, string c) => N(k).Text + "/" + c;
+    public void SelectItem(string k, string c) { N(k); Item(c); Ses!.Note(this, $".selectItem \"{k}\",\"{c}\""); }
+    public void ClickLink(string k, string c) { Use(); N(k); Item(c); Ses!.Server(() => Ses.Say("S", $"Link {k} {c}")); }
+    public void PressButton(string k, string c) { Use(); N(k); Item(c); Ses!.Server(() => Ses.Say("S", $"Knopf {k} {c}")); }
+    public void DoubleClickItem(string k, string c) { Use(); N(k); Item(c); Ses!.Server(() => Ses.Say("S", $"Doppelklick {k} {c}")); }
+    static void Item(string c) { if (c is not ("C1" or "C2")) throw Gui.Err(613, "The method got an invalid argument."); }
     public object GetAllNodeKeys() => new Coll(Nodes.Where(n => !n.Late || Open.Contains(n.Up)).Select(n => (object)n.Key));
     (string Key, string Up, string Text, int Level, bool Late) N(string k) => Nodes.Find(n => n.Key == k) is { Key: not null } n ? n : throw Gui.Err(613, "The method got an invalid argument.");
     public string GetNodeTextByKey(string k) => N(k).Text;
@@ -248,10 +257,25 @@ public class TreeCtl : Visual
 }
 
 [ComVisible(true), ClassInterface(ClassInterfaceType.AutoDispatch)]
+public class ToolCtl : Visual
+{
+    string _menu = "";
+    public string SubType => "Toolbar";
+    public int ButtonCount => 2;
+    public string GetButtonId(int i) => i == 0 ? "SAVE" : "MORE";
+    public string GetButtonText(int i) => i == 0 ? "Merken" : "";
+    public string GetButtonTooltip(int i) => i == 0 ? "Merken" : "Weitere";
+    public void PressButton(string id) { Use(); Ses!.Note(this, $".pressButton \"{id}\""); Ses.Server(() => Ses.Say("S", "gedrückt " + id)); }
+    public void PressContextButton(string id) { Use(); _menu = id; Ses!.Note(this, $".pressContextButton \"{id}\""); }
+    public void SelectMenuItem(string code) { if (_menu.Length == 0 || code != "DEL") throw Gui.Err(613, "The method got an invalid argument."); _menu = ""; Ses!.Note(this, $".selectMenuItem \"{code}\""); Ses.Server(() => Ses.Say("S", "Menü " + code)); }
+    public void SelectMenuItemByText(string t) { if (t != "Löschen") throw Gui.Err(613, "The method got an invalid argument."); SelectMenuItem("DEL"); }
+}
+
+[ComVisible(true), ClassInterface(ClassInterfaceType.AutoDispatch)]
 public class Info : StandardOleMarshalObject
 {
     internal Session S = null!;
-    public string SystemName => "FAK"; public string Client => S.Client; public string User => S.User; public string Language => S.Lang;
+    public string SystemName => S.Con.Description.StartsWith("QAS") ? "QAS" : S.Con.Description.StartsWith("PRD") ? "PRD" : "FAK"; public string Client => S.Client; public string User => S.User; public string Language => S.Lang;
     public string Transaction => S.Tcode; public string Program => "Z" + S.Tcode; public int ScreenNumber => 100; public int SessionNumber => S.Number;
     public int RoundTrips => S.Trips; public bool ScriptingModeReadOnly => S.Fake.ReadOnly; public bool ScriptingModeRecordingDisabled => S.Fake.NoRecord;
 }

@@ -14,7 +14,7 @@ sealed class Screen(Session s)
         {
             var bar = w.Add("mbar", "GuiMenubar", new Visual());
             Menu(bar, 0, "Auftrag", ("Sichern", () => Key(w, 11)), ("Beenden", () => Show("SESSION_MANAGER")));
-            Menu(bar, 1, "System", ("Status", () => Popup("System: Status", "FAK")), ("Gesperrt", null));
+            Menu(bar, 1, "System", ("Status", () => Popup("System: Status", "FAK")), ("Gesperrt", null), ("Abmelden", () => s.Con.CloseConnection()));
             w.Add("tbar[0]", "GuiToolbar", new Visual()).Add("okcd", "GuiOkCodeField", new Visual { Box = new(10, 30, 120, 22) });
             w.Add("tbar[1]", "GuiToolbar", new Visual()).Add("btn[8]", "GuiButton", new Button { Value = "Ausführen", Tooltip = "Ausführen (F8)", Box = new(140, 30, 90, 22), Do = () => Key(w, 8) });
             w.Add("sbar", "GuiStatusbar", new Status { Box = new(0, 535, 860, 24) });
@@ -54,15 +54,31 @@ sealed class Screen(Session s)
     }
     Action? _multi;
 
-    public void Command(string cmd) => Show(cmd.Replace("/n", "").Replace("/N", "") is { Length: > 0 } t ? t.ToUpperInvariant() : "SESSION_MANAGER");
+    public void Command(string cmd)
+    {
+        // "/o" leaves this session as it is and opens another one.
+        if (cmd.StartsWith("/o", StringComparison.OrdinalIgnoreCase)) { if (cmd.Length > 2) { if (!Known(cmd[2..].ToUpperInvariant())) Show(cmd[2..].ToUpperInvariant()); else s.Con.Later(n => n.Screen!.Show(cmd[2..].ToUpperInvariant())); } return; }
+        Show(cmd.Replace("/n", "").Replace("/N", "") is { Length: > 0 } t ? t.ToUpperInvariant() : "SESSION_MANAGER");
+    }
+    static bool Known(string code) => code is "ZCOL" or "ZBIG" or "ZPAD" or "ZHANG" or "ZBLOCK" or "SESSION_MANAGER" or "ZFORM" or "ZGRID" or "ZTAB" or "ZSLOW";
     public void Show(string code)
     {
-        if (code is not ("SESSION_MANAGER" or "ZFORM" or "ZGRID" or "ZTAB" or "ZSLOW")) { s.Say("E", $"Transaktion {code} existiert nicht", "S#", "343"); return; }
-        s.Tcode = code; s.Delay = code == "ZSLOW" ? 2000 : 60;
+        if (!Known(code)) { s.Say("E", $"Transaktion {code} existiert nicht", "S#", "343"); return; }
+        s.Tcode = code; s.Delay = code == "ZSLOW" ? 2000 : code == "ZHANG" ? 600000 : 60;
         Window(0, code switch { "ZFORM" => "Auftrag ändern: Einstieg", "ZGRID" => "Auftragsliste", "ZTAB" => "Positionen", "ZSLOW" => "Langer Lauf", _ => "SAP Easy Access" }, new(0, 0, 860, 560));
         switch (code)
         {
             case "ZFORM": Form(); break;
+            case "ZCOL":
+                var ct = Shell("TREE", new TreeCtl { Kind = 2 }); ct.Nodes = [("1", "", "Wurzel", 0, false), ("2", "1", "Kind", 1, false)];
+                var tc = _usr.Add("cntlTB", "GuiCustomControl", new Visual()).Add("shellcont", "GuiContainerShell", new Visual()).Add("shell", "GuiShell", new ToolCtl()); tc.Box = new(20, 520, 200, 24);
+                break;
+            case "ZHANG": case "ZBLOCK": Put(_usr, "txtWAIT", "GuiTextField", new Visual()); break;
+            case "ZBIG":
+                var big = Shell("GRID1", new Grid { Cols = ["NR", "NAME", "BETRAG", "DATUM"], Titles = ["Nr", "Name", "Betrag", "Datum"], Kinds = ["Normal", "Normal", "Normal", "Normal"] });
+                big.Data = [.. Enumerable.Range(0, 3000).Select(i => new object[] { i.ToString("D6"), i == 7 ? new string('ä', 5000) : "Müller 😀 " + i, i == 1 ? "1.234,50-" : "1.234,50", i == 1 ? "2026-12-31" : "31.12.2026" })]; big.Load();
+                break;
+            case "ZPAD": Table(0, [.. Enumerable.Range(0, 40).Select(i => i < 7 ? new[] { (i + 1).ToString(), "M" + i, "1", "" } : new[] { "", "", "", "" })], []); break;
             case "ZGRID": Grid(); break;
             case "ZTAB": Table(0, [.. Enumerable.Range(1, 12).Select(i => new[] { (i * 10).ToString(), "MAT-" + i, i.ToString(), i % 2 == 0 ? "X" : "" })], []); break;
             case "ZSLOW": Put(_usr, "txtWAIT", "GuiTextField", new Visual()); break;
@@ -87,6 +103,7 @@ sealed class Screen(Session s)
         // The number in the name of this part changes each time, as in the big transactions of purchasing.
         Put(_usr.Add($"subSUB0:SAPLFAKE:00{_sub++}", "GuiSimpleContainer", new Visual()), "txtEXTRA", "GuiTextField", new Visual());
         Tabs(1);
+        Put(_usr, "cmbGRUND", "GuiComboBox", new Combo { Items = [new() { K = "", V = "", Pos = 1 }, new() { K = "01", V = "Defekt", Pos = 2 }] }).Box = new(600, 500, 200, 24);
     }
     void Tabs(int on)
     {
@@ -128,6 +145,10 @@ sealed class Screen(Session s)
             case ("ZFORM", 0) when V("ctxtVBAK-VBELN") == "998": s.Say("W", "Auftrag 998 ist gesperrt", "V1", "042"); break;
             case ("ZFORM", 4): Popup("Werte für Verkaufsbeleg", "4711"); break;
             case ("ZFORM", 11): s.Say("S", $"Terminauftrag {V("ctxtVBAK-VBELN")} ({V("txtVBAK-BNAME")}) wurde gesichert", "V1", "311"); break;
+            case ("ZFORM", 0) when V("ctxtVBAK-VBELN") == "997": s.Say("A", "Abbruchmeldung", "V1", "001"); break;
+            case ("ZFORM", 0) when V("ctxtVBAK-VBELN") == "996": s.Say("I", "Hinweis", "V1", "002"); break;
+            case ("ZHANG", 8): break;
+            case ("ZBLOCK", 8): Thread.Sleep(12000); break;
             case ("ZSLOW", 8): s.Say("S", "Lauf beendet"); break;
             case ("ZTAB", 11): s.Say("S", "Mengen: " + string.Join(" ", ((TableCtl)s.At("wnd[0]/usr/tblZTABTC")!).Data.Select(d => d[2])) + " markiert: " + string.Join(" ", ((TableCtl)s.At("wnd[0]/usr/tblZTABTC")!).Marked.Order())); break;
         }

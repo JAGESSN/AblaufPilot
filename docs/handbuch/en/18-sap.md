@@ -41,7 +41,7 @@ If SAP GUI asks each time whether a script may connect, the flow waits for your 
 2. Add [Sign in to SAP](aktionen.md#sign-in-to-sap). The entry is the name shown in SAP Logon.
 3. Choose the credential. With single sign-on, leave it empty.
 
-If SAP is already open and you are signed in, use [Connect to running SAP](aktionen.md#connect-to-running-sap).
+If SAP is already open and you are signed in, use [Connect to running SAP](aktionen.md#connect-to-running-sap). If several systems are open, name the system, for example `PRD`. The exact system name goes first, then the entry in SAP Logon or a part of it. If several match, the step stops and lists them.
 
 Both actions return the variable `SAP`. All other actions use it by themselves. The session stays open after the flow; [Close SAP session](aktionen.md#close-sap-session) ends it.
 

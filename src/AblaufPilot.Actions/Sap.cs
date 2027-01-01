@@ -147,10 +147,21 @@ static class Sap
     {
         var app = NeedEngine();
         var all = Sessions(app).ToList();
-        bool Is(SapRef s) => (system.Length == 0 || s.Info("SystemName").Equals(system, StringComparison.OrdinalIgnoreCase) || (Ole.Try(() => Ole.Text(s.Connection, "Description")) ?? "").Contains(system, StringComparison.OrdinalIgnoreCase))
-            && (transaction.Length == 0 || s.Info("Transaction").Equals(transaction, StringComparison.OrdinalIgnoreCase));
+        static string Entry(SapRef s) => (Ole.Try(() => Ole.Text(s.Connection, "Description")) ?? "").Trim();
+        // The name of the system goes first, then the whole entry, then a part of it: "PRD" must not end up in "QAS (copy of PRD)".
+        Func<SapRef, bool>[] ways = [s => s.Info("SystemName").Equals(system, StringComparison.OrdinalIgnoreCase), s => Entry(s).Equals(system, StringComparison.OrdinalIgnoreCase), s => Entry(s).Contains(system, StringComparison.OrdinalIgnoreCase)];
+        var fit = (system.Length == 0 ? all : ways.Select(w => all.Where(w).ToList()).FirstOrDefault(l => l.Count > 0) ?? []).Where(s => transaction.Length == 0 || s.Info("Transaction").Equals(transaction, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (system.Length > 0 && fit.Any(s => s.Info("User").Length > 0))
+        {
+            fit.RemoveAll(s => s.Info("User").Length == 0); // nobody has signed in there yet
+            if (fit.DistinctBy(s => (s.Info("SystemName"), s.Info("Client"))).Count() > 1)
+            {
+                var found = string.Join(", ", fit.Select(s => $"{s.Info("SystemName")} {s.Info("Client")} ({Entry(s)})").Distinct());
+                throw new FlowException(L.T($"„{system}“ passt zu mehreren offenen SAP-Systemen: {found}. Gib den ganzen Eintrag aus SAP Logon an oder schließ die anderen.", $"\"{system}\" matches several open SAP systems: {found}. Enter the whole entry from SAP Logon or close the others."));
+            }
+        }
         var active = Ole.Try(() => Ole.Get(app, "ActiveSession") is { } a ? Ole.Text(a, "Id") : null);
-        return all.Where(Is).OrderByDescending(s => s.Id == active).FirstOrDefault()
+        return fit.OrderByDescending(s => s.Id == active).FirstOrDefault()
             ?? throw new FlowException(all.Count > 0 ? L.T($"Keine offene SAP-Sitzung passt. Offen: {string.Join(", ", all.Select(s => s.ToString()))}", $"No open SAP session matches. Open: {string.Join(", ", all.Select(s => s.ToString()))}")
                 : Connections(app).Any() ? OffServer : L.T("In SAP ist keine Sitzung offen. Zuerst anmelden.", "No session is open in SAP. Sign in first."));
     }

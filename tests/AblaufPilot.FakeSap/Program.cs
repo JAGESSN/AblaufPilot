@@ -58,7 +58,7 @@ public class Entrance : StandardOleMarshalObject
 [ComVisible(true), ClassInterface(ClassInterfaceType.AutoDispatch)]
 public class App : Node
 {
-    internal static readonly string[] Systems = ["Fake [TEST]", "Doppelt [TEST]", "SSO [TEST]", "Gesperrt [TEST]"];
+    internal static readonly string[] Systems = ["Fake [TEST]", "Doppelt [TEST]", "SSO [TEST]", "Gesperrt [TEST]", "QAS (Kopie PRD)", "PRD Produktion"];
     internal bool Disabled, ReadOnly, NoRecord, Ask, Offscreen;
     internal string Scripts = "", Error = "";
     public App() { FullId = "/app"; TypeName = "GuiApplication"; Name = "app"; }
@@ -92,6 +92,8 @@ public class Connection : Node
         s.Start(Kids.Count > 1 ? (Session)Kids[0] : null);
         return s;
     }
+    /// <summary>A further session comes by itself after a moment, or never when there are too many.</summary>
+    internal void Later(Action<Session> then) { if (Kids.Count < 3) { var t = new System.Windows.Forms.Timer { Interval = 300 }; t.Tick += (_, _) => { t.Dispose(); then(New()); }; t.Start(); } }
     public void CloseSession(string id) { if (Kids.Find(k => k.FullId == id) is Session s) End(s); else throw Gui.Err(619, "The control could not be found by id."); }
     public void CloseConnection() { foreach (var s in Kids.OfType<Session>().ToList()) End(s); }
     internal void End(Session s) { Kids.Remove(s); s.View?.Close(); if (Kids.Count == 0) App.Kids.Remove(this); }
@@ -130,7 +132,7 @@ public class Session : Node
     public void StartTransaction(string code) { if (Fake.ReadOnly) throw Gui.Err(637, "Permission denied."); Note(null, $"session.startTransaction \"{code}\""); Server(() => Screen!.Show(code.ToUpperInvariant())); }
     public void EndTransaction() => StartTransaction("SESSION_MANAGER");
     public void SendCommand(string cmd) => Server(() => Screen!.Command(cmd));
-    public void CreateSession() { if (Con.Kids.Count < 3) { var t = new System.Windows.Forms.Timer { Interval = 300 }; t.Tick += (_, _) => { t.Dispose(); Con.New(); }; t.Start(); } }
+    public void CreateSession() => Con.Later(_ => { });
 
     public object? FindByPosition(int x, int y, object? raise = null)
     {
