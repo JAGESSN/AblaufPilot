@@ -20,6 +20,7 @@ static class UiActions
         if (e.Kind == "web") throw new FlowException(L.T($"„{name}“ ist ein Web-Element. Dafür die Browser-Aktionen verwenden.", $"\"{name}\" is a web element. Use the browser actions for it."));
         if (e.Kind == "raw" && window && !Selector.IsSelector(name))
         {
+            if (string.IsNullOrWhiteSpace(name)) throw new FlowException(L.T("Der Fenstertitel besteht nur aus Leerzeichen. So wäre fast jedes Fenster gemeint.", "The window title consists of spaces only. That could mean almost any window."));
             var rx = new Regex("^" + Regex.Escape(name).Replace(@"\*", ".*") + "$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
             var all = Native.TopWindows(hidden).Select(h => (H: h, Title: Native.Title(h))).ToList();
             var hits = all.Where(x => rx.IsMatch(x.Title)).ToList();

@@ -188,5 +188,9 @@ public sealed class FensterFixTests : IDisposable
         foreach (var id in new[] { "zzzz", "0000ffff", "12345678901" }) Assert.Contains("nicht verfügbar", await _l.Fails(S("keys.setLayout", "id=" + id)));
         Assert.True(InputActions.IsLayout("00000407") && InputActions.IsLayout("407") && !InputActions.IsLayout("../x"));
     }
+    [Fact, Trait("Needs", "Desktop")] public async Task A_blank_title_means_no_window()
+    {
+        foreach (var s in new[] { S("window.get", "window=%T%", "focus=false"), S("window.if", "window=%T%") }) Assert.Contains("Leerzeichen", await _l.Fails(S("var.set", "name=T", "value=%' '%"), s));
+    }
     // ----
 }
