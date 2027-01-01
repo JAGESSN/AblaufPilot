@@ -165,8 +165,9 @@ static class TextActions
         string[] units = ["days|Tage|Days", "seconds|Sekunden|Seconds", "minutes|Minuten|Minutes", "hours|Stunden|Hours", "months|Monate|Months", "years|Jahre|Years"];
         g.Add("add", "Zu Datum addieren", "Add to datetime").Text("date", "Datum", "Datetime", true).Num("amount", "Menge (negativ = zurück)", "Amount (negative = back)", "1").Enum("unit", "Einheit", "Unit", units).Out("ResultedDate", "Datum", "Datetime").Do(c =>
         {
-            var d = c.Date("date"); var n = c.Num("amount");
-            try { c.Out("ResultedDate", c.Text("unit") switch { "seconds" => d.AddSeconds(n), "minutes" => d.AddMinutes(n), "hours" => d.AddHours(n), "months" => d.AddMonths(c.Int("amount")), "years" => d.AddYears(c.Int("amount")), _ => d.AddDays(n) }); }
+            var d = c.Date("date"); var n = c.Num("amount"); var unit = c.Text("unit");
+            if (unit is "months" or "years" && (n = Val.Clean(n)) != Math.Truncate(n)) throw new FlowException(L.T("Bei Monaten und Jahren muss die Menge eine ganze Zahl sein. Für Teile davon nimm Tage.", "For months and years the amount has to be a whole number. Use days for parts of them."));
+            try { c.Out("ResultedDate", unit switch { "seconds" => d.AddSeconds(n), "minutes" => d.AddMinutes(n), "hours" => d.AddHours(n), "months" => d.AddMonths((int)n), "years" => d.AddYears((int)n), _ => d.AddDays(n) }); }
             catch (ArgumentOutOfRangeException e) { throw new FlowException(L.T("Das Datum liegt außerhalb des gültigen Bereichs.", "The date is out of range."), e); }
         });
         g.Add("subtract", "Datumsabstand berechnen", "Subtract dates").Text("from", "Datum", "From date", true).Text("minus", "Abziehen", "Subtract date", true).Enum("unit", "In", "Unit", units[..4]).Out("TimeDifference", "Abstand", "Difference").Do(c =>

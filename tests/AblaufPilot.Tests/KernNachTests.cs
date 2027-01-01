@@ -139,4 +139,9 @@ public sealed class KernNachTests : IDisposable
     // ---- texts and dates
     [Theory] [InlineData("NaN", "de")] [InlineData("Infinity", "inv")] [InlineData("∞", "de")] [InlineData("-∞", "en")] public async Task Nan_is_not_a_number(string t, string culture) => Assert.Contains("ist keine Zahl", await _l.Fails(S("text.toNumber", "text=" + t, "culture=" + culture)));
     [Theory] [InlineData("inv", "1234.57")] [InlineData("en", "1,234.57")] [InlineData("de", "1.234,57")] public async Task The_neutral_notation_has_no_thousands_separator(string culture, string want) { await _l.Ok(S("text.fromNumber", "number=1234.567", "culture=" + culture)); Assert.Equal(want, _l["FormattedNumber"]); }
+    [Fact] public async Task Half_months_are_refused()
+    {
+        foreach (var u in new[] { "months", "years" }) Assert.Contains("ganze Zahl", await _l.Fails(S("date.add", "date=2027-03-01", "amount=1.5", "unit=" + u)));
+        await _l.Ok(S("date.add", "date=2027-03-01", "amount=%0.1 * 30%", "unit=months"), S("date.add", "date=2027-03-01", "amount=-1", "unit=years").To("ResultedDate", "J")); Assert.Equal(("2027-06-01", "2026-03-01"), (_l["ResultedDate"], _l["J"]));
+    }
 }
