@@ -207,14 +207,14 @@ static class FileActions
             c.Out("RootPath", Path.GetPathRoot(p)); c.Out("Directory", Path.GetDirectoryName(p)); c.Out("FileName", Path.GetFileName(p)); c.Out("FileNameNoExtension", Path.GetFileNameWithoutExtension(p)); c.Out("FileExtension", Path.GetExtension(p));
         });
         g.Add("temp", "Temporäre Datei erstellen", "Get temporary file").Out("TempFile", "Datei", "File").Do(c => c.Out("TempFile", new FileItem(Path.GetTempFileName())));
-        g.Add("toBase64", "Datei in Base64 umwandeln", "Convert file to Base64").P("file", "file", "Datei", "File", true).Out("Base64Text", "Base64", "Base64").Do(async c => c.Out("Base64Text", Convert.ToBase64String(await Bytes(c, c.Path("file")))));
+        g.Add("toBase64", "Datei in Base64 umwandeln", "Convert file to Base64").P("file", "file", "Datei", "File", true).Out("Base64Text", "Base64", "Base64").Do(async c => c.Out("Base64Text", Convert.ToBase64String(await Bytes(c, c.Path("file"), 800_000_000))));
         g.Add("fromBase64", "Base64 in Datei umwandeln", "Convert Base64 to file").Multi("base64", "Base64", "Base64", true).P("file", "save", "Datei", "File", true).IfExists().Do(async c =>
         {
             var f = c.Path("file");
             if (!MayWrite(c, f)) return;
             try { await File.WriteAllBytesAsync(c.Target("file"), Convert.FromBase64String(c.Text("base64")), c.Ct); } catch (FormatException e) { throw new FlowException(L.T("Der Text ist kein gültiges Base64.", "The text is not valid Base64."), e); }
         });
-        g.Add("toBinary", "Datei als Binärdaten lesen", "Convert file to binary data").P("file", "file", "Datei", "File", true).Out("BinaryData", "Binärdaten", "Binary data").Do(async c => c.Out("BinaryData", await Bytes(c, c.Path("file"))));
+        g.Add("toBinary", "Datei als Binärdaten lesen", "Convert file to binary data").P("file", "file", "Datei", "File", true).Out("BinaryData", "Binärdaten", "Binary data").Do(async c => c.Out("BinaryData", await Bytes(c, c.Path("file"), Array.MaxLength)));
         g.Add("fromBinary", "Binärdaten in Datei schreiben", "Convert binary data to file").Text("data", "Binärdaten", "Binary data", true).P("file", "save", "Datei", "File", true).IfExists().Do(async c =>
         {
             var f = c.Path("file");
@@ -413,14 +413,16 @@ static class FileActions
 
     /// <summary>Opens a file even while another program has it open for writing, such as a log file or a CSV file in Excel.</summary>
     static FileStream Shared(string f) => new(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-    static async Task<byte[]> Bytes(Ctx c, string f)
+    static async Task<byte[]> Bytes(Ctx c, string f, int max)
     {
-        using var s = Shared(f); using var m = new MemoryStream(); await s.CopyToAsync(m, c.Ct); return m.ToArray();
+        using var s = Shared(f);
+        if (s.Length > max) throw new FlowException(L.T($"Die Datei ist zu groß für eine Variable: {f} hat {s.Length / 1e9:0.0} GB, möglich sind hier {max / 1e9:0.0} GB.", $"The file is too big for a variable: {f} has {s.Length / 1e9:0.0} GB, {max / 1e9:0.0} GB are possible here."));
+        using var m = new MemoryStream(); await s.CopyToAsync(m, c.Ct); return m.ToArray();
     }
     static async Task<string> ReadText(Ctx c, string f)
     {
         if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
-        var b = await Bytes(c, f);
+        var b = await Bytes(c, f, 1_000_000_000);
         if (c.Text("encoding") != "auto") { using var r = new StreamReader(new MemoryStream(b), c.Enc()); return await r.ReadToEndAsync(c.Ct); }
         if (b is [0xEF, 0xBB, 0xBF, ..]) return Encoding.UTF8.GetString(b, 3, b.Length - 3);
         if (b is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(b, 2, b.Length - 2);

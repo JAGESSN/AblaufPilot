@@ -176,4 +176,9 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         New("a/x.txt"); New("z/a/alt.txt"); await _l.Ok(S(action, "source=a", "target=z")); Assert.Equal(_l.At("z\\a"), _l[output]); Assert.Equal(("x.txt", "alt.txt"), (Names("a"), Names("z/a")));
     }
+
+    [Theory] [InlineData("file.toBase64")] [InlineData("file.toBinary")] [InlineData("file.read")] [InlineData("file.readCsv")] public async Task Files_too_big_for_a_variable_are_explained(string action)
+    {
+        using (var f = File.Create(_l.At("g.bin"))) f.SetLength(2_200_000_000); Assert.Contains("zu groß", await _l.Fails(S(action, "file=g.bin")));
+    }
 }
