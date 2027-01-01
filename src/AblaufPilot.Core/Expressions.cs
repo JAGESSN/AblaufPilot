@@ -160,7 +160,7 @@ public static class Expr
             while (Word("and")) { if (Dry) Not(); else if (!Val.ToBool(a)) { Skip(Not); a = false; } else a = Val.ToBool(Not()); }
             return a;
         }
-        object? Not() { if (!Word("not")) return Cmp(); var v = Not(); return Dry ? v : !Val.ToBool(v); }
+        object? Not() { var n = 0; while (Word("not")) n++; var v = Cmp(); return n == 0 || Dry ? v : Val.ToBool(v) == (n % 2 == 0); }
 
         object? Cmp()
         {

@@ -122,4 +122,6 @@ public sealed class KernNachTests : IDisposable
         var json = System.Text.Json.JsonSerializer.Serialize(new { id = 1, method = "flow.check", args = new { flow = F(s), elements = Array.Empty<UiElement>() } }, Val.Json);
         using var d = System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = Val.Json.MaxDepth }); Assert.Empty(Validator.Check(Reg, System.Text.Json.JsonSerializer.Deserialize<Flow>(d.RootElement.GetProperty("args").GetProperty("flow"), Val.Json)!, []));
     }
+    // ---- expressions
+    [Fact] public void A_long_chain_of_not_does_not_end_the_program() { Assert.Equal(true, Ev("%" + string.Concat(Enumerable.Repeat("not ", 100000)) + "true%")); Assert.Equal(false, Ev("%not true%")); Assert.Equal(true, Ev("%not not 1%")); Assert.Equal(1d, Ev("%1%")); }
 }
