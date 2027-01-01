@@ -199,5 +199,39 @@ public sealed class FensterFixTests : IDisposable
         Assert.Equal(want, Val.ToDate(t));
         foreach (var f in new[] { "", "dd.MM.yyyy HH:mm" }) { await _l.Ok(S("text.toDate", "text=" + t, "format=" + f)); Assert.Equal(want, _l.Vars["TextAsDateTime"]); }
     }
+    /// <summary>A dialog of the program beside the screen, without the focus.</summary>
+    static Task<T?> Ask<T>(Func<Window, Action<T?>, UIElement> build, Action<Window> test, bool on = false, double seconds = 0)
+    {
+        var end = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var th = new Thread(() =>
+        {
+            T? got = default;
+            try
+            {
+                var w = Dialogs.Frame<T?>("ap-dialog", false, seconds, build, v => got = v); w.ShowActivated = on; w.ShowInTaskbar = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = on ? 60 : -5000; w.Top = on ? 60 : -3000;
+                w.ContentRendered += (_, _) => w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { try { test(w); } catch (Exception e) { end.TrySetException(e); } w.Close(); });
+                w.Closed += (_, _) => w.Dispatcher.InvokeShutdown(); w.Show(); Dispatcher.Run(); end.TrySetResult(got);
+            }
+            catch (Exception e) { end.TrySetException(e); }
+        }) { IsBackground = true };
+        th.SetApartmentState(ApartmentState.STA); th.Start(); return end.Task;
+    }
+    static IEnumerable<T> Parts<T>(DependencyObject o) where T : DependencyObject { for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++) { var x = System.Windows.Media.VisualTreeHelper.GetChild(o, i); if (x is T t) yield return t; foreach (var y in Parts<T>(x)) yield return y; } }
+    static void Press(UIElement to, System.Windows.Input.Key k, RoutedEvent how) => to.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(to)!, 0, k) { RoutedEvent = how });
+    [Fact, Trait("Needs", "Desktop")] public async Task A_date_that_is_none_keeps_the_dialog_open()
+    {
+        foreach (var label in new[] { "", "Liefertag" })
+        {
+            var o = await Ask<Obj>((w, done) => DialogActions.Inputs(w, done, "Wann?", [new("date", "date", label, "2026-12-24")]), w =>
+            {
+                var box = Parts<System.Windows.Controls.Primitives.DatePickerTextBox>(w).Single(); var ok = Parts<Button>(w).Single(b => b.IsDefault);
+                // Leaving the field comes before the click.
+                void Ok(string typed) { box.Text = typed; box.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent)); ok.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
+                foreach (var bad in new[] { "99.99.9999", "" }) { Ok(bad); Assert.True(w.IsVisible); Assert.Contains(Parts<TextBlock>(w), t => t.IsVisible && t.Text.Contains("gültiges Datum") && t.Text.Contains(label)); }
+                Ok(new DateTime(2026, 12, 31).ToShortDateString()); Assert.False(w.IsVisible);
+            });
+            Assert.Equal(new DateTime(2026, 12, 31), o!["date"]);
+        }
+    }
     // ----
 }

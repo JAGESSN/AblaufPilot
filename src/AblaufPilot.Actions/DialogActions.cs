@@ -14,14 +14,19 @@ static class Dialogs
         return Native.Dialog(() =>
         {
             var res = dismissed;
-            var w = new Window { Title = title.Length > 0 ? title : c.Runner.Flow.Name, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 720, MaxHeight = SystemParameters.WorkArea.Height * 0.9, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = top, ThemeMode = ThemeMode.System, FontSize = 14 };
-            w.Content = new Border { Padding = new Thickness(24), Child = build(w, v => { res = v; w.Close(); }) };
-            w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
+            var w = Frame<T>(title.Length > 0 ? title : c.Runner.Flow.Name, top, seconds, build, v => res = v);
             w.Loaded += (_, _) => { w.Activate(); UiActions.Raise(new System.Windows.Interop.WindowInteropHelper(w).Handle); };
-            if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
             w.ShowDialog();
             return res;
         }, c.Ct);
+    }
+    internal static Window Frame<T>(string title, bool top, double seconds, Func<Window, Action<T>, UIElement> build, Action<T> done)
+    {
+        var w = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 720, MaxHeight = SystemParameters.WorkArea.Height * 0.9, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = top, ThemeMode = ThemeMode.System, FontSize = 14 };
+        w.Content = new Border { Padding = new Thickness(24), Child = build(w, v => { done(v); w.Close(); }) };
+        w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
+        if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
+        return w;
     }
     public static TextBlock Label(string s, bool strong = false) => new() { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
     public static StackPanel Buttons(params (string Text, Action Run, bool Main)[] b)
@@ -52,7 +57,7 @@ static class DialogActions
             catch (System.Runtime.InteropServices.COMException e) { if (i >= 10) throw new FlowException(L.T("Die Zwischenablage ist durch ein anderes Programm blockiert.", "The clipboard is blocked by another program."), e); await Task.Delay(100); }
     }
 
-    sealed record Field(string Name, string Type, string Label, string Extra);
+    internal sealed record Field(string Name, string Type, string Label, string Extra);
     static List<Field> Fields(string s) => s.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(l =>
     {
         var p = l.Split('|', StringSplitOptions.TrimEntries);
@@ -67,7 +72,7 @@ static class DialogActions
         {
             case "check": { var x = new CheckBox { Content = f.Label, IsChecked = f.Extra.ToLowerInvariant() is "true" or "1" or "ja" or "yes" or "wahr" }; return (x, () => x.IsChecked == true); }
             case "password": { var x = new PasswordBox { MinWidth = 340 }; return (x, () => new SecretText(x.Password)); }
-            case "date": { var x = new DatePicker { SelectedDate = f.Extra.Length > 0 ? Val.ToDate(f.Extra) : DateTime.Today }; return (x, () => x.SelectedDate ?? DateTime.Today); }
+            case "date": { var x = new DatePicker { SelectedDate = f.Extra.Length > 0 ? Val.ToDate(f.Extra) : DateTime.Today }; var bad = false; x.DateValidationError += (_, _) => bad = true; x.SelectedDateChanged += (_, _) => bad = false; return (x, () => { var wrong = bad; bad = false; return wrong ? null : x.SelectedDate; }); } // after a wrong date the field shows the old one again
             case "list": { var x = new ComboBox { MinWidth = 340, ItemsSource = f.Extra.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), SelectedIndex = 0 }; return (x, () => x.SelectedItem as string ?? ""); }
             case "file" or "folder":
             {
@@ -90,7 +95,8 @@ static class DialogActions
     }
 
     /// <summary>One form for input, date, list and custom dialogs. Null when the user cancelled.</summary>
-    static Task<Obj?> Form(Ctx c, string message, List<Field> fields) => Dialogs.Show<Obj?>(c, c.Text("title"), c.Bool("top"), 0, (w, done) =>
+    static Task<Obj?> Form(Ctx c, string message, List<Field> fields) => Dialogs.Show<Obj?>(c, c.Text("title"), c.Bool("top"), 0, (w, done) => Inputs(w, done, message, fields), null);
+    internal static UIElement Inputs(Window w, Action<Obj?> done, string message, List<Field> fields)
     {
         var p = new StackPanel();
         if (message.Length > 0) p.Children.Add(Dialogs.Label(message, fields.Count > 1));
@@ -105,20 +111,32 @@ static class DialogActions
             p.Children.Add(x.Ui);
         }
         p.Children.Add(err);
-        p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, () =>
+        void Ok()
         {
             var o = new Obj();
             foreach (var (f, x) in ctl)
             {
                 var v = x.Get();
-                if (v is null) { err.Text = L.T($"„{f.Label}“ muss eine Zahl sein.", $"\"{f.Label}\" must be a number."); err.Visibility = Visibility.Visible; x.Ui.Focus(); return; }
+                if (v is null) { err.Text = (f.Type, f.Label) switch { ("date", "") => L.T("Gib ein gültiges Datum ein.", "Enter a valid date."), ("date", _) => L.T($"„{f.Label}“ braucht ein gültiges Datum.", $"\"{f.Label}\" needs a valid date."), (_, "") => L.T("Gib eine Zahl ein.", "Enter a number."), _ => L.T($"„{f.Label}“ muss eine Zahl sein.", $"\"{f.Label}\" must be a number.") }; err.Visibility = Visibility.Visible; x.Ui.Focus(); return; }
                 o[f.Name] = v;
             }
             done(o);
-        }, true)));
+        }
+        p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, Ok, true)));
         if (ctl.Count > 0) w.ContentRendered += (_, _) => { ctl[0].c.Ui.Focus(); if (ctl[0].c.Ui is TextBox t) t.SelectAll(); };
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = p };
-    }, null);
+    }
+    internal static UIElement Choice(Window w, Action<int[]?> done, string text, List<object?> items, bool multi)
+    {
+        var p = new StackPanel(); p.Children.Add(Dialogs.Label(text));
+        var l = new ListBox { MaxHeight = 360, MinWidth = 340, SelectionMode = multi ? SelectionMode.Extended : SelectionMode.Single };
+        foreach (var i in items) l.Items.Add(new ListBoxItem { Content = Val.ToText(i) });
+        if (items.Count > 0 && !multi) l.SelectedIndex = 0;
+        void Ok() => done(l.Items.Cast<ListBoxItem>().Select((x, i) => (x, i)).Where(x => x.x.IsSelected).Select(x => x.i).ToArray());
+        l.MouseDoubleClick += (_, _) => { if (l.SelectedIndex >= 0) Ok(); };
+        p.Children.Add(l); p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, Ok, true)));
+        return p;
+    }
 
     public static void Register(Registry r)
     {
@@ -157,17 +175,7 @@ static class DialogActions
         g.Add("list", "Aus Liste auswählen lassen", "Display select from list dialog").Head().Text("text", "Frage", "Message", true).Multi("items", "Einträge (Liste oder einer je Zeile)", "Items (list or one per line)", true).Bool("multi", "Mehrfachauswahl", "Allow multiple selection").Out("SelectedItem", "Auswahl", "Selected item(s)").Out("SelectedIndex", "Position(en)", "Index(es)").Out("ButtonPressed", "Gedrückte Schaltfläche", "Button pressed").Do(async c =>
         {
             var v = c.Value("items"); var items = v is string s ? s.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList<object?>() : Val.ToList(v); var multi = c.Bool("multi");
-            var idx = await Dialogs.Show<int[]?>(c, c.Text("title"), c.Bool("top"), 0, (_, done) =>
-            {
-                var p = new StackPanel(); p.Children.Add(Dialogs.Label(c.Text("text")));
-                var l = new ListBox { MaxHeight = 360, MinWidth = 340, SelectionMode = multi ? SelectionMode.Extended : SelectionMode.Single };
-                foreach (var i in items) l.Items.Add(new ListBoxItem { Content = Val.ToText(i) });
-                if (items.Count > 0 && !multi) l.SelectedIndex = 0;
-                void Ok() => done(l.Items.Cast<ListBoxItem>().Select((x, i) => (x, i)).Where(x => x.x.IsSelected).Select(x => x.i).ToArray());
-                l.MouseDoubleClick += (_, _) => { if (l.SelectedIndex >= 0) Ok(); };
-                p.Children.Add(l); p.Children.Add(Dialogs.Buttons((Dialogs.Cancel, () => done(null), false), (Dialogs.Ok, Ok, true)));
-                return p;
-            }, null);
+            var idx = await Dialogs.Show<int[]?>(c, c.Text("title"), c.Bool("top"), 0, (w, done) => Choice(w, done, c.Text("text"), items, multi), null);
             c.Out("ButtonPressed", idx is null ? "Cancel" : "OK"); idx ??= [];
             c.Out("SelectedItem", multi ? idx.Select(i => items[i]).ToList() : idx.Length > 0 ? items[idx[0]] : "");
             c.Out("SelectedIndex", multi ? idx.Select(i => (object?)(double)i).ToList() : idx.Length > 0 ? (double)idx[0] : -1d);
