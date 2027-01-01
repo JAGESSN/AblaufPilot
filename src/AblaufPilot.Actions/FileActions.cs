@@ -215,7 +215,7 @@ static class FileActions
         }));
 
         g = r.Group("zip", "Komprimierung", "Compression", "archive");
-        g.Add("create", "ZIP-Archiv erstellen", "ZIP files").P("files", "file", "Dateien oder Ordner (einer je Zeile)", "Files or folders (one per line)", true).P("archive", "save", "ZIP-Datei", "ZIP file", true).Enum("level", "Komprimierung", "Compression", "Optimal|Normal|Normal", "SmallestSize|Am kleinsten|Smallest", "Fastest|Am schnellsten|Fastest", "NoCompression|Keine|None").Out("ZipFile", "ZIP-Datei", "ZIP file").Do(c =>
+        g.Add("create", "ZIP-Archiv erstellen", "ZIP files").P("files", "file", "Dateien oder Ordner (einer je Zeile)", "Files or folders (one per line)", true).P("archive", "save", "ZIP-Datei", "ZIP file", true).Enum("level", "Komprimierung", "Compression", "Optimal|Normal|Normal", "SmallestSize|Am kleinsten|Smallest", "Fastest|Am schnellsten|Fastest", "NoCompression|Keine|None").Out("ZipFile", "ZIP-Datei", "ZIP file").Do(async c =>
         {
             var z = c.Path("archive"); var lv = Enum.Parse<CompressionLevel>(c.Text("level")); var dir = c.Runner.Host.FlowDir(c.Runner.Flow.Name);
             var items = new List<(string File, string Entry)>();
@@ -251,9 +251,10 @@ static class FileActions
                     {
                         c.Ct.ThrowIfCancellationRequested();
                         using var from = Shared(f); var n = a.CreateEntry(Free(e), lv); if (File.GetLastWriteTime(f) is { Year: >= 1980 and <= 2107 } w) n.LastWriteTime = w;
-                        using var to = n.Open(); from.CopyTo(to);
+                        using var to = n.Open(); await from.CopyToAsync(to, c.Ct);
                     }
                 }
+                c.Ct.ThrowIfCancellationRequested();
                 File.Copy(part, z, true); // moving would bring along the access rights of the temporary folder
             }
             finally { File.Delete(part); }

@@ -635,7 +635,7 @@ static class ExcelActions
                 case Table t:
                     var y = 0;
                     if (head) { for (var i = 0; i < t.Columns.Count; i++) Put(x, At(0, i), t.Columns[i]); y = 1; }
-                    foreach (var row in t.Rows) { for (var i = 0; i < row.Count; i++) Put(x, At(y, i), row[i]); y++; }
+                    foreach (var row in t.Rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, At(y, i), row[i]); y++; }
                     break;
                 case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), tr.Cells[i]); break;
                 case List<object?> l: for (var i = 0; i < l.Count; i++) Put(x, At(i, 0), l[i]); break;
@@ -649,7 +649,7 @@ static class ExcelActions
             c.Out("FirstRow", y);
             List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.ToList(v)] };
             x.Changed(s, y, 1, rows.Count, rows.Select(r => r.Count).DefaultIfEmpty().Max());
-            foreach (var row in rows) { for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), row[i]); y++; }
+            foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), row[i]); y++; }
         });
         g.Add("formula", "Formel aus Excel lesen", "Read formula from Excel").E().RangeOption("A1").Out("CellFormula", "Formel", "Formula").Do(c => { var cell = Rng(c).FirstCell(); c.Out("CellFormula", cell.HasFormula ? "=" + cell.FormulaA1 : ""); });
         g.Add("free", "Erste freie Zeile und Spalte", "Get first free column/row").E().Out("FirstFreeColumn", "Spalte", "Column").Out("FirstFreeRow", "Zeile", "Row").Do(c => { var s = X(c).Sheet; c.Out("FirstFreeColumn", (s.LastColumnUsed()?.ColumnNumber() ?? 0) + 1); c.Out("FirstFreeRow", (s.LastRowUsed()?.RowNumber() ?? 0) + 1); });

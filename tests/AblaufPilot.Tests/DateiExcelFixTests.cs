@@ -33,4 +33,11 @@ public sealed class DateiExcelFixTests : IDisposable
         New("s/a.txt"); await _l.Ok(S("zip.create", "files=s/a.txt", "archive=keep.zip")); var old = File.ReadAllBytes(_l.At("keep.zip"));
         Assert.Contains("nichts zu packen", await _l.Fails(S("zip.create", "files=" + files, "archive=keep.zip"))); Assert.Equal(old, File.ReadAllBytes(_l.At("keep.zip")));
     }
+
+    [Fact] public async Task Zipping_a_big_file_can_be_stopped()
+    {
+        var data = new byte[64 << 20]; new Random(1).NextBytes(data); File.WriteAllBytes(_l.At("g.bin"), data);
+        using var stop = new CancellationTokenSource(); var run = _l.Try(F(S("zip.create", "files=g.bin", "archive=r.zip", "level=SmallestSize")), ct: stop.Token); stop.CancelAfter(300);
+        Assert.True((await run).Cancelled); Assert.False(File.Exists(_l.At("r.zip")));
+    }
 }
