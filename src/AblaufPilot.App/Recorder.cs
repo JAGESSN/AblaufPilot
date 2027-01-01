@@ -274,7 +274,7 @@ static class Recorder
           // Checked right now too, because the click may remove the element. A text counts as Playwright's :text-is does.
           const flat = e => e.textContent.trim().replace(/\s+/g, ' ');
           const one = (s, e) => { try { const r = e.getRootNode(); if (r !== document) return false; const m = s.match(/^([a-z0-9]+):text-is\(/), x = text(e), is = y => flat(y) === x && ![...y.children].some(k => flat(k) === x); return m ? is(e) && [...r.querySelectorAll(m[1])].filter(is).length === 1 : r.querySelectorAll(s).length === 1; } catch { return false; } };
-          let sent; window.__apFlush = null;
+          let sent; window.__apFlush = null; window.__apTries = tries;
           const send = (kind, e, o) => { const all = tries(e); sent = window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ui5: ui5(), login: [...document.querySelectorAll('input')].some(x => secret(x) && x.getClientRects().length), ...o })); sent.catch(() => {}); };
           const near = e => { if (!e.isContentEditable) return hit(e); while (e.parentElement?.isContentEditable) e = e.parentElement; return e; };
           const hit = e => ui5() && e.closest('[role=checkbox], [role=switch], [role=radio], .sapMSlt, .sapMGT, .sapUshellTile, li.sapMLIB') || e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
@@ -336,11 +336,29 @@ static class Recorder
     /// <summary>The first suggestion that finds exactly one element.</summary>
     static async Task<string> Best(IFrame p, JsonElement m)
     {
-        var all = m.GetProperty("tries").EnumerateArray().Select(x => x.GetString()!).ToList();
+        var s = await Best(p, [.. m.GetProperty("tries").EnumerateArray().Select(x => x.GetString()!)], m.TryGetProperty("now", out var now) ? now.GetString() : null);
+        return await Inside(p, s);
+    }
+    /// <summary>When another page inside the tab has the same element, the selector also names the embedded page.</summary>
+    static async Task<string> Inside(IFrame p, string s)
+    {
+        if (p.ParentFrame is not { } up) return s;
+        try
+        {
+            var twice = false;
+            foreach (var f in p.Page.Frames) if (f != p) try { twice |= await f.Locator(s).CountAsync() > 0; } catch (PlaywrightException) { }
+            if (!twice) return s;
+            var tries = await (await p.FrameElementAsync()).EvaluateAsync<string[]>("e => window.__apTries(e)");
+            return await Inside(up, await Best(up, [.. tries], null) + " >> internal:control=enter-frame >> " + s);
+        }
+        catch (PlaywrightException) { return s; /* the embedded page is gone */ }
+    }
+    static async Task<string> Best(IFrame p, List<string> all, string? now)
+    {
         var gone = true;
         foreach (var s in all.SkipLast(1)) try { var n = await p.Locator(s).CountAsync(); if (n == 1) return s; gone &= n == 0; } catch (PlaywrightException) { }
         // Nothing left of it, so the page was right about it when it was clicked.
-        return gone && m.TryGetProperty("now", out var now) ? now.GetString()! : all[^1];
+        return gone && now is not null ? now : all[^1];
     }
 
     public static async Task<UiElement?> PickWeb(string url)

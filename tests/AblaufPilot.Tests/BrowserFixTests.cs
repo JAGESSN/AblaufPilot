@@ -104,4 +104,11 @@ public sealed class BrowserFixTests : IDisposable
         var u = Page(Cards); var r = await Record(u, async p => { await p.ClickAsync("#h2 >> text=OK"); await p.ClickAsync("#h2 >> text=Mehr"); });
         Assert.Equal("h2OKh2Mehr", await Play(u, r, "document.title"));
     }
+    [Fact] public async Task The_same_field_in_an_embedded_page_is_told_apart()
+    {
+        var inner = "<input name=q><button onclick=\"top.document.title += 'innen' + frameElement.id + document.querySelector('input').value\">OK</button>";
+        var u = Site(("/", "<input name=q><button onclick=\"document.title += 'aussen'\">OK</button><iframe id=a src=/i></iframe><iframe id=b src=/i></iframe>"), ("/i", inner));
+        var r = await Record(u, async p => { foreach (var f in new[] { p.Frames[2], p.Frames[0] }) { await f.ClickAsync("input"); await p.Keyboard.TypeAsync("abc"); await f.ClickAsync("button"); } });
+        Assert.Equal(await Play(u, r, "document.title"), "innen" + "b" + "abcaussen");
+    }
 }
