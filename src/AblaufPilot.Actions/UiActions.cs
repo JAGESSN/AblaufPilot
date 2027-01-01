@@ -234,7 +234,7 @@ static class UiActions
         g.Add("selected", "Ausgewählte Optionen lesen", "Get selected checkboxes/radio buttons").P("window", "element", "Fenster oder Bereich", "Window or area", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10").Out("Selected", "Namen", "Names").Do(async c =>
         {
             var e = await Need(c, "window");
-            c.Out("Selected", e.FindAllDescendants().Where(x => x.Patterns.Toggle.IsSupported && x.Patterns.Toggle.Pattern.ToggleState.ValueOrDefault == ToggleState.On || x.ControlType == ControlType.RadioButton && x.Patterns.SelectionItem.IsSupported && x.Patterns.SelectionItem.Pattern.IsSelected.ValueOrDefault).Select(x => x.Name).ToList());
+            c.Out("Selected", e.FindAllDescendants().Where(x => x.Patterns.Toggle.IsSupported && x.Patterns.Toggle.Pattern.ToggleState.ValueOrDefault == ToggleState.On || x.Properties.ControlType.ValueOrDefault == ControlType.RadioButton && x.Patterns.SelectionItem.IsSupported && x.Patterns.SelectionItem.Pattern.IsSelected.ValueOrDefault).Select(Name).ToList());
         });
         g.Add("extract", "Daten aus Tabelle oder Liste lesen", "Extract data from window").El().Out("DataFromWindow", "Daten", "Data").Do(async c =>
         {

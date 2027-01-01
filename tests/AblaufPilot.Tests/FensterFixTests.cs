@@ -90,5 +90,10 @@ public sealed class FensterFixTests : IDisposable
         await Form(() => [new WF.TextBox { Name = "pw", UseSystemPasswordChar = true }], (win, f) => Check(win, () => f.Invoke(() => f.Controls[0].Text)));
         await Wpf(() => new StackPanel { Children = { Named(new PasswordBox(), "pw") } }, (win, w) => Check(win, () => w.Dispatcher.Invoke(() => ((PasswordBox)((StackPanel)w.Content).Children[0]).Password)));
     }
+    [Fact, Trait("Needs", "Desktop")] public Task Selected_options_are_read_next_to_a_data_grid() => Form(() =>
+    {
+        var g = new WF.DataGridView { Name = "gitter", Height = 80 }; g.Columns.Add("a", "A"); g.Rows.Add("x");
+        return [g, new WF.CheckBox { Text = "Haken", Checked = true, Top = 100 }, new WF.CheckBox { Text = "Aus", Top = 130 }, new WF.RadioButton { Text = "Wahl", Checked = true, Top = 160 }];
+    }, async (win, _) => { await _l.Ok(S("ui.selected", "window=" + win)); Assert.Equal(["Haken", "Wahl"], Val.ToList(_l.Vars["Selected"]).Select(Val.ToText).Order()); });
     // ----
 }
