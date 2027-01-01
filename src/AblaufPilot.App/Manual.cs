@@ -21,7 +21,7 @@ public static class Manual
     /// <summary>The sign for the kind of a note is for the page, not for a search or a model.</summary>
     public static string Words(string md) => System.Text.RegularExpressions.Regex.Replace(md, @"^> \[!\w+\]\n", "", System.Text.RegularExpressions.RegexOptions.Multiline);
     static readonly Dictionary<string, List<Chapter>> _all = [];
-    static readonly Dictionary<(string, bool), TextIndex<(Chapter, Section)>> _index = [];
+    static readonly Dictionary<(string, int), TextIndex<(Chapter, Section)>> _index = [];
 
     public static List<Chapter> Chapters(string lang)
     {
@@ -47,15 +47,16 @@ public static class Manual
     /// <summary>The sections that fit a question best. Works for whole sentences.</summary>
     public static List<(Chapter Chapter, Section Section)> Find(string lang, string query, int max)
     {
-        // Everything about SAP only weighs in when the question is about it.
-        var sap = Registry.AboutSap(query);
-        var hits = Index(lang, sap).Find(Widen(query), max).Select(h => h.Item).ToList();
-        return sap || hits.Count >= max ? hits : [.. hits.Concat(Index(lang, true).Find(Widen(query), max).Select(h => h.Item)).Distinct().Take(max)];
+        // Everything about SAP only weighs in when the question is about it. The terms name every subject, so they only fill what is left.
+        var hits = new List<(Chapter, Section)>();
+        for (var reach = Registry.AboutSap(query) ? 1 : 0; reach < 3 && hits.Count < max; reach++) hits = [.. hits.Concat(Index(lang, reach).Find(Widen(query), max).Select(h => h.Item)).Distinct().Take(max)];
+        return hits;
     }
-    static TextIndex<(Chapter, Section)> Index(string lang, bool sap)
+    /// <summary>0 without SAP, 1 with it, 2 with the terms as well.</summary>
+    static TextIndex<(Chapter, Section)> Index(string lang, int reach)
     {
         lock (_index)
-            return _index.TryGetValue((lang, sap), out var x) ? x : _index[(lang, sap)] = new(Chapters(lang).Where(c => !c.Id.StartsWith("00-") && (sap || !c.Id.EndsWith("-sap"))).OrderBy(c => c.Id, StringComparer.Ordinal).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0 && (sap || !Registry.IsSap(s.Action)))
+            return _index.TryGetValue((lang, reach), out var x) ? x : _index[(lang, reach)] = new(Chapters(lang).Where(c => !c.Id.StartsWith("00-") && (reach > 1 || !c.Id.StartsWith("19-")) && (reach > 0 || !c.Id.EndsWith("-sap"))).OrderBy(c => c.Id, StringComparer.Ordinal).SelectMany(c => c.Sections.Where(s => s.Text.Length > 0 && (reach > 0 || !Registry.IsSap(s.Action)))
                 .Select(s => ((c, s), new (string, double)[] { (s.Title, 3), (c.Id == Reference ? "" : c.Title, 1.5), (Words(s.Text), 1) }))));
     }
     // People ask with other words than the manual uses.

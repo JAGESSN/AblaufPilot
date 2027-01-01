@@ -57,5 +57,5 @@ Fast alles geht ohne Maus. Die meisten Tasten stehen auch in den Menüs und Hinw
 
 | Taste | Wirkung |
 | --- | --- |
-| `Strg+P` | Drucken |
+| `Strg+P` | Drucken oder als PDF speichern |
 | `Alt+Pfeil links` | Zurück zur vorigen Stelle |

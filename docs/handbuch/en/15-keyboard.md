@@ -57,5 +57,5 @@ Almost everything works without a mouse. Most keys are also shown in menus and h
 
 | Key | Effect |
 | --- | --- |
-| `Ctrl+P` | Print |
+| `Ctrl+P` | Print or save as a PDF |
 | `Alt+Left` | Back to the previous place |

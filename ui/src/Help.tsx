@@ -1,7 +1,6 @@
-import { ArrowLeft, Compass, Info, Lightbulb, Printer, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Compass, FileDown, Info, Lightbulb, Printer, Search, TriangleAlert, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { blocks, inline, plainText } from './markdown';
 import { search } from './search';
@@ -12,14 +11,16 @@ import type { Hit } from './types';
 import { IconButton, menuAt } from './ui';
 
 interface Section { slug: string; level: number; title: string; text: string; action?: string }
-interface Chapter { id: string; title: string; part: string; sections: Section[] }
+export interface Chapter { id: string; title: string; part: string; sections: Section[] }
 interface Place { chapter: string; slug: string }
-type Extent = 'chapter' | 'manual' | 'all';
-const REFERENCE = 'aktionen';
+export type Extent = 'chapter' | 'manual' | 'all';
+/** What is on paper right now. file: where the PDF goes; without it the print dialog opens. */
+export interface Job { chapters: Chapter[]; file?: string }
+export const REFERENCE = 'aktionen';
 const PICTURES = import.meta.glob<string>('../../docs/bilder/*.png', { eager: true, query: '?url', import: 'default' });
 const picture = (src: string) => Object.entries(PICTURES).find(([p]) => p.split('/').pop() === src.split('/').pop())?.[1];
 
-const useHelp = create<{ open: boolean; quick: boolean; lang: string; chapters: Chapter[]; trail: Place[]; paper: Chapter[] | null }>(() => ({ open: false, quick: false, lang: '', chapters: [], trail: [], paper: null }));
+export const useHelp = create<{ open: boolean; quick: boolean; lang: string; chapters: Chapter[]; trail: Place[]; paper: Job | null }>(() => ({ open: false, quick: false, lang: '', chapters: [], trail: [], paper: null }));
 const get = useHelp.getState, set = useHelp.setState;
 export const useHelpOpen = () => useHelp(s => s.open);
 export const helpOpen = () => get().open;
@@ -56,44 +57,33 @@ function find(id: string) {
 }
 
 // ---- printing
+const pick = (what: Extent) => { const { chapters, trail } = get(); return what === 'all' ? chapters : what === 'manual' ? chapters.filter(c => c.id !== REFERENCE) : [chapters.find(c => c.id === trail.at(-1)?.chapter) ?? chapters[0]]; };
+export const paperTitle = (l: Chapter[]) => 'AblaufPilot ' + (l.length > 1 ? t('Handbuch', 'Manual') : l[0].title);
 export async function printHelp(what: Extent) {
-  if (!(await load())) return;
-  const { chapters, trail } = get();
-  set({ paper: what === 'all' ? chapters : what === 'manual' ? chapters.filter(c => c.id !== REFERENCE) : [chapters.find(c => c.id === trail.at(-1)?.chapter) ?? chapters[0]] });
+  if (!get().paper && (await load())) set({ paper: { chapters: pick(what) } });
+}
+export async function saveHelp(what: Extent) {
+  if (get().paper || !(await load())) return;
+  const chapters = pick(what), file = await ask<string | null>('pickPath', { type: 'pdf', name: paperTitle(chapters) + '.pdf' });
+  if (!file || get().paper) return;
+  toast(t('Das PDF wird erstellt.', 'The PDF is being made.'));
+  set({ paper: { chapters, file } });
 }
 export function printMenu(at?: HTMLElement | null) {
   const from = at ?? document.getElementById('print');
   if (from) menuAt(from, [
-    { label: t('Dieses Kapitel', 'This chapter'), run: () => void printHelp('chapter') },
-    { label: t('Ganzes Handbuch', 'Whole manual'), run: () => void printHelp('manual') },
-    { label: t('Handbuch mit allen Aktionen', 'Manual with all actions'), run: () => void printHelp('all') },
+    { label: t('Dieses Kapitel drucken', 'Print this chapter'), icon: Printer, run: () => void printHelp('chapter') },
+    { label: t('Ganzes Handbuch drucken', 'Print the whole manual'), icon: Printer, run: () => void printHelp('manual') },
+    { label: t('Handbuch mit allen Aktionen drucken', 'Print the manual with all actions'), icon: Printer, run: () => void printHelp('all') },
+    null,
+    { label: t('Dieses Kapitel als PDF speichern', 'Save this chapter as a PDF'), icon: FileDown, run: () => void saveHelp('chapter') },
+    { label: t('Ganzes Handbuch als PDF speichern', 'Save the whole manual as a PDF'), icon: FileDown, run: () => void saveHelp('manual') },
+    { label: t('Handbuch mit allen Aktionen als PDF speichern', 'Save the manual with all actions as a PDF'), icon: FileDown, run: () => void saveHelp('all') },
   ], 'print-menu');
-}
-/** The pages exist only while printing, next to the app instead of inside it, so no scroll area cuts them. */
-export function Paper() {
-  const paper = useHelp(s => s.paper), version = useStore(s => s.version), ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!paper) return;
-    let gone = false;
-    const title = document.title, done = () => { document.title = title; set({ paper: null }); };
-    window.addEventListener('afterprint', done, { once: true });
-    void Promise.allSettled([...ref.current!.querySelectorAll('img')].map(i => i.decode())).then(() => {
-      if (gone) return;
-      document.title = 'AblaufPilot ' + (paper.length > 1 ? t('Handbuch', 'Manual') : paper[0].title);
-      try { window.print(); } catch { done(); toast(t('Der Druckdialog lässt sich nicht öffnen.', 'The print dialog cannot be opened.'), true); }
-    });
-    return () => { gone = true; window.removeEventListener('afterprint', done); };
-  }, [paper]);
-  if (!paper) return null;
-  return createPortal(<div className="paper" ref={ref}>
-    {paper.length > 1 && <section className="cover"><h1>AblaufPilot</h1><p>{t('Handbuch', 'Manual')} · Version {version}</p>
-      <h2>{t('Inhalt', 'Contents')}</h2><ol>{paper.map(c => <li key={c.id}><a href={'#' + c.id}>{c.title}</a><ul>{c.sections.filter(s => s.level === 2).map(s => <li key={s.slug}><a href={'#' + c.id + '/' + s.slug}>{s.title}</a></li>)}</ul></li>)}</ol></section>}
-    {paper.map(c => <article className="prose" key={c.id}><Body ids chapter={c} link={(to, x, k) => { const p = place(c.id, to); return p && paper.some(o => o.id === p.chapter) ? <a key={k} href={'#' + p.chapter + (p.slug && '/' + p.slug)}>{x}</a> : <Fragment key={k}>{x}</Fragment>; }} /></article>)}
-  </div>, document.body);
 }
 
 // ---- reading
-const place = (from: string, to: string): Place | null => { if (/^[a-z]+:/i.test(to)) return null; const [f, slug = ''] = to.split('#'); return { chapter: f ? f.replace(/\.md$/, '') : from, slug }; };
+export const place = (from: string, to: string): Place | null => { if (/^[a-z]+:/i.test(to)) return null; const [f, slug = ''] = to.split('#'); return { chapter: f ? f.replace(/\.md$/, '') : from, slug }; };
 const NOTES: Record<'tip' | 'note' | 'warning', { icon: typeof Info; name: [string, string] }> = { tip: { icon: Lightbulb, name: ['Tipp', 'Tip'] }, note: { icon: Info, name: ['Hinweis', 'Note'] }, warning: { icon: TriangleAlert, name: ['Achtung', 'Careful'] } };
 type Link = (to: string, text: ReactNode, key: number) => ReactNode;
 export function Blocks({ text, link }: { text: string; link: Link }) {
@@ -102,7 +92,7 @@ export function Blocks({ text, link }: { text: string; link: Link }) {
     switch (b.k) {
       case 'code': return <pre key={n}>{b.text}</pre>;
       case 'img': return <figure key={n}><img src={picture(b.src)} alt={b.alt} /><figcaption aria-hidden>{b.alt}</figcaption></figure>;
-      case 'note': { const Icon = NOTES[b.kind].icon; return <div key={n} role="note" className={'notice ' + b.kind}><Icon /><p><b>{t(...NOTES[b.kind].name)}</b>{x(b.text)}</p></div>; }
+      case 'note': { const Icon = NOTES[b.kind].icon; return <div key={n} role="note" className={'notice is-' + b.kind}><Icon /><p><b>{t(...NOTES[b.kind].name)}</b>{x(b.text)}</p></div>; }
       case 'table': return <table key={n}><thead><tr>{b.head.map((h, j) => <th key={j}>{x(h)}</th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((d, m) => <td key={m}>{x(d)}</td>)}</tr>)}</tbody></table>;
       case 'ul': return <ul key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ul>;
       case 'ol': return <ol key={n}>{b.items.map((d, j) => <li key={j}>{x(d)}</li>)}</ol>;
@@ -111,7 +101,7 @@ export function Blocks({ text, link }: { text: string; link: Link }) {
   })}</>;
 }
 /** Only the printed pages carry ids: a second set on screen would catch their links and page numbers. */
-const Body = memo(function Body({ chapter: c, link, ids }: { chapter: Chapter; link: Link; ids?: boolean }) {
+export const Body = memo(function Body({ chapter: c, link, ids }: { chapter: Chapter; link: Link; ids?: boolean }) {
   return <>{c.sections.map((s, i) => {
     const H = ('h' + s.level) as 'h2', tour = !ids && tourAt(c.id, s.slug);
     return <section key={s.slug} id={ids ? (i ? c.id + '/' + s.slug : c.id) : undefined} data-slug={s.slug} data-level={s.level}><H>{s.title}</H>

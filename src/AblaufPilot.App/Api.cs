@@ -14,6 +14,9 @@ public sealed class Api : IAgentDesk, IDisposable
     public Updates Updates { get; }
     /// <summary>Set by the window: whether it is hidden, and how to end the program without asking again.</summary>
     public (Func<bool> Hidden, Action End)? Window { get; set; }
+    /// <summary>Set by the window: prints what the page shows on paper.</summary>
+    public Func<Task<byte[]>>? Print { get; set; }
+    string? _pdf;
     int _aside;
     readonly Ai _ai;
     readonly AgentHost _agents;
@@ -78,6 +81,13 @@ public sealed class Api : IAgentDesk, IDisposable
         Do("update.cancel", _ => Updates.Cancel());
         Do("update.page", _ => Updates.OpenPage());
         On("manual", _ => Manual.Chapters(L.Lang));
+        _m["manual.pdf"] = async a =>
+        {
+            var pdf = await (Print ?? throw new FlowException(L.T("Das Fenster ist nicht bereit.", "The window is not ready.")))();
+            if (S(a, "path") is { Length: > 0 } path) { ManualPdf.Save(path, pdf); _pdf = path; }
+            return ManualPdf.Places(pdf);
+        };
+        Do("manual.open", _ => { if (_pdf is not null) using (Process.Start(new ProcessStartInfo(_pdf) { UseShellExecute = true })) { } });
         On("manual.find", a => Manual.Find(L.Lang, S(a, "text"), 20).Select(h => new Hit(h.Chapter.Id, h.Section.Slug, h.Section.Title, h.Chapter.Title)).ToList());
         Follow();
         On("flows", _ => Flows());
@@ -197,8 +207,9 @@ public sealed class Api : IAgentDesk, IDisposable
         _m["pickPath"] = a => _ui(() =>
         {
             if (S(a, "type") == "folder") { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog() == true ? d.FolderName : null; }
-            Microsoft.Win32.FileDialog f = S(a, "type") == "save" ? new Microsoft.Win32.SaveFileDialog() : new Microsoft.Win32.OpenFileDialog();
+            Microsoft.Win32.FileDialog f = S(a, "type") is "save" or "pdf" ? new Microsoft.Win32.SaveFileDialog() : new Microsoft.Win32.OpenFileDialog();
             if (S(a, "type") == "image") f.Filter = L.T("Bilder", "Images") + "|*.png;*.jpg;*.jpeg;*.bmp";
+            if (S(a, "type") == "pdf") { f.Filter = "PDF|*.pdf"; f.DefaultExt = ".pdf"; f.FileName = S(a, "name"); }
             if (S(a, "type") == "vbs") f.Filter = L.T("SAP-Skript", "SAP script") + "|*.vbs";
             return f.ShowDialog() == true ? f.FileName : null;
         });

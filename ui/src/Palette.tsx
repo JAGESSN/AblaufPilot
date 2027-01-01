@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openAssistant } from './Assistant';
-import { openHelp, printHelp } from './Help';
+import { openHelp, printHelp, saveHelp } from './Help';
 import { search } from './search';
 import { startTour } from './Tour';
 import { TOURS } from './tours';
@@ -34,7 +34,7 @@ function Box() {
       if (q.trim()) for (const sub of s.doc.flow.subflows) for (const x of all(sub.steps)) { const d = s.defs[x.action], v = Object.entries(x.params).map(p => veil(...p)).join(' '); if (v) r.push({ id: 's' + x.id, title: v.slice(0, 80), extra: d ? tx(d.name) : '', kind: t('Im Flow', 'In this flow'), icon: <ActionIcon def={d} small />, run: () => goTo(sub.name, x.id) }); }
     }
     r.push(c(t('Assistent fragen', 'Ask the assistant'), () => openAssistant(true), t('Strg+I', 'Ctrl+I'), 'ki ai frage question'));
-    r.push(c(t('Hilfe öffnen', 'Open help'), () => void openHelp(), 'F1', 'handbuch anleitung manual'), c(t('Handbuch drucken', 'Print the manual'), () => void printHelp('manual'), undefined, 'hilfe help'));
+    r.push(c(t('Hilfe öffnen', 'Open help'), () => void openHelp(), 'F1', 'handbuch anleitung manual'), c(t('Handbuch drucken', 'Print the manual'), () => void printHelp('manual'), undefined, 'hilfe help'), c(t('Handbuch als PDF speichern', 'Save the manual as a PDF'), () => void saveHelp('manual'), undefined, 'hilfe help export drucken print'));
     r.push(...TOURS.map(x => c(t('Führung: ', 'Tour: ') + t(x.de, x.en), () => startTour(x.id), undefined, 'zeig show guide tour hilfe help')));
     r.push(c(t('Neuer Flow', 'New flow'), () => void createFlow(), t('Strg+N', 'Ctrl+N')), c(t('Einstellungen', 'Settings'), () => void closeFlow('settings')), c(t('Auslöser', 'Triggers'), () => void closeFlow('triggers'), undefined, 'zeitplan schedule'), c(t('Verlauf', 'History'), () => void closeFlow('history')));
     r.push(c(t('Helles Design', 'Light appearance'), () => void setSettings({ theme: 'light' })), c(t('Dunkles Design', 'Dark appearance'), () => void setSettings({ theme: 'dark' })), c(t('Design wie Windows', 'Appearance like Windows'), () => void setSettings({ theme: 'system' })), c(t('Switch to English', 'Auf Deutsch umstellen'), () => void setSettings({ language: t('en', 'de') as 'de' }), undefined, 'sprache language'));

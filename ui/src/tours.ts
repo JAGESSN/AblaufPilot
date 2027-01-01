@@ -114,7 +114,7 @@ export const TOURS: Tour[] = [
   { id: 'print', de: 'Das Handbuch drucken', en: 'Print the manual', how: /druck|ausdruck|\bprint/i, pages: ['01-erste-schritte#hilfe-finden', '01-first-steps#finding-help', '15-tastenkuerzel#in-der-hilfe', '15-keyboard#in-the-help'], stops: [
     { at: 'help', de: ['Öffne die Hilfe', 'Klick hier oder drück F1.'], en: ['Open the help', 'Click here or press F1.'], done: n => n.help },
     { at: 'print', de: ['Klick auf Drucken', 'Oder drück Strg+P.'], en: ['Click Print', 'Or press Ctrl+P.'], done: n => !!n.see('print-menu') || n.printing, back: 'help' },
-    { at: 'print-menu', de: ['Wie viel?', 'Nimm ein Kapitel oder das ganze Handbuch. Im Druckdialog kannst du es auch als PDF speichern.'], en: ['How much?', 'Take one chapter or the whole manual. The print dialog can also save it as a PDF.'], done: n => n.printing, back: 'print' },
+    { at: 'print-menu', de: ['Wie viel?', 'Nimm ein Kapitel oder das ganze Handbuch. Du kannst es drucken oder als PDF speichern.'], en: ['How much?', 'Take one chapter or the whole manual. You can print it or save it as a PDF.'], done: n => n.printing, back: 'print' },
     { at: 'print', de: ['Das war es', 'F1 schließt die Hilfe wieder.'], en: ['That is all', 'F1 closes the help again.'], back: 'help' },
   ] },
 ];

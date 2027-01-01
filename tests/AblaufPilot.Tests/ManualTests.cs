@@ -74,6 +74,34 @@ public class ManualTests
     }
 
     [Fact]
+    public void ThePdfNamesTheProgramAndKeepsItsLength()
+    {
+        var pdf = System.Text.Encoding.Latin1.GetBytes(@"1 0 obj <</Creator (Mozilla/5.0 \(Windows NT 10.0\) Edg/1) /Title (x)>>");
+        var now = System.Text.Encoding.Latin1.GetString(ManualPdf.Named(pdf));
+        Assert.Equal(pdf.Length, now.Length);
+        Assert.Matches(@"/Creator \(AblaufPilot +\) /Title \(x\)>>$", now);
+        Assert.DoesNotContain("Mozilla", now);
+        Assert.Equal("ohne"u8.ToArray(), ManualPdf.Named("ohne"u8.ToArray()));
+    }
+
+    [Fact]
+    public void AnOpenPdfIsNotDamagedBySavingAgain()
+    {
+        var dir = Directory.CreateTempSubdirectory("handbuch");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "Handbuch.pdf");
+            ManualPdf.Save(file, [1, 2]); ManualPdf.Save(file, [3]);
+            Assert.Equal([3], File.ReadAllBytes(file));
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Contains("Handbuch.pdf", Assert.Throws<FlowException>(() => ManualPdf.Save(file, [4])).Message);
+            Assert.Equal([3], File.ReadAllBytes(file));
+            Assert.Single(dir.GetFiles());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void HeadingsInsideCodeAreText()
     {
         var c = Manual.Split("x", "# A\n\n## B, c & D!\n```\n# no\n```\n## B, c & D!\n");
