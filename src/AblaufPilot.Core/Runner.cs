@@ -564,7 +564,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
         {
             Ct.ThrowIfCancellationRequested();
             if (await cond()) return true;
-            if (seconds > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds >= seconds) return false;
+            if (seconds != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds >= seconds) return false;
             await Task.Delay(pollMs, Ct);
         }
     }

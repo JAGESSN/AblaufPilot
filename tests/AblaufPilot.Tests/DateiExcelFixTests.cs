@@ -181,4 +181,9 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         using (var f = File.Create(_l.At("g.bin"))) f.SetLength(2_200_000_000); Assert.Contains("zu groß", await _l.Fails(S(action, "file=g.bin")));
     }
+
+    [Fact] public async Task A_negative_waiting_time_does_not_wait_forever()
+    {
+        using var stop = new CancellationTokenSource(5000); Assert.False((await _l.Try(F(S("file.wait", "file=nix.txt", "timeout=-5")), ct: stop.Token)).Cancelled);
+    }
 }
