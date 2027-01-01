@@ -227,7 +227,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     }
 
     int FindLabel(List<Step> steps) => steps.FindIndex(x => x.Disabled != true && registry.Find(x.Action)?.Shape == Shape.Label
-        && x.Params.GetValueOrDefault("name", "").Equals(_label, StringComparison.OrdinalIgnoreCase));
+        && x.Params.GetValueOrDefault("name", "") is var n && (n.Equals(_label, StringComparison.OrdinalIgnoreCase) || n.Replace("%%", "%").Equals(_label, StringComparison.OrdinalIgnoreCase)));
 
     FlowException Fail(Step s, string msg) { LastError = msg; LastErrorStep = s.Id; var e = new FlowException(msg); _reported = e; return e; }
 

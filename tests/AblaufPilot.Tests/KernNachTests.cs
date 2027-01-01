@@ -100,4 +100,10 @@ public sealed class KernNachTests : IDisposable
         var f = With(F(S("var.set", "name=Kunde", "value=%Kunde%!")), new FlowVar { Name = "%Kunde%", Direction = "inout", Default = "a" }); Assert.Empty(Errors(f));
         Assert.Equal("a!", (await _l.Try(f)).Outputs["%Kunde%"]); Assert.Equal("b!", (await _l.Try(f, new() { Inputs = new(StringComparer.OrdinalIgnoreCase) { ["Kunde"] = "b" } })).Outputs["%Kunde%"]);
     }
+    // ---- jumps and starts
+    [Fact] public async Task A_label_with_a_percent_sign_can_be_reached()
+    {
+        await _l.Ok(S("flow.goto", "label=100%%"), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=100%%")); Assert.False(_l.Vars.ContainsKey("Falsch"));
+        await _l.Ok(S("flow.throw", "message=x").Err("goto", "100%%"), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=100%%")); Assert.False(_l.Vars.ContainsKey("Falsch"));
+    }
 }
