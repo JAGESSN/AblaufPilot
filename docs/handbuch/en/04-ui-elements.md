@@ -6,7 +6,7 @@ To press a button, a flow has to find it again. For that AblaufPilot remembers a
 
 The fastest way to a flow that operates a program:
 
-1. In the designer, click **Record** at the top and choose **Windows app** or **Web page**.
+1. In the designer, click **Record** at the top and choose **Windows app**, **Web page**, **SAP GUI** or **SAP Fiori**.
 2. Do the steps once. A bar at the bottom of the screen counts along.
 3. Click **Done**. The steps are now in the flow, the elements on the right under **Elements**.
 
@@ -15,6 +15,8 @@ AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, E
 > Passwords are never recorded. A note and an empty field take their place. Put [credentials](12-privacy.md#credentials) there.
 
 For a web page you enter the address. Without an address, recording continues in the browser AblaufPilot already has open.
+
+A few things are different for SAP, see [Recording in SAP GUI](18-sap.md#recording-in-sap-gui) and [Recording in Fiori](18-sap.md#recording-in-fiori).
 
 ## Picking an element by hand
 
@@ -26,7 +28,7 @@ Without `Ctrl` you operate the program as usual. That way you can open a menu fi
 
 ## Managing elements
 
-All elements of the flow are on the right under **Elements**. Renaming one updates every place that uses it. **Pick again** replaces the description when the program has changed.
+All elements of the flow are on the right under **Elements**. Renaming one updates every place that uses it. Fields from SAP GUI are marked "SAP". **Pick again** replaces the description when the program has changed.
 
 ## Reading and adjusting selectors
 

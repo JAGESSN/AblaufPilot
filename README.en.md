@@ -23,7 +23,7 @@
 |---|---|
 | **Local** | No account, no cloud, no usage data. Flows are readable JSON files on your PC. |
 | **One file** | One portable EXE, no installation, no administrator rights. |
-| **293 actions** | In 30 areas, from tables to text recognition. |
+| **325 actions** | In 32 areas, from tables to text recognition. |
 | **Triggers included** | By time, on new files, by keyboard shortcut or at startup. |
 | **Optional assistant** | With a local model through Ollama, with a provider such as Claude, OpenAI, Gemini, OpenRouter or NVIDIA NIM, or with an address of your own. Off by default. |
 
@@ -33,6 +33,7 @@
 |---|---|
 | **Programs and windows** | Click, type, read, record, mouse and keyboard |
 | **Web** | Control Edge and Chrome, fill in forms, extract tables, call web services |
+| **SAP** | Operate and record SAP GUI and Fiori, read tables. So far only tested against a rebuilt SAP, see the [manual](docs/handbuch/en/18-sap.md) |
 | **Excel and data** | Read and write Excel files without Excel installed, CSV, JSON, XML, data tables |
 | **Documents** | Read, merge and split PDFs, text recognition (OCR) |
 | **Files and folders** | Copy, rename, sort, zip, watch |
@@ -139,4 +140,4 @@ The exit code is 0 on success. Details in the [manual](docs/handbuch/en/11-comma
 
 AblaufPilot is released under the [MIT License](LICENSE) and provided without warranty. Third-party software included keeps its own licenses, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). AI models and services you set up yourself have their own terms.
 
-<sub>AblaufPilot is an independent project. It is not affiliated with, endorsed or reviewed by the owners of the trademarks mentioned. Microsoft, Windows, Excel, Edge and PowerShell are trademarks of the Microsoft group of companies, Chrome is a trademark of Google LLC, Claude is a trademark of Anthropic, OpenAI is a trademark of OpenAI, Gemini is a trademark of Google LLC and NVIDIA is a trademark of NVIDIA Corporation. All other names belong to their respective owners and are used only to describe how AblaufPilot works with these products.</sub>
+<sub>AblaufPilot is an independent project. It is not affiliated with, endorsed or reviewed by the owners of the trademarks mentioned. Microsoft, Windows, Excel, Edge and PowerShell are trademarks of the Microsoft group of companies, Chrome is a trademark of Google LLC, Claude is a trademark of Anthropic, OpenAI is a trademark of OpenAI, Gemini is a trademark of Google LLC, NVIDIA is a trademark of NVIDIA Corporation, and SAP and SAP Fiori are trademarks of SAP SE. All other names belong to their respective owners and are used only to describe how AblaufPilot works with these products.</sub>

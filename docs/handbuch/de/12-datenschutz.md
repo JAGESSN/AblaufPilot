@@ -9,6 +9,8 @@ Kennwörter gehören nicht in einen Flow, sondern in die Zugangsdaten:
 3. Füg im Flow [Zugangsdaten lesen](aktionen.md#zugangsdaten-lesen) ein und wähl den Namen aus.
 4. Benutz `%UserName%` und `%Password%` in den folgenden Aktionen.
 
+Bei SAP entfallen die Schritte 3 und 4: [Bei SAP anmelden](aktionen.md#bei-sap-anmelden) und [SAP Fiori öffnen und anmelden](aktionen.md#sap-fiori-öffnen-und-anmelden) nehmen die Zugangsdaten direkt.
+
 Änderst du später nur den Benutzernamen, lass das Kennwortfeld leer: Dann bleibt das alte Kennwort.
 
 Windows verschlüsselt die Kennwörter für dein Benutzerkonto. Im Protokoll und bei den Variablen steht nur `••••••`.

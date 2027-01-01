@@ -23,7 +23,7 @@
 |---|---|
 | **Lokal** | Kein Konto, keine Cloud, keine Nutzungsdaten. Flows sind lesbare JSON-Dateien auf deinem PC. |
 | **Eine Datei** | Eine portable EXE, ohne Installation und ohne Administratorrechte. |
-| **293 Aktionen** | In 30 Bereichen, von der Tabelle bis zur Texterkennung. |
+| **325 Aktionen** | In 32 Bereichen, von der Tabelle bis zur Texterkennung. |
 | **Auslöser inklusive** | Nach Uhrzeit, bei neuen Dateien, per Tastenkürzel oder beim Start. |
 | **Assistent auf Wunsch** | Mit einem lokalen Modell über Ollama, mit einem Anbieter wie Claude, OpenAI, Gemini, OpenRouter oder NVIDIA NIM oder mit eigener Adresse. Ab Werk ausgeschaltet. |
 
@@ -33,6 +33,7 @@
 |---|---|
 | **Programme und Fenster** | Klicken, eingeben, auslesen, aufzeichnen, Maus und Tastatur |
 | **Web** | Edge und Chrome steuern, Formulare ausfüllen, Tabellen auslesen, Webdienste aufrufen |
+| **SAP** | SAP GUI und Fiori bedienen, aufzeichnen, Tabellen auslesen. Bisher nur an einem nachgebauten SAP getestet, siehe [Handbuch](docs/handbuch/de/18-sap.md) |
 | **Excel und Daten** | Excel-Dateien ohne installiertes Excel lesen und schreiben, CSV, JSON, XML, Datentabellen |
 | **Dokumente** | PDF lesen, zusammenführen und aufteilen, Texterkennung (OCR) |
 | **Dateien und Ordner** | Kopieren, umbenennen, sortieren, packen, überwachen |
@@ -139,4 +140,4 @@ Der Rückgabewert ist 0 bei Erfolg. Details im [Handbuch](docs/handbuch/de/11-ko
 
 AblaufPilot steht unter der [MIT-Lizenz](LICENSE) und wird ohne Gewähr bereitgestellt. Mitgelieferte Software anderer Urheber behält ihre eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). KI-Modelle und Dienste, die du selbst einrichtest, haben eigene Bedingungen.
 
-<sub>AblaufPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu den Inhabern der genannten Marken; es wird von ihnen weder unterstützt noch geprüft. Microsoft, Windows, Excel, Edge und PowerShell sind Marken der Microsoft-Unternehmensgruppe, Chrome ist eine Marke von Google LLC, Claude ist eine Marke von Anthropic, OpenAI eine Marke von OpenAI, Gemini eine Marke von Google LLC und NVIDIA eine Marke der NVIDIA Corporation. Alle weiteren Namen gehören ihren jeweiligen Inhabern und dienen nur dazu, die Zusammenarbeit mit diesen Produkten zu beschreiben.</sub>
+<sub>AblaufPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu den Inhabern der genannten Marken; es wird von ihnen weder unterstützt noch geprüft. Microsoft, Windows, Excel, Edge und PowerShell sind Marken der Microsoft-Unternehmensgruppe, Chrome ist eine Marke von Google LLC, Claude ist eine Marke von Anthropic, OpenAI eine Marke von OpenAI, Gemini eine Marke von Google LLC, NVIDIA eine Marke der NVIDIA Corporation und SAP und SAP Fiori sind Marken der SAP SE. Alle weiteren Namen gehören ihren jeweiligen Inhabern und dienen nur dazu, die Zusammenarbeit mit diesen Produkten zu beschreiben.</sub>

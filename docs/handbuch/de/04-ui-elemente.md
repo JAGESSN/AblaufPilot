@@ -6,7 +6,7 @@ Damit ein Flow einen Knopf drücken kann, muss er ihn wiederfinden. Dafür merkt
 
 Der schnellste Weg zu einem Flow, der ein Programm bedient:
 
-1. Klick im Designer oben auf **Aufzeichnen** und wähl **Windows-Programm** oder **Webseite**.
+1. Klick im Designer oben auf **Aufzeichnen** und wähl **Windows-Programm**, **Webseite**, **SAP GUI** oder **SAP Fiori**.
 2. Mach die Schritte einmal vor. Unten am Bildschirm zählt eine Leiste mit.
 3. Klick auf **Fertig**. Die Schritte stehen im Flow, die Elemente rechts unter **Elemente**.
 
@@ -15,6 +15,8 @@ Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder,
 > Kennwörter werden nie aufgezeichnet. An ihrer Stelle steht ein Hinweis und ein leeres Feld. Setz dort [Zugangsdaten](12-datenschutz.md#zugangsdaten) ein.
 
 Bei einer Webseite gibst du die Adresse an. Ohne Adresse geht es in dem Browser weiter, den AblaufPilot schon geöffnet hat.
+
+Für SAP gelten ein paar Besonderheiten, siehe [Aufzeichnen in SAP GUI](18-sap.md#aufzeichnen-in-sap-gui) und [Aufzeichnen in Fiori](18-sap.md#aufzeichnen-in-fiori).
 
 ## Ein Element von Hand wählen
 
@@ -26,7 +28,7 @@ Ohne `Strg` bedienst du das Programm ganz normal. So kannst du erst ein Menü ö
 
 ## Elemente verwalten
 
-Rechts unter **Elemente** stehen alle Elemente des Flows. Umbenennen passt alle Stellen an, die das Element benutzen. **Neu auswählen** ersetzt die Beschreibung, wenn sich das Programm geändert hat.
+Rechts unter **Elemente** stehen alle Elemente des Flows. Umbenennen passt alle Stellen an, die das Element benutzen. Felder aus SAP GUI tragen den Zusatz „SAP“. **Neu auswählen** ersetzt die Beschreibung, wenn sich das Programm geändert hat.
 
 ## Selektoren lesen und anpassen
 

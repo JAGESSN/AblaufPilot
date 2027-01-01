@@ -14,7 +14,7 @@ These areas are planned but not there yet:
 - Active Directory
 - Terminal
 
-Also missing: Firefox, attaching to an Excel that is already open, text recognition with Tesseract, .NET scripts, and operating single elements in remote windows such as Citrix.
+Also missing: Firefox, attaching to an Excel that is already open, text recognition with Tesseract, .NET scripts, access to SAP without its user interface (RFC, BAPI), and operating single elements in remote windows such as Citrix.
 
 Many of these have a way around: [Run PowerShell script](aktionen.md#run-powershell-script) sends email or queries databases, [Invoke web service](aktionen.md#invoke-web-service) talks to services on the web.
 
@@ -42,5 +42,7 @@ These actions are built but have not been tested in a real run yet:
 - [Print document](aktionen.md#print-document)
 - [Run Excel macro (needs Excel)](aktionen.md#run-excel-macro-needs-excel)
 - Starting, stopping, pausing and resuming Windows services
+
+The actions for **SAP GUI** and **Fiori** have only run against a rebuilt SAP, not on a real system. More under [SAP](18-sap.md).
 
 Test them somewhere nothing can go wrong first.

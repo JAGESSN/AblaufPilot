@@ -57,7 +57,7 @@ Für einfache Wünsche ist der eingebaute [Assistent](09-assistent.md) mit klein
 
 Unter **Flows starten und Auslöser setzen** stellst du das um: **Nie**, **Fragen** oder **Frei**.
 
-Von Zugangsdaten erfährt ein Agent nur die Namen, nie Benutzername oder Kennwort. Beim Blick in ein Fenster sieht er Beschriftungen, aber nicht, was in Textfeldern steht.
+Von Zugangsdaten erfährt ein Agent nur die Namen, nie Benutzername oder Kennwort. Beim Blick in ein Fenster sieht er Beschriftungen, aber nicht, was in Textfeldern steht. Das gilt auch für SAP GUI: Dort sieht er die Felder der Maske ohne ihren Inhalt.
 
 ## Freigaben
 

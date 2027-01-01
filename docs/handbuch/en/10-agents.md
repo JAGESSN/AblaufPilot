@@ -57,7 +57,7 @@ For simple wishes the built-in [assistant](09-assistant.md) is faster with small
 
 You change this under **Run flows and set triggers**: **Never**, **Ask** or **Free**.
 
-Of credentials an agent only learns the names, never the user name or password. When it looks at a window it sees captions, but not what is in text fields.
+Of credentials an agent only learns the names, never the user name or password. When it looks at a window it sees captions, but not what is in text fields. The same goes for SAP GUI: there it sees the fields of the screen without their content.
 
 ## Approvals
 

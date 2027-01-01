@@ -36,6 +36,10 @@ Sie ist in Excel offen. Schließ sie dort oder speicher unter einem anderen Name
 
 AblaufPilot benutzt ein eigenes Browserprofil. Melde dich dort einmal an, siehe [Browser](05-browser.md#eigenes-profil).
 
+## SAP meldet einen Fehler
+
+Ob Skripte ausgeschaltet sind, SAP nur Lesen erlaubt oder ein Feld fehlt: Die Ursachen und Lösungen stehen unter [Häufige Fehler mit SAP](18-sap.md#häufige-fehler-mit-sap).
+
 ## Der Assistent antwortet nicht
 
 - Läuft Ollama? Sein Symbol steht im Infobereich.

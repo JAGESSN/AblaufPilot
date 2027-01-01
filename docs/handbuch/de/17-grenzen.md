@@ -14,7 +14,7 @@ Diese Bereiche sind geplant, aber noch nicht da:
 - Active Directory
 - Terminal
 
-Außerdem fehlen: Firefox, das Anbinden an ein schon offenes Excel, die Texterkennung mit Tesseract, .NET-Skripte und das Bedienen einzelner Elemente in Fernwartungsfenstern wie Citrix.
+Außerdem fehlen: Firefox, das Anbinden an ein schon offenes Excel, die Texterkennung mit Tesseract, .NET-Skripte, der Zugriff auf SAP ohne Oberfläche (RFC, BAPI) und das Bedienen einzelner Elemente in Fernwartungsfenstern wie Citrix.
 
 Für vieles davon gibt es einen Umweg: [PowerShell-Skript ausführen](aktionen.md#powershell-skript-ausführen) verschickt E-Mails oder fragt Datenbanken ab, [Webdienst aufrufen](aktionen.md#webdienst-aufrufen) spricht mit Diensten im Netz.
 
@@ -42,5 +42,7 @@ Diese Aktionen sind gebaut, wurden aber noch nicht in einem echten Lauf getestet
 - [Dokument drucken](aktionen.md#dokument-drucken)
 - [Excel-Makro ausführen (braucht Excel)](aktionen.md#excel-makro-ausführen-braucht-excel)
 - Windows-Dienste starten, anhalten, pausieren und fortsetzen
+
+Die Aktionen für **SAP GUI** und **Fiori** liefen nur gegen ein nachgebautes SAP, nicht an einem echten System. Mehr dazu unter [SAP](18-sap.md).
 
 Teste sie erst an einer Stelle, an der nichts schiefgehen kann.

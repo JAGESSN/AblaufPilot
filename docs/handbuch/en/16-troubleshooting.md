@@ -36,6 +36,10 @@ It is open in Excel. Close it there or save under another name.
 
 AblaufPilot uses a browser profile of its own. Sign in there once, see [Browser](05-browser.md#its-own-profile).
 
+## SAP reports an error
+
+Whether scripts are switched off, SAP only allows reading or a field is missing: causes and solutions are under [Common problems with SAP](18-sap.md#common-problems-with-sap).
+
 ## The assistant does not answer
 
 - Is Ollama running? Its icon is in the tray.
