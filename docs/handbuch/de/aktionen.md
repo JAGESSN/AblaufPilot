@@ -3750,6 +3750,7 @@ Fügt mehrere PDF-Dateien in der angegebenen Reihenfolge zu einer zusammen.
 
 - **PDF-Dateien (Liste oder eine je Zeile)** (mehrzeiliger Text, Pflicht)
 - **Neue PDF-Datei** (Datei zum Speichern, Pflicht)
+- **Kennwort für geschützte PDFs (optional)** (Text)
 
 Kennung `pdf.merge`
 

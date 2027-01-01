@@ -164,4 +164,27 @@ public sealed class DokumentFixTests : IDisposable
         WithImage("r.pdf", Color.Red); Assert.Contains("kein gültiger Name", await _l.Fails(S("pdf.images", "file=r.pdf", "folder=b", "prefix=" + prefix))); Assert.Empty(Directory.GetFiles(_l.Dir, "*.jpg", SearchOption.AllDirectories));
         await _l.Ok(S("pdf.images", "file=r.pdf", "folder=b", "prefix=Bild v1.")); Assert.True(File.Exists(_l.At(@"b\Bild v1._1.jpg")));
     }
+
+    [Fact] public async Task Merging_names_the_bad_pdf_and_takes_a_password()
+    {
+        Blank("a.pdf"); File.WriteAllText(_l.At("kaputt.pdf"), "nix"); Locked("zu.pdf", "abc");
+        Assert.Contains("kaputt.pdf", await _l.Fails(S("pdf.merge", "files=a.pdf\nkaputt.pdf", "target=m.pdf"))); Assert.Contains("zu.pdf", await _l.Fails(S("pdf.merge", "files=a.pdf\nzu.pdf", "target=m.pdf")));
+        await _l.Ok(S("pdf.merge", "files=a.pdf\nzu.pdf", "target=m.pdf", "password=abc"), S("pdf.text", "file=m.pdf", "pages=2")); Assert.Contains("Streng geheim", _l["ExtractedPDFText"]);
+    }
+    /// <summary>The oldest PDF protection (RC4, 40 bit), because it fits in a few lines.</summary>
+    void Locked(string f, string password)
+    {
+        static byte[] Md5(byte[] b) => System.Security.Cryptography.MD5.HashData(b); static string Hex(byte[] b) => "<" + Convert.ToHexString(b) + ">";
+        static byte[] Rc4(byte[] k, byte[] d)
+        {
+            var s = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); var o = new byte[d.Length]; int i, j = 0;
+            for (i = 0; i < 256; i++) { j = (j + s[i] + k[i % k.Length]) & 255; (s[i], s[j]) = (s[j], s[i]); }
+            i = j = 0; for (var n = 0; n < d.Length; n++) { i = (i + 1) & 255; j = (j + s[i]) & 255; (s[i], s[j]) = (s[j], s[i]); o[n] = (byte)(d[n] ^ s[(s[i] + s[j]) & 255]); }
+            return o;
+        }
+        var pad = Convert.FromHexString("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A"); byte[] Pad(string s) => [.. Encoding.Latin1.GetBytes(s).Concat(pad).Take(32)];
+        var id = Md5("id"u8.ToArray()); var owner = Rc4(Md5(Pad("owner"))[..5], Pad(password)); var key = Md5([.. Pad(password), .. owner, .. BitConverter.GetBytes(-4), .. id])[..5];
+        Raw(f, $"/Encrypt 6 0 R /ID [{Hex(id)}{Hex(id)}]", ("<< /Type /Catalog /Pages 2 0 R >>", null), ("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", null), ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 5 0 R >> >> /Contents 4 0 R >>", null),
+            ("", Rc4(Md5([.. key, 4, 0, 0, 0, 0])[..10], "BT /F 20 Tf 50 700 Td (Streng geheim) Tj ET"u8.ToArray())), ("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", null), ($"<< /Filter /Standard /V 1 /R 2 /O {Hex(owner)} /U {Hex(Rc4(key, pad))} /P -4 >>", null));
+    }
 }

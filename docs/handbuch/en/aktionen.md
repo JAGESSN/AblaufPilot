@@ -3750,6 +3750,7 @@ Combines several PDF files into one, in the given order.
 
 - **PDF files (list or one per line)** (multi-line text, required)
 - **New PDF file** (file to save, required)
+- **Password for protected PDFs (optional)** (text)
 
 Id `pdf.merge`
 

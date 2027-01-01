@@ -109,8 +109,8 @@ static class DocumentActions
     {
         using var s = TextActions.Open(f); using var m = new MemoryStream(); s.CopyTo(m);
         try { return UglyToad.PdfPig.PdfDocument.Open(m.ToArray(), new ParsingOptions { Password = password, UseLenientParsing = true }); }
-        catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException e) { throw new FlowException(L.T("Das PDF ist geschützt. Das Kennwort fehlt oder ist falsch.", "The PDF is protected. The password is missing or wrong."), e); }
-        catch (UglyToad.PdfPig.Core.PdfDocumentFormatException e) { throw new FlowException(L.T("Die Datei ist kein lesbares PDF.", "The file is not a readable PDF."), e); }
+        catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException e) { throw new FlowException(L.T($"Das PDF ist geschützt. Das Kennwort fehlt oder ist falsch: {f}", $"The PDF is protected. The password is missing or wrong: {f}"), e); }
+        catch (UglyToad.PdfPig.Core.PdfDocumentFormatException e) { throw new FlowException(L.T($"Die Datei ist kein lesbares PDF: {f}", $"The file is not a readable PDF: {f}"), e); }
     }
 
     /// <summary>Finds runs of lines that split into the same kind of columns. Good for simple tables, not for nested ones.</summary>
@@ -220,7 +220,7 @@ static class DocumentActions
             foreach (var n in Pages(c.Text("pages"), s.NumberOfPages)) b.AddPage(s, n);
             Save(b, c.Path("target"));
         });
-        g.Add("merge", "PDFs zusammenfügen", "Merge PDF files").Multi("files", "PDF-Dateien (Liste oder eine je Zeile)", "PDF files (list or one per line)", true).P("target", "save", "Neue PDF-Datei", "New PDF file", true).Do(c =>
+        g.Add("merge", "PDFs zusammenfügen", "Merge PDF files").Multi("files", "PDF-Dateien (Liste oder eine je Zeile)", "PDF files (list or one per line)", true).P("target", "save", "Neue PDF-Datei", "New PDF file", true).Text("password", "Kennwort für geschützte PDFs (optional)", "Password for protected PDFs (optional)").Do(c =>
         {
             using var b = new PdfDocumentBuilder();
             var root = c.Runner.Host.FlowDir(c.Runner.Flow.Name);
@@ -231,7 +231,7 @@ static class DocumentActions
             var open = new List<UglyToad.PdfPig.PdfDocument>();
             try
             {
-                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(Environment.ExpandEnvironmentVariables(f.Trim().Trim('"')), root), ""); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
+                foreach (var f in files) { c.Ct.ThrowIfCancellationRequested(); var d = Open(Path.GetFullPath(Environment.ExpandEnvironmentVariables(f.Trim().Trim('"')), root), c.Text("password")); open.Add(d); for (var n = 1; n <= d.NumberOfPages; n++) b.AddPage(d, n); }
                 Save(b, c.Path("target"));
             }
             finally { open.ForEach(d => d.Dispose()); }

@@ -56,7 +56,7 @@ Beim Suchen und Ersetzen lässt AblaufPilot Zellen mit solchen Formeln aus und n
 
 - [Text aus PDF lesen](aktionen.md#text-aus-pdf-lesen) liefert den Text, auf Wunsch nur bestimmter Seiten.
 - [Tabellen aus PDF lesen](aktionen.md#tabellen-aus-pdf-lesen) sucht Tabellen und liefert eine Liste davon. Die erste ist `%ExtractedPDFTables[0]%`.
-- [Seiten in neues PDF übernehmen](aktionen.md#seiten-in-neues-pdf-übernehmen) und [PDFs zusammenfügen](aktionen.md#pdfs-zusammenfügen) teilen und verbinden Dateien.
+- [Seiten in neues PDF übernehmen](aktionen.md#seiten-in-neues-pdf-übernehmen) und [PDFs zusammenfügen](aktionen.md#pdfs-zusammenfügen) teilen und verbinden Dateien. Beim Zusammenfügen gilt ein Kennwort für alle geschützten PDFs.
 - [Bilder aus PDF entnehmen](aktionen.md#bilder-aus-pdf-entnehmen) speichert die enthaltenen Bilder. Liegen dort schon welche, zählt die Nummer weiter.
 
 Eine Rechnungsnummer oder ein Datum holst du danach mit [Text durchsuchen](aktionen.md#text-durchsuchen) und einem regulären Ausdruck aus dem Text, etwa `Rechnung Nr\. (\d+)`.
