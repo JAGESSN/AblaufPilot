@@ -165,18 +165,18 @@ static class FileActions
         {
             var f = c.Path("file"); var t = c.Text("text") + (c.Bool("newline") ? Environment.NewLine : "");
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-            if (c.Text("mode") == "append") await File.AppendAllTextAsync(f, t, c.Enc(), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
+            if (c.Text("mode") == "append") await File.AppendAllTextAsync(f, t, Same(c, f, t), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
         });
         g.Add("readCsv", "CSV-Datei lesen", "Read from CSV file").P("file", "file", "Datei", "File", true).CsvOptions().EncOption("auto|Automatisch|Automatic").Out("CSVTable", "Tabelle", "Table").Do(async c => c.Out("CSVTable", Csv.Parse(await ReadText(c, c.Path("file")), Csv.Sep(c), c.Bool("header"))));
         g.Add("writeCsv", "CSV-Datei schreiben", "Write to CSV file").Text("table", "Tabelle", "Table", true).P("file", "save", "Datei", "File", true).CsvOptions().Enum("mode", "Wenn vorhanden", "If file exists", "overwrite|Überschreiben|Overwrite", "append|Anhängen (ohne Kopfzeile)|Append (without header)").EncOption("utf8bom|UTF-8 mit BOM (für Excel)|UTF-8 with BOM (for Excel)").Do(async c =>
         {
             var f = c.Path("file"); var app = c.Text("mode") == "append" && new FileInfo(f) is { Exists: true, Length: > 0 };
             var sep = Csv.Sep(c);
-            if (app && sep == '\0') { using var r = new StreamReader(f, c.Enc()); var top = new char[65536]; sep = Csv.Detect(new(top, 0, await r.ReadBlockAsync(top, c.Ct))); }
+            if (app && sep == '\0') { using var r = new StreamReader(f, Same(c, f)); var top = new char[65536]; sep = Csv.Detect(new(top, 0, await r.ReadBlockAsync(top, c.Ct))); }
             var t = Csv.Write(Val.RowsOrTable(c.Value("table")), sep, c.Bool("header") && !app && (c.Value("table") is not List<object?> { Count: > 0 } plain || plain[0] is Table or TableRow));
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             if (app && !EndsLine(f)) t = Environment.NewLine + t;
-            if (app) await File.AppendAllTextAsync(f, t, c.Enc(), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
+            if (app) await File.AppendAllTextAsync(f, t, Same(c, f, t), c.Ct); else await File.WriteAllTextAsync(f, t, c.Enc(), c.Ct);
         });
         g.Add("info", "Datei-Informationen lesen", "Get file info").P("file", "file", "Datei", "File", true).Out("File", "Datei", "File").Find("größe datum pfad teil part").Do(c => c.Out("File", new FileItem(c.Path("file"))));
         g.Add("pathPart", "Teil des Dateipfads lesen", "Get file path part").Text("path", "Pfad", "Path", true).Out("RootPath", "Laufwerk", "Root").Out("Directory", "Ordner", "Directory").Out("FileName", "Dateiname", "File name").Out("FileNameNoExtension", "Name ohne Endung", "Name without extension").Out("FileExtension", "Endung", "Extension").Do(c =>
@@ -348,6 +348,23 @@ static class FileActions
         FlowException Broken(Exception? x) => new(L.T($"„{e.FullName}“ lässt sich nicht entpacken. Das Archiv ist beschädigt oder benutzt ein Verfahren, das AblaufPilot nicht kennt.", $"\"{e.FullName}\" cannot be extracted. The archive is damaged or uses a method AblaufPilot does not know."), x);
     }
     static readonly uint[] Crc = [.. Enumerable.Range(0, 256).Select(n => { var c = (uint)n; for (var i = 0; i < 8; i++) c = (c & 1) == 0 ? c >> 1 : c >> 1 ^ 0xEDB88320; return c; })];
+
+    /// <summary>The encoding a file already has, so that text appended to it stays readable. The chosen one when the file does not tell.</summary>
+    static Encoding Same(Ctx c, string f, string text = "")
+    {
+        if (new FileInfo(f) is not { Exists: true, Length: > 0 }) return c.Enc();
+        var b = new byte[1 << 20]; using var s = Shared(f); var all = b.AsSpan(0, s.ReadAtLeast(b, b.Length, false));
+        if (all is [0xEF, 0xBB, 0xBF, ..]) return new UTF8Encoding(false);
+        if (all is [0xFF, 0xFE, ..]) return Encoding.Unicode;
+        if (all is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode;
+        var i = all.IndexOfAnyExceptInRange((byte)1, (byte)127);
+        if (i < 0) return c.Text("encoding") == "utf16" ? new UTF8Encoding(false) : c.Enc();
+        if (all[i] == 0) return c.Enc(); // UTF-16 without a mark
+        if (Rune.DecodeFromUtf8(all[i..], out _, out _) is var d && (d == System.Buffers.OperationStatus.Done || d == System.Buffers.OperationStatus.NeedMoreData && all.Length == b.Length)) return new UTF8Encoding(false);
+        var ansi = Encoding.GetEncoding(1252);
+        if (ansi.GetString(ansi.GetBytes(text)) != text) c.Log(L.T($"{f} ist „Westeuropäisch“ gespeichert. Zeichen, die es dort nicht gibt, wurden ersetzt.", $"{f} is saved as \"Western European\". Characters that do not exist there were replaced."), "warn");
+        return ansi;
+    }
 
     static bool EndsLine(string f)
     {

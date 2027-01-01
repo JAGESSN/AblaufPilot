@@ -122,4 +122,21 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         File.WriteAllText(_l.At("a.csv"), ""); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[1,2]}%", "file=a.csv", "mode=append")); Assert.Equal(["a;b", "1;2"], File.ReadAllLines(_l.At("a.csv")));
     }
+
+    [Theory] [InlineData("iso-8859-1", "Jörg")] [InlineData("utf-16", "Jörg")] [InlineData("utf-16BE", "Jörg")] [InlineData("utf-8", "Jörg")] [InlineData("utf-16", "abc")]
+    public async Task Appending_keeps_the_encoding_of_the_file(string name, string first)
+    {
+        var enc = Encoding.GetEncoding(name);
+        foreach (var chosen in new[] { "utf8", "ansi" })
+        {
+            File.WriteAllText(_l.At("a.txt"), first + "\r\n", enc); File.WriteAllText(_l.At("a.csv"), "Name;Ort\r\n" + first + ";Ä\r\n", enc);
+            await _l.Ok(S("file.write", "file=a.txt", "text=Köln", "mode=append", "encoding=" + chosen), S("file.writeCsv", "table=%{^['Name','Ort'],['Müller','Düren']}%", "file=a.csv", "mode=append", "encoding=" + chosen));
+            Assert.Equal(first + "\r\nKöln\r\n", File.ReadAllText(_l.At("a.txt"), enc)); Assert.Equal("Name;Ort\r\n" + first + ";Ä\r\nMüller;Düren\r\n", File.ReadAllText(_l.At("a.csv"), enc));
+        }
+    }
+    [Theory] [InlineData("utf8")] [InlineData("ansi")] [InlineData("utf16")] public async Task Appending_to_a_file_without_umlauts_uses_the_chosen_encoding(string chosen)
+    {
+        File.WriteAllText(_l.At("a.txt"), "abc"); await _l.Ok(S("file.write", "file=a.txt", "text=Köln", "mode=append", "encoding=" + chosen), S("file.write", "file=b.txt", "text=Köln", "mode=append", "encoding=" + chosen));
+        Assert.Equal("abcKöln\r\n", File.ReadAllText(_l.At("a.txt"), chosen == "ansi" ? Encoding.Latin1 : Encoding.UTF8)); Assert.Equal("Köln\r\n", File.ReadAllText(_l.At("b.txt"), chosen == "ansi" ? Encoding.Latin1 : chosen == "utf16" ? Encoding.Unicode : Encoding.UTF8));
+    }
 }
