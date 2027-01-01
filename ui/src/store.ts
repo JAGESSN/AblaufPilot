@@ -97,8 +97,7 @@ export function takeModel(model: string, was: Settings['ai']) {
 let shown = '';
 export async function refreshFlows() { const flows = await ask<FlowInfo[]>('flows'); if (flows) set({ flows }); }
 export async function openFlow(name: string, fresh = false) {
-  if (!(await left())) return;
-  const doc = await ask<Doc>('flow.load', { name });
+  const doc = await leave(() => ask<Doc>('flow.load', { name }));
   if (!doc) return;
   const breaks = new Set<string>(JSON.parse(localStorage.getItem('breaks:' + name) ?? '[]'));
   const same = get().run?.flow === name && shown === name;
@@ -106,7 +105,7 @@ export async function openFlow(name: string, fresh = false) {
   set({ doc, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], view: 'designer', breaks, side: 'step', fresh, ...(!same && { result: null, times: {}, log: [], vars: {} }) });
   check();
 }
-export async function closeFlow(view: View = 'flows') { if (!(await left())) return; await refreshFlows(); set({ view, doc: null, drawer: null }); }
+export async function closeFlow(view: View = 'flows') { if (await leave(async () => { await refreshFlows(); return true; })) set({ view, doc: null, drawer: null }); }
 export const createFlow = () => once('create', newFlow);
 async function newFlow() {
   if (!(await left())) return;
@@ -186,7 +185,8 @@ function save(): Promise<boolean> {
   });
   return pending;
 }
-export const flush = () => (timer ? save() : pending);
+/** Saves until nothing is open any more: a change may come while an older state is still being written. */
+export async function flush() { for (;;) { const p = timer ? save() : pending; if (!(await p)) return false; if (!timer && p === pending) return true; } }
 /** Closes the open flow without saving it. */
 function drop() { clearTimeout(timer); timer = 0; trouble = ''; pending = Promise.resolve(true); set({ doc: null, view: 'flows', drawer: null, saving: false }); }
 /** False when the open flow holds changes that cannot be saved: then it stays open, unless the user gives them up. */
@@ -195,6 +195,8 @@ async function left() {
   toast(t('Der Flow ist nicht gesichert. ', 'The flow is not saved. ') + trouble, true, { label: t('Ohne Sichern schließen', 'Close without saving'), run: () => { drop(); void refreshFlows(); } });
   return false;
 }
+/** Leaves with what comes next. Loading that takes a moment in which the open flow can still be changed. */
+async function leave<T>(load: () => Promise<T>): Promise<T | undefined> { for (;;) { if (!(await left())) return undefined; const was = get().doc, r = await load(); if (get().doc === was) return r; } }
 /** The window waits for this answer before it closes. */
 on('closing', async () => { await call('closing.done', { ok: (await commit('input, textarea')) && (await left()) }); });
 /** Shows what was changed outside the page, as one step that can be undone. */

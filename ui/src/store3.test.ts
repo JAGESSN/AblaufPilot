@@ -54,3 +54,13 @@ test('a variable chosen with its percent signs is the same variable', async () =
   file('A', [s('a', 'list', { list: 'zahl' }), s('b', 'list', { list: '%Zahl%' }), s('c', 'list', { list: ' %neu% ' }), s('d', 'list', { list: '%%' })]); await S.openFlow('A');
   expect(S.variableNames(get().doc!)).toEqual(['neu', 'zahl']);
 });
+
+test('what is changed while a flow is being left is saved as well', async () => {
+  const off = (v: boolean) => S.editStep('a', x => ({ ...x, disabled: v })), saved = (n = 'A') => files[n].flow.subflows[0].steps[0].disabled;
+  for (const [slow, ms] of [['flow.save', 1], ['flow.save', 600], ['flows', 1], ['flows', 600]] as const) {
+    wait = {}; file('A', [s('a')]); await S.openFlow('A'); off(true); wait[slow] = later(900); const gone = S.closeFlow(); await later(ms); off(false); await gone; expect(get().doc).toBe(null); await S.flush(); expect(saved()).toBe(false);
+  }
+  wait = {}; file('B', [s('a')]); await S.openFlow('A'); wait['flow.load'] = later(100); const next = S.openFlow('B'); await later(20); off(true); await next; await S.flush(); expect(get().doc!.flow.name).toBe('B'); expect([saved(), saved('B')]).toEqual([true, undefined]);
+  // The same flow once more: what was just changed is part of it.
+  wait['flow.load'] = later(100); const again = S.openFlow('B'); await later(20); off(true); await again; expect(main()[0].disabled).toBe(true); expect(get().view).toBe('designer');
+}, 20_000);
