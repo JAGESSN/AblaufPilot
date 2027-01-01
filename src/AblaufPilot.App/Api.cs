@@ -122,7 +122,7 @@ public sealed class Api : IAgentDesk, IDisposable
             lock (Host.Writing)
             {
                 // The run keeps looking for elements, files and called flows under the old names.
-                if (Runs.Now is { } run && new Frozen(run.Flow).Uses(from)) throw new FlowException(L.T($"„{run.Flow}“ läuft gerade. „{from}“ lässt sich erst danach umbenennen.", $"\"{run.Flow}\" is running. \"{from}\" can only be renamed afterwards."));
+                if (Runs.Now is { } run && Runs.Uses(from)) throw new FlowException(L.T($"„{run.Flow}“ läuft gerade. „{from}“ lässt sich erst danach umbenennen.", $"\"{run.Flow}\" is running. \"{from}\" can only be renamed afterwards."));
                 Host.Rename(from, to);
             }
             Triggers.Renamed(from, to); return Flows();

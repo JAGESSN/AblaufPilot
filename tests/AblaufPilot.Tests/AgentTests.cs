@@ -209,7 +209,9 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
         r = await Asks("once", "run_flow", new { name = "Chef", wait = 0 });
         var job = Regex.Match(r.Text, @"job (\w+)").Groups[1].Value;
         for (var i = 0; !Runs.Busy && i < 100; i++) await Task.Delay(20);
-        await Ok("save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } });
+        Assert.Contains("is running and uses", await Bad("save_flow", new { name = "Kind", version = kind, steps = new[] { Log("neu") } }));
+        // The user may. What was approved runs all the same.
+        var changed = Host.Store.Load("Kind"); changed.Main.Steps[0].Params["text"] = "neu"; Host.Store.Save(changed);
         var end = await Ok("run_status", new { job, wait = 20 });
         Assert.Contains("[Kind] alt", end); Assert.DoesNotContain("neu", end);
     }

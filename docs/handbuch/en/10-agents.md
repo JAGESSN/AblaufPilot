@@ -74,7 +74,7 @@ Standing approvals are listed in the settings, where you can withdraw them. If a
 
 ## Undoing changes
 
-Before every change by an agent, AblaufPilot keeps a copy of the flow. You find the old state on the overview page in the menu of the flow, under **Earlier versions**. While you are editing the flow yourself, the agent has to wait.
+Before every change by an agent, AblaufPilot keeps a copy of the flow. You find the old state on the overview page in the menu of the flow, under **Earlier versions**. While you are editing the flow yourself, the agent has to wait. The same goes for a flow that is running, and for the flows it calls.
 
 ## Two limits
 

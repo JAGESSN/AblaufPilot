@@ -258,10 +258,13 @@ public sealed partial class AgentTools
     {
         Flow? f;
         bool existed, ask;
+        // A called flow is only read when it is its turn, so the run would go on with what nobody allowed.
+        void Idle() { if (desk.Runs.Uses(name)) throw new FlowException("The flow '" + desk.Runs.Now?.Flow + "' is running and uses '" + name + "'. Wait until it has finished, then repeat the change."); }
         lock (Host.Writing)
         {
             existed = Store.Exists(name);
             if (existed) Guard(name, version);
+            Idle();
             f = make(existed ? Store.Load(name) : null);
             ask = Triggered(name);
             if (!ask) return Say(Write(name, f, existed, Who(server), elements));
@@ -276,6 +279,7 @@ public sealed partial class AgentTools
             {
                 if (Store.Exists(name) != existed) throw new FlowException("The flow has changed since you read it. Call get_flow again, then repeat the change.");
                 if (existed) Guard(name, version);
+                Idle();
                 if (new Frozen(name, f, elements).Hash != shown.Hash) throw new FlowException("A flow that it calls was changed while the user was asked. Read the flows again, then repeat the change.");
                 j.Text = Write(name, f, existed, who, elements); j.State = "done";
             }

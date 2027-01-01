@@ -74,7 +74,7 @@ Dauerfreigaben stehen in den Einstellungen und lassen sich dort zurücknehmen. B
 
 ## Änderungen zurückholen
 
-Vor jeder Änderung durch einen Agenten sichert AblaufPilot den Flow. In der Übersicht findest du den alten Stand im Menü des Flows unter **Frühere Versionen**. Bearbeitest du den Flow gerade selbst, muss der Agent warten.
+Vor jeder Änderung durch einen Agenten sichert AblaufPilot den Flow. In der Übersicht findest du den alten Stand im Menü des Flows unter **Frühere Versionen**. Bearbeitest du den Flow gerade selbst, muss der Agent warten. Das gilt auch für einen Flow, der gerade läuft, und für die Flows, die er aufruft.
 
 ## Zwei Grenzen
 

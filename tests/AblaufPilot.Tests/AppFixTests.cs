@@ -193,4 +193,32 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Assert.True(bad, t); Assert.Contains("changed while the user was asked", t);
         Assert.Equal("flow.log", Host.Store.Load("Täglich").Main.Steps[0].Action);
     }
+
+    [Fact] public async Task An_agent_cannot_change_what_a_running_flow_still_needs()
+    {
+        Save("Haupt", S("flow.wait", "seconds=3"), S("flow.runFlow", "flow=Teil"), S("flow.runFlow", "flow=Fehlt")); Save("Teil", S("flow.log", "text=alt")); Save("Fremd", S("flow.log", "text=x"));
+        string teil = await Read("Teil"), haupt = await Read("Haupt"), fremd = await Read("Fremd");
+        var run = Runs.TryStart("Haupt", new(), "@manual")!;
+        foreach (var (tool, args) in new (string, object)[] { ("save_flow", new { name = "Teil", version = teil, steps = new[] { Log("neu") } }), ("save_flow", new { name = "Fehlt", steps = new[] { Log("neu") } }),
+            ("edit_flow", new { name = "haupt", version = haupt, operations = new[] { new { op = "insert", steps = new[] { Log("neu") } } } }), ("delete_flow", new { name = "Teil", version = teil }), ("save_element", new { flow = "Teil", name = "x", selector = "#x", kind = "web" }) })
+        {
+            var (t, bad) = await Call(tool, args);
+            Assert.True(bad, tool + ": " + t); Assert.Contains("is running and uses", t);
+        }
+        await Ok("save_flow", new { name = "Fremd", version = fremd, steps = new[] { Log("neu") } });
+        Assert.False(run.IsCompleted);
+        // What the user changes counts, as before.
+        Save("Teil", S("flow.log", "text=vom Benutzer")); Runs.Stop(); await run;
+        await Ok("save_flow", new { name = "Teil", version = await Read("Teil"), steps = new[] { Log("neu") } });
+    }
+    [Fact] public async Task A_yes_does_not_change_a_flow_that_started_in_the_meantime()
+    {
+        Save("Lang", S("flow.wait", "seconds=30")); _triggers.Add(new(new() { Flow = "Lang" }, null, null));
+        var call = Call("save_flow", new { name = "Lang", version = await Read("Lang"), steps = new[] { Log("neu") } });
+        Assert.True(await Until(() => Approvals.Open.Count == 1));
+        var run = Runs.TryStart("Lang", new(), "@schedule")!;
+        Approvals.Answer(Approvals.Open[0].Id, "once");
+        var (t, bad) = await call; Runs.Stop(); await run;
+        Assert.True(bad, t); Assert.Contains("is running and uses", t);
+    }
 }
