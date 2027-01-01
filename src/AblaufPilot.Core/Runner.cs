@@ -139,6 +139,9 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     {
         FlowException => e.Message,
         AggregateException { InnerException: { } i } => Describe(i),
+        // .NET speaks English only. The pattern stands between the first quote and the position.
+        System.Text.RegularExpressions.RegexParseException when e.Message.IndexOf('\'') is var a and >= 0 && e.Message.LastIndexOf("' at offset", StringComparison.Ordinal) is var z && z > a => L.T($"Das Muster „{e.Message[(a + 1)..z]}“ ist kein gültiger regulärer Ausdruck.", $"The pattern \"{e.Message[(a + 1)..z]}\" is not a valid regular expression."),
+        System.Text.RegularExpressions.RegexMatchTimeoutException => L.T("Das Muster braucht für diesen Text zu lange.", "The pattern takes too long for this text."),
         TimeoutException => L.T("Zeitüberschreitung: ", "Timed out: ") + e.Message,
         _ when e.GetType().Name == "ElementNotAvailableException" => L.T("Das UI-Element ist nicht mehr vorhanden.", "The UI element no longer exists."),
         // Windows sometimes reports an error without any text.

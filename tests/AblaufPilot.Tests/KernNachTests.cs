@@ -192,4 +192,11 @@ public sealed class KernNachTests : IDisposable
         using var stop = new CancellationTokenSource(300); var bad = S("flow.throw", "message=x"); bad.OnError = new() { Retries = 1, RetryDelay = 1e10 };
         foreach (var s in new[] { S("flow.onError", "retries=1", "delay=1e10").With(S("flow.throw", "message=x")), bad }) Assert.True((await _l.Try(F(s), ct: stop.Token)).Cancelled);
     }
+    [Fact] public async Task A_broken_pattern_is_explained()
+    {
+        foreach (var s in new[] { S("text.split", "text=a", "separator=custom", "custom=(", "regex=true"), S("text.parse", "text=a", "find=(", "regex=true"), S("text.replace", "text=a", "find=(", "regex=true"), S("if.if", "left=a", "op=matches", "right=("), S("var.set", "name=E", "value=%match('a', '(')%") })
+            Assert.Equal("Das Muster „(“ ist kein gültiger regulärer Ausdruck.", await _l.Fails(s));
+        L.Lang = "en"; Assert.Equal("The pattern \"(\" is not a valid regular expression.", await _l.Fails(S("text.parse", "text=a", "find=(", "regex=true")));
+        L.Lang = "de"; Assert.Equal("Das Muster braucht für diesen Text zu lange.", Runner.Describe(new System.Text.RegularExpressions.RegexMatchTimeoutException("x", "y", TimeSpan.FromSeconds(1))));
+    }
 }
