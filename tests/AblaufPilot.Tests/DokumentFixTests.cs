@@ -128,4 +128,16 @@ public sealed class DokumentFixTests : IDisposable
         Assert.Equal(new Rectangle(110, 0, 10, 10), Ocr.Find(w, "€")); Assert.Equal(new Rectangle(60, 0, 40, 10), Ocr.Find(w, " , ")); Assert.Null(Ocr.Find(w, "$"));
         Assert.Equal(new Rectangle(0, 0, 100, 10), Ocr.Find(w, "summe: 99.50")); Assert.Throws<FlowException>(() => Ocr.Find(w, " "));
     }
+
+    static Bitmap Words(string text) { var b = new Bitmap(900, 200); using var g = Graphics.FromImage(b); using var f = new Font("Arial", 48, GraphicsUnit.Pixel); g.Clear(Color.White); g.DrawString(text, f, Brushes.Black, 10, 10); return b; }
+    [Theory, Trait("Needs", "Desktop")] [InlineData(3, RotateFlipType.Rotate180FlipNone)] [InlineData(6, RotateFlipType.Rotate270FlipNone)] [InlineData(8, RotateFlipType.Rotate90FlipNone)] [InlineData(5, RotateFlipType.Rotate90FlipX)] [InlineData(2, RotateFlipType.RotateNoneFlipX)]
+    public async Task Text_recognition_turns_phone_photos_upright(int orientation, RotateFlipType stored)
+    {
+        using (var b = Words("Rechnung Nummer 4711"))
+        {
+            b.RotateFlip(stored); var p = (PropertyItem)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PropertyItem));
+            (p.Id, p.Type, p.Len, p.Value) = (0x0112, 3, 2, [(byte)orientation, 0]); b.SetPropertyItem(p); b.Save(_l.At("f.jpg"), ImageFormat.Jpeg);
+        }
+        await _l.Ok(S("ocr.text", "source=file", "file=f.jpg")); Assert.Contains("4711", _l["OcrText"]);
+    }
 }

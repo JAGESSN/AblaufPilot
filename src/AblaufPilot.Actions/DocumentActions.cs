@@ -236,13 +236,19 @@ static class DocumentActions
                 default: return Native.Screen;
             }
         }
+        // Phones store photos as the sensor sees them and only note how to turn them.
+        static void Upright(Bitmap b)
+        {
+            if (b.PropertyIdList.Contains(0x0112) && b.GetPropertyItem(0x0112)?.Value is [var o, ..])
+                b.RotateFlip(o switch { 2 => RotateFlipType.RotateNoneFlipX, 3 => RotateFlipType.Rotate180FlipNone, 4 => RotateFlipType.Rotate180FlipX, 5 => RotateFlipType.Rotate90FlipX, 6 => RotateFlipType.Rotate90FlipNone, 7 => RotateFlipType.Rotate270FlipX, 8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone });
+        }
         Src(g.Add("text", "Text per OCR lesen", "Extract text with OCR"), true).P("file", "image", "Bilddatei", "Image file", true, when: "source=file").Out("OcrText", "Text", "Text").Do(async c =>
         {
             Bitmap b;
             using var s = c.Text("source") == "file" ? TextActions.Open(c.Path("file")) : null;
             if (s is null) b = Native.Capture(Area(c));
             else try { b = new Bitmap(s); } catch (ArgumentException e) { throw new FlowException(L.T("Die Bilddatei kann nicht gelesen werden.", "The image file cannot be read."), e); }
-            using (b) c.Out("OcrText", Ocr.Join(await Ocr.Read(b, c.Text("lang"))));
+            using (b) { Upright(b); c.Out("OcrText", Ocr.Join(await Ocr.Read(b, c.Text("lang")))); }
         });
         string[] st = ["exists|Vorhanden ist|Exists", "missing|Nicht vorhanden ist|Does not exist"];
         static async Task<bool> Has(Ctx c)
