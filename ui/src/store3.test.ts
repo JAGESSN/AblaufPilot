@@ -70,3 +70,12 @@ test('the key of the assistant also closes it in the designer', async () => {
   assistantKey(); expect(get().side).toBe('ai'); assistantKey(); expect(get().side).toBe('vars');
   set({ side: 'elements' }); set({ side: 'ai' }); assistantKey(); expect(get().side).toBe('elements');
 });
+
+test('going back in the help leaves a place at once, however often it was chosen', async () => {
+  const { go, openHelp, useHelp } = await import('./Help'); say.manual = [{ id: 'a', title: 'A', part: '', sections: [] }, { id: 'b', title: 'B', part: '', sections: [] }];
+  const at = () => useHelp.getState().trail.map(x => x.chapter + '#' + x.slug);
+  await openHelp('a'); for (const _ of [1, 2, 3]) go('b'); expect(at()).toEqual(['a#', 'b#']);
+  // Chosen again it is a new place, so the page scrolls there once more.
+  const was = useHelp.getState().trail.at(-1); await openHelp('b'); expect(at()).toEqual(['a#', 'b#']); expect(useHelp.getState().trail.at(-1)).not.toBe(was);
+  go('b', 'x'); go('b'); expect(at()).toEqual(['a#', 'b#', 'b#x', 'b#']);
+});

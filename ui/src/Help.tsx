@@ -39,10 +39,12 @@ export async function openHelp(at = '', quick = false) {
   const { chapters } = get(), [c, slug = ''] = at.split('#');
   const a = chapters.at(-1)!.sections.find(s => s.action === at);
   const to = a ? { chapter: REFERENCE, slug: a.slug } : chapters.some(x => x.id === c) ? { chapter: c, slug } : null;
-  set(s => ({ open: true, quick, trail: to ? [...s.trail, to] : s.trail.length ? s.trail : [{ chapter: chapters[0].id, slug: '' }] }));
+  set(s => ({ open: true, quick, trail: to ? onto(s.trail, to) : s.trail.length ? s.trail : [{ chapter: chapters[0].id, slug: '' }] }));
 }
 export const closeHelp = (quick = false) => set({ open: false, quick });
-const go = (chapter: string, slug = '') => set(s => ({ trail: [...s.trail.slice(-49), { chapter, slug }] }));
+/** The same place again does not count twice, otherwise going back would seem to do nothing. */
+const onto = (trail: Place[], to: Place) => { const last = trail.at(-1); return [...(last?.chapter === to.chapter && last.slug === to.slug ? trail.slice(0, -1) : trail.slice(-49)), to]; };
+export const go = (chapter: string, slug = '') => set(s => ({ trail: onto(s.trail, { chapter, slug }) }));
 const back = () => set(s => (s.trail.length > 1 ? { trail: s.trail.slice(0, -1) } : s));
 
 /** F1 without a selected action opens the last place again. */
