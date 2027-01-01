@@ -312,5 +312,11 @@ public sealed class FensterFixTests : IDisposable
         var take = new Take([]); new Clicks(take, new(take, _ => "", () => null), t, 5000).Down(p.X, p.Y, false)(); Assert.DoesNotContain("Posten 1\"", take.Done().Elements.Single().Selector);
         t.Forget(); Assert.Null(t.Known(p.X, p.Y));
     });
+    [Fact, Trait("Needs", "Desktop")] public Task A_cell_that_cannot_be_edited_stands_for_its_row() => Wpf(() => new ListBox { Items = { new ListBoxItem { Content = Named(new TextBox { Text = "docs", IsReadOnly = true, Focusable = false }, "zelle") }, new ListBoxItem { Content = Named(new TextBox { Text = "x" }, "feld") } } }, (win, _) =>
+    {
+        using var t = new Tracker(false, -1); string Type(string id) { var p = Middle($"{win} >> Edit[id=\"{id}\"]"); return t.At(p.X, p.Y)!.Type; }
+        Assert.Equal(("ListItem", "Edit"), (Type("zelle"), Type("feld"))); var take = new Take([]); var c = new Clicks(take, new(take, _ => "", () => null), t, 5000); var at = Middle(win + " >> Edit[id=\"zelle\"]");
+        var one = c.Down(at.X, at.Y, false); var two = c.Down(at.X, at.Y, false); one(); two(); var s = take.Done().Steps.Single(); Assert.Equal(("ui.click", "double"), (s.Action, s.Params["kind"])); return Task.CompletedTask;
+    });
     // ----
 }

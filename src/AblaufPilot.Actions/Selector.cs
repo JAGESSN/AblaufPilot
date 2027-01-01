@@ -173,6 +173,15 @@ public sealed class Selector
             if (t is ControlType.Button or ControlType.CheckBox or ControlType.RadioButton or ControlType.Hyperlink or ControlType.MenuItem or ControlType.TabItem or ControlType.ListItem or ControlType.TreeItem or ControlType.SplitButton) return x;
             if (t is not (ControlType.Text or ControlType.Image)) break;
         }
+        return Row(e);
+    }
+    /// <summary>The cells of a file list say they are text fields. Nobody can type there, so the row is meant.</summary>
+    static AutomationElement Row(AutomationElement e)
+    {
+        if (e.Properties.ControlType.ValueOrDefault != ControlType.Edit || e.Properties.IsKeyboardFocusable.ValueOrDefault && !(e.Patterns.Value.IsSupported && e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault)) return e;
+        var w = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
+        var x = w.GetParent(e);
+        for (var i = 0; i < 3 && x is not null; i++, x = w.GetParent(x)) if (x.Properties.ControlType.ValueOrDefault is ControlType.ListItem or ControlType.DataItem or ControlType.TreeItem) return x;
         return e;
     }
 
