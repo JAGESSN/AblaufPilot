@@ -19,12 +19,13 @@ Schreibt ein Flow ein Kennwort selbst in eine Datei oder in ein sichtbares Feld,
 
 ## Was deinen PC verlässt
 
-AblaufPilot braucht kein Konto und keine Cloud und sammelt keine Nutzungsdaten. Von sich aus sendet es nichts. Daten gehen hinaus, wenn du es so einstellst:
+AblaufPilot braucht kein Konto und keine Cloud und sammelt keine Nutzungsdaten. Ohne deine Zustimmung sendet es nichts. Daten gehen hinaus, wenn du es so einstellst:
 
 - **Dein Flow** ruft Webseiten oder Dienste auf.
 - **Der Assistent mit Claude** sendet den Text, den du vorher siehst, an Anthropic. Mit einem Modell auf deinem PC bleibt alles hier.
 - **Ein Agent** gibt weiter, was er liest, siehe [Agenten](10-agenten.md#zwei-grenzen).
 - **Der Download eines Modells** kommt von Ollama.
+- **Updates** kommen von GitHub, sobald du die tägliche Suche einschaltest oder selbst suchst. GitHub erfährt dabei deine IP-Adresse und den Programmnamen, aber nichts über dich oder deine Flows.
 
 Die Oberfläche nutzt die WebView2-Laufzeit von Microsoft, einen Bestandteil von Windows. SmartScreen und das Senden von Absturzberichten hat AblaufPilot darin abgeschaltet. Diagnosedaten der Laufzeit richten sich nach deiner Windows-Einstellung unter **Datenschutz und Sicherheit → Diagnose und Feedback**; erforderliche Daten sendet Windows unabhängig davon. Für Edge, Chrome und andere Programme, die ein Flow bedient, gelten die Regeln ihrer Anbieter.
 

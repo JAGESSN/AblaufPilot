@@ -55,6 +55,13 @@ AblaufPilot benutzt ein eigenes Browserprofil. Melde dich dort einmal an, siehe 
 - **SmartScreen hält die EXE auf:** Sie ist nicht signiert. Bist du dir sicher, woher sie stammt, geht es über „Weitere Informationen“ weiter.
 - **Die Firma blockiert sie:** Das kann nur deine IT freigeben.
 
+## Ein Update klappt nicht
+
+- **„GitHub ist gerade nicht erreichbar“:** Prüf die Internetverbindung. Firmennetze sperren GitHub manchmal.
+- **„In diesen Ordner darf AblaufPilot nicht schreiben“:** Verschieb die EXE samt Datenordner in einen eigenen Ordner, oder lade die neue Version selbst herunter.
+- **„Die neue Version ließ sich nicht starten“:** Die bisherige läuft weiter. Oft hat ein Virenscanner die neue Datei gesperrt.
+- **Die EXE ist weg**, weil der PC oder der Stick mitten im Update ausfiel? Benenn `AblaufPilot.vorher.exe` im selben Ordner in `AblaufPilot.exe` um.
+
 ## Ein Flow ist weg oder kaputt
 
 Gelöschte Flows liegen im Papierkorb von Windows. Nach der Änderung durch einen Agenten hilft **Frühere Versionen** im Menü des Flows.

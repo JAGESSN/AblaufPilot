@@ -19,12 +19,13 @@ If a flow itself writes a password to a file or into a visible field, it is read
 
 ## What leaves your PC
 
-AblaufPilot needs no account and no cloud and collects no usage data. It sends nothing on its own. Data leaves if you set it up that way:
+AblaufPilot needs no account and no cloud and collects no usage data. It sends nothing without your consent. Data leaves if you set it up that way:
 
 - **Your flow** opens web pages or calls services.
 - **The assistant with Claude** sends the text you see beforehand to Anthropic. With a model on your PC everything stays here.
 - **An agent** passes on what it reads, see [Agents](10-agents.md#two-limits).
 - **The download of a model** comes from Ollama.
+- **Updates** come from GitHub once you switch on the daily search or look yourself. GitHub learns your IP address and the name of the program, but nothing about you or your flows.
 
 The user interface uses the WebView2 runtime by Microsoft, a component of Windows. AblaufPilot turns off SmartScreen and the sending of crash reports in it. Diagnostic data of the runtime follows your Windows setting under **Privacy & security → Diagnostics & feedback**; Windows sends required data regardless. Edge, Chrome and other programs a flow operates follow the rules of their providers.
 

@@ -58,6 +58,8 @@
 2. Start it. The first start takes a few seconds because the file unpacks itself.
 3. Build the first flow with the [first steps](docs/handbuch/en/01-first-steps.md). `F1` opens the manual, `Ctrl+K` finds every action.
 
+If you want, AblaufPilot tells you about new versions and installs them with one click, see [New version](docs/handbuch/en/13-portable.md#new-version).
+
 **Requirements:** Windows 10 (version 2004) or later, 64-bit, and the WebView2 runtime. It is included in Windows 11.
 
 > [!NOTE]
@@ -66,7 +68,7 @@
 ## Privacy and control
 
 - **Credentials** are encrypted by Windows for your user account. They are never part of a flow.
-- **Data only leaves your PC** if a flow calls web pages or services, or if you set up Claude, an agent or a model download. You see the text before every request to Claude. Windows and the WebView2 runtime follow your Windows settings.
+- **Data only leaves your PC** if a flow calls web pages or services, or if you set up Claude, an agent, a model download or the search for updates. You see the text before every request to Claude. Windows and the WebView2 runtime follow your Windows settings.
 - **AI agents** such as Claude Code can build flows over MCP. Access is off by default, and AblaufPilot asks you before an agent runs a flow unless you set it otherwise.
 
 More: [Credentials and privacy](docs/handbuch/en/12-privacy.md) · [Connect AI agents](docs/handbuch/en/10-agents.md)

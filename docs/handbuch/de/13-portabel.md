@@ -29,7 +29,19 @@ So kommt AblaufPilot mit allen Flows in einen anderen Ordner, auf einen Stick od
 
 ## Neue Version
 
-Beende AblaufPilot und ersetz die EXE. Der Datenordner bleibt, wie er ist.
+AblaufPilot fragt einmal, ob es täglich nach neuen Versionen sehen soll. Das änderst du jederzeit in den **Einstellungen** unter **Updates**. Dort suchst du mit **Jetzt suchen** auch selbst.
+
+Gibt es eine neue Version, steht sie in der Übersicht:
+
+1. **Was ist neu** öffnet die Seite der Version im Browser.
+2. **Installieren** lädt die neue EXE, prüft sie, ersetzt die alte und startet AblaufPilot neu. Name, Ort und Datenordner bleiben. Läuft gerade ein Flow oder eine Aufnahme, klickst du danach auf **Neu starten**.
+3. **Später** blendet den Hinweis auf diese Version aus. In den Einstellungen bleibt sie installierbar.
+
+Während des Updates braucht der Ordner rund 250 MB freien Platz. Verbundene [Agenten](10-agenten.md) musst du nach dem Neustart neu verbinden.
+
+Von Hand geht es auch: Beende AblaufPilot und ersetz die EXE.
+
+> Die Prüfsumme erkennt beschädigte Downloads. Sie kommt aus derselben Quelle wie die EXE und ersetzt keine Signatur.
 
 ## Entfernen
 

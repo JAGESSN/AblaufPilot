@@ -58,6 +58,8 @@
 2. Starten. Der erste Start dauert einige Sekunden, weil sich die Datei entpackt.
 3. Mit der [ersten Führung](docs/handbuch/de/01-erste-schritte.md) den ersten Flow bauen. `F1` öffnet das Handbuch, `Strg+K` findet jede Aktion.
 
+Neue Versionen meldet AblaufPilot auf Wunsch selbst und installiert sie mit einem Klick, siehe [Neue Version](docs/handbuch/de/13-portabel.md#neue-version).
+
 **Voraussetzungen:** Windows 10 (Version 2004) oder neuer mit 64 Bit und die WebView2-Laufzeit. Bei Windows 11 ist sie dabei.
 
 > [!NOTE]
@@ -66,7 +68,7 @@
 ## Datenschutz und Kontrolle
 
 - **Zugangsdaten** verschlüsselt Windows für dein Benutzerkonto. Sie stehen nie im Flow.
-- **Daten verlassen den PC nur,** wenn ein Flow Webseiten oder Dienste aufruft oder du Claude, einen Agenten oder einen Modell-Download einrichtest. Vor jeder Anfrage an Claude siehst du den Text. Für Windows und die WebView2-Laufzeit gelten deine Windows-Einstellungen.
+- **Daten verlassen den PC nur,** wenn ein Flow Webseiten oder Dienste aufruft oder du Claude, einen Agenten, einen Modell-Download oder die Suche nach Updates einrichtest. Vor jeder Anfrage an Claude siehst du den Text. Für Windows und die WebView2-Laufzeit gelten deine Windows-Einstellungen.
 - **KI-Agenten** wie Claude Code können Flows über MCP bauen. Der Zugriff ist ab Werk aus, und vor dem Start eines Flows fragt AblaufPilot dich, solange du nichts anderes einstellst.
 
 Mehr dazu: [Zugangsdaten und Datenschutz](docs/handbuch/de/12-datenschutz.md) · [KI-Agenten anbinden](docs/handbuch/de/10-agenten.md)

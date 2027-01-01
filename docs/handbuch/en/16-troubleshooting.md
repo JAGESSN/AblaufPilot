@@ -55,6 +55,13 @@ AblaufPilot uses a browser profile of its own. Sign in there once, see [Browser]
 - **SmartScreen holds the EXE back:** it is not signed. If you are sure where it came from, continue through "More info".
 - **Your company blocks it:** only your IT department can allow it.
 
+## An update does not work
+
+- **"GitHub cannot be reached right now":** check the internet connection. Company networks sometimes block GitHub.
+- **"AblaufPilot may not write to this folder":** move the EXE and the data folder to a folder of their own, or download the new version yourself.
+- **"The new version could not be started":** the current one keeps running. Often a virus scanner has blocked the new file.
+- **Is the EXE gone** because the PC or the USB stick failed during the update? Rename `AblaufPilot.vorher.exe` in the same folder to `AblaufPilot.exe`.
+
 ## A flow is gone or broken
 
 Deleted flows are in the Windows recycle bin. After a change by an agent, **Earlier versions** in the menu of the flow helps.

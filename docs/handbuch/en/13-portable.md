@@ -29,7 +29,19 @@ This is how you move AblaufPilot with all flows to another folder, a USB stick o
 
 ## New version
 
-Quit AblaufPilot and replace the EXE. The data folder stays as it is.
+AblaufPilot asks once whether it should look for new versions every day. You can change this at any time in **Settings** under **Updates**. **Look now** there searches right away.
+
+A new version appears on the overview page:
+
+1. **What’s new** opens the page of the version in the browser.
+2. **Install** downloads the new EXE, checks it, replaces the old one and restarts AblaufPilot. Name, place and data folder stay. If a flow or a recording is running, click **Restart** afterwards.
+3. **Later** hides the notice for this version. You can still install it in the settings.
+
+During the update the folder needs about 250 MB of free space. Connected [agents](10-agents.md) have to be connected again after the restart.
+
+It also works by hand: quit AblaufPilot and replace the EXE.
+
+> The checksum detects damaged downloads. It comes from the same source as the EXE and does not replace a signature.
 
 ## Removing
 
