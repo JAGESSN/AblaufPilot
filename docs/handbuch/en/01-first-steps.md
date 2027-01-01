@@ -6,6 +6,8 @@ AblaufPilot does recurring work on your PC for you: sorting files, filling in we
 
 A flow is a list of actions that run from top to bottom. The first one takes five minutes:
 
+![After the start you see your flows; you add a new one at the top right](../../bilder/start-en.png)
+
 1. Click **New flow** and give it a name at the top.
 2. Type `message` into the search on the left and drag **Display message** into the middle. A double-click works too.
 3. The settings of the action appear on the right. Write `Hello!` as the message.
@@ -26,7 +28,9 @@ You don't have to save. Every change is stored at once, and `Ctrl+Z` takes it ba
 
 - `F1` opens this help. If an action is selected in the designer, it goes straight to its description.
 - `Ctrl+K` opens the commands. A few letters reach almost everything.
-- `Ctrl+P` prints the chapter or the whole manual while the help is open.
+- `Ctrl+P` prints the chapter or the whole manual while the help is open, or saves either as a PDF.
+
+![The help: contents on the left, tours and printing at the top](../../bilder/hilfe-en.png)
 
 All keys are listed under [Keyboard shortcuts](15-keyboard.md).
 

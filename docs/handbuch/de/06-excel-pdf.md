@@ -16,7 +16,7 @@ Unterstützt werden `.xlsx` und `.xlsm`. Alte `.xls`-Dateien speicherst du vorhe
 
 ## Tabellen lesen
 
-[Aus Excel lesen](aktionen.md#aus-excel-lesen) liest eine Zelle (`B2`), einen Bereich (`A1:C10`) ganze Spalten (`A:C`, bis zur letzten gefüllten Zeile) oder ohne Angabe das ganze benutzte Blatt. Schalt **Erste Zeile enthält Spaltennamen** ein, dann sprichst du Spalten mit Namen an:
+[Aus Excel lesen](aktionen.md#aus-excel-lesen) liest eine Zelle (`B2`), einen Bereich (`A1:C10`), ganze Spalten (`A:C`, bis zur letzten gefüllten Zeile) oder ohne Angabe das ganze benutzte Blatt. Schalt **Erste Zeile enthält Spaltennamen** ein, dann sprichst du Spalten mit Namen an:
 
 ```
 %ExcelData[0]['Betrag']%
@@ -24,7 +24,8 @@ Unterstützt werden `.xlsx` und `.xlsm`. Alte `.xls`-Dateien speicherst du vorhe
 
 Zeile für Zeile geht es mit [Für jeden Eintrag](aktionen.md#für-jeden-eintrag): Dort heißt der Wert `%CurrentItem['Betrag']%`.
 
-Einzelne Werte findest du ohne Schleife mit [Wert nachschlagen (SVERWEIS)](aktionen.md#wert-nachschlagen-sverweis), passende Zeilen mit [Tabelle filtern](aktionen.md#tabelle-filtern).
+> [!TIP]
+> Einzelne Werte findest du ohne Schleife mit [Wert nachschlagen (SVERWEIS)](aktionen.md#wert-nachschlagen-sverweis), passende Zeilen mit [Tabelle filtern](aktionen.md#tabelle-filtern).
 
 ## Schreiben
 

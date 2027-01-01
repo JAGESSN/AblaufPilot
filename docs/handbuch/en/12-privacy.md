@@ -11,6 +11,8 @@ Passwords don't belong in a flow but in the credentials:
 3. In the flow, add [Get credential](aktionen.md#get-credential) and choose the name.
 4. Use `%UserName%` and `%Password%` in the actions that follow.
 
+![Entering new credentials](../../bilder/zugangsdaten-en.png)
+
 SAP does not need steps 3 and 4: [Sign in to SAP](aktionen.md#sign-in-to-sap) and [Open SAP Fiori and sign in](aktionen.md#open-sap-fiori-and-sign-in) take the credentials directly.
 
 If you only change the user name later, leave the password field empty: the old password then stays.

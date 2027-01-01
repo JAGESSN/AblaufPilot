@@ -16,7 +16,7 @@ Excel does not have to be installed. AblaufPilot reads and writes the files itse
 
 ## Reading tables
 
-[Read from Excel worksheet](aktionen.md#read-from-excel-worksheet) reads a cell (`B2`), a range (`A1:C10`) whole columns (`A:C`, down to the last filled row) or, if you leave it empty, the whole used sheet. Switch on **First line contains column names** and you can address columns by name:
+[Read from Excel worksheet](aktionen.md#read-from-excel-worksheet) reads a cell (`B2`), a range (`A1:C10`), whole columns (`A:C`, down to the last filled row) or, if you leave it empty, the whole used sheet. Switch on **First line contains column names** and you can address columns by name:
 
 ```
 %ExcelData[0]['Amount']%
@@ -24,7 +24,8 @@ Excel does not have to be installed. AblaufPilot reads and writes the files itse
 
 To go row by row, use [For each](aktionen.md#for-each). The value is then called `%CurrentItem['Amount']%`.
 
-Without a loop, [Lookup range](aktionen.md#lookup-range) finds single values and [Filter table](aktionen.md#filter-table) finds matching rows.
+> [!TIP]
+> Without a loop, [Lookup range](aktionen.md#lookup-range) finds single values and [Filter table](aktionen.md#filter-table) finds matching rows.
 
 ## Writing
 

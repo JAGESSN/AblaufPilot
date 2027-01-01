@@ -37,7 +37,8 @@ AblaufPilot remembers the key and the model for each provider, so you can switch
 - **Privacy:** what the provider does with your text is explained behind **Privacy and terms**.
 - **OpenRouter** passes your text on to the operator of the model. Some store it. You control in your OpenRouter account which operators are allowed.
 
-For flows, use a large, recent model. Small models get everything at once here and often cannot cope with it.
+> [!TIP]
+> For flows, use a large, recent model. Small models get everything at once here and often cannot cope with it.
 
 > [!NOTE]
 > OpenRouter and NVIDIA NIM were checked with real requests. The others in this section were built from their documentation and tested with a simulated server.
@@ -78,11 +79,11 @@ of the name and move them to C:\Archive.
 
 The assistant splits the request, builds the steps and checks them. Then you see the proposal. Risky actions such as deleting are marked. **You still have to fix this** lists what it could not know, such as an element on the screen.
 
-![A proposal from the assistant](../../bilder/assistent-en.png)
-
 **Insert** puts the steps into the flow. If none is open, the assistant creates a new one. `Ctrl+Z` takes them back. The assistant never starts anything by itself. It only lets local models overwrite existing files or delete for good if your request says so.
 
 If you name a CSV file on your PC, AblaufPilot reads its first line for local models. That way the assistant knows the columns. This line is not sent to a provider on the internet.
+
+![A proposal from the assistant](../../bilder/assistent-en.png)
 
 ## Changing a flow
 
@@ -104,14 +105,18 @@ Write one request after the other. The assistant first shows you what changes: n
 
 The assistant does not get to see what is in password fields. So do not write passwords into other fields, like the text to type, but use credentials for them.
 
+## Having errors explained
+
+When a flow fails, **Explain** appears at the bottom. The assistant receives the message and the settings of the action concerned and names the cause and a solution. Here it also uses what the model knows about Windows, because not every cause is in the manual.
+
 ## How good is it?
 
-**Questions:** Measured with 60 questions on a laptop with 6 GB of graphics memory, 13 of them without an answer in the manual. "Right" means: it names the right place. We did not rate the wording of every answer. We improved the search and the manual with these questions, so new ones hit a little less often: of 14 questions that were new at their first run, the models got 11 and 12 right.
+**Questions:** Measured on a laptop with 6 GB of graphics memory, `gemma4:e4b` with 59 questions, 12 of them without an answer in the manual, `gemma4:e2b` with an earlier version and 60 questions. "Right" means: it names the right place. We did not rate the wording of every answer. We improved the search and the manual with these questions, so new ones hit a little less often: of 14 questions that were new at their first run, the models got 11 and 12 right.
 
 | Model | Right | Admits that the manual says nothing | Usual time |
 | --- | --- | --- | --- |
 | `gemma4:e2b` | 41 of 47 | 13 of 13 | 1 second |
-| `gemma4:e4b` | 47 of 47 | 13 of 13 | 2 seconds |
+| `gemma4:e4b` | 45 of 47 | 11 of 12 | 2 seconds |
 
 The first question takes longer because Ollama has to load the model. Even an answer with the right place can be inaccurate. When it matters, read it there.
 
@@ -131,7 +136,3 @@ So read the proposal before you apply it, and try the flow with unimportant file
 ## Work in small steps
 
 With Ollama this setting is on, with an address of your own it is off. It is what makes small models useful: AblaufPilot asks them many small questions instead of one big one. Only switch it off for large local models that can take in more at once.
-
-## Having errors explained
-
-When a flow fails, **Explain** appears at the bottom. The assistant receives the message and the settings of the action concerned and names the cause and a solution. Here it also uses what the model knows about Windows, because not every cause is in the manual.

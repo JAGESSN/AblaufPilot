@@ -10,6 +10,8 @@ The fastest way to a flow that operates a program:
 2. Do the steps once. A bar at the bottom of the screen counts along.
 3. Click **Done**. The steps are now in the flow, the elements on the right under **Elements**.
 
+![What you can record](../../bilder/aufzeichnen-en.png)
+
 AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, Esc, the F keys and key combinations with Ctrl. A text field is read once, when you leave it, also with `Alt+Tab`.
 
 > [!NOTE]
@@ -69,4 +71,7 @@ Some programs reveal nothing about their interface, for example remote desktop w
 
 ## Waiting for the program
 
-Programs need time. Almost every action waits by itself until its element is there; its settings say for how long. There are also [Wait for window content](aktionen.md#wait-for-window-content) and [Wait for window](aktionen.md#wait-for-window). A fixed [Wait](aktionen.md#wait) is rarely the best solution.
+Programs need time. Almost every action waits by itself until its element is there; its settings say for how long. There are also [Wait for window content](aktionen.md#wait-for-window-content) and [Wait for window](aktionen.md#wait-for-window).
+
+> [!TIP]
+> Prefer one of these two actions to a fixed [Wait](aktionen.md#wait). The flow then goes on as soon as the program is ready.

@@ -37,7 +37,8 @@ Schlüssel und Modell merkt sich AblaufPilot je Anbieter, du kannst also jederze
 - **Datenschutz:** Was der Anbieter mit deinem Text macht, steht hinter **Datenschutz und Bedingungen**.
 - **OpenRouter** reicht deinen Text an den Betreiber des Modells weiter. Manche speichern ihn. Welche Betreiber erlaubt sind, regelst du in deinem Konto bei OpenRouter.
 
-Nimm für Flows ein großes, aktuelles Modell. Kleine Modelle bekommen hier alles auf einmal und kommen damit oft nicht zurecht.
+> [!TIP]
+> Nimm für Flows ein großes, aktuelles Modell. Kleine Modelle bekommen hier alles auf einmal und kommen damit oft nicht zurecht.
 
 > [!NOTE]
 > Mit echten Anfragen geprüft sind OpenRouter und NVIDIA NIM. Die übrigen in diesem Abschnitt sind nach ihrer Dokumentation eingebaut und mit einem nachgestellten Server getestet.
@@ -78,11 +79,11 @@ vor den Namen und verschieb sie nach C:\Archiv.
 
 Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehst du den Vorschlag. Riskante Aktionen wie Löschen sind markiert. Unter **Das musst du noch richten** steht, was er nicht wissen konnte, etwa ein Element auf dem Bildschirm.
 
-![Ein Vorschlag des Assistenten](../../bilder/assistent.png)
-
 **Einfügen** setzt die Schritte in den Flow. Ist keiner offen, legt der Assistent einen neuen an. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
 
 Nennst du eine CSV-Datei auf deinem PC, liest AblaufPilot für lokale Modelle ihre erste Zeile. So kennt der Assistent die Spalten. An einen Anbieter im Internet geht diese Zeile nicht.
+
+![Ein Vorschlag des Assistenten](../../bilder/assistent.png)
 
 ## Einen Flow ändern
 
@@ -104,14 +105,18 @@ Schreib einen Wunsch nach dem anderen. Der Assistent zeigt dir zuerst, was sich 
 
 Den Inhalt von Passwortfeldern bekommt der Assistent nicht zu sehen. Schreib Passwörter deshalb nicht in andere Felder, etwa in den Text einer Eingabe, sondern nimm dafür Zugangsdaten.
 
+## Fehler erklären lassen
+
+Bricht ein Flow ab, steht unten **Erklären**. Der Assistent bekommt die Meldung und die Einstellungen der betroffenen Aktion und nennt Ursache und Lösung. Hier nutzt er auch, was das Modell über Windows weiß, denn nicht jede Ursache steht im Handbuch.
+
 ## Wie gut ist er?
 
-**Fragen:** Gemessen mit 60 Fragen auf einem Laptop mit 6 GB Grafikspeicher, 13 davon ohne Antwort im Handbuch. „Richtig“ heißt: Er nennt die richtige Stelle. Den Wortlaut jeder Antwort haben wir nicht bewertet. An diesen Fragen haben wir Suche und Handbuch verbessert, neue Fragen treffen also etwas seltener: Bei 14 Fragen, die beim ersten Durchgang neu waren, lagen die Modelle 11- und 12-mal richtig.
+**Fragen:** Gemessen auf einem Laptop mit 6 GB Grafikspeicher, `gemma4:e4b` mit 59 Fragen, 12 davon ohne Antwort im Handbuch, `gemma4:e2b` mit einer früheren Version und 60 Fragen. „Richtig“ heißt: Er nennt die richtige Stelle. Den Wortlaut jeder Antwort haben wir nicht bewertet. An diesen Fragen haben wir Suche und Handbuch verbessert, neue Fragen treffen also etwas seltener: Bei 14 Fragen, die beim ersten Durchgang neu waren, lagen die Modelle 11- und 12-mal richtig.
 
 | Modell | Richtig | Gibt zu, dass nichts dazu dasteht | Dauer meist |
 | --- | --- | --- | --- |
 | `gemma4:e2b` | 41 von 47 | 13 von 13 | 1 Sekunde |
-| `gemma4:e4b` | 47 von 47 | 13 von 13 | 2 Sekunden |
+| `gemma4:e4b` | 45 von 47 | 11 von 12 | 2 Sekunden |
 
 Die erste Frage dauert länger, weil Ollama das Modell erst lädt. Auch eine Antwort mit der richtigen Stelle kann ungenau sein. Wenn es darauf ankommt, lies dort nach.
 
@@ -131,7 +136,3 @@ Lies den Vorschlag also, bevor du ihn übernimmst, und probier den Flow zuerst m
 ## In kleinen Schritten arbeiten
 
 Bei Ollama ist diese Einstellung an, bei einer eigenen Adresse aus. Sie macht kleine Modelle erst brauchbar: AblaufPilot stellt ihnen viele kleine Fragen statt einer großen. Schalt sie nur bei großen lokalen Modellen aus, die auf einmal mehr überblicken.
-
-## Fehler erklären lassen
-
-Bricht ein Flow ab, steht unten **Erklären**. Der Assistent bekommt die Meldung und die Einstellungen der betroffenen Aktion und nennt Ursache und Lösung. Hier nutzt er auch, was das Modell über Windows weiß, denn nicht jede Ursache steht im Handbuch.

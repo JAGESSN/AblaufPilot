@@ -1,6 +1,9 @@
 # Examples
 
-To rebuild yourself, from easy to harder. The paths are placeholders, so put in your own. Try everything with a few copies first.
+To rebuild yourself, from easy to harder. The paths are placeholders, so put in your own.
+
+> [!TIP]
+> Try everything with a few copies first.
 
 ## Sorting PDFs by month
 

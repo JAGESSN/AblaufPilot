@@ -1,6 +1,9 @@
 # Beispiele
 
-Zum Nachbauen, vom Einfachen zum Schwierigen. Die Pfade sind Platzhalter, setz deine eigenen ein. Probier alles zuerst mit ein paar Kopien aus.
+Zum Nachbauen, vom Einfachen zum Schwierigen. Die Pfade sind Platzhalter, setz deine eigenen ein.
+
+> [!TIP]
+> Probier alles zuerst mit ein paar Kopien aus.
 
 ## PDFs nach Monat sortieren
 

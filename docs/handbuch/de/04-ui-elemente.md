@@ -10,6 +10,8 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 2. Mach die Schritte einmal vor. Unten am Bildschirm zählt eine Leiste mit.
 3. Klick auf **Fertig**. Die Schritte stehen im Flow, die Elemente rechts unter **Elemente**.
 
+![Was du aufzeichnen kannst](../../bilder/aufzeichnen.png)
+
 Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
 > [!NOTE]
@@ -69,4 +71,7 @@ Manche Programme verraten nichts über ihre Oberfläche, zum Beispiel Fernwartun
 
 ## Auf das Programm warten
 
-Programme brauchen Zeit. Fast jede Aktion wartet von selbst, bis ihr Element da ist; wie lange, steht in ihren Einstellungen. Zusätzlich gibt es [Auf Element warten](aktionen.md#auf-element-warten) und [Auf Fenster warten](aktionen.md#auf-fenster-warten). Ein festes [Warten](aktionen.md#warten) ist selten die beste Lösung.
+Programme brauchen Zeit. Fast jede Aktion wartet von selbst, bis ihr Element da ist; wie lange, steht in ihren Einstellungen. Zusätzlich gibt es [Auf Element warten](aktionen.md#auf-element-warten) und [Auf Fenster warten](aktionen.md#auf-fenster-warten).
+
+> [!TIP]
+> Nimm lieber eine dieser beiden Aktionen als ein festes [Warten](aktionen.md#warten). Dann läuft der Flow weiter, sobald das Programm so weit ist.

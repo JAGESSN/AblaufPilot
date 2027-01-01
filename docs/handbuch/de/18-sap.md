@@ -7,6 +7,8 @@ AblaufPilot bedient SAP auf zwei Wegen. In der Aktionsliste stehen sie unter **S
 | **SAP GUI** | das Windows-Programm, das über SAP Logon startet |
 | **Fiori** | SAP im Browser: Launchpad und Apps |
 
+![SAP in der Aktionsliste, oben die beiden Reiter](../../bilder/sap.png)
+
 > [!WARNING]
 > **Stand der Prüfung:** Die SAP-Funktionen wurden nach der öffentlichen Dokumentation von SAP gebaut und nur gegen ein nachgebautes SAP getestet, nicht an einem echten System. Fiori wurde an einem nachgebauten Launchpad und an öffentlichen Beispielen der Oberflächentechnik OpenUI5 geprüft. Probier neue Flows deshalb zuerst in einem Testsystem aus.
 

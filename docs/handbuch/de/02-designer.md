@@ -18,7 +18,8 @@ Zieh Aktionen mit der Maus oder schieb sie mit `Alt+Pfeil hoch` und `Alt+Pfeil r
 
 Kopierte Aktionen kannst du auch in einen anderen Flow einfügen. Ihre UI-Elemente kommen mit. Eingefügt wird hinter der letzten ausgewählten Aktion. Ist in einer Fallunterscheidung ein Fall ausgewählt, landen sie in diesem Fall.
 
-Mit `Strg+E` schaltest du eine Aktion ab, ohne sie zu löschen. Der Flow überspringt sie dann. Das hilft beim Ausprobieren. Schaltest du ein **Wenn** ab, laufen auch seine **Sonst**-Zweige nicht.
+> [!TIP]
+> Mit `Strg+E` schaltest du eine Aktion ab, ohne sie zu löschen. Der Flow überspringt sie dann. Das hilft beim Ausprobieren. Schaltest du ein **Wenn** ab, laufen auch seine **Sonst**-Zweige nicht.
 
 ## Blöcke
 

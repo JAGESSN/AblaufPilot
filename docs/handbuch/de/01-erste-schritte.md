@@ -6,6 +6,8 @@ AblaufPilot erledigt wiederkehrende Arbeit am PC für dich: Dateien sortieren, W
 
 Ein Flow ist eine Liste von Aktionen, die von oben nach unten laufen. In fünf Minuten steht der erste:
 
+![Nach dem Start siehst du deine Flows, oben rechts legst du einen neuen an](../../bilder/start.png)
+
 1. Klick auf **Neuer Flow** und gib ihm oben einen Namen.
 2. Tippe links in die Suche `Meldung` und zieh **Meldung anzeigen** in die Mitte. Ein Doppelklick geht auch.
 3. Rechts erscheinen die Einstellungen der Aktion. Schreib bei der Nachricht `Hallo!`.
@@ -26,7 +28,9 @@ Speichern musst du nicht. Jede Änderung ist sofort gesichert, und `Strg+Z` nimm
 
 - `F1` öffnet diese Hilfe. Ist im Designer eine Aktion gewählt, springt sie direkt zu deren Beschreibung.
 - `Strg+K` öffnet die Befehle. Damit erreichst du fast alles mit ein paar Buchstaben.
-- `Strg+P` druckt in der Hilfe das Kapitel oder das ganze Handbuch.
+- `Strg+P` druckt in der Hilfe das Kapitel oder das ganze Handbuch und speichert beides auf Wunsch als PDF.
+
+![Die Hilfe: links das Inhaltsverzeichnis, oben Führungen und Drucken](../../bilder/hilfe.png)
 
 Alle Tasten stehen unter [Tastenkürzel](15-tastenkuerzel.md).
 
