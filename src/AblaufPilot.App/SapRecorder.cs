@@ -22,6 +22,37 @@ static class SapScript
         try { return new UTF8Encoding(false, true).GetString(b).TrimStart((char)0xFEFF); } catch (DecoderFallbackException) { return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(b); }
     }
 
+    static readonly Regex Once = new(@"^If\b.*\bThen\b\s*\S", RegexOptions.IgnoreCase); // a condition for the rest of its line
+    /// <summary>The single statements, without comments. Bare is the same without what stands in quotes, to look for words of the language.</summary>
+    static List<(string Text, string Bare)> Statements(string vbs)
+    {
+        var all = new List<(string, string)>();
+        StringBuilder text = new(), bare = new();
+        bool Rem() => text.Length == 3 && text.ToString().Equals("rem", StringComparison.OrdinalIgnoreCase);
+        void End()
+        {
+            if (!Rem() && text.ToString().Trim() is { Length: > 0 } t) all.Add((t, bare.ToString().Trim()));
+            text.Clear(); bare.Clear();
+        }
+        foreach (var line in vbs.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()))
+        {
+            bool quoted = false, note = false;
+            foreach (var ch in line)
+            {
+                if (ch == '"') quoted = !quoted;
+                else if (!quoted && (ch == '\'' || (ch == ':' || char.IsWhiteSpace(ch)) && Rem())) { note = true; break; }
+                else if (!quoted && ch == ':' && !Once.IsMatch(bare.ToString())) { End(); continue; }
+                else if (text.Length == 0 && char.IsWhiteSpace(ch)) continue;
+                text.Append(ch);
+                if (!quoted || ch == '"') bare.Append(ch);
+            }
+            if (!note && !quoted && line.EndsWith(" _")) { text.Length--; bare.Length--; } // goes on in the next line
+            else End();
+        }
+        End();
+        return all;
+    }
+
     /// <returns>how many lines could not be taken over; each stands as a comment at its place</returns>
     public static int Read(string vbs, Take take)
     {
@@ -29,11 +60,10 @@ static class SapScript
         string? focus = null, menu = null; // what was pointed at last, and the toolbar button whose menu is open
         var at = new Dictionary<string, (string Row, string Col)>(); // the current cell of each grid
         var top = new Dictionary<string, int>(); // how far each table is scrolled: its fields are numbered from the first visible line
-        var lines = vbs.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).ToList();
+        var lines = Statements(vbs).Select(s => s.Text).ToList();
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            while (line.EndsWith(" _") && i + 1 < lines.Count) line = line[..^1] + lines[++i]; // a statement over several lines
             if (Head.IsMatch(line)) continue;
             if (Regex.Match(line, """^session\.(startTransaction|sendCommand)\s*\(?\s*"([^"]*)"\s*\)?$""", RegexOptions.IgnoreCase) is { Success: true } go) { top.Clear(); focus = null; Start(go.Groups[2].Value); continue; }
             if (Regex.IsMatch(line, @"^session\.endTransaction\b", RegexOptions.IgnoreCase)) { take.Add("sap.start", "transaction", "SESSION_MANAGER"); continue; }

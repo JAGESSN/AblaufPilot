@@ -178,4 +178,13 @@ public class SapRecordTests
         lab.Elements.Add(new() { Name = "Feld", Kind = "sap", Selector = "wnd[0]/usr/txtA" });
         Assert.Contains("SAP-Feld", await lab.Fails(S("ui.click", "element=Feld")));
     }
+
+    [Fact]
+    public void Several_statements_in_a_line_and_comments_behind_them_are_read()
+    {
+        Becomes("session.findById(\"wnd[0]\").maximize : session.findById(\"wnd[0]/tbar[0]/btn[11]\").press ' sichern: \"jetzt\"", 0, ["sap.press(element=Knopf Strg+S)"]);
+        Becomes("REM nichts : session.findById(\"wnd[0]\").sendVKey 3\nsession.findById(\"wnd[0]/usr/txtA\").text = _\n  \"a: 'b' \"\"c\":session.findById(\"wnd[0]\").sendVKey 0 ' Ende _\n'x", 0, ["sap.fill(element=A text=a: 'b' \"c)", "sap.key(key=0)"]);
+    }
+    static (List<string> Steps, int Lost) Seen(string vbs) { var (steps, _, lost) = Read(vbs); return ([.. steps.Select(s => (s.Disabled == true ? "aus:" : "") + Show(s))], lost); }
+    static void Becomes(string vbs, int lost, List<string> steps) { var r = Seen(vbs); Assert.Equal(steps, r.Steps); Assert.Equal(lost, r.Lost); }
 }
