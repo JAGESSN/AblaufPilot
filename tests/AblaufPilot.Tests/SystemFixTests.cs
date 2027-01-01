@@ -87,6 +87,23 @@ public sealed class SystemFixTests : IDisposable
         await _l.Ok(Shown(), W("type ein.txt"), Wait("Grüße €"), W("echo Köln €>aus.txt"), W("echo ok"), Wait("ok"), CloseCmd());
         Assert.Equal("Köln €\r\n", File.ReadAllText(_l.At("aus.txt")));
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint CreateDesktop(string name, nint device, nint mode, int flags, uint access, nint security);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetThreadDesktop(nint desktop);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool CloseDesktop(nint desktop);
+    [Fact] public void Own_windows_come_up_on_a_locked_screen()
+    {
+        // A thread on a desktop nobody sees is refused like one behind the lock screen.
+        Exception? key = null, raise = null; var there = false;
+        var t = new Thread(() =>
+        {
+            var d = CreateDesktop("AblaufPilotTest" + Environment.ProcessId, 0, 0, 0, 0x10000000, 0);
+            if (!(there = SetThreadDesktop(d))) return;
+            key = Record.Exception(() => AblaufPilot.Actions.Native.Key(0x87, false)); raise = Record.Exception(() => AblaufPilot.Actions.UiActions.Raise(1));
+            CloseDesktop(d);
+        });
+        t.Start(); t.Join();
+        Assert.True(there); Assert.IsType<FlowException>(key); Assert.Null(raise);
+    }
     [Fact] public async Task Closing_the_cmd_session_closes_its_window()
     {
         await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());

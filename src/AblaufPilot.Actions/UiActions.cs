@@ -57,6 +57,8 @@ static class UiActions
         Native.SetForegroundWindow(h);
         Thread.Sleep(60);
     }
+    /// <summary>For own windows: on a locked screen Windows refuses the key press, and the window waits there until someone comes back.</summary>
+    internal static void Raise(nint h) { try { Focus(h); } catch (FlowException) { Native.SetForegroundWindow(h); } }
     static Point Center(AutomationElement e)
     {
         try { if (e.Patterns.ScrollItem.IsSupported && e.Properties.IsOffscreen.ValueOrDefault) e.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (Exception x) when (Uia.Gone(x) || x is InvalidOperationException) { }

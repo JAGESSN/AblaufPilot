@@ -48,7 +48,7 @@ sealed class Terminal : CmdRef
     static void End(Process? p) { try { p?.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
 
     /// <summary>Windows may refuse, for example while the user types elsewhere. Then it stays behind.</summary>
-    public void Front() { for (var i = 0; i < 3 && _window != 0 && Native.GetForegroundWindow() != _window; i++) UiActions.Focus(_window); }
+    public void Front() { for (var i = 0; i < 3 && _window != 0 && Native.GetForegroundWindow() != _window; i++) UiActions.Raise(_window); }
 
     /// <summary>One question, one line as the answer. null when the console is gone.</summary>
     string? Ask(string what)
