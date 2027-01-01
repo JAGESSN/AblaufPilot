@@ -11,7 +11,7 @@ import { AssistantPanel, openAssistant } from './Assistant';
 import { openHelp } from './Help';
 import { startTour } from './Tour';
 import { UpdateNotice, UpdatePanel } from './Updates';
-import { closePop, IconButton, menuAt, popAt, Segments, Toggle } from './ui';
+import { closePop, IconButton, menuAt, Num, popAt, Segments, Toggle } from './ui';
 
 const set = useStore.setState;
 export function ago(iso: string) {
@@ -133,7 +133,7 @@ export function SettingsPage() {
       <section className="panel">
         <div className="field line"><label>{t('Sprache', 'Language')}</label><Segments label={t('Sprache', 'Language')} value={s.language} set={v => put({ language: v })} items={[['de', 'Deutsch'], ['en', 'English']]} /></div>
         <div className="field line"><label>{t('Design', 'Appearance')}</label><Segments label={t('Design', 'Appearance')} value={s.theme} set={v => put({ theme: v })} items={[['system', t('Wie Windows', 'Windows')], ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]]} /></div>
-        <div className="field line"><label htmlFor="delay">{t('Pause zwischen Aktionen (ms)', 'Delay between actions (ms)')}</label><input id="delay" type="number" min={0} max={10000} step={50} value={s.stepDelayMs} onChange={e => put({ stepDelayMs: Math.max(0, Math.min(10000, +e.target.value || 0)) })} /></div>
+        <div className="field line"><label htmlFor="delay">{t('Pause zwischen Aktionen (ms)', 'Delay between actions (ms)')}</label><Num id="delay" max={10000} step={50} value={s.stepDelayMs} set={v => put({ stepDelayMs: v })} /></div>
         <div className="field line"><label>{t('Beim Schließen im Infobereich weiterlaufen, solange Auslöser aktiv oder Agenten verbunden sind', 'Keep running in the tray after closing while triggers are active or agents are connected')}</label><Toggle on={s.keepInTray} set={v => put({ keepInTray: v })} label={t('Im Infobereich weiterlaufen', 'Keep running in the tray')} /></div>
         <div className="field line"><label>{t('Mit Windows starten', 'Start with Windows')}</label><Toggle on={auto} set={on => void ask<boolean>('autostart', { on }).then(v => v !== undefined && setAuto(v))} label={t('Mit Windows starten', 'Start with Windows')} /></div>
         <div className="field line"><label><span>{t('Deine Daten', 'Your data')}<small className="dim">{home.data}{home.portable && t(' (wandert mit der EXE mit)', ' (moves along with the EXE)')}</small></span></label><button type="button" className="second" onClick={() => void ask('home.open')}>{t('Öffnen', 'Open')}</button></div>
