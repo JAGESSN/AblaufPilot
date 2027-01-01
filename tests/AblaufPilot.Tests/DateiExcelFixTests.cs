@@ -117,4 +117,9 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         Junction("l", Environment.GetFolderPath(Environment.SpecialFolder.Windows)); try { Assert.Throws<FlowException>(() => FileActions.NotVital(_l.At("l"))); FileActions.NotVital(_l.Dir); } finally { Directory.Delete(_l.At("l")); }
     }
+
+    [Fact] public async Task Csv_appended_to_an_empty_file_gets_its_header()
+    {
+        File.WriteAllText(_l.At("a.csv"), ""); await _l.Ok(S("file.writeCsv", "table=%{^['a','b'],[1,2]}%", "file=a.csv", "mode=append")); Assert.Equal(["a;b", "1;2"], File.ReadAllLines(_l.At("a.csv")));
+    }
 }

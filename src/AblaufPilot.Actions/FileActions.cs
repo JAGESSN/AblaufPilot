@@ -170,7 +170,7 @@ static class FileActions
         g.Add("readCsv", "CSV-Datei lesen", "Read from CSV file").P("file", "file", "Datei", "File", true).CsvOptions().EncOption("auto|Automatisch|Automatic").Out("CSVTable", "Tabelle", "Table").Do(async c => c.Out("CSVTable", Csv.Parse(await ReadText(c, c.Path("file")), Csv.Sep(c), c.Bool("header"))));
         g.Add("writeCsv", "CSV-Datei schreiben", "Write to CSV file").Text("table", "Tabelle", "Table", true).P("file", "save", "Datei", "File", true).CsvOptions().Enum("mode", "Wenn vorhanden", "If file exists", "overwrite|Überschreiben|Overwrite", "append|Anhängen (ohne Kopfzeile)|Append (without header)").EncOption("utf8bom|UTF-8 mit BOM (für Excel)|UTF-8 with BOM (for Excel)").Do(async c =>
         {
-            var f = c.Path("file"); var app = c.Text("mode") == "append" && File.Exists(f);
+            var f = c.Path("file"); var app = c.Text("mode") == "append" && new FileInfo(f) is { Exists: true, Length: > 0 };
             var sep = Csv.Sep(c);
             if (app && sep == '\0') { using var r = new StreamReader(f, c.Enc()); var top = new char[65536]; sep = Csv.Detect(new(top, 0, await r.ReadBlockAsync(top, c.Ct))); }
             var t = Csv.Write(Val.RowsOrTable(c.Value("table")), sep, c.Bool("header") && !app && (c.Value("table") is not List<object?> { Count: > 0 } plain || plain[0] is Table or TableRow));
