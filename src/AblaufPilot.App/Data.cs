@@ -27,6 +27,7 @@ public sealed class Settings
     public int StepDelayMs { get; set; }
     public bool KeepInTray { get; set; } = true; // closing the window keeps triggers alive
     public AiSettings Ai { get; set => field = value ?? new(); } = new();
+    public UpdateSettings Updates { get; set => field = value ?? new(); } = new();
     public AgentSettings Agents { get; set => field = value ?? new(); } = new();
 }
 

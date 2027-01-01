@@ -76,6 +76,9 @@ public sealed class Runs(Action<string, object> send)
         _last = run;
         return run;
     }
+    /// <summary>From now on no flow starts. False when one is running.</summary>
+    public bool TryClose() { lock (_l) { if (_cts is not null) return false; _over = true; return true; } }
+    public void Reopen() { lock (_l) _over = false; }
     /// <summary>Before the program ends: stops the run and gives it time to close its browsers and to write the history.</summary>
     public void Finish(TimeSpan patience)
     {

@@ -11,6 +11,10 @@ public sealed class Api : IAgentDesk, IDisposable
     public Settings Settings { get; private set; } = Paths.Read<Settings>("settings.json");
     public Runs Runs { get; }
     public Triggers Triggers { get; }
+    public Updates Updates { get; }
+    /// <summary>Set by the window: whether it is hidden, and how to end the program without asking again.</summary>
+    public (Func<bool> Hidden, Action End)? Window { get; set; }
+    int _aside;
     readonly Ai _ai;
     readonly AgentHost _agents;
     readonly Action<string, object> _send;
@@ -31,7 +35,7 @@ public sealed class Api : IAgentDesk, IDisposable
     public bool AgentConnected => _agents.Guests > 0;
     void IAgentDesk.Changed(string flow, string by) => _send("flow.changed", new { name = flow, by });
     void IAgentDesk.Removed(string flow) => _send("flow.removed", new { name = flow });
-    public void Dispose() { _agents.Dispose(); Triggers.Dispose(); }
+    public void Dispose() { Updates.Dispose(); _agents.Dispose(); Triggers.Dispose(); }
     public event Action? SettingsChanged;
     TaskCompletionSource<bool>? _leaving;
     /// <summary>Lets the page save what was typed last. False when that failed and the page asks what to do.</summary>
@@ -55,14 +59,24 @@ public sealed class Api : IAgentDesk, IDisposable
         L.Lang = Settings.Language;
         Runs = new(send);
         Triggers = new(Runs, notify);
+        Updates = new(s => send("update", s));
+        Updates.Watch(() => Settings.Updates, text => notify(text, false));
+        var plain = aside;
+        aside = async work => { Interlocked.Increment(ref _aside); try { return await plain(work); } finally { Interlocked.Decrement(ref _aside); } };
         _ai = new(() => Settings.Ai, s => send("ai.stage", new { stage = s }));
         var store = Host.Store;
 
-        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now,
+        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now, update = Updates.State,
             home = new { data = Home.Data, flows = Home.Flows, portable = Home.Portable, stuck = Home.Stuck, earlier = Home.Earlier is { } old && !store.List().Any() ? new FlowStore(old).List().Count() : 0 } });
         On("home.adopt", _ => { lock (Host.Writing) if (Home.Earlier is { } old) store.Adopt(old); return Flows(); });
         Do("home.open", _ => { using var _p = Process.Start("explorer.exe", "\"" + Home.Data + "\""); });
         Do("licences", _ => { using var _p = Process.Start("explorer.exe", "\"" + Path.Combine(AppContext.BaseDirectory, "lizenzen") + "\""); });
+        _m["update.check"] = async _ => await Updates.Check();
+        // With a flow or a recording going on, the user restarts later.
+        _m["update.install"] = async _ => { if (await Updates.Load() && !Runs.Busy && _aside == 0) await Restart(); return null; };
+        _m["update.restart"] = async _ => { await Restart(); return null; };
+        Do("update.cancel", _ => Updates.Cancel());
+        Do("update.page", _ => Updates.OpenPage());
         On("manual", _ => Manual.Chapters(L.Lang));
         On("manual.find", a => Manual.Find(L.Lang, S(a, "text"), 20).Select(h => new Hit(h.Chapter.Id, h.Section.Slug, h.Section.Title, h.Chapter.Title)).ToList());
         Follow();
@@ -181,6 +195,22 @@ public sealed class Api : IAgentDesk, IDisposable
             return f.ShowDialog() == true ? f.FileName : null;
         });
         _agents = new(() => new(this));
+    }
+
+    /// <summary>Saves what is open, puts the new version in place and ends. When something is in the way, everything goes on as before.</summary>
+    async Task Restart()
+    {
+        if (Window is not { } w) return;
+        if (_aside > 0 || !Runs.TryClose()) throw new FlowException(L.T("Gerade läuft ein Flow oder eine Aufnahme. Starte danach neu.", "A flow or a recording is running. Restart afterwards."));
+        var done = false;
+        try
+        {
+            if (!await Leave()) return;
+            await Updates.Replace(exe => Updates.Launch(exe, w.Hidden()));
+            done = true;
+        }
+        finally { if (!done) Runs.Reopen(); }
+        w.End();
     }
 
     void Free() { if (Runs.Busy) throw new FlowException(L.T("Bitte erst den laufenden Flow beenden.", "Please finish the running flow first.")); }

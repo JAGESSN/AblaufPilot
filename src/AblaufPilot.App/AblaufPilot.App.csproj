@@ -8,6 +8,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <UpdateSource Condition="'$(UpdateSource)' == ''">https://api.github.com/repos/JAGESSN/AblaufPilot/releases/latest</UpdateSource>
+    <UpdateFiles Condition="'$(UpdateFiles)' == ''">https://github.com/JAGESSN/AblaufPilot/releases/</UpdateFiles>
   </PropertyGroup>
   <!-- One EXE that brings everything along, see tools/build-portable.ps1. Trimming is not possible with WPF. -->
   <PropertyGroup Condition="'$(Portable)' == 'true'">
@@ -20,6 +22,9 @@
   <ItemGroup Condition="'$(Portable)' == 'true'"><AssemblyMetadata Include="Portable" Value="true" /></ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AblaufPilot.Tests" />
+    <!-- Where a portable EXE finds newer versions. Fixed at build time, so nothing on the PC can redirect it. -->
+    <AssemblyMetadata Include="UpdateSource" Value="$(UpdateSource)" />
+    <AssemblyMetadata Include="UpdateFiles" Value="$(UpdateFiles)" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

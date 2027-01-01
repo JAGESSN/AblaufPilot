@@ -12,6 +12,8 @@ static class Program
     static int Main(string[] args)
     {
         if (args is ["console", var pid]) return ConsoleHelper.Run(int.Parse(pid));
+        // Started by the version before it, see Updates.
+        if (args is ["--after", var old, .. var rest] && int.TryParse(old, out var before)) { Updates.TakeOver(before); args = rest; }
         L.Lang = Paths.Read<Settings>("settings.json").Language;
         if (args is ["mcp"]) return AgentRelay.Run().GetAwaiter().GetResult();
         if (args.Length > 0 && args is not ["--tray"])

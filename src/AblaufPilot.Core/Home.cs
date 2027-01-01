@@ -10,7 +10,7 @@ public static class Home
 {
     static readonly string? Set = Environment.GetEnvironmentVariable("ABLAUFPILOT_HOME") is { Length: > 0 } h ? Path.GetFullPath(h) : null;
     /// <summary>Set by tools/build-portable.ps1.</summary>
-    static readonly bool Built = Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "Portable", Value: "true" }) == true;
+    public static readonly bool Built = Assembly.GetEntryAssembly()?.GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "Portable", Value: "true" }) == true;
     static readonly string Beside = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? ".", "AblaufPilot-Daten");
     static readonly string User = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AblaufPilot");
 
