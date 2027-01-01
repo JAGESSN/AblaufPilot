@@ -25,7 +25,7 @@ static class Dialogs
         var w = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 720, MaxHeight = SystemParameters.WorkArea.Height * 0.9, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = top, ThemeMode = ThemeMode.System, FontSize = 14 };
         w.Content = new Border { Padding = new Thickness(24), Child = build(w, v => { done(v); w.Close(); }) };
         w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
-        if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
+        if (seconds > 0) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Min(seconds, 2_000_000)) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; t.Start(); }
         return w;
     }
     public static TextBlock Label(string s, bool strong = false) => new() { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };

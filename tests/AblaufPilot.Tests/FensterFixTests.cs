@@ -249,5 +249,6 @@ public sealed class FensterFixTests : IDisposable
             await Ask<int[]>((w, done) => DialogActions.Choice(w, done, "Was?", ["a", "b"], multi), w => { var at = System.Windows.Input.FocusManager.GetFocusedElement(w); if (multi) Assert.IsType<ListBox>(at); else Assert.Equal("a", Assert.IsType<ListBoxItem>(at).Content); });
         await Ask<int[]>((w, done) => DialogActions.Choice(w, done, "Was?", [], false), w => Assert.True(w.IsVisible));
     }
+    [Fact, Trait("Needs", "Desktop")] public Task A_very_long_time_to_close_is_no_error() => Ask<string>((_, _) => new TextBlock(), w => Assert.True(w.IsVisible), seconds: 100_000_000);
     // ----
 }
