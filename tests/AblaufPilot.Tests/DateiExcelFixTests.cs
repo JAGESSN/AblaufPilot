@@ -146,4 +146,17 @@ public sealed class DateiExcelFixTests : IDisposable
         Assert.Contains("zu lang", await _l.Fails(S("file.rename", "files=*.txt", "text=" + new string('n', 260))));
     }
     [Fact] public async Task A_broken_date_format_is_explained() { New("a.txt"); Assert.Contains("Datumsformat", await _l.Fails(S("file.rename", "files=a.txt", "mode=date", "format=x"))); }
+
+    [Fact] public async Task Renaming_several_files_never_costs_one_of_them()
+    {
+        New("a.txt", "a"); New("ax.txt", "ax"); await _l.Ok(S("file.rename", "files=*.txt", "mode=suffix", "text=x", "exists=overwrite")); Assert.Equal(("ax.txt axx.txt", "a", "ax"), (Names(), Txt("ax.txt"), Txt("axx.txt")));
+        Assert.Equal(["ax.txt", "axx.txt"], ((List<object?>)_l.Vars["RenamedFiles"]!).Select(f => Path.GetFileName(Val.ToText(f))));
+        // Two files that swap their names.
+        New("t/t_2.txt", "1"); New("t/t.txt", "2"); await _l.Ok(S("file.rename", "files=t/t_2.txt\nt/t.txt", "text=t", "exists=overwrite")); Assert.Equal(("t.txt t_2.txt", "1", "2"), (Names("t"), Txt("t/t.txt"), Txt("t/t_2.txt")));
+    }
+    [Fact] public async Task Two_files_do_not_get_the_same_name()
+    {
+        New("a.txt", "a"); New("a1.txt", "a1"); New("b1.txt", "b1"); Assert.Contains("a.txt", await _l.Fails(S("file.rename", "files=b1.txt\na.txt\na1.txt", "mode=replace", "text=1", "exists=overwrite"))); Assert.Equal("a.txt a1.txt b1.txt", Names());
+        New("b.txt", "alt"); await _l.Ok(S("file.rename", "files=b1.txt\nb1.txt", "mode=replace", "text=1", "exists=overwrite")); Assert.Equal("b1", Txt("b.txt"));
+    }
 }

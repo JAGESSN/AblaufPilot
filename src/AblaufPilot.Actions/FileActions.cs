@@ -141,7 +141,8 @@ static class FileActions
             {
                 var n = 0;
                 var res = new List<object?>();
-                foreach (var f in Files(c, "files"))
+                var plan = new List<(string From, string To)>();
+                foreach (var f in Files(c, "files").Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     n++;
                     string b = Path.GetFileNameWithoutExtension(f), e = Path.GetExtension(f), t = c.Text("text");
@@ -153,11 +154,24 @@ static class FileActions
                         "date" => b + "_" + Today(c.Text("format")) + e, _ => b + "_" + n + e,
                     };
                     FlowStore.CheckName(name, 255);
-                    var target = Path.Combine(Path.GetDirectoryName(f)!, name);
-                    if (target == f || !target.Equals(f, StringComparison.OrdinalIgnoreCase) && !MayWrite(c, target)) continue;
-                    File.Move(f, target, true);
-                    res.Add(new FileItem(target));
+                    plan.Add((f, Path.Combine(Path.GetDirectoryName(f)!, name)));
                 }
+                // When overwriting, a file of this very list must not fall victim to another one: it steps aside first.
+                var over = c.Text("exists") == "overwrite"; var moved = new Stack<(string Now, string Before)>(); var aside = new Dictionary<string, string>();
+                if (over && plan.GroupBy(p => p.To, StringComparer.OrdinalIgnoreCase).FirstOrDefault(x => x.Count() > 1) is { } twice) throw new FlowException(L.T($"Mehrere Dateien bekämen denselben Namen: {twice.Key}. Es wurde nichts umbenannt.", $"Several files would get the same name: {twice.Key}. Nothing was renamed."));
+                void Move(string from, string to) { File.Move(from, to, true); moved.Push((to, from)); }
+                try
+                {
+                    if (over) foreach (var (f, _) in plan.Where(p => p.From != p.To && plan.Any(q => q.From != p.From && q.To.Equals(p.From, StringComparison.OrdinalIgnoreCase)))) Move(f, aside[f] = f + "." + Guid.NewGuid().ToString("N")[..8]);
+                    foreach (var (f, target) in plan)
+                    {
+                        c.Ct.ThrowIfCancellationRequested();
+                        if (target == f || !target.Equals(f, StringComparison.OrdinalIgnoreCase) && !MayWrite(c, target)) continue;
+                        Move(aside.GetValueOrDefault(f, f), target);
+                        res.Add(new FileItem(target));
+                    }
+                }
+                catch when (aside.Count > 0) { foreach (var (now, before) in moved) File.Move(now, before); throw; }
                 c.Out("RenamedFiles", res);
             });
         g.Add("read", "Text aus Datei lesen", "Read text from file").P("file", "file", "Datei", "File", true).Enum("as", "Als", "Store as", "text|Ein Text|Single text", "list|Liste (je Zeile)|List (per line)").EncOption("auto|Automatisch|Automatic").Out("FileContents", "Inhalt", "Contents").Do(async c =>
