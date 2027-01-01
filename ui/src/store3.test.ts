@@ -19,8 +19,9 @@ g.document = { getElementById: () => null };
 g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const S = await import('./store'), get = S.useStore.getState, set = S.useStore.setState;
 
+const s = (id: string, action = 'x', params: Record<string, string> = {}): Step => ({ id, action, params });
 function file(name: string, steps: Step[]) { files[name] = { flow: { format: 1, name, description: '', variables: [], subflows: [{ name: 'Main', steps }] }, elements: [] }; }
-const calls = (m: string) => sent.filter(x => x[0] === m).length, told = () => get().toasts.map(x => x.text), later = (ms: number) => new Promise(r => setTimeout(r, ms));
+const main = () => get().doc!.flow.subflows[0].steps, calls = (m: string) => sent.filter(x => x[0] === m).length, told = () => get().toasts.map(x => x.text), later = (ms: number) => new Promise(r => setTimeout(r, ms));
 const def = (shape: string, params: object[] = []) => ({ shape, params, outputs: [] }) as any;
 
 beforeEach(() => {
@@ -35,4 +36,16 @@ test('a second click while the first one is still at work changes nothing', asyn
   await S.createFlow(); expect(Object.keys(files)).toEqual(['Neuer Flow', 'Neuer Flow 2']);
   wait['run.start'] = later(20); await Promise.all([S.playPause(), S.playPause(), S.stepOnce(), S.start({}, 'Neuer Flow')]); expect(calls('run.start')).toBe(1);
   await S.start(); expect(calls('run.start')).toBe(2);
+});
+
+test('steps written by hand that no flow can hold are refused with a reason', async () => {
+  file('A', [s('a')]); await S.openFlow('A'); const put = (...steps: unknown[]) => { set({ toasts: [] }); return S.paste(JSON.stringify({ ablaufpilot: 1, steps })); };
+  const bad: [object, string][] = [[{ outputs: 'x' }, 'outputs'], [{ outputs: { value: 5 } }, 'outputs'], [{ onError: 'x' }, 'onError'], [{ onError: { mode: 'stop', retries: 'viele' } }, 'onError'], [{ onError: { mode: 'stop', retries: 1.5 } }, 'onError'], [{ onError: { mode: 'weiter' } }, 'onError'],
+    [{ disabled: 'ja' }, 'disabled'], [{ params: 'x' }, 'params'], [{ params: { a: { b: 1 } } }, 'params'], [{ children: [{ action: 'x' }] }, 'children'], [{ children: 'x' }, 'children']];
+  for (const [x, field] of bad) { expect(put({ action: 'x', ...x })).toBe(true); expect(main()).toHaveLength(1); expect(told()).toHaveLength(1); expect(told()[0]).toContain(field); }
+  put({ action: 'if', children: [{ action: 'x', disabled: 1 }] }); expect(main()).toHaveLength(1); expect(told()[0]).toContain('disabled');
+  // What is only missing is added, and plain numbers become text.
+  expect(put({ action: 'if', params: { left: 1, right: null }, outputs: null, onError: { retries: 2 }, children: [{ action: 'x', disabled: true, outputs: { a: 'b' } }] }, { action: 'fremd', children: [{ action: 'x' }] })).toBe(true); expect(told()).toEqual([]);
+  expect(main()[1]).toMatchObject({ params: { left: '1', right: '' }, onError: { retries: 2, retryDelay: 2, mode: 'stop' }, children: [{ disabled: true, outputs: { a: 'b' } }] }); expect(main()).toHaveLength(3);
+  expect(S.paste('Hallo')).toBe(false); expect(S.paste('{"a":1}')).toBe(false);
 });

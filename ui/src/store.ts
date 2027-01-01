@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { call, on } from './bridge';
-import { all, copyOf, find, fit, insert, isBranch, move, newId, placeFor, put, remove, update, withBranches, type Loc } from './tree';
+import { all, copyOf, find, fit, holds, insert, isBranch, move, newId, placeFor, put, remove, update, withBranches, type Loc } from './tree';
 import type { ActionDef, AgentRequest, AiAnswer, Flow, FlowInfo, FlowVar, GroupDef, Issue, LogLine, Preview, Settings, Step, Text2, UiElement, UpdateState } from './types';
 
 export interface Doc { flow: Flow; elements: UiElement[] }
@@ -312,15 +312,30 @@ export function pack(ids = get().sel) {
   const used = new Set(all(steps).flatMap(s => Object.values(s.params)).map(v => v.toLowerCase()));
   return { ablaufpilot: 1, steps, elements: doc.elements.filter(e => used.has(e.name.toLowerCase())) };
 }
+/** What a flow cannot hold in steps that were written by hand, as the name of the action and its field. */
+function flaw(l: unknown): string | undefined {
+  if (!Array.isArray(l)) return 'steps';
+  const map = (v: unknown) => v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v)), values = (v: unknown) => Object.values(v ?? {});
+  const policy = (e: any) => map(e) && (e?.retries ?? 0) === (e?.retries | 0) && ['number', 'undefined'].includes(typeof e?.retryDelay) && ['stop', 'continue', 'goto', 'subflow', undefined].includes(e?.mode) && typeof (e?.target ?? '') === 'string';
+  for (const x of l) {
+    if (typeof x?.action !== 'string') return 'action';
+    const shape = shapeOf(x.action), inner = x.children === undefined ? undefined : flaw(x.children);
+    const field = !map(x.params) || values(x.params).some(v => v !== null && typeof v === 'object') ? 'params' : !map(x.outputs) || values(x.outputs).some(v => typeof v !== 'string') ? 'outputs' : !policy(x.onError) ? 'onError'
+      : typeof (x.disabled ?? false) !== 'boolean' ? 'disabled' : inner === 'steps' || (shape && !holds(shape) && x.children?.length) ? 'children' : undefined;
+    if (field) return x.action + ', ' + field;
+    if (inner) return inner;
+  }
+}
+/** False when the text is something else. Steps that make no sense are refused with a message. */
 export function paste(text: string): boolean {
   let d: { ablaufpilot?: number; steps?: unknown; elements?: unknown };
   try { d = JSON.parse(text); } catch { return false; }
-  // The text may be written by hand: what makes no sense is refused, what is missing is added.
-  const sound = (l: any): l is any[] => Array.isArray(l) && l.every(x => typeof x?.action === 'string' && (x.children === undefined || sound(x.children)));
-  const tidy = (l: any[]): Step[] => l.map(x => ({ ...x, params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, String(v ?? '')])), ...(x.children && { children: tidy(x.children) }) }));
-  if (d?.ablaufpilot !== 1 || !sound(d.steps)) return false;
-  const own = get().doc?.elements ?? [], came = (Array.isArray(d.elements) ? d.elements : []).filter((e): e is UiElement => typeof e?.name === 'string' && typeof e.selector === 'string'), names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
-  let steps = tidy(d.steps);
+  if (d?.ablaufpilot !== 1) return false;
+  const bad = flaw(d.steps);
+  if (bad) { toast(t(`Es wurde nichts eingefügt, weil eine Angabe in den Aktionen nicht passt (${bad}).`, `Nothing was pasted because a value in the actions does not fit (${bad}).`), true); return true; }
+  const tidy = (l: any[]): Step[] => l.map(x => ({ id: '', action: x.action, params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, String(v ?? '')])), ...(x.outputs && { outputs: x.outputs }), ...(x.onError && { onError: { retries: 0, retryDelay: 2, mode: 'stop', ...x.onError } }), ...(x.disabled && { disabled: true }), ...(x.children && { children: tidy(x.children) }) }));
+  const own = get().doc?.elements ?? [], came = (Array.isArray(d.elements) ? d.elements : []).filter((e): e is UiElement => typeof e?.name === 'string' && typeof e.selector === 'string' && ['desktop', 'web', 'sap', undefined].includes(e.kind)), names = new Set([...own, ...came].map(e => e.name.toLowerCase())), fresh: UiElement[] = [];
+  let steps = tidy(d.steps as any[]);
   // First to marks and then to the new names, so one renaming never catches the result of another.
   const later: [string, string][] = [];
   for (const e of came) {

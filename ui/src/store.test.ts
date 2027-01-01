@@ -138,7 +138,7 @@ test('pasted steps bring their own element, even when the name is taken', async 
 
 test('text that only looks like copied steps is refused', async () => {
   file('A', [s('a')]); await S.openFlow('A');
-  for (const steps of [[null], ['x'], [{ id: '1' }], [{ action: 'x', children: [3] }]]) expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps }))).toBe(false);
+  for (const steps of [[null], ['x'], [{ id: '1' }], [{ action: 'x', children: [3] }]]) { set({ toasts: [] }); S.paste(JSON.stringify({ ablaufpilot: 1, steps })); expect(main()).toHaveLength(1); expect(get().toasts).toHaveLength(1); }
   expect(S.paste(JSON.stringify({ ablaufpilot: 1, steps: [{ action: 'x' }] }))).toBe(true);
   expect(main()[1].params).toEqual({});
 });
