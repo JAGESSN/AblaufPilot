@@ -91,4 +91,11 @@ public sealed class BrowserFixTests : IDisposable
         }
         finally { _ = win.Dispatcher.BeginInvoke(win.Close); }
     }
+    [Fact] public async Task A_click_beside_the_content_is_no_step()
+    {
+        var u = Page("<button id=b onclick=\"document.title += '!'\">B</button><p>Text</p>");
+        var r = await Record(u, async p => { await p.ClickAsync("#b"); await p.Mouse.ClickAsync(700, 600); await p.ClickAsync("body", new() { Position = new() { X = 500, Y = 3 } }); });
+        Assert.Equal("browser.click #b", Steps(r)); Assert.Equal("!", await Play(u, r, "document.title"));
+        r = await Record(Page("<div data-sap-ui=x>Viel Text</div>"), p => p.Mouse.ClickAsync(700, 600)); Assert.Empty(r.Steps);
+    }
 }
