@@ -85,7 +85,7 @@ public sealed class Approvals
 
     readonly Lock _l = new();
     readonly List<(Request R, string Hash, TaskCompletionSource<bool> Answer)> _open = [];
-    List<Kept> _kept = Paths.Read<List<Kept>>(FileName);
+    List<Kept> _kept = [.. Paths.Read<List<Kept?>>(FileName).OfType<Kept>().Where(k => k is { Flow: not null, Hash: not null })];
 
     /// <summary>The number of open questions changed.</summary>
     public event Action? Changed;

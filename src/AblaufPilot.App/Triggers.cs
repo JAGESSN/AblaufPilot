@@ -25,7 +25,8 @@ public static class History
 {
     const string FileName = "history.json";
     static readonly Lock Gate = new();
-    public static List<Past> All() { lock (Gate) return Paths.Read<List<Past>>(FileName); }
+    public static List<Past> All() { lock (Gate) return Load(); }
+    static List<Past> Load() => [.. Paths.Read<List<Past?>>(FileName).OfType<Past>().Where(p => p is { Flow: not null, State: not null, Reason: not null })];
     public static void Add(Past p)
     {
         // An error may quote a whole web page or file. The full text stands in the log of the run.
@@ -39,7 +40,7 @@ public static class History
             for (var i = 0; i < 5; i++)
                 try
                 {
-                    var l = Paths.Read<List<Past>>(FileName);
+                    var l = Load();
                     l.Insert(0, p);
                     if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
                     Paths.Write(FileName, l);

@@ -437,4 +437,16 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         }
         finally { Paths.Tell = null; Paths.Damaged.Clear(); File.Delete(Paths.In(name)); File.Delete(Paths.In(name + ".defekt")); }
     }
+
+    [Fact] public async Task Empty_entries_in_the_data_files_do_no_harm()
+    {
+        foreach (var (name, text) in new[] { ("history.json", "[null,{},{\"flow\":\"A\",\"state\":\"ok\",\"reason\":\"@cli\"}]"), ("approvals.json", "[null,{},{\"flow\":\"A\",\"hash\":\"x\",\"agent\":\"y\"}]"), ("credentials.json", "{\"a\":null,\"b\":{\"user\":null,\"data\":null}}") }) File.WriteAllText(Paths.In(name), text);
+        try
+        {
+            Assert.Single(History.All()); Assert.Contains("A: ok (cli)", await Ok("run_status", new { }));
+            var a = new Approvals(); Assert.True(a.Remembered("x")); Assert.False(a.Remembered("y")); Assert.Single(a.All);
+            Assert.Empty(Secrets.Names); Assert.Empty(Secrets.List()); Assert.Throws<FlowException>(() => Secrets.Get("b")); await Ok("guide", new { });
+        }
+        finally { File.Delete(Paths.In("credentials.json")); }
+    }
 }

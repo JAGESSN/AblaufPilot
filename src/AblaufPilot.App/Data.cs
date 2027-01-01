@@ -55,7 +55,7 @@ public static class Secrets
 {
     public sealed class Entry { public string User { get; set; } = ""; public string Data { get; set; } = ""; }
     const string FileName = "credentials.json";
-    static Dictionary<string, Entry> All => Paths.Read<Dictionary<string, Entry>>(FileName);
+    static Dictionary<string, Entry> All => Paths.Read<Dictionary<string, Entry?>>(FileName).Where(x => x.Value is { User: not null, Data: not null }).ToDictionary(x => x.Key, x => x.Value!);
 
     public static IEnumerable<object> List() => All.OrderBy(x => x.Key).Select(x => new { name = x.Key, user = x.Value.User });
     public static List<string> Names => [.. All.Keys.Order()];
