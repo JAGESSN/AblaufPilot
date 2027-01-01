@@ -16,7 +16,8 @@ public sealed class ExcelRef(XLWorkbook wb, string path) : IProps, IAsyncDisposa
     public string Kind => "Excel";
     public IReadOnlyDictionary<string, object?> Props => new Obj { ["Path"] = FilePath, ["ActiveSheet"] = Sheet.Name, ["SheetCount"] = (double)wb.Worksheets.Count };
     public override string ToString() => FilePath.Length > 0 ? FilePath : L.T("Neue Mappe", "New workbook");
-    public ValueTask DisposeAsync() { wb.Dispose(); return default; }
+    public bool Closed { get; private set; }
+    public ValueTask DisposeAsync() { Closed = true; wb.Dispose(); return default; }
 
     /// <summary>Writes a warning to the log of the running action.</summary>
     public Action<string>? Warn { get; set; }
@@ -469,7 +470,7 @@ static class ExcelActions
 {
     static ActionDef E(this ActionDef a) => a.Text("excel", "Excel-Mappe", "Excel workbook", true, "%Excel%");
     static ActionDef RangeOption(this ActionDef a, string def = "", bool req = true) => a.Text("range", "Bereich, z. B. B2 oder A1:C10", "Range, e.g. B2 or A1:C10", req, def);
-    static ExcelRef X(Ctx c) { var x = c.Handle<ExcelRef>("excel"); x.Begin(t => c.Log(t, "warn")); return x; }
+    static ExcelRef X(Ctx c) { var x = c.Handle<ExcelRef>("excel"); if (x.Closed) throw new FlowException(L.T("Diese Excel-Mappe ist schon geschlossen. Bitte vorher wieder öffnen.", "This workbook is already closed. Please open it again first.")); x.Begin(t => c.Log(t, "warn")); return x; }
     static ExcelRef Move(Ctx c) { var x = X(c); x.Moved(); return x; }
     static IXLRange Rng(Ctx c, string p = "range")
     {
@@ -498,10 +499,14 @@ static class ExcelActions
     /// <summary>The new name of a sheet. self: the sheet that is being renamed.</summary>
     static string SheetName(Ctx c, IXLWorksheet? self = null)
     {
-        var n = c.Text("name");
+        var n = CheckSheet(c.Text("name"));
+        if (X(c).Book.Worksheets.Contains(n) && !n.Equals(self?.Name, StringComparison.OrdinalIgnoreCase)) throw new FlowException(L.T($"Ein Blatt namens „{n}“ gibt es schon.", $"A sheet named \"{n}\" already exists."));
+        return n;
+    }
+    static string CheckSheet(string n)
+    {
         if (string.IsNullOrWhiteSpace(n) || n.Length > 31 || n.IndexOfAny([':', '\\', '/', '?', '*', '[', ']']) >= 0 || n[0] == '\'' || n[^1] == '\'')
             throw new FlowException(L.T($"„{n}“ ist als Blattname nicht erlaubt. Möglich sind 1 bis 31 Zeichen ohne : \\ / ? * [ ] und ohne ' am Rand.", $"\"{n}\" is not allowed as a sheet name. Use 1 to 31 characters without : \\ / ? * [ ] and without ' at the ends."));
-        if (X(c).Book.Worksheets.Contains(n) && !n.Equals(self?.Name, StringComparison.OrdinalIgnoreCase)) throw new FlowException(L.T($"Ein Blatt namens „{n}“ gibt es schon.", $"A sheet named \"{n}\" already exists."));
         return n;
     }
     static IXLWorksheet SheetOf(Ctx c, string p)
@@ -581,13 +586,20 @@ static class ExcelActions
             case double d when double.IsFinite(d): c.Value = d; break;
             case bool b: c.Value = b; break;
             case DateTime t: c.Value = t; break;
-            default: c.Value = Val.Raw(v); break;
+            default:
+                var text = Val.Raw(v);
+                if (text.Length > 32767) throw new FlowException(L.T($"Der Text für {c.Address} hat {text.Length} Zeichen, in eine Zelle passen höchstens 32.767.", $"The text for {c.Address} has {text.Length} characters, a cell holds 32,767 at most."));
+                c.Value = text; break;
         }
+    }
+    static void Fits(IXLAddress at, int rows, int columns)
+    {
+        if (at.RowNumber + rows - 1 > XLHelper.MaxRowNumber || at.ColumnNumber + columns - 1 > XLHelper.MaxColumnNumber) throw new FlowException(L.T($"{rows} Zeilen und {columns} Spalten ab {at} ragen über den Rand des Blatts. Es endet bei XFD1048576.", $"{rows} rows and {columns} columns starting at {at} go beyond the edge of the sheet. It ends at XFD1048576."));
     }
     static int Col(Ctx c)
     {
         var t = c.Text("column").Trim();
-        var n = int.TryParse(t, out var i) ? i : t.Length is > 0 and <= 3 && t.All(char.IsAsciiLetter) ? XLHelper.GetColumnNumberFromLetter(t.ToUpperInvariant()) : 0;
+        var n = int.TryParse(t, out var i) ? i : t.Length is > 0 and <= 3 && t.All(char.IsAsciiLetter) ? t.ToUpperInvariant().Aggregate(0, (a, ch) => a * 26 + ch - 'A' + 1) : 0;
         return n is >= 1 and <= 16384 ? n : throw new FlowException(L.T($"„{t}“ ist keine Spalte. Beispiele: A, 3", $"\"{t}\" is not a column. Examples: A, 3"));
     }
     /// <summary>The number of a column within a range.</summary>
@@ -616,7 +628,7 @@ static class ExcelActions
         g.Add("open", "Excel-Datei öffnen", "Launch Excel").Enum("mode", "Mappe", "Workbook", "open|Vorhandene öffnen|Open existing", "new|Neue erstellen|Create new").P("file", "file", "Datei (.xlsx, .xlsm)", "File (.xlsx, .xlsm)", true, when: "mode=open").Text("sheet", "Blatt (leer = erstes)", "Sheet (empty = first)").Out("Excel", "Excel-Mappe", "Excel workbook").Find("starten launch tabelle").Do(c =>
         {
             XLWorkbook b; var f = ""; var sh = c.Text("sheet");
-            if (c.Text("mode") == "new") { b = new XLWorkbook(); b.AddWorksheet(sh.Length > 0 ? sh : L.T("Tabelle1", "Sheet1")); }
+            if (c.Text("mode") == "new") { b = new XLWorkbook(); b.AddWorksheet(sh.Length > 0 ? CheckSheet(sh) : L.T("Tabelle1", "Sheet1")); }
             else
             {
                 f = c.Path("file");
@@ -625,12 +637,22 @@ static class ExcelActions
                 var m = new MemoryStream();
                 using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) s.CopyTo(m);
                 m.Position = 0;
-                try { b = new XLWorkbook(m); } catch (Exception e) when (e is not OutOfMemoryException) { throw new FlowException(L.T("Die Excel-Datei kann nicht gelesen werden: ", "The Excel file cannot be read: ") + e.Message, e); }
+                try { b = new XLWorkbook(m); } catch (Exception e) when (!IsBook(m.ToArray())) { throw new FlowException(L.T("Die Datei ist keine Excel-Mappe, beschädigt oder mit Kennwort geschützt.", "The file is not an Excel workbook, is damaged or is protected with a password."), e); }
+                catch (Exception e) when (e is not OutOfMemoryException) { throw new FlowException(L.T("Die Excel-Datei kann nicht gelesen werden: ", "The Excel file cannot be read: ") + e.Message, e); }
             }
             var x = new ExcelRef(b, f);
             c.Runner.Own(x); c.Out("Excel", x);
             if (f.Length > 0 && sh.Length > 0) x.Sheet = SheetOf(b, sh);
         });
+        static bool IsBook(byte[] file)
+        {
+            try
+            {
+                using var z = new System.IO.Compression.ZipArchive(new MemoryStream(file)); if (z.GetEntry("[Content_Types].xml") is not { } e) return false;
+                using var r = new StreamReader(e.Open()); var t = r.ReadToEnd(); return t.Contains("spreadsheetml") || t.Contains("ms-excel");
+            }
+            catch (InvalidDataException) { return false; }
+        }
         static void Save(ExcelRef x, string f)
         {
             if (f.Length == 0) throw new FlowException(L.T("Die Mappe ist neu und braucht einen Dateinamen.", "The workbook is new and needs a file name."));
@@ -641,7 +663,7 @@ static class ExcelActions
             x.FilePath = f;
         }
         g.Add("save", "Excel speichern", "Save Excel").E().P("file", "save", "Speichern unter (leer = gleiche Datei)", "Save as (empty = same file)").Do(c => Save(X(c), c.Text("file").Length > 0 ? c.Path("file") : X(c).FilePath));
-        g.Add("close", "Excel schließen", "Close Excel").E().Bool("save", "Vorher speichern", "Save first").Do(async c => { var x = X(c); if (c.Bool("save")) Save(x, x.FilePath); await x.DisposeAsync(); });
+        g.Add("close", "Excel schließen", "Close Excel").E().Bool("save", "Vorher speichern", "Save first").Do(async c => { if (!c.Bool("save") && c.Handle<ExcelRef>("excel").Closed) return; var x = X(c); if (c.Bool("save")) Save(x, x.FilePath); await x.DisposeAsync(); });
         g.Add("read", "Aus Excel lesen", "Read from Excel worksheet").E().RangeOption(req: false).Bool("header", "Erste Zeile enthält Spaltennamen", "First line contains column names").Bool("text", "Als formatierten Text", "As formatted text").Out("ExcelData", "Daten", "Data").Do(c =>
         {
             var given = Rng(c); var single = c.Text("range").Trim().Length > 0 && given.RowCount() == 1 && given.ColumnCount() == 1;
@@ -658,7 +680,7 @@ static class ExcelActions
             object? N(object? a) => c.Bool("numbers") ? Number(a) : a;
             var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not (TableRow or Obj));
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
-            var s = o.Worksheet; if (v is Table && !head) h--;
+            var s = o.Worksheet; if (v is Table && !head) h--; Fits(o.Address, h, w);
             var merged = s.MergedRanges.Where(m => m.RangeAddress is var a && a.LastAddress.RowNumber >= o.Address.RowNumber && a.FirstAddress.RowNumber < o.Address.RowNumber + h && a.LastAddress.ColumnNumber >= o.Address.ColumnNumber && a.FirstAddress.ColumnNumber < o.Address.ColumnNumber + w).Select(m => (m.RangeAddress.ToString(), m.Cells().Skip(1).Select(k => k.Address).ToList())).ToList();
             IXLCell At(int dy, int dx) => s.Cell(o.Address.RowNumber + dy, o.Address.ColumnNumber + dx);
             foreach (var (m, hidden) in merged)
@@ -687,7 +709,8 @@ static class ExcelActions
             var x = X(c); var s = x.Sheet; var y = (s.LastRowUsed()?.RowNumber() ?? 0) + 1;
             c.Out("FirstRow", y);
             List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.Open(v) is string { Length: > 0 } ? [v] : Val.ToList(v)] };
-            x.Changed(s, y, 1, rows.Count, rows.Select(r => r.Count).DefaultIfEmpty().Max());
+            var wide = rows.Select(r => r.Count).DefaultIfEmpty().Max(); if (rows.Count > 0 && y + rows.Count - 1 > XLHelper.MaxRowNumber || wide > XLHelper.MaxColumnNumber) throw new FlowException(L.T($"{rows.Count} Zeilen und {wide} Spalten passen nicht mehr aufs Blatt, sie ragen über den Rand.", $"{rows.Count} rows and {wide} columns do not fit on the sheet, they go beyond its edge."));
+            x.Changed(s, y, 1, rows.Count, wide);
             foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), c.Bool("numbers") ? Number(row[i]) : row[i]); y++; }
         });
         g.Add("formula", "Formel aus Excel lesen", "Read formula from Excel").E().RangeOption("A1").Out("CellFormula", "Formel", "Formula").Do(c => { var cell = Rng(c).FirstCell(); c.Out("CellFormula", cell.HasFormula ? "=" + cell.FormulaA1 : ""); });
@@ -725,9 +748,9 @@ static class ExcelActions
         g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(r.Delete, r, true); });
         g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { var r = Rng(c); var left = c.Text("shift") != "up"; X(c).Shift(() => r.Delete(left ? XLShiftDeletedCells.ShiftCellsLeft : XLShiftDeletedCells.ShiftCellsUp), r, left); });
         g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
-        g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var act = X(c).Sheet;
+        g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var all = Data(c); var act = X(c).Sheet;
             X(c).Sheet = s;
-            try { var to = Rng(c, "target").FirstCell(); s = to.Worksheet; X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
+            try { var to = Rng(c, "target").FirstCell(); s = to.Worksheet; Fits(to.Address, all.RowCount(), all.ColumnCount()); X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
                 if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { from.CopyTo(to); return; }
                 // The library empties the target first, and with it the part of the source below it.
                 using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); held.CopyTo(to); } finally { X(c).Sheet = act; } });

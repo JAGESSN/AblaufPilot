@@ -261,4 +261,19 @@ public sealed class DateiExcelFixTests : IDisposable
         using (var b = new XLWorkbook()) { var s = b.AddWorksheet("S"); s.Cell("A1").Value = 2; s.Cell("A2").Value = 1; s.Cell("A1").SetHyperlink(new XLHyperlink("https://example.com")); b.SaveAs(_l.At("a.xlsx")); }
         await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.sort", "range=A1:A2", "header=false")); Assert.True(Warned("Links"));
     }
+
+    [Fact] public async Task Excel_mistakes_are_explained()
+    {
+        using (var z = new ZipArchive(File.Create(_l.At("z.xlsx")), ZipArchiveMode.Create)) z.CreateEntry("a.txt"); var e = await _l.Fails(S("excel.open", "file=z.xlsx")); Assert.Contains("keine Excel-Mappe", e); Assert.DoesNotContain("Object", e);
+        Assert.Contains("schon geschlossen", await _l.Fails(Open, S("excel.close"), S("excel.read", "range=A1")));
+        Assert.Contains("Blattname", await _l.Fails(S("excel.open", "mode=new", "sheet=a/b")));
+        Assert.Contains("32.767", await _l.Fails(Open, S("var.set", "name=T", "value=" + new string('x', 40000)), S("excel.write", "value=%T%", "cell=B2")));
+        Assert.Contains("keine Spalte", await _l.Fails(Open, S("excel.freeInColumn", "column=ZZZ")));
+        foreach (var s in new[] { S("excel.write", "value=%{[1,2],[3,4]}%", "cell=XFD1"), S("excel.write", "value=%[1,2]%", "cell=A1048576"), S("excel.copy", "range=A1:B2", "target=XFD1"), S("excel.copy", "range=A1:B2", "target=A1048576") }) Assert.Contains("Rand", await _l.Fails(Open, s));
+    }
+    [Fact] public async Task Whole_columns_are_copied_as_far_as_they_are_filled()
+    {
+        await _l.Ok(Open, S("excel.write", "value=%{[1],[2]}%"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1"), S("excel.copy", "range=A:A", "target=C1", "sheet=B"), S("excel.copy", "range=A:A", "target=C2"), S("excel.read", "range=C2:C3")); Assert.Equal("[[1],[2]]", Cells());
+        await _l.Ok(Open, S("excel.write", "value=x", "cell=B1048576"), S("excel.write", "value=1"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1")); Assert.Contains("Rand", await _l.Fails(Open, S("excel.write", "value=x", "cell=A1048576"), S("excel.addSheet", "name=B"), S("excel.setSheet", "sheet=1"), S("excel.copy", "range=A:A", "target=C2", "sheet=B")));
+    }
 }
