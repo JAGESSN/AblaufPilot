@@ -176,5 +176,10 @@ public sealed class FensterFixTests : IDisposable
         await _l.Ok(S("window.state", W, "state=3"), S("window.resize", W, "width=500", "height=300")); await Task.Delay(400); n = Now(); Assert.Equal((500, 300, WindowState.Normal), ((int)Math.Round(n.Item3 * dpi), (int)Math.Round(n.Item4 * dpi), n.Item5));
         await _l.Ok(S("window.state", W, "state=3")); await Task.Delay(400); n = Now(); Assert.Equal(WindowState.Maximized, n.Item5); Assert.True(n.Item3 * dpi > 600);
     }, on: true);
+    [Fact] public async Task Faulty_patterns_and_pictures_are_named()
+    {
+        Assert.Contains("regulärer Ausdruck", await _l.Fails(S("window.if", "window=Window[name~=\"(\"]")));
+        File.WriteAllText(_l.At("kein.png"), "Text"); Assert.Contains("kann nicht gelesen werden", await _l.Fails(S("mouse.ifImage", "image=kein.png")));
+    }
     // ----
 }

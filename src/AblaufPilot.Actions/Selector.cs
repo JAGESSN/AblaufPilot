@@ -47,6 +47,7 @@ public sealed class Selector
                 if (!Attrs.Contains(a)) throw Bad(s, $"unbekanntes Merkmal „{a}“", $"unknown attribute \"{a}\"");
                 var v = m.Groups[4].Success ? m.Groups[4].Value : Regex.Replace(m.Groups[3].Value, @"\\(.)", "$1");
                 if (a == "index") index = int.TryParse(v, out var n) ? n : throw Bad(s, "index muss eine Zahl sein", "index must be a number");
+                else if (m.Groups[2].Value == "~=" && !IsPattern(v)) throw Bad(s, $"„{v}“ ist kein gültiger regulärer Ausdruck", $"\"{v}\" is not a valid regular expression");
                 else conds.Add(new(a, m.Groups[2].Value, v));
                 i += m.Length;
             }
@@ -60,6 +61,7 @@ public sealed class Selector
         }
     }
 
+    static bool IsPattern(string v) { try { _ = new Regex(v); return true; } catch (ArgumentException) { return false; } }
     static string Q(string v) => "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     static string Get(AutomationElement e, string attr) => attr switch
     {

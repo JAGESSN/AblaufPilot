@@ -12,8 +12,7 @@ static class InputActions
         var f = c.Path("image");
         if (!File.Exists(f)) throw new FlowException(L.T($"Bild nicht gefunden: {f}", $"Image not found: {f}"));
         using var m = new MemoryStream(File.ReadAllBytes(f));
-        using var b = new Bitmap(m);
-        return new Bitmap(b);
+        try { using var b = new Bitmap(m); return new Bitmap(b); } catch (ArgumentException e) { throw new FlowException(L.T($"Die Bilddatei kann nicht gelesen werden: {f}", $"The image file cannot be read: {f}"), e); }
     }
     static Rectangle? OnScreen(Bitmap needle, double tol)
     {

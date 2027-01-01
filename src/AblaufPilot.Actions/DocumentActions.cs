@@ -22,6 +22,8 @@ public static class Ocr
         var e = lang.Length > 0 && Language.IsWellFormed(lang) ? OcrEngine.TryCreateFromLanguage(new Language(lang)) : lang.Length > 0 ? null : OcrEngine.TryCreateFromUserProfileLanguages();
         if (e is not null) return e;
         var have = string.Join(", ", OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag));
+        if (have.Length == 0) have = L.T("keins", "none");
+        if (lang.Length == 0) throw new FlowException(L.T($"Für die Sprachen deines Windows ist keine Texterkennung installiert. Füge in den Windows-Einstellungen unter „Zeit und Sprache“ eine Sprache mit Texterkennung hinzu. Vorhanden: {have}", $"No text recognition is installed for your Windows languages. Add a language with text recognition in the Windows settings under \"Time & language\". Available: {have}"));
         throw new FlowException(L.T($"Für die Texterkennung fehlt das Windows-Sprachpaket „{lang}“. Vorhanden: {have}", $"The Windows language pack \"{lang}\" for text recognition is missing. Available: {have}"));
     }
 
