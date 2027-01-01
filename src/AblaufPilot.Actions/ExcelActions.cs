@@ -540,6 +540,10 @@ static class ExcelActions
     /// <summary>Rows collected in a list are a table, not one cell each.</summary>
     static object? Rows(object? v)
     {
+        if (v is List<object?> { Count: > 0 } o && o.All(x => x is Obj))
+        {
+            var u = new Table(o.SelectMany(x => ((Obj)x!).Keys).Distinct(StringComparer.OrdinalIgnoreCase)); foreach (var x in o) u.AddRow(u.Columns.Select(k => ((Obj)x!).GetValueOrDefault(k)).ToList()); return u;
+        }
         if (v is not List<object?> { Count: > 0 } l || !l.All(x => x is TableRow or List<object?>)) return v;
         var t = new Table(l[0] is TableRow r ? r.Table.Columns : []); foreach (var x in l) t.AddRow(Val.ToList(x)); return t;
     }
@@ -652,7 +656,7 @@ static class ExcelActions
         g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Numbers().Do(c =>
         {
             object? N(object? a) => c.Bool("numbers") ? Number(a) : a;
-            var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not TableRow);
+            var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not (TableRow or Obj));
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
             var s = o.Worksheet; if (v is Table && !head) h--;
             var merged = s.MergedRanges.Where(m => m.RangeAddress is var a && a.LastAddress.RowNumber >= o.Address.RowNumber && a.FirstAddress.RowNumber < o.Address.RowNumber + h && a.LastAddress.ColumnNumber >= o.Address.ColumnNumber && a.FirstAddress.ColumnNumber < o.Address.ColumnNumber + w).Select(m => (m.RangeAddress.ToString(), m.Cells().Skip(1).Select(k => k.Address).ToList())).ToList();

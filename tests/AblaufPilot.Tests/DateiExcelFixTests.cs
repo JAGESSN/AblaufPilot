@@ -250,4 +250,9 @@ public sealed class DateiExcelFixTests : IDisposable
     [Theory] [InlineData("a.docx")] [InlineData("a.zip")] [InlineData("a")] public async Task A_workbook_needs_an_excel_extension(string f) { Assert.Contains(".xlsx", await _l.Fails(Open, S("excel.save", "file=" + f))); Assert.Equal("", Names()); }
 
     [Theory] [InlineData("rows", "-5")] [InlineData("rows", "410")] [InlineData("columns", "-1")] [InlineData("columns", "256")] public async Task Sizes_excel_does_not_know_are_refused(string what, string size) => Assert.Contains("bis", await _l.Fails(Open, S("excel.resize", "what=" + what, "size=" + size, "range=A1")));
+
+    [Fact] public async Task Objects_from_json_become_rows()
+    {
+        Step json = S("json.parse", "json=[{\"a\":1,\"b\":\"x\"},{\"b\":\"y\",\"c\":true}]"); json.To(Reg.Find("json.parse")!.Outputs[0].Name, "J"); await _l.Ok(json, Open, S("excel.write", "value=%J%", "header=true"), S("excel.append", "value=%J%"), S("excel.read")); Assert.Equal("[[\"a\",\"b\",\"c\"],[1,\"x\",\"\"],[\"\",\"y\",true],[1,\"x\",\"\"],[\"\",\"y\",true]]", Cells());
+    }
 }
