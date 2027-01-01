@@ -70,13 +70,35 @@ static class UiActions
     }
     /// <summary>For own windows: on a locked screen Windows refuses the key press, and the window waits there until someone comes back.</summary>
     internal static void Raise(nint h) { try { Focus(h); } catch (FlowException) { Native.SetForegroundWindow(h); } }
-    static Point Center(AutomationElement e)
+    /// <summary>Whether the mouse meets the element at this point. Another one may lie above it, or it is scrolled out of view.</summary>
+    internal static bool Meets(AutomationElement e, Point p)
     {
-        try { if (e.Patterns.ScrollItem.IsSupported && e.Properties.IsOffscreen.ValueOrDefault) e.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (Exception x) when (Uia.Gone(x) || x is InvalidOperationException) { }
-        if (e.TryGetClickablePoint(out var p)) return p;
-        var r = e.BoundingRectangle;
-        if (r.IsEmpty) throw new FlowException(L.T("Das Element ist nicht sichtbar.", "The element is not visible."));
-        return new(r.X + r.Width / 2, r.Y + r.Height / 2);
+        AutomationElement? hit;
+        try { hit = Uia.Automation.FromPoint(p); } catch (Exception x) when (Uia.Gone(x)) { return true; } // the program does not say
+        if (hit is null) return true;
+        var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
+        for (var x = hit; x is not null; x = walker.GetParent(x)) if (x.Equals(e)) return true;
+        // Some programs only name the area around it. Then the point must lie inside all areas in between.
+        for (var x = walker.GetParent(e); x is not null && x.BoundingRectangle.Contains(p); x = walker.GetParent(x)) if (x.Equals(hit)) return true;
+        return hit.Properties.BoundingRectangle.ValueOrDefault == e.BoundingRectangle;
+    }
+    /// <summary>A point where the mouse meets the element, scrolled into view if needed.</summary>
+    static async Task<Point> Center(Ctx c, AutomationElement e)
+    {
+        for (var i = 0; ; i++)
+        {
+            if (e.TryGetClickablePoint(out var p) && Native.Screen.Contains(p) && Meets(e, p)) return p;
+            var r = e.BoundingRectangle; p = new(r.X + r.Width / 2, r.Y + r.Height / 2);
+            if (!r.IsEmpty && Native.Screen.Contains(p) && Meets(e, p)) return p;
+            if (i == 12) throw new FlowException(L.T($"„{Selector.Describe(e)}“ ist nicht zu sehen oder verdeckt, die Maus würde etwas anderes treffen.", $"\"{Selector.Describe(e)}\" is out of view or covered, the mouse would hit something else."));
+            try
+            {
+                if (i == 0 && e.Patterns.ScrollItem.IsSupported) e.Patterns.ScrollItem.Pattern.ScrollIntoView();
+                else if (i == 2 && e.Properties.IsKeyboardFocusable.ValueOrDefault) e.Focus(); // WinForms scrolls to what has the focus
+            }
+            catch (Exception x) when (Uia.Gone(x) || x is InvalidOperationException) { }
+            await Task.Delay(100, c.Ct);
+        }
     }
     static string Name(AutomationElement e) => e.Properties.Name.ValueOrDefault ?? "";
     /// <summary>A text field of Windows only shows a line break made of two characters.</summary>
@@ -137,7 +159,7 @@ static class UiActions
     static async Task Click(Ctx c, AutomationElement e, string kind)
     {
         Front(e);
-        var p = Center(e);
+        var p = await Center(c, e);
         await Native.MoveTo(p.X, p.Y, false, c.Ct);
         await Task.Delay(30, c.Ct);
         await Native.Click(kind is "right" or "middle" ? kind : "left", kind == "double" ? 2 : 1, c.Ct);
@@ -252,10 +274,11 @@ static class UiActions
             if (!p.IsSupported) throw new FlowException(L.T("Dieses Element lässt sich nicht aufklappen.", "This element cannot be expanded."));
             if (c.Text("state") == "expand") p.Pattern.Expand(); else p.Pattern.Collapse();
         });
-        g.Add("hover", "Maus über Element bewegen", "Hover mouse over UI element").El().Do(async c => { var e = await Need(c); Front(e); var p = Center(e); await Native.MoveTo(p.X, p.Y, true, c.Ct); });
+        g.Add("hover", "Maus über Element bewegen", "Hover mouse over UI element").El().Do(async c => { var e = await Need(c); Front(e); var p = await Center(c, e); await Native.MoveTo(p.X, p.Y, true, c.Ct); });
         g.Add("drag", "Element ziehen und ablegen", "Drag and drop UI element").El().P("target", "element", "Zielelement", "Target element", true).Do(async c =>
         {
-            Point a = Center(await Need(c)), b = Center(await Need(c, "target"));
+            var from = await Need(c); var to = await Need(c, "target"); Front(from);
+            Point a = await Center(c, from), b = await Center(c, to);
             await Native.MoveTo(a.X, a.Y, true, c.Ct); Native.MouseButton("left", true);
             try { await Task.Delay(100, c.Ct); await Native.MoveTo(b.X, b.Y, true, c.Ct); await Task.Delay(150, c.Ct); } finally { Native.LetGo(() => Native.MouseButton("left", false)); }
         });

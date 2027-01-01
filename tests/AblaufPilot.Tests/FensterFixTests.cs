@@ -132,5 +132,33 @@ public sealed class FensterFixTests : IDisposable
             await _l.Ok(S("ui.focus", $"element={win} >> Edit[id=\"feld\"]"), S("keys.send", "keys=zz")); await Task.Delay(300); Assert.Equal("zz", f.Invoke(() => f.Controls.Find("feld", true)[0].Text));
         }, on: true);
     }
+    [Fact, Trait("Needs", "Desktop")] public Task An_element_outside_the_visible_part_is_not_taken_for_a_target() => Form(() =>
+    {
+        var p = new WF.Panel { Name = "bereich", AutoScroll = true, Size = new(200, 100) }; for (var i = 1; i <= 20; i++) p.Controls.Add(new WF.Button { Text = "Knopf " + i, Top = (i - 1) * 40 });
+        return [p, new WF.Button { Text = "Darunter", Top = 120, Size = new(200, 300) }];
+    }, (win, _) =>
+    {
+        bool Meets(string name) { var e = Selector.Parse($"{win} >> Button[name=\"{name}\"]").FindAll().Single(); var r = e.BoundingRectangle; return UiActions.Meets(e, new(r.X + r.Width / 2, r.Y + r.Height / 2)); }
+        Assert.Equal((true, true, false, false), (Meets("Knopf 1"), Meets("Darunter"), Meets("Knopf 5"), Meets("Knopf 20"))); return Task.CompletedTask;
+    });
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task An_element_is_scrolled_into_view_before_the_click()
+    {
+        var hit = "";
+        await Form(() =>
+        {
+            var p = new WF.Panel { Name = "bereich", AutoScroll = true, Size = new(200, 100) };
+            for (var i = 1; i <= 20; i++) { var b = new WF.Button { Text = "Knopf " + i, Top = (i - 1) * 40 }; b.Click += (_, _) => hit = b.Text; p.Controls.Add(b); }
+            return [p, new WF.Button { Text = "Davor", Top = 120, Size = new(200, 200) }];
+        }, async (win, f) =>
+        {
+            await _l.Ok(S("ui.click", $"element={win} >> Button[name=\"Knopf 20\"]")); for (var i = 0; i < 40 && hit == ""; i++) await Task.Delay(50); Assert.Equal("Knopf 20", hit);
+            f.Invoke(() => { var l = new WF.Label { Text = "Decke", Location = f.Controls[1].Location, Size = f.Controls[1].Size }; f.Controls.Add(l); l.BringToFront(); });
+            Assert.Contains("verdeckt", await _l.Fails(S("ui.click", $"element={win} >> Button[name=\"Davor\"]")));
+        }, on: true);
+        await Wpf(() => { var l = new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 500).Select(i => "Posten " + i).ToList() }; l.SelectionChanged += (_, _) => hit = (string)l.SelectedItem; return l; }, async (win, _) =>
+        {
+            await _l.Ok(S("ui.click", $"element={win} >> ListItem[name=\"Posten 400\"]")); for (var i = 0; i < 40 && hit != "Posten 400"; i++) await Task.Delay(50); Assert.Equal("Posten 400", hit);
+        }, on: true);
+    }
     // ----
 }
