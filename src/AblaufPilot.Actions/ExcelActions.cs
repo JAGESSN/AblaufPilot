@@ -545,14 +545,19 @@ static class ExcelActions
     }
     static void Put(ExcelRef x, IXLCell c, object? v)
     {
-        var formula = v is string { Length: > 1 } f && f[0] == '='; if (formula || c.HasFormula) x.FormulasChanged();
+        var formula = v is string { Length: > 1 } f && f[0] == '=';
+        if (formula)
+            try { ClosedXML.Parser.FormulaConverter.ToR1C1(((string)v!)[1..], 1, 1); } // the library itself would write the file with most of the broken ones
+            catch (Exception e) when (e is not OutOfMemoryException) { throw NoFormula(e); }
+        FlowException NoFormula(Exception e) => new(L.T($"„{v}“ ist keine gültige Formel. Formeln brauchen englische Namen und Kommas, z. B. =SUM(A1,B2).", $"\"{v}\" is not a valid formula. Formulas need English names and commas, e.g. =SUM(A1,B2)."), e);
+        if (formula || c.HasFormula) x.FormulasChanged();
         if (formula && v is string s)
         {
             try { c.FormulaA1 = s[1..]; return; }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 try { c.FormulaA1 = ""; } catch (InvalidOperationException) { } // the broken formula is gone, ClosedXML only misses it in its list
-                throw new FlowException(L.T($"„{s}“ ist keine gültige Formel. Formeln brauchen englische Namen und Kommas, z. B. =SUM(A1,B2).", $"\"{s}\" is not a valid formula. Formulas need English names and commas, e.g. =SUM(A1,B2)."), e);
+                throw NoFormula(e);
             }
         }
         switch (Val.Open(v))

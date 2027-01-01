@@ -186,4 +186,12 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         using var stop = new CancellationTokenSource(5000); Assert.False((await _l.Try(F(S("file.wait", "file=nix.txt", "timeout=-5")), ct: stop.Token)).Cancelled);
     }
+
+    [Theory] [InlineData("=SUM(A2;A3)")] [InlineData("=SUM(A1")] [InlineData("=A1+")] [InlineData("=1,5+1")] [InlineData("=SUMME(1;2)")] public async Task Broken_formulas_never_get_into_the_workbook(string f)
+    {
+        Assert.Contains("keine gültige Formel", await _l.Fails(Open, S("excel.write", "value=" + f)));
+        await _l.Ok(Open, S("excel.write", "value=alt"), S("excel.write", "value=" + f).Err("continue"), S("excel.formula", "range=A1"), S("excel.read", "range=A1")); Assert.Equal(("", "alt"), (_l["CellFormula"], _l["ExcelData"]));
+    }
+    [Theory] [InlineData("=SUM(A2,A3)*1.5")] [InlineData("='Mein Blatt'!A1&\" x; y\"")] [InlineData("=IF(A1>=2,TRUE,\"\")")] [InlineData("=_xlfn.XLOOKUP(2,A1:A2,B1:B2)")] [InlineData("=SUM({1,2;3,4})")] [InlineData("=SUM(Lager[Menge])")] [InlineData("=SUM((A1:A2,B1:B2))")] [InlineData("=Jan:Dez!A1")] [InlineData("=-A1%")] [InlineData("=A1#")] [InlineData("=[1]Blatt!A1")]
+    public async Task Valid_formulas_are_still_written(string f) { await _l.Ok(Open, S("excel.write", "value=" + f.Replace("%", "%'%'%")), S("excel.formula", "range=A1")); Assert.Equal(f, _l["CellFormula"]); }
 }
