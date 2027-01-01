@@ -57,7 +57,7 @@ Find and replace skips cells with such formulas and names them in the log.
 - [Extract text from PDF](aktionen.md#extract-text-from-pdf) returns the text, on request only from certain pages.
 - [Extract tables from PDF](aktionen.md#extract-tables-from-pdf) looks for tables and returns a list of them. The first one is `%ExtractedPDFTables[0]%`.
 - [Extract PDF file pages to new PDF file](aktionen.md#extract-pdf-file-pages-to-new-pdf-file) and [Merge PDF files](aktionen.md#merge-pdf-files) split and join files.
-- [Extract images from PDF](aktionen.md#extract-images-from-pdf) saves the pictures inside.
+- [Extract images from PDF](aktionen.md#extract-images-from-pdf) saves the pictures inside. If there are some already, the numbering continues.
 
 To get an invoice number or a date out of the text afterwards, use [Parse text](aktionen.md#parse-text) with a regular expression such as `Invoice no\. (\d+)`.
 

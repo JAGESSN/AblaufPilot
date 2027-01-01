@@ -178,7 +178,7 @@ static class DocumentActions
         });
         g.Add("images", "Bilder aus PDF entnehmen", "Extract images from PDF").Pdf().P("folder", "folder", "Zielordner", "Target folder", true).Text("prefix", "Namensanfang", "Name prefix", true, "Bild").Out("Images", "Bilddateien", "Image files").Do(c =>
         {
-            using var d = Open(c); var res = new List<object?>(); var dir = c.Path("folder"); var skipped = 0;
+            using var d = Open(c); var res = new List<object?>(); var dir = c.Path("folder"); int skipped = 0, no = 0;
             Directory.CreateDirectory(dir);
             foreach (var n in Pages(c.Text("pages"), d.NumberOfPages))
                 foreach (var img in d.GetPage(n).GetImages())
@@ -189,7 +189,9 @@ static class DocumentActions
                     if (raw.Length > 3 && raw[0] == 0xFF && raw[1] == 0xD8) { data = raw; ext = ".jpg"; }
                     else if (img.TryGetPng(out var png)) data = png;
                     if (data is null) { skipped++; continue; }
-                    var f = Path.Combine(dir, $"{c.Text("prefix")}_{res.Count + 1}{ext}");
+                    string f;
+                    do f = Path.Combine(dir, $"{c.Text("prefix")}_{++no}"); while (Path.Exists(f + ".jpg") || Path.Exists(f + ".png"));
+                    f += ext;
                     File.WriteAllBytes(f, data); res.Add(new FileItem(f));
                 }
             if (skipped > 0) c.Log(L.T($"{skipped} Bilder haben ein nicht unterstütztes Format und wurden ausgelassen.", $"{skipped} images have an unsupported format and were skipped."), "warn");
