@@ -95,4 +95,9 @@ public sealed class KernNachTests : IDisposable
             if (need > 0) Assert.Throws<FlowException>(() => Ev($"%{n}({string.Join(", ", Enumerable.Repeat("'1'", need - 1))})%"));
         }
     }
+    [Fact] public async Task A_name_in_percent_signs_is_the_same_variable()
+    {
+        var f = With(F(S("var.set", "name=Kunde", "value=%Kunde%!")), new FlowVar { Name = "%Kunde%", Direction = "inout", Default = "a" }); Assert.Empty(Errors(f));
+        Assert.Equal("a!", (await _l.Try(f)).Outputs["%Kunde%"]); Assert.Equal("b!", (await _l.Try(f, new() { Inputs = new(StringComparer.OrdinalIgnoreCase) { ["Kunde"] = "b" } })).Outputs["%Kunde%"]);
+    }
 }

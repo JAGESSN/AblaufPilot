@@ -7,7 +7,7 @@ public static class Validator
     public static List<Issue> Check(Registry reg, Flow flow, IEnumerable<UiElement> elements)
     {
         var issues = new List<Issue>();
-        var known = new HashSet<string>(flow.Variables.Select(v => v.Name), StringComparer.OrdinalIgnoreCase);
+        var known = new HashSet<string>(flow.Variables.Select(v => v.Name.Trim().Trim('%')), StringComparer.OrdinalIgnoreCase);
         var elementNames = elements.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var s in flow.Subflows) Collect(s.Steps);
 

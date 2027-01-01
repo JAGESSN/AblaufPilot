@@ -112,7 +112,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         {
             foreach (var v in flow.Variables)
             {
-                var val = options.Inputs.TryGetValue(v.Name, out var given) ? Val.Copy(Val.Norm(given)) : v.Default;
+                var val = options.Inputs.TryGetValue(v.Name, out var given) || options.Inputs.TryGetValue(v.Name.Trim().Trim('%'), out given) ? Val.Copy(Val.Norm(given)) : v.Default;
                 if (val is string t) val = Val.Literal(t);
                 Set(v.Name, v.Sensitive && val is not (List<object?> or Obj or Table or TableRow) && Val.Seal(val) is not SecretText ? new SecretText(Val.Raw(val)) : val);
             }
@@ -129,7 +129,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             foreach (var r in Enumerable.Reverse(_resources))
                 try { await r.DisposeAsync(); } catch (Exception e) { Emit(new(RunEventKind.Log, Text: Describe(e), Level: "warn")); }
         }
-        var outs = flow.Variables.Where(v => v.Direction != "in").DistinctBy(v => v.Name).ToDictionary(v => v.Name, v => TryGet(v.Name, out var x) ? x : null);
+        var outs = flow.Variables.Where(v => v.Direction != "in").DistinctBy(v => v.Name).ToDictionary(v => v.Name, v => TryGet(v.Name.Trim().Trim('%'), out var x) ? x : null);
         var res = new RunResult(error is null && !cancelled, cancelled, error, error is null ? null : LastErrorStep, outs, DateTime.UtcNow - t0);
         Emit(new(RunEventKind.Finished, StepId: res.ErrorStep, Text: error, Level: error is null ? "info" : "error", Ms: res.Duration.TotalMilliseconds));
         return res;
