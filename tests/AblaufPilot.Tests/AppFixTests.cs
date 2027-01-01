@@ -313,4 +313,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Save("A", S("flow.log", "text=x")); var t = Files(pattern);
         if (good) AblaufPilot.App.Triggers.Check(t); else Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Check(t));
     }
+
+    [Fact] public Task Opening_an_office_document_starts_nothing()
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk(Json(Files("*.docx")), async (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_in, "~$Brief.docx"), "x"); Assert.False(await Until(() => Ran > 0, 1.5));
+            File.WriteAllText(Path.Combine(_in, "Brief.docx"), "x"); Assert.True(await Until(() => Ran == 1));
+        });
+    }
 }

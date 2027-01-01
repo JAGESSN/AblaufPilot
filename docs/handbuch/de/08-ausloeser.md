@@ -36,7 +36,7 @@ War der PC im Standby, holt AblaufPilot einen Lauf nur nach, wenn er weniger als
 
 ## Datei
 
-Der Flow startet, sobald im Ordner eine neue Datei liegt, die zum Muster passt, etwa `*.pdf`. Mehrere Muster trennst du mit einem Semikolon: `*.pdf;*.docx`. AblaufPilot wartet, bis sie fertig kopiert ist. Unterordner werden nicht beobachtet.
+Der Flow startet, sobald im Ordner eine neue Datei liegt, die zum Muster passt, etwa `*.pdf`. Mehrere Muster trennst du mit einem Semikolon: `*.pdf;*.docx`. AblaufPilot wartet, bis sie fertig kopiert ist. Unterordner werden nicht beobachtet, und die Sperrdateien von Office (`~$…`) zählen nicht.
 
 Der Pfad steht im Flow in `%TriggerFile%`. Die Eingabe legt AblaufPilot selbst an.
 

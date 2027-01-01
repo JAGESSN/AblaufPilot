@@ -232,7 +232,7 @@ public sealed class Triggers : IDisposable
             if (!empty.TryRemove(path, out byte _)) gone[path] = Environment.TickCount64;
         }
         bool Replaced(string path) => gone.TryRemove(path, out var at) && Environment.TickCount64 - at <= 500;
-        void Hit(string path) { if (Scratch(Path.GetFileName(path)) || !_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(t, path) is { } size) { if (size == 0) empty[path] = 0; Queue(t, Path.GetFileName(path), path); } else _waiting.TryRemove(t.Id + path, out byte _); }); }
+        void Hit(string path) { if (Scratch(Path.GetFileName(path)) && !w.Filters.Any(f => f.StartsWith('~')) || !_waiting.TryAdd(t.Id + path, 0)) return; _ = Task.Run(async () => { if (await Ready(t, path) is { } size) { if (size == 0) empty[path] = 0; Queue(t, Path.GetFileName(path), path); } else _waiting.TryRemove(t.Id + path, out byte _); }); }
         w.Created += (_, e) => Hit(e.FullPath);
         w.Deleted += (_, e) => Left(e.FullPath);
         // Windows also reports files that only fitted under their old name.
@@ -257,8 +257,8 @@ public sealed class Triggers : IDisposable
             else if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^\.?[A-Za-z0-9]{3,4}$")) return L.T($"„{p}“ passt nur auf eine Datei, die genau so heißt. Meinst du *.{p.TrimStart('.')}?", $"\"{p}\" only fits a file with exactly this name. Do you mean *.{p.TrimStart('.')}?");
         return null;
     }
-    /// <summary>What Word leaves in the folder for a moment while it saves.</summary>
-    static bool Scratch(string name) => name.StartsWith("~WR", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+    /// <summary>What Office puts next to a document: while it is open, and for a moment while Word saves. Only a pattern that begins with ~ means them.</summary>
+    static bool Scratch(string name) => name.StartsWith("~$") || name.StartsWith("~WR", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
     void Lose(Trigger t, FileSystemWatcher w, string why)
     {
         lock (_l) { if (_watch.GetValueOrDefault(t.Id) != w) return; _watch.Remove(t.Id); _problems[t.Id] = why; }
