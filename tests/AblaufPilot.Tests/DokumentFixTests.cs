@@ -196,4 +196,10 @@ public sealed class DokumentFixTests : IDisposable
         await _l.Ok(S("pdf.extract", "file=form.pdf", "target=d.pdf")); Assert.True(Logged("form.pdf")); _l.Events.Clear();
         await _l.Ok(S("pdf.merge", "files=a.pdf\nform.pdf", "target=e.pdf")); Assert.True(Logged("form.pdf"));
     }
+
+    [Fact] public async Task An_empty_text_can_be_encrypted()
+    {
+        await _l.Ok(S("var.set", "name=v", "value="), S("crypto.encrypt", "text=%v%", "password=pw"), S("crypto.decrypt", "text=%EncryptedText%", "password=pw")); Assert.Equal("", _l["DecryptedText"]);
+        Assert.Contains("fehlt", await _l.Fails(S("crypto.encrypt", "text=", "password=pw")));
+    }
 }

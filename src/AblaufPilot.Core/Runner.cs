@@ -452,7 +452,7 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     }
 
     // Here an empty value makes sense. Only a field that was left empty is a mistake.
-    static readonly HashSet<string> MayBeEmpty = ["if.switch.value", "loop.foreach.list", "flow.log.text", "json.write.value", "list.merge.first", "list.merge.second", "list.common.first", "list.common.second", "list.subtract.first", "list.subtract.second", "text.join.list", "dialog.message.text", "keys.send.keys"];
+    static readonly HashSet<string> MayBeEmpty = ["if.switch.value", "loop.foreach.list", "flow.log.text", "json.write.value", "list.merge.first", "list.merge.second", "list.common.first", "list.common.second", "list.subtract.first", "list.subtract.second", "text.join.list", "dialog.message.text", "keys.send.keys", "crypto.encrypt.text"];
 
     public string Template(string p) => step.Params.TryGetValue(p, out var t) ? t : def.Params.FirstOrDefault(x => x.Name == p)?.Default ?? "";
     public object? Value(string p)
