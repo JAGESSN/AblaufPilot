@@ -43,6 +43,14 @@ AblaufPilot benutzt ein eigenes Browserprofil. Melde dich dort einmal an, siehe 
 - Die erste Anfrage dauert länger, weil das Modell erst geladen wird.
 - Ist der PC sehr langsam dabei? Nimm das kleinere Modell.
 
+Mit einem Anbieter oder einer eigenen Adresse:
+
+- **Der Schlüssel wird abgelehnt:** Erstell beim Anbieter einen neuen und hinterleg ihn in den Einstellungen. Schlüssel können ablaufen.
+- **Guthaben oder Limit:** Kostenlose Modelle sind oft ausgelastet. Warte kurz, wähl ein anderes Modell oder prüf dein Guthaben beim Anbieter.
+- **Das Modell gibt es nicht:** Wähl es aus der Liste. Nicht jedes Modell darin ist für jedes Konto freigegeben.
+- **Die Antwort ist nicht lesbar oder abgeschnitten:** Nimm ein größeres Modell oder teil den Wunsch auf.
+- **Die eigene Adresse antwortet nicht:** Läuft das Programm dort, und endet die Adresse auf `/v1`?
+
 ## Der Agent findet AblaufPilot nicht
 
 - Ist der Zugriff in den Einstellungen eingeschaltet?

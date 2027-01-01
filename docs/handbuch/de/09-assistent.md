@@ -2,7 +2,7 @@
 
 Der Assistent beantwortet Fragen zum Programm, baut Flows aus einer Beschreibung und ändert vorhandene. Du öffnest ihn auf jeder Seite links unten mit **Assistent** oder mit `Strg+I`. Im Designer sitzt er rechts hinter dem Funkeln-Symbol.
 
-Die KI darin ist ab Werk aus und lässt sich ganz auf deinem PC betreiben. Ohne sie zeigt dir dasselbe Feld die passenden Stellen im Handbuch.
+Die KI darin ist ab Werk aus. Sie läuft auf deinem PC, bei einem Anbieter deiner Wahl oder unter einer eigenen Adresse. Ohne sie zeigt dir dasselbe Feld die passenden Stellen im Handbuch.
 
 ## Einrichten auf diesem PC
 
@@ -19,9 +19,37 @@ So verlässt nichts deinen Rechner:
 
 ## Mit Claude
 
-Claude ist ein KI-Dienst von Anthropic und versteht auch lange, verwickelte Wünsche. Du brauchst einen API-Schlüssel oder eine Anmeldung über `ant auth login`, und jede Anfrage kostet Geld. Vor jedem Senden zeigt AblaufPilot genau den Text, der an Anthropic geht. Anthropic bewahrt ihn 30 Tage auf.
+Claude ist ein KI-Dienst von Anthropic und versteht auch lange, verwickelte Wünsche. Stell beim Assistenten **Anbieter** ein und wähl **Claude (Anthropic)**. Du brauchst einen API-Schlüssel oder eine Anmeldung über `ant auth login`, und jede Anfrage kostet Geld. Vor jedem Senden zeigt AblaufPilot genau den Text, der an Anthropic geht. Anthropic bewahrt ihn 30 Tage auf.
 
 Den Schlüssel speichert AblaufPilot verschlüsselt.
+
+## Mit anderen Anbietern
+
+Zur Auswahl stehen außerdem OpenAI, Google Gemini, OpenRouter, NVIDIA NIM, Mistral, Groq, DeepSeek, xAI, Together AI, Fireworks AI, Cerebras, Hugging Face und Cohere.
+
+1. Stell in den **Einstellungen** beim Assistenten **Anbieter** ein und wähl den Dienst aus.
+2. Klick auf **Hinterlegen** und füg deinen API-Schlüssel ein. Hast du keinen, führt **Schlüssel im Browser erstellen** zur richtigen Seite.
+3. Wähl ein Modell. Die Liste kommt vom Anbieter. Tipp einen Teil des Namens ein, um sie einzugrenzen.
+
+Schlüssel und Modell merkt sich AblaufPilot je Anbieter, du kannst also jederzeit wechseln. Vor jedem Senden siehst du den Text, den Anbieter und das Modell.
+
+- **Kosten:** Je nach Modell und Konto kostet die Nutzung Geld. Die Preise stehen beim Anbieter.
+- **Datenschutz:** Was der Anbieter mit deinem Text macht, steht hinter **Datenschutz und Bedingungen**.
+- **OpenRouter** reicht deinen Text an den Betreiber des Modells weiter. Manche speichern ihn. Welche Betreiber erlaubt sind, regelst du in deinem Konto bei OpenRouter.
+
+Nimm für Flows ein großes, aktuelles Modell. Kleine Modelle bekommen hier alles auf einmal und kommen damit oft nicht zurecht.
+
+> Mit echten Anfragen geprüft sind OpenRouter und NVIDIA NIM. Die übrigen in diesem Abschnitt sind nach ihrer Dokumentation eingebaut und mit einem nachgestellten Server getestet.
+
+## Eigene Adresse
+
+Hier trägst du jeden Dienst ein, der die Schnittstelle von OpenAI anbietet, zum Beispiel LM Studio, vLLM, Azure OpenAI oder einen Server in deiner Firma.
+
+- Die **Adresse** reicht bis einschließlich `/v1`, zum Beispiel `http://localhost:1234/v1`. Bei Azure OpenAI endet sie auf `/openai/v1`.
+- Ein **API-Schlüssel** ist nur nötig, wenn der Dienst einen verlangt. Er gilt nur für diesen Server. Ohne `https` sendet AblaufPilot ihn nur an deinen eigenen PC.
+- Für kleine Modelle schaltest du **In kleinen Schritten arbeiten** ein.
+
+Liegt die Adresse auf deinem PC (`localhost`), entfällt die Anzeige vor dem Senden. Ob das Programm dort den Text selbst weitergibt, weiß AblaufPilot nicht.
 
 ## Fragen stellen
 
@@ -52,7 +80,7 @@ Der Assistent zerlegt den Wunsch, baut die Schritte und prüft sie. Danach siehs
 
 **Einfügen** setzt die Schritte in den Flow. Ist keiner offen, legt der Assistent einen neuen an. `Strg+Z` nimmt sie zurück. Der Assistent startet nie etwas selbst. Vorhandene Dateien überschreiben oder endgültig löschen lässt er lokale Modelle nur, wenn du es im Wunsch schreibst.
 
-Nennst du eine CSV-Datei auf deinem PC, liest AblaufPilot für lokale Modelle ihre erste Zeile. So kennt der Assistent die Spalten. An Claude geht diese Zeile nicht.
+Nennst du eine CSV-Datei auf deinem PC, liest AblaufPilot für lokale Modelle ihre erste Zeile. So kennt der Assistent die Spalten. An einen Anbieter im Internet geht diese Zeile nicht.
 
 ## Einen Flow ändern
 

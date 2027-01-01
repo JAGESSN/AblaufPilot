@@ -25,7 +25,7 @@
 | **One file** | One portable EXE, no installation, no administrator rights. |
 | **293 actions** | In 30 areas, from tables to text recognition. |
 | **Triggers included** | By time, on new files, by keyboard shortcut or at startup. |
-| **Optional assistant** | With a local model through Ollama or with Claude. Off by default. |
+| **Optional assistant** | With a local model through Ollama, with a provider such as Claude, OpenAI, Gemini, OpenRouter or NVIDIA NIM, or with an address of your own. Off by default. |
 
 ## What you can automate
 
@@ -68,7 +68,7 @@ If you want, AblaufPilot tells you about new versions and installs them with one
 ## Privacy and control
 
 - **Credentials** are encrypted by Windows for your user account. They are never part of a flow.
-- **Data only leaves your PC** if a flow calls web pages or services, or if you set up Claude, an agent, a model download or the search for updates. You see the text before every request to Claude. Windows and the WebView2 runtime follow your Windows settings.
+- **Data only leaves your PC** if a flow calls web pages or services, or if you set up an AI provider, an agent, a model download or the search for updates. You see the text before every request to an AI provider. Windows and the WebView2 runtime follow your Windows settings.
 - **AI agents** such as Claude Code can build flows over MCP. Access is off by default, and AblaufPilot asks you before an agent runs a flow unless you set it otherwise.
 
 More: [Credentials and privacy](docs/handbuch/en/12-privacy.md) · [Connect AI agents](docs/handbuch/en/10-agents.md)
@@ -131,7 +131,7 @@ The exit code is 0 on success. Details in the [manual](docs/handbuch/en/11-comma
 <details>
 <summary><b>Versions</b></summary>
 
-`v0.1.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit, `tools/push.ps1` uploads it.
+`v0.2.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit, `tools/push.ps1` uploads it.
 
 </details>
 
@@ -139,4 +139,4 @@ The exit code is 0 on success. Details in the [manual](docs/handbuch/en/11-comma
 
 AblaufPilot is released under the [MIT License](LICENSE) and provided without warranty. Third-party software included keeps its own licenses, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). AI models and services you set up yourself have their own terms.
 
-<sub>AblaufPilot is an independent project. It is not affiliated with, endorsed or reviewed by the owners of the trademarks mentioned. Microsoft, Windows, Excel, Edge and PowerShell are trademarks of the Microsoft group of companies, Chrome is a trademark of Google LLC, Claude is a trademark of Anthropic. All other names belong to their respective owners and are used only to describe how AblaufPilot works with these products.</sub>
+<sub>AblaufPilot is an independent project. It is not affiliated with, endorsed or reviewed by the owners of the trademarks mentioned. Microsoft, Windows, Excel, Edge and PowerShell are trademarks of the Microsoft group of companies, Chrome is a trademark of Google LLC, Claude is a trademark of Anthropic, OpenAI is a trademark of OpenAI, Gemini is a trademark of Google LLC and NVIDIA is a trademark of NVIDIA Corporation. All other names belong to their respective owners and are used only to describe how AblaufPilot works with these products.</sub>

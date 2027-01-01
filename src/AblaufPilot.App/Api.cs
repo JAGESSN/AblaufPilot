@@ -66,7 +66,7 @@ public sealed class Api : IAgentDesk, IDisposable
         _ai = new(() => Settings.Ai, s => send("ai.stage", new { stage = s }));
         var store = Host.Store;
 
-        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now, update = Updates.State,
+        On("init", _ => new { version = typeof(Api).Assembly.GetName().Version!.ToString(3), groups = Host.Actions.Groups, actions = Host.Actions.Actions.Values, settings = Settings, flows = Flows(), functions = Functions.Names, run = Runs.Now, update = Updates.State, providers = AiProvider.All.Select(p => new { p.Id, p.Name }),
             home = new { data = Home.Data, flows = Home.Flows, portable = Home.Portable, stuck = Home.Stuck, earlier = Home.Earlier is { } old && !store.List().Any() ? new FlowStore(old).List().Count() : 0 } });
         On("home.adopt", _ => { lock (Host.Writing) if (Home.Earlier is { } old) store.Adopt(old); return Flows(); });
         Do("home.open", _ => { using var _p = Process.Start("explorer.exe", "\"" + Home.Data + "\""); });
@@ -169,7 +169,9 @@ public sealed class Api : IAgentDesk, IDisposable
         On("ai.advice", _ => Ai.Advice());
         _m["ai.pull"] = async a => await _ai.Pull(S(a, "model"), p => send("ai.pull", new { percent = p }));
         Do("ai.stopPull", _ => _ai.StopPull());
-        On("ai.key", a => { if (a.TryGetProperty("key", out _)) Ai.SetKey(S(a, "key")); return Ai.HasKey; });
+        On("ai.key", a => { if (a.TryGetProperty("key", out _)) AiKeys.Set(S(a, "provider"), S(a, "key"), Settings.Ai.OwnUrl); return AiKeys.Has(S(a, "provider"), Settings.Ai.OwnUrl); });
+        // Only the two known pages of a provider, never an address from the page.
+        Do("ai.page", a => { if (AiProvider.Find(S(a, "provider")) is { } p) using (Process.Start(new ProcessStartInfo(S(a, "page") == "key" ? p.KeyPage : p.Terms) { UseShellExecute = true })) { } });
         On("autostart", a => { if (a.TryGetProperty("on", out var v)) Autostart = v.GetBoolean(); return Autostart; });
 
         Do("run.start", a => Runs.Start(S(a, "name"), new()

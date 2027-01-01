@@ -11,7 +11,7 @@ export type View = 'flows' | 'triggers' | 'history' | 'designer' | 'settings';
 export type Side = 'step' | 'vars' | 'elements' | 'ai';
 
 interface State {
-  ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[]; home: { data: string; flows: string; portable: boolean; stuck: boolean; earlier: number };
+  ready: boolean; version: string; groups: GroupDef[]; defs: Record<string, ActionDef>; list: ActionDef[]; functions: string[]; home: { data: string; flows: string; portable: boolean; stuck: boolean; earlier: number }; providers: { id: string; name: string }[];
   settings: Settings; update: UpdateState; flows: FlowInfo[]; view: View;
   doc: Doc | null; past: Doc[]; future: Doc[]; sub: string; sel: string[]; closed: Set<string>; issues: Issue[]; saving: boolean;
   breaks: Set<string>; run: Run | null; result: Result | null; times: Record<string, number>; log: LogLine[]; vars: Record<string, Preview>;
@@ -20,7 +20,7 @@ interface State {
   requests: AgentRequest[]; triggers: number;
 }
 export const useStore = create<State>(() => ({
-  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], home: { data: '', flows: '', portable: false, stuck: false, earlier: 0 }, settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, updates: { mode: 'unasked', skipped: '' }, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true } }, update: { can: false, locked: false, stage: 'idle', percent: 0 }, flows: [], view: 'flows',
+  ready: false, version: '', groups: [], defs: {}, list: [], functions: [], home: { data: '', flows: '', portable: false, stuck: false, earlier: 0 }, providers: [], settings: { language: 'de', theme: 'system', stepDelayMs: 0, keepInTray: true, updates: { mode: 'unasked', skipped: '' }, agents: { enabled: false, level: 'ask' }, ai: { provider: 'off', url: '', model: '', stepwise: true, online: 'claude', models: {}, ownUrl: '', ownStepwise: false } }, update: { can: false, locked: false, stage: 'idle', percent: 0 }, flows: [], view: 'flows',
   doc: null, past: [], future: [], sub: 'Main', sel: [], closed: new Set(), issues: [], saving: false,
   breaks: new Set(), run: null, result: null, times: {}, log: [], vars: {}, side: 'step', drawer: null, palette: false, fresh: false, toasts: [], requests: [], triggers: 0,
 }));
@@ -51,7 +51,7 @@ export async function ask<T>(method: string, args: object = {}): Promise<T | und
 let told = 0; // what the host has said about runs so far
 export async function init() {
   const before = told, d = await call<any>('init');
-  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home, ...(d.update && { update: d.update }) });
+  set({ ready: true, version: d.version, groups: d.groups, list: d.actions, defs: Object.fromEntries(d.actions.map((a: ActionDef) => [a.id, a])), settings: d.settings, flows: d.flows, functions: d.functions, home: d.home, providers: d.providers ?? [], ...(d.update && { update: d.update }) });
   const was = localStorage.getItem('version');
   if (was && was !== d.version) toast(t(`AblaufPilot läuft jetzt in Version ${d.version}.`, `AblaufPilot is now version ${d.version}.`));
   localStorage.setItem('version', d.version);  // A trigger may have started a flow before this page was ready. What arrived since the question is newer than the answer.
@@ -68,6 +68,13 @@ export async function setSettings(p: Partial<Settings>) {
   set({ settings });
   await ask('settings.set', { settings });
   if (p.language && get().doc) check();
+}
+/** Where the model of the assistant runs. Everything that is not named here is a provider on the internet. */
+export const whereOf = (provider: string) => (provider === 'off' || provider === 'ollama' || provider === 'own' ? provider : 'online');
+/** Switches the assistant and brings back the model last used there. */
+export function toProvider(ai: Settings['ai'], provider: string): Partial<Settings['ai']> {
+  const models = { ...ai.models, ...(ai.provider !== 'off' && { [ai.provider]: ai.model }) };
+  return { provider, model: models[provider] ?? '', models, ...(whereOf(provider) === 'online' && { online: provider }) };
 }
 /** Uses a model for the assistant. A download takes minutes, so what was chosen since then wins. was: the settings when it began */
 export function takeModel(model: string, was: Settings['ai']) {

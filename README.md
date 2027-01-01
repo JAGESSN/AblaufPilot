@@ -25,7 +25,7 @@
 | **Eine Datei** | Eine portable EXE, ohne Installation und ohne Administratorrechte. |
 | **293 Aktionen** | In 30 Bereichen, von der Tabelle bis zur Texterkennung. |
 | **Auslöser inklusive** | Nach Uhrzeit, bei neuen Dateien, per Tastenkürzel oder beim Start. |
-| **Assistent auf Wunsch** | Mit einem lokalen Modell über Ollama oder mit Claude. Ab Werk ausgeschaltet. |
+| **Assistent auf Wunsch** | Mit einem lokalen Modell über Ollama, mit einem Anbieter wie Claude, OpenAI, Gemini, OpenRouter oder NVIDIA NIM oder mit eigener Adresse. Ab Werk ausgeschaltet. |
 
 ## Was sich automatisieren lässt
 
@@ -68,7 +68,7 @@ Neue Versionen meldet AblaufPilot auf Wunsch selbst und installiert sie mit eine
 ## Datenschutz und Kontrolle
 
 - **Zugangsdaten** verschlüsselt Windows für dein Benutzerkonto. Sie stehen nie im Flow.
-- **Daten verlassen den PC nur,** wenn ein Flow Webseiten oder Dienste aufruft oder du Claude, einen Agenten, einen Modell-Download oder die Suche nach Updates einrichtest. Vor jeder Anfrage an Claude siehst du den Text. Für Windows und die WebView2-Laufzeit gelten deine Windows-Einstellungen.
+- **Daten verlassen den PC nur,** wenn ein Flow Webseiten oder Dienste aufruft oder du einen KI-Anbieter, einen Agenten, einen Modell-Download oder die Suche nach Updates einrichtest. Vor jeder Anfrage an einen KI-Anbieter siehst du den Text. Für Windows und die WebView2-Laufzeit gelten deine Windows-Einstellungen.
 - **KI-Agenten** wie Claude Code können Flows über MCP bauen. Der Zugriff ist ab Werk aus, und vor dem Start eines Flows fragt AblaufPilot dich, solange du nichts anderes einstellst.
 
 Mehr dazu: [Zugangsdaten und Datenschutz](docs/handbuch/de/12-datenschutz.md) · [KI-Agenten anbinden](docs/handbuch/de/10-agenten.md)
@@ -131,7 +131,7 @@ Der Rückgabewert ist 0 bei Erfolg. Details im [Handbuch](docs/handbuch/de/11-ko
 <details>
 <summary><b>Versionen</b></summary>
 
-`v0.1.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an, `tools/push.ps1` überträgt ihn.
+`v0.2.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an, `tools/push.ps1` überträgt ihn.
 
 </details>
 
@@ -139,4 +139,4 @@ Der Rückgabewert ist 0 bei Erfolg. Details im [Handbuch](docs/handbuch/de/11-ko
 
 AblaufPilot steht unter der [MIT-Lizenz](LICENSE) und wird ohne Gewähr bereitgestellt. Mitgelieferte Software anderer Urheber behält ihre eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). KI-Modelle und Dienste, die du selbst einrichtest, haben eigene Bedingungen.
 
-<sub>AblaufPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu den Inhabern der genannten Marken; es wird von ihnen weder unterstützt noch geprüft. Microsoft, Windows, Excel, Edge und PowerShell sind Marken der Microsoft-Unternehmensgruppe, Chrome ist eine Marke von Google LLC, Claude ist eine Marke von Anthropic. Alle weiteren Namen gehören ihren jeweiligen Inhabern und dienen nur dazu, die Zusammenarbeit mit diesen Produkten zu beschreiben.</sub>
+<sub>AblaufPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu den Inhabern der genannten Marken; es wird von ihnen weder unterstützt noch geprüft. Microsoft, Windows, Excel, Edge und PowerShell sind Marken der Microsoft-Unternehmensgruppe, Chrome ist eine Marke von Google LLC, Claude ist eine Marke von Anthropic, OpenAI eine Marke von OpenAI, Gemini eine Marke von Google LLC und NVIDIA eine Marke der NVIDIA Corporation. Alle weiteren Namen gehören ihren jeweiligen Inhabern und dienen nur dazu, die Zusammenarbeit mit diesen Produkten zu beschreiben.</sub>

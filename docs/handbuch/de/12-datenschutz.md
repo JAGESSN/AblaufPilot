@@ -22,7 +22,8 @@ Schreibt ein Flow ein Kennwort selbst in eine Datei oder in ein sichtbares Feld,
 AblaufPilot braucht kein Konto und keine Cloud und sammelt keine Nutzungsdaten. Ohne deine Zustimmung sendet es nichts. Daten gehen hinaus, wenn du es so einstellst:
 
 - **Dein Flow** ruft Webseiten oder Dienste auf.
-- **Der Assistent mit Claude** sendet den Text, den du vorher siehst, an Anthropic. Mit einem Modell auf deinem PC bleibt alles hier.
+- **Der Assistent mit einem Anbieter** sendet den Text, den du vorher siehst, an diesen Anbieter, zum Beispiel Anthropic oder OpenAI. OpenRouter reicht ihn an den Betreiber des Modells weiter. Auch die Liste der Modelle kommt von dort. Mit Ollama auf deinem PC bleibt alles hier.
+- **Der Assistent mit eigener Adresse** sendet an den Server, den du einträgst.
 - **Ein Agent** gibt weiter, was er liest, siehe [Agenten](10-agenten.md#zwei-grenzen).
 - **Der Download eines Modells** kommt von Ollama.
 - **Updates** kommen von GitHub, sobald du die tägliche Suche einschaltest oder selbst suchst. GitHub erfährt dabei deine IP-Adresse und den Programmnamen, aber nichts über dich oder deine Flows.

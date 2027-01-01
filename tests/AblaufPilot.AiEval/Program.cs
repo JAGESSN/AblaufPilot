@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 
 // Measures how well a local model builds flows.
 //   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b small|wide|edit|editwide [out.json] [filter]   edit: changes to flows that exist
+//   dotnet run --project tests/AblaufPilot.AiEval -- openrouter=vendor/model wide   any provider, with the key stored in ABLAUFPILOT_HOME; own=http://localhost:11434/v1=model for an own address
 //   dotnet run --project tests/AblaufPilot.AiEval -- pick "wish" "step; step"   shows which actions would be offered
 //   dotnet run --project tests/AblaufPilot.AiEval -- gemma4:e2b questions [out.json]   asks about the manual; "search -" shows only what is looked up
 // valid: the flow passes every check. right: valid, and it contains the needed actions and values.
@@ -14,9 +15,17 @@ if (args.Length < 2) { Console.WriteLine("model small|wide [out.json] [filter]")
 var (model, way) = (args[0], args[1]);
 var http = new HttpClient { Timeout = TimeSpan.FromMinutes(12) };
 var calls = 0; var tokensIn = 0; var show = args.Contains("-v");
+var online = new AiOpenAi(); var target = model.Split('=');
+var service = target.Length == 3 ? AiProvider.Own(target[1]) : target.Length == 2 ? AiProvider.Find(target[0]) : null;
 async Task<string> Ask(string system, IReadOnlyList<AiTurn> turns, JsonObject schema, CancellationToken ct)
 {
     calls++;
+    if (service is not null)
+    {
+        var said = await online.Ask(service, AiKeys.Get(service.Id, service.Url), target[^1], system, turns, schema, ct);
+        if (show) Console.WriteLine("--- " + said);
+        return said;
+    }
     var r = await http.PostAsJsonAsync("http://localhost:11434/api/chat", new
     {
         model, stream = false, format = schema, think = false, keep_alive = "10m",

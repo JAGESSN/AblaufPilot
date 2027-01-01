@@ -1,5 +1,5 @@
-# Ein Commit = eine Version v0.1.X, X = Anzahl der Commits auf development.
-# Baut, testet und legt alle offenen Aenderungen als "v0.1.X - Beschreibung" ab. Uebertragen wird mit tools/push.ps1.
+# Ein Commit = eine Version v0.2.X, X = Anzahl der Commits auf development.
+# Baut, testet und legt alle offenen Aenderungen als "v0.2.X - Beschreibung" ab. Uebertragen wird mit tools/push.ps1.
 #   tools/commit.ps1 "Beschreibung"
 # Schlaegt etwas fehl, bleibt die Versionsnummer unverbraucht.
 param([string]$Message, [switch]$DryRun)
@@ -17,7 +17,7 @@ $Message = "$Message".Trim()
 if (-not $Message -and -not $DryRun) { throw 'Die Beschreibung fehlt: tools/commit.ps1 "Beschreibung"' }
 if (-not (git status --porcelain)) { throw 'Es gibt nichts zu committen.' }
 
-$version = "0.1.$([int](git rev-list --count HEAD) + 1)"
+$version = "0.2.$([int](git rev-list --count HEAD) + 1)"
 $file = "$PWD/VERSION"
 $old = [IO.File]::ReadAllText($file)
 $done = $false

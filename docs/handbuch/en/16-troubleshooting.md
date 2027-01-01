@@ -43,6 +43,14 @@ AblaufPilot uses a browser profile of its own. Sign in there once, see [Browser]
 - The first request takes longer because the model has to load.
 - Is it very slow on your PC? Use the smaller model.
 
+With a provider or an address of your own:
+
+- **The key is rejected:** create a new one at the provider and add it in the settings. Keys can expire.
+- **Credit or limit:** free models are often busy. Wait a moment, choose another model or check your credit at the provider.
+- **The model does not exist:** choose it from the list. Not every model in it is open to every account.
+- **The answer is not readable or cut off:** use a larger model or split the request.
+- **Your own address does not answer:** is the program running there, and does the address end in `/v1`?
+
 ## The agent does not find AblaufPilot
 
 - Is access switched on in the settings?

@@ -117,7 +117,7 @@ public static partial class AiFlow
         r["$defs"] = tight["$defs"]!.DeepClone();
         return r;
     }
-    static JsonObject EditWide
+    internal static JsonObject EditWide
     {
         get
         {

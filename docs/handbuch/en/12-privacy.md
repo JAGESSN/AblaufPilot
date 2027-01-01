@@ -22,7 +22,8 @@ If a flow itself writes a password to a file or into a visible field, it is read
 AblaufPilot needs no account and no cloud and collects no usage data. It sends nothing without your consent. Data leaves if you set it up that way:
 
 - **Your flow** opens web pages or calls services.
-- **The assistant with Claude** sends the text you see beforehand to Anthropic. With a model on your PC everything stays here.
+- **The assistant with a provider** sends the text you see beforehand to that provider, for example Anthropic or OpenAI. OpenRouter passes it on to the operator of the model. The list of models comes from there as well. With Ollama on your PC everything stays here.
+- **The assistant with an address of your own** sends to the server you enter.
 - **An agent** passes on what it reads, see [Agents](10-agents.md#two-limits).
 - **The download of a model** comes from Ollama.
 - **Updates** come from GitHub once you switch on the daily search or look yourself. GitHub learns your IP address and the name of the program, but nothing about you or your flows.

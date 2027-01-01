@@ -124,11 +124,21 @@ test('a start right after typing a new name runs the flow under that name', asyn
 });
 
 test('a finished download leaves alone what was chosen meanwhile', async () => {
-  const ai = { provider: 'ollama', url: '', model: 'alt', stepwise: false } as const, put = (p: object) => set(x => ({ settings: { ...x.settings, ai: { ...ai, ...p } } })), now = () => get().settings.ai;
+  const ai = { provider: 'ollama', url: '', model: 'alt', stepwise: false, online: 'claude', models: {}, ownUrl: '', ownStepwise: false }, put = (p: object) => set(x => ({ settings: { ...x.settings, ai: { ...ai, ...p } } })), now = () => get().settings.ai;
   put({}); S.takeModel('neu', ai); expect(now()).toMatchObject({ model: 'neu', stepwise: true });
   put({ model: 'meins' }); S.takeModel('neu', ai); expect(now()).toMatchObject({ model: 'meins', stepwise: false });
   put({ provider: 'claude' }); S.takeModel('neu', ai); expect(now()).toMatchObject({ provider: 'claude', model: 'alt' });
   put({ stepwise: false }); S.takeModel('neu', { ...ai, stepwise: true }); expect(now()).toMatchObject({ model: 'neu', stepwise: false });
+});
+
+test('each provider keeps its model', () => {
+  let ai: Parameters<typeof S.toProvider>[0] = { provider: 'ollama', url: '', model: 'gemma', stepwise: true, online: 'claude', models: {}, ownUrl: '', ownStepwise: false };
+  const go = (p: string) => (ai = { ...ai, ...S.toProvider(ai, p) });
+  expect(go('openrouter')).toMatchObject({ provider: 'openrouter', model: '', online: 'openrouter' }); ai = { ...ai, model: 'a/b' };
+  expect(go('off')).toMatchObject({ model: '', online: 'openrouter' });
+  expect(go('ollama').model).toBe('gemma'); expect(go(ai.online).model).toBe('a/b');
+  expect(go('own')).toMatchObject({ provider: 'own', online: 'openrouter', model: '' });
+  expect(['off', 'ollama', 'own', 'claude', 'groq'].map(S.whereOf)).toEqual(['off', 'ollama', 'own', 'online', 'online']);
 });
 
 test('no new flow is created while the open one cannot be left', async () => {

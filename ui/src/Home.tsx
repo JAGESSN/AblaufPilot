@@ -1,10 +1,10 @@
 import { call, on } from './bridge';
 import { AgentsPanel } from './Agents';
-import { CalendarClock, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
+import { CalendarClock, ChevronDown, CircleHelp, Compass, CopyPlus, FileClock, Ellipsis, FolderOpen, History, KeyRound, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { search } from './search';
-import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, takeModel, toast, useStore } from './store';
+import { ask, createFlow, deleteFlow, duplicateFlow, openFlow, restoreVersion, setSettings, start, stop, t, takeModel, toast, toProvider, useStore, whereOf } from './store';
 import type { FlowInfo, Settings } from './types';
 import { Field } from './Inspector';
 import { AssistantPanel, openAssistant } from './Assistant';
@@ -61,9 +61,10 @@ function SecretForm({ name: n0 = '', user: u0 = '', done }: { name?: string; use
     <Field label={t('Kennwort', 'Password')} id="sec-pass"><input id="sec-pass" type="password" autoFocus={!!n0} placeholder={n0 && t('Leer lassen, um es zu behalten', 'Leave empty to keep it')} value={password} autoComplete="new-password" onChange={e => setPassword(e.target.value)} /></Field><button className="primary">{t('Sichern', 'Save')}</button></form>;
 }
 interface Cred { name: string; user: string }
-function KeyForm({ has, done }: { has: boolean; done: (v: boolean) => void }) {
-  const [key, setKey] = useState(''), save = async (k: string) => { const v = await ask<boolean>('ai.key', { key: k }); if (v !== undefined) { closePop(); done(v); } };
-  return <form className="form pad" onSubmit={e => { e.preventDefault(); void save(key); }}><Field label={t('API-Schlüssel', 'API key')} hint={t('Wird mit deinem Windows-Konto verschlüsselt. Ohne Schlüssel gilt die Anmeldung aus „ant auth login“ oder ANTHROPIC_API_KEY.', 'Encrypted with your Windows account. Without a key the sign-in from "ant auth login" or ANTHROPIC_API_KEY is used.')} id="ai-secret"><input id="ai-secret" type="password" autoFocus required value={key} autoComplete="off" onChange={e => setKey(e.target.value)} /></Field>
+function KeyForm({ provider, name, has, done }: { provider: string; name: string; has: boolean; done: (v: boolean) => void }) {
+  const [key, setKey] = useState(''), save = async (k: string) => { const v = await ask<boolean>('ai.key', { provider, key: k }); if (v !== undefined) { closePop(); done(v); } };
+  return <form className="form pad" onSubmit={e => { e.preventDefault(); void save(key); }}><Field label={name ? t('API-Schlüssel für ', 'API key for ') + name : t('API-Schlüssel', 'API key')} hint={<>{t('Wird mit deinem Windows-Konto verschlüsselt.', 'Encrypted with your Windows account.')} {provider === 'claude' && t('Ohne Schlüssel gilt die Anmeldung aus „ant auth login“ oder ANTHROPIC_API_KEY.', 'Without a key the sign-in from "ant auth login" or ANTHROPIC_API_KEY is used.')}{provider === 'own' && t('Er gilt nur für diesen Server.', 'It counts for this server only.')}</>} id="ai-secret"><input id="ai-secret" type="password" autoFocus required value={key} autoComplete="off" onChange={e => setKey(e.target.value)} /></Field>
+    {provider !== 'own' && <button type="button" className="link" onClick={() => void ask('ai.page', { provider, page: 'key' })}>{t('Schlüssel im Browser erstellen', 'Create a key in the browser')}</button>}
     <button className="primary">{t('Sichern', 'Save')}</button>{has && <button type="button" className="text bad" onClick={() => void save('')}><Trash2 />{t('Schlüssel entfernen', 'Remove key')}</button>}</form>;
 }
 /** Outside the page, because the download goes on while the user looks at something else. */
@@ -80,21 +81,46 @@ function ModelAdvice({ models, reload }: { models: string[]; reload: () => void 
   return <div className="field line"><label><span>{t('Passt zu diesem Computer: ', 'Fits this computer: ')}{a.model}<small className="dim">{t(`Download ${gb} GB`, `Download ${gb} GB`)}</small></span></label><button type="button" className="second" onClick={() => { setPct(0); void call<boolean>('ai.pull', { model: a.model }).then(ok => { if (ok) { takeModel(a.model, ai); reload(); } }, e => toast((e as Error).message, true)).finally(() => setPct(null)); }}>{t('Laden', 'Download')}</button></div>;
 }
 function AiPanel() {
-  const ai = useStore(x => x.settings.ai), [models, setModels] = useState<string[] | null>(null), [has, setHas] = useState(false);
+  const ai = useStore(x => x.settings.ai), providers = useStore(x => x.providers), [models, setModels] = useState<string[] | null>(null), [problem, setProblem] = useState(''), [has, setHas] = useState(false), [asked, setAsked] = useState(0);
   const put = (p: Partial<Settings['ai']>) => void setSettings({ ai: { ...ai, ...p } });
-  const load = () => void ask<string[]>('ai.models').then(l => setModels(l ?? []));
-  useEffect(() => { if (ai.provider !== 'ollama') return; const id = setTimeout(load, 300); return () => clearTimeout(id); }, [ai.provider, ai.url]);
-  useEffect(() => { if (ai.provider === 'claude') void ask<boolean>('ai.key').then(v => setHas(!!v)); }, [ai.provider]);
+  const id = ai.provider, where = whereOf(id), service = providers.find(p => p.id === id), local = id === 'own' && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(ai.ownUrl.trim());
+  const url = id === 'ollama' ? ai.url : id === 'own' ? ai.ownUrl : '';
+  // A short wait, so an address is not asked at every letter. An answer that comes too late belongs to another provider.
+  useEffect(() => {
+    let old = false; setModels(null); setProblem(''); setHas(false);
+    const wait = setTimeout(async () => {
+      if (id === 'off') return;
+      const key = id === 'ollama' ? false : !!(await ask<boolean>('ai.key', { provider: id }));
+      if (old) return;
+      setHas(key);
+      if (id === 'claude' || (service && !key) || (id === 'own' && !url.trim())) return;
+      try { const l = await call<string[]>('ai.models'); if (!old) setModels(l); } catch (e) { if (!old) setProblem((e as Error).message); }
+    }, 300);
+    return () => { old = true; clearTimeout(wait); };
+  }, [id, url, asked]);
+  const again = () => setAsked(n => n + 1);
+  const key = <div className="field line" data-tour="ai-key"><label>{t('API-Schlüssel', 'API key')}{id === 'own' && <small className="dim">{t('falls nötig', 'if needed')}</small>}</label><button type="button" className="second" onClick={e => popAt(e.currentTarget, <KeyForm provider={id} name={service?.name ?? ''} has={has} done={again} />, 320)}>{has ? t('Gesichert, ändern', 'Stored, change') : t('Hinterlegen', 'Add')}</button></div>;
+  const model = (hint: string) => <div className="field line" data-tour="ai-model"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" list="ai-models" value={ai.model} spellCheck={false} placeholder={hint} onChange={e => put({ model: e.target.value })} /><datalist id="ai-models">{models?.map(m => <option key={m} value={m} />)}</datalist></div>;
+  const steps = (on: boolean, set: (v: boolean) => void) => <div className="field line"><label><span>{t('In kleinen Schritten arbeiten', 'Work in small steps')}<small className="dim">{t('Für kleine Modelle. Große Modelle bekommen sonst alles auf einmal.', 'For small models. Otherwise large models get everything at once.')}</small></span></label><Toggle on={on} set={set} label={t('In kleinen Schritten arbeiten', 'Work in small steps')} /></div>;
+  const sent = t('Deine Beschreibung sowie Namen von Variablen und Elementen gehen an ', 'Your description and the names of variables and elements go to '), seen = t(', bei Fehlern auch die betroffene Aktion, beim Ändern der Flow. Du siehst den Text vor jedem Senden.', ', for errors also the failed action, for changes the flow. You see the text before anything is sent.');
   return <section className="panel">
-    <div className="field line"><label>{t('Modell läuft', 'Model runs')}</label><Segments tour="ai-provider" label={t('Assistent', 'Assistant')} value={ai.provider} set={provider => provider !== ai.provider && put({ provider, model: '' })} items={[['off', t('Aus', 'Off')], ['ollama', t('Auf diesem PC', 'On this PC')], ['claude', 'Claude']]} /></div>
-    {ai.provider === 'ollama' && <><div className="field line"><label htmlFor="ai-url">{t('Adresse von Ollama', 'Ollama address')}</label><input id="ai-url" className="wide" value={ai.url} spellCheck={false} onChange={e => put({ url: e.target.value })} /></div>
-      <div className="field line" data-tour="ai-model"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" list="ai-models" value={ai.model} spellCheck={false} placeholder={models?.[0] ?? 'gemma4:e4b'} onChange={e => put({ model: e.target.value })} /><datalist id="ai-models">{models?.map(m => <option key={m} value={m} />)}</datalist></div>
-      {!!models && <ModelAdvice models={models} reload={load} />}
-      <div className="field line"><label><span>{t('In kleinen Schritten arbeiten', 'Work in small steps')}<small className="dim">{t('Für kleine Modelle. Große Modelle bekommen sonst alles auf einmal.', 'For small models. Otherwise large models get everything at once.')}</small></span></label><Toggle on={ai.stepwise} set={stepwise => put({ stepwise })} label={t('In kleinen Schritten arbeiten', 'Work in small steps')} /></div>
+    <div className="field line where"><Segments tour="ai-provider" label={t('Wo das Modell läuft', 'Where the model runs')} value={where} set={w => w !== where && put(toProvider(ai, w === 'online' ? ai.online : w))} items={[['off', t('Aus', 'Off')], ['ollama', t('Auf diesem PC', 'On this PC')], ['online', t('Anbieter', 'Provider')], ['own', t('Eigene Adresse', 'Own address')]]} /></div>
+    {id === 'ollama' && <><div className="field line"><label htmlFor="ai-url">{t('Adresse von Ollama', 'Ollama address')}</label><input id="ai-url" className="wide" value={ai.url} spellCheck={false} onChange={e => put({ url: e.target.value })} /></div>
+      {model(models?.[0] ?? 'gemma4:e4b')}
+      {!!models && <ModelAdvice models={models} reload={again} />}
+      {steps(ai.stepwise, stepwise => put({ stepwise }))}
       {models?.length === 0 && <p className="note">{t('Noch kein Modell gefunden. Installiere Ollama von ollama.com, danach lädst du hier ein Modell. Alles bleibt auf diesem Computer.', 'No model found yet. Install Ollama from ollama.com, then download a model here. Everything stays on this computer.')}</p>}</>}
-    {ai.provider === 'claude' && <><div className="field line" data-tour="ai-key"><label>{t('API-Schlüssel', 'API key')}</label><button type="button" className="second" onClick={e => popAt(e.currentTarget, <KeyForm has={has} done={setHas} />, 320)}>{has ? t('Gesichert, ändern', 'Stored, change') : t('Hinterlegen', 'Add')}</button></div>
-      <div className="field line"><label htmlFor="ai-model">{t('Modell', 'Model')}</label><input id="ai-model" className="wide" value={ai.model} spellCheck={false} placeholder="claude-opus-5-6" onChange={e => put({ model: e.target.value })} /></div>
-      <p className="note">{t('Deine Beschreibung sowie Namen von Variablen und Elementen gehen an Anthropic, bei Fehlern auch die betroffene Aktion. Du siehst den Text vor jedem Senden. Anthropic bewahrt Anfragen an dieses Modell 30 Tage auf, und die Nutzung kostet Geld. Lehnt das Modell ab, kann ein anderes Claude-Modell antworten.', 'Your description and the names of variables and elements go to Anthropic, for errors also the failed action. You see the text before anything is sent. Anthropic keeps requests to this model for 30 days, and usage costs money. If the model declines, another Claude model may answer.')}</p></>}
+    {where === 'online' && <><div className="field line"><label htmlFor="ai-service">{t('Anbieter', 'Provider')}</label><div className="input select wide"><select id="ai-service" value={id} onChange={e => put(toProvider(ai, e.target.value))}>{!service && <option value={id} disabled>{id}</option>}{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><ChevronDown /></div></div>
+      {key}{model(id === 'claude' ? 'claude-opus-5-6' : has ? t('Name eingeben oder auswählen', 'Type a name or choose') : t('Erst den Schlüssel hinterlegen', 'Add the key first'))}
+      {problem && <p className="note bad" role="status">{problem}</p>}
+      <p className="note">{sent}{id === 'claude' ? 'Anthropic' : service?.name ?? id}{seen} {id === 'claude' ? t('Anthropic bewahrt Anfragen an dieses Modell 30 Tage auf, und die Nutzung kostet Geld. Lehnt das Modell ab, kann ein anderes Claude-Modell antworten.', 'Anthropic keeps requests to this model for 30 days, and usage costs money. If the model declines, another Claude model may answer.')
+        : id === 'openrouter' ? t('OpenRouter reicht sie an den Betreiber des Modells weiter. Manche speichern sie, das regelst du in deinem Konto dort. Je nach Modell kostet die Nutzung Geld.', 'OpenRouter passes them on to the operator of the model. Some store them, you control that in your account there. Depending on the model, usage costs money.')
+        : t('Je nach Modell und Konto kostet die Nutzung Geld.', 'Depending on the model and account, usage costs money.')} {service && <button type="button" className="link" onClick={() => void ask('ai.page', { provider: id, page: 'terms' })}>{t('Datenschutz und Bedingungen', 'Privacy and terms')}</button>}</p></>}
+    {id === 'own' && <><div className="field line"><label htmlFor="ai-own"><span>{t('Adresse', 'Address')}<small className="dim">{t('bis einschließlich /v1', 'up to and including /v1')}</small></span></label><input id="ai-own" className="wide" value={ai.ownUrl} spellCheck={false} placeholder="http://localhost:1234/v1" onChange={e => put({ ownUrl: e.target.value })} /></div>
+      {key}{model(t('Name eingeben oder auswählen', 'Type a name or choose'))}
+      {steps(ai.ownStepwise, ownStepwise => put({ ownStepwise }))}
+      {problem && <p className="note bad" role="status">{problem}</p>}
+      <p className="note">{local ? t('Diese Adresse liegt auf deinem PC. AblaufPilot sendet deshalb, ohne dir den Text vorher zu zeigen.', 'This address is on your PC, so AblaufPilot sends without showing you the text first.') : t('Für Programme und Dienste mit der Schnittstelle von OpenAI, zum Beispiel LM Studio, vLLM oder Azure OpenAI. ', 'For programs and services with the interface of OpenAI, for example LM Studio, vLLM or Azure OpenAI. ') + sent + t('diesen Server', 'this server') + seen}</p></>}
   </section>;
 }
 export function SettingsPage() {

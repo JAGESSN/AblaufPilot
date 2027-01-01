@@ -2,7 +2,7 @@
 
 The assistant answers questions about the program, builds flows from a description and changes existing ones. You open it on any page with **Assistant** at the bottom left or with `Ctrl+I`. In the designer it is on the right, behind the sparkle icon.
 
-The AI in it is off by default and can run entirely on your PC. Without it, the same field shows you the matching places in the manual.
+The AI in it is off by default. It runs on your PC, at a provider of your choice or at an address of your own. Without it, the same field shows you the matching places in the manual.
 
 ## Setting it up on this PC
 
@@ -19,9 +19,37 @@ This way nothing leaves your computer:
 
 ## With Claude
 
-Claude is an AI service by Anthropic and also understands long, complicated requests. You need an API key or a sign-in through `ant auth login`, and every request costs money. Before anything is sent, AblaufPilot shows exactly the text that goes to Anthropic. Anthropic keeps it for 30 days.
+Claude is an AI service by Anthropic and also understands long, complicated requests. Choose **Provider** for the assistant and then **Claude (Anthropic)**. You need an API key or a sign-in through `ant auth login`, and every request costs money. Before anything is sent, AblaufPilot shows exactly the text that goes to Anthropic. Anthropic keeps it for 30 days.
 
 AblaufPilot stores the key encrypted.
+
+## With other providers
+
+You can also choose OpenAI, Google Gemini, OpenRouter, NVIDIA NIM, Mistral, Groq, DeepSeek, xAI, Together AI, Fireworks AI, Cerebras, Hugging Face and Cohere.
+
+1. In the **Settings**, choose **Provider** for the assistant and select the service.
+2. Click **Add** and paste your API key. If you have none, **Create a key in the browser** leads to the right page.
+3. Choose a model. The list comes from the provider. Type a part of the name to narrow it down.
+
+AblaufPilot remembers the key and the model for each provider, so you can switch at any time. Before anything is sent you see the text, the provider and the model.
+
+- **Costs:** depending on the model and your account, usage costs money. The provider lists the prices.
+- **Privacy:** what the provider does with your text is explained behind **Privacy and terms**.
+- **OpenRouter** passes your text on to the operator of the model. Some store it. You control in your OpenRouter account which operators are allowed.
+
+For flows, use a large, recent model. Small models get everything at once here and often cannot cope with it.
+
+> OpenRouter and NVIDIA NIM were checked with real requests. The others in this section were built from their documentation and tested with a simulated server.
+
+## Own address
+
+Enter any service here that offers the interface of OpenAI, for example LM Studio, vLLM, Azure OpenAI or a server in your company.
+
+- The **address** goes up to and including `/v1`, for example `http://localhost:1234/v1`. With Azure OpenAI it ends in `/openai/v1`.
+- An **API key** is only needed if the service asks for one. It counts for this server only. Without `https`, AblaufPilot only sends it to your own PC.
+- For small models, switch on **Work in small steps**.
+
+If the address is on your PC (`localhost`), the text is not shown before it is sent. AblaufPilot does not know whether the program there passes the text on.
 
 ## Asking questions
 
@@ -52,7 +80,7 @@ The assistant splits the request, builds the steps and checks them. Then you see
 
 **Insert** puts the steps into the flow. If none is open, the assistant creates a new one. `Ctrl+Z` takes them back. The assistant never starts anything by itself. It only lets local models overwrite existing files or delete for good if your request says so.
 
-If you name a CSV file on your PC, AblaufPilot reads its first line for local models. That way the assistant knows the columns. This line is not sent to Claude.
+If you name a CSV file on your PC, AblaufPilot reads its first line for local models. That way the assistant knows the columns. This line is not sent to a provider on the internet.
 
 ## Changing a flow
 

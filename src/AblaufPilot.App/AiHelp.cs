@@ -102,7 +102,7 @@ public static class AiHelp
             """, b.ToString().Trim(), used, [], true);
     }
 
-    static JsonObject Schema(int n, bool free)
+    internal static JsonObject Schema(int n, bool free)
     {
         var r = new JsonObject
         {

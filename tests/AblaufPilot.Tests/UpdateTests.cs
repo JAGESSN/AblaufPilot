@@ -45,7 +45,7 @@ public sealed class UpdateTests : IDisposable
     static readonly UpdateSettings On = new() { Mode = "on" };
     void Untouched() { Assert.Equal("alt", File.ReadAllText(Exe)); Assert.Equal([Exe], Directory.GetFileSystemEntries(_dir)); }
 
-    [Theory, InlineData("0.1.99", "v0.1.352", true), InlineData("0.1.352", "v0.1.352", false), InlineData("0.2.0", "v0.1.352", false), InlineData("0.1.352", "v1.0.0", true)]
+    [Theory, InlineData("0.1.99", "v0.1.352", true), InlineData("0.1.352", "v0.1.352", false), InlineData("0.2.0", "v0.1.352", false), InlineData("0.1.352", "v1.0.0", true), InlineData("0.1.357", "v0.2.358", true)]
     public async Task Only_a_higher_version_is_offered(string now, string tag, bool offered)
     {
         _tag = tag;
