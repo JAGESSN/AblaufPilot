@@ -100,5 +100,16 @@ public sealed class FensterFixTests : IDisposable
         await _l.Ok(S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=Zeile1\nZeile2"), S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=\nZeile3", "mode=append"), S("ui.setText", $"element={win} >> Edit[id=\"eins\"]", "text=kurz"));
         Assert.Equal(("Zeile1\r\nZeile2\r\nZeile3", "kurz"), f.Invoke(() => (f.Controls[0].Text, f.Controls[1].Text)));
     });
+    [Fact, Trait("Needs", "Desktop")] public Task What_cannot_be_used_says_so() => Form(() =>
+        [new WF.Button { Name = "knopf", Text = "Knopf", Enabled = false }, new WF.TextBox { Name = "zu", Text = "alt", Enabled = false, Top = 40 }, new WF.TextBox { Name = "fest", Text = "alt", ReadOnly = true, Top = 80 }, new WF.Button { Name = "spaet", Text = "Später", Enabled = false, Top = 120 }], async (win, f) =>
+    {
+        string El(string id) => $"element={win} >> *[id=\"{id}\"]";
+        foreach (var s in new[] { S("ui.press", El("knopf"), "timeout=0.5"), S("ui.click", El("knopf"), "kind=invoke", "timeout=0.5"), S("ui.click", El("knopf"), "timeout=0.5"), S("ui.setText", El("zu"), "text=neu", "timeout=0.5") }) Assert.Contains("deaktiviert", await _l.Fails(s));
+        Assert.Contains("schreibgeschützt", await _l.Fails(S("ui.setText", El("fest"), "text=neu"))); Assert.Contains("schreibgeschützt", await _l.Fails(S("ui.setText", El("fest"), "text=neu", "type=true")));
+        Assert.Equal(("alt", "alt"), f.Invoke(() => (f.Controls[1].Text, f.Controls[2].Text)));
+        // It may become usable while the step waits.
+        var hit = false; f.Invoke(() => f.Controls[3].Click += (_, _) => hit = true); _ = Task.Run(async () => { await Task.Delay(700); f.Invoke(() => f.Controls[3].Enabled = true); });
+        await _l.Ok(S("ui.press", El("spaet"), "timeout=5")); for (var i = 0; i < 40 && !hit; i++) await Task.Delay(50); Assert.True(hit);
+    });
     // ----
 }

@@ -43,6 +43,14 @@ static class UiActions
             throw new FlowException(L.T($"{(window ? "Fenster" : "UI-Element")} „{Val.Short(c.Value(p))}“ wurde nicht gefunden.", $"{(window ? "Window" : "UI element")} \"{Val.Short(c.Value(p))}\" was not found."));
         return e!;
     }
+    static bool Enabled(AutomationElement e) => !e.Properties.IsEnabled.TryGetValue(out var on) || on;
+    static FlowException Off(string name) => new(L.T($"„{name}“ ist deaktiviert und lässt sich gerade nicht bedienen. Vielleicht ist davor noch ein anderes Fenster offen.", $"\"{name}\" is disabled and cannot be used right now. Another window may still be open in front of it."));
+    /// <summary>An element that can be used; a disabled one gets the same time to become ready.</summary>
+    static async Task<AutomationElement> Ready(Ctx c)
+    {
+        var e = await Need(c);
+        return await c.Until(() => Task.FromResult(Enabled(e)), Math.Max(0.1, c.Num("timeout"))) ? e : throw Off(Val.Short(c.Value("element")));
+    }
     static async Task<WindowRef> NeedWindow(Ctx c, bool hidden = false) => c.Value("window") as WindowRef ?? new((await Need(c, "window", true, hidden)).Properties.NativeWindowHandle.Value);
 
     static void Front(AutomationElement e)
@@ -145,7 +153,7 @@ static class UiActions
         g = r.Group("ui", "UI-Automation", "UI automation", "mouse-pointer-click");
         g.Add("click", "UI-Element anklicken", "Click UI element").El().Enum("kind", "Klickart", "Click type", "left|Linksklick|Left click", "double|Doppelklick|Double click", "right|Rechtsklick|Right click", "middle|Mittelklick|Middle click", "invoke|Auslösen ohne Maus|Invoke without mouse").Do(async c =>
         {
-            var e = await Need(c);
+            var e = c.Text("kind") is "right" or "middle" ? await Need(c) : await Ready(c);
             if (c.Text("kind") != "invoke") { await Click(c, e, c.Text("kind")); return; }
             if (e.Patterns.Invoke.IsSupported) e.Patterns.Invoke.Pattern.Invoke();
             else if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select();
@@ -153,10 +161,11 @@ static class UiActions
             else if (e.Patterns.LegacyIAccessible.IsSupported) e.Patterns.LegacyIAccessible.Pattern.DoDefaultAction();
             else throw new FlowException(L.T("Dieses Element lässt sich nur mit der Maus anklicken.", "This element can only be clicked with the mouse."));
         });
-        g.Add("press", "Schaltfläche drücken", "Press button").El().Do(async c => { var e = await Need(c); if (e.Patterns.Invoke.IsSupported) e.Patterns.Invoke.Pattern.Invoke(); else await Click(c, e, "left"); });
+        g.Add("press", "Schaltfläche drücken", "Press button").El().Do(async c => { var e = await Ready(c); if (e.Patterns.Invoke.IsSupported) e.Patterns.Invoke.Pattern.Invoke(); else await Click(c, e, "left"); });
         g.Add("setText", "Textfeld ausfüllen", "Populate text field").El().Multi("text", "Text", "Text").Enum("mode", "Vorhandener Text", "Existing text", "replace|Ersetzen|Replace", "append|Anhängen|Append").Bool("type", "Tastatureingabe nachahmen", "Simulate typing").Do(async c =>
         {
-            var e = await Need(c); var t = c.Text("text"); var app = c.Text("mode") == "append";
+            var e = await Ready(c); var t = c.Text("text"); var app = c.Text("mode") == "append";
+            if (e.Properties.ControlType.ValueOrDefault == ControlType.Edit && e.Patterns.Value.IsSupported && e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault) throw new FlowException(L.T($"„{Val.Short(c.Value("element"))}“ ist schreibgeschützt.", $"\"{Val.Short(c.Value("element"))}\" is read-only."));
             if (!c.Bool("type") && e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault)
             {
                 if (app && Secret(e)) throw new FlowException(L.T("An den Inhalt eines Kennwortfelds lässt sich so nichts anhängen. Schalte „Tastatureingabe nachahmen“ ein.", "Text cannot be appended to a password field this way. Turn on \"Simulate typing\"."));
@@ -170,15 +179,15 @@ static class UiActions
         g.Add("focus", "Element fokussieren", "Focus UI element").El().Do(async c => { var e = await Need(c); Front(e); e.Focus(); });
         g.Add("check", "Kontrollkästchen setzen", "Set checkbox state").El().Enum("state", "Zustand", "State", "on|Angehakt|Checked", "off|Nicht angehakt|Unchecked").Do(async c =>
         {
-            var e = await Need(c);
+            var e = await Ready(c);
             if (!e.Patterns.Toggle.IsSupported) throw new FlowException(L.T("Das ist kein Kontrollkästchen.", "This is not a checkbox."));
             var want = c.Text("state") == "on" ? ToggleState.On : ToggleState.Off;
             for (var i = 0; i < 3 && e.Patterns.Toggle.Pattern.ToggleState.Value != want; i++) e.Patterns.Toggle.Pattern.Toggle();
         });
-        g.Add("radio", "Optionsfeld auswählen", "Select radio button").El().Do(async c => { var e = await Need(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
+        g.Add("radio", "Optionsfeld auswählen", "Select radio button").El().Do(async c => { var e = await Ready(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
         g.Add("select", "Auswahlliste setzen", "Set drop-down list value").El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "index|Position|Index").Text("value", "Eintrag", "Item", true).Do(async c =>
         {
-            var e = await Need(c); var v = c.Text("value");
+            var e = await Ready(c); var v = c.Text("value");
             AutomationElement? it; string names;
             if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); await Task.Delay(150, c.Ct); }
             try
@@ -192,7 +201,7 @@ static class UiActions
             finally { if (e.Patterns.ExpandCollapse.IsSupported) e.Patterns.ExpandCollapse.Pattern.Collapse(); }
             if (it is null) throw new FlowException(L.T($"Eintrag „{v}“ gibt es nicht. Vorhanden: {names}", $"Item \"{v}\" does not exist. Available: {names}"));
         });
-        g.Add("tab", "Registerkarte auswählen", "Select tab").El().Do(async c => { var e = await Need(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
+        g.Add("tab", "Registerkarte auswählen", "Select tab").El().Do(async c => { var e = await Ready(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
         g.Add("menu", "Menüeintrag auswählen", "Select menu option").Win().Text("path", "Menüpfad, z. B. Datei > Speichern", "Menu path, e.g. File > Save", true).Do(async c =>
         {
             var w = (await NeedWindow(c)).Element; Focus(w.Properties.NativeWindowHandle.Value);
