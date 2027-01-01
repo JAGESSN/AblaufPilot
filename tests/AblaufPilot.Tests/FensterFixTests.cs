@@ -77,5 +77,18 @@ public sealed class FensterFixTests : IDisposable
         // WPF itself does not tell equal entries apart.
         await _l.Ok(S("ui.extract", El("doppelt"))); Assert.Contains(_l.Events, e => e.Text?.Contains("3 von 300") == true);
     });
+    [Fact, Trait("Needs", "Desktop")] public async Task A_password_field_is_never_read()
+    {
+        async Task Check(string win, Func<string> now)
+        {
+            var el = $"element={win} >> Edit[id=\"pw\"]";
+            await _l.Ok(S("ui.setText", el, "text=abc")); Assert.Equal("abc", now());
+            Assert.Contains("Tastatureingabe nachahmen", await _l.Fails(S("ui.setText", el, "text=XY", "mode=append"))); Assert.Equal("abc", now());
+            Assert.Contains("Kennwortfeld", await _l.Fails(S("ui.get", el))); Assert.Contains("Kennwortfeld", await _l.Fails(S("ui.if", el, "state=text", "text=a")));
+            await _l.Ok(S("ui.extract", "element=" + win)); Assert.DoesNotContain("verweigert", _l["DataFromWindow"]);
+        }
+        await Form(() => [new WF.TextBox { Name = "pw", UseSystemPasswordChar = true }], (win, f) => Check(win, () => f.Invoke(() => f.Controls[0].Text)));
+        await Wpf(() => new StackPanel { Children = { Named(new PasswordBox(), "pw") } }, (win, w) => Check(win, () => w.Dispatcher.Invoke(() => ((PasswordBox)((StackPanel)w.Content).Children[0]).Password)));
+    }
     // ----
 }

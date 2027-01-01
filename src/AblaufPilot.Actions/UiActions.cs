@@ -71,8 +71,10 @@ static class UiActions
         return new(r.X + r.Width / 2, r.Y + r.Height / 2);
     }
     static string Name(AutomationElement e) => e.Properties.Name.ValueOrDefault ?? "";
+    static bool Secret(AutomationElement e) => e.Properties.IsPassword.ValueOrDefault;
     static string TextOf(AutomationElement e)
     {
+        if (Secret(e)) throw new FlowException(L.T("Windows gibt den Inhalt eines Kennwortfelds nicht heraus.", "Windows does not reveal the content of a password field."));
         var type = e.Properties.ControlType.ValueOrDefault;
         // A data grid of WinForms writes "(null)" for an empty cell.
         if (e.Patterns.Value.IsSupported) return e.Patterns.Value.Pattern.Value.ValueOrDefault is { } v && !(type == ControlType.DataItem && v.Equals("(null)", StringComparison.OrdinalIgnoreCase) && e.Properties.FrameworkId.ValueOrDefault == "WinForm") ? v : "";
@@ -153,7 +155,11 @@ static class UiActions
         g.Add("setText", "Textfeld ausfüllen", "Populate text field").El().Multi("text", "Text", "Text").Enum("mode", "Vorhandener Text", "Existing text", "replace|Ersetzen|Replace", "append|Anhängen|Append").Bool("type", "Tastatureingabe nachahmen", "Simulate typing").Do(async c =>
         {
             var e = await Need(c); var t = c.Text("text"); var app = c.Text("mode") == "append";
-            if (!c.Bool("type") && e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault) { e.Patterns.Value.Pattern.SetValue(app ? TextOf(e) + t : t); return; }
+            if (!c.Bool("type") && e.Patterns.Value.IsSupported && !e.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault)
+            {
+                if (app && Secret(e)) throw new FlowException(L.T("An den Inhalt eines Kennwortfelds lässt sich so nichts anhängen. Schalte „Tastatureingabe nachahmen“ ein.", "Text cannot be appended to a password field this way. Turn on \"Simulate typing\"."));
+                e.Patterns.Value.Pattern.SetValue(app ? TextOf(e) + t : t); return;
+            }
             Front(e); e.Focus(); await Task.Delay(50, c.Ct);
             await Native.Press(app ? [0x11, 0x23] : [0x11, 'A'], c.Ct);
             if (!app && t.Length == 0) await Native.Press([0x2E], c.Ct);
@@ -254,7 +260,7 @@ static class UiActions
                 else c.Out("DataFromWindow", new List<string>());
                 return;
             }
-            c.Out("DataFromWindow", items.Count > 0 ? items.Select(Entry).ToList() : e.FindAllDescendants().Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());
+            c.Out("DataFromWindow", items.Count > 0 ? items.Select(Entry).ToList() : e.FindAllDescendants().Where(x => !Secret(x)).Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());
         });
         g.Add("screenshot", "Bildschirmfoto eines Elements", "Take screenshot of UI element").El().P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Do(async c =>
         {
