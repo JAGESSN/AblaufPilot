@@ -194,7 +194,10 @@ static class UiActions
                 var t = new Table();
                 var heads = e.Patterns.Table.IsSupported ? e.Patterns.Table.Pattern.ColumnHeaders.ValueOrDefault ?? [] : [];
                 for (var i = 0; i < gp.ColumnCount.Value; i++) t.AddColumn(t.UniqueName(heads.ElementAtOrDefault(i)?.Name is { Length: > 0 } n ? n : "Column" + (i + 1)));
-                for (var y = 0; y < gp.RowCount.Value; y++) { c.Ct.ThrowIfCancellationRequested(); var yy = y; t.AddRow(Enumerable.Range(0, t.Columns.Count).Select(x => gp.GetItem(yy, x) is { } cell ? (object?)TextOf(cell) : "").ToList()); }
+                // WinForms knows the size of a list but hands out no cells. They are below their row.
+                var rows = new Lazy<AutomationElement[]>(() => e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem).Or(f.ByControlType(ControlType.DataItem))));
+                AutomationElement? Below(int y, int x) => rows.Value.ElementAtOrDefault(y)?.FindAllChildren(f => f.ByControlType(ControlType.Text).Or(f.ByControlType(ControlType.Edit))).ElementAtOrDefault(x);
+                for (var y = 0; y < gp.RowCount.Value; y++) { c.Ct.ThrowIfCancellationRequested(); var yy = y; t.AddRow(Enumerable.Range(0, t.Columns.Count).Select(x => (gp.GetItem(yy, x) ?? Below(yy, x)) is { } cell ? (object?)TextOf(cell) : "").ToList()); }
                 c.Out("DataFromWindow", t);
                 return;
             }
