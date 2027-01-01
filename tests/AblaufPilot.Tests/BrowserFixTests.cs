@@ -123,4 +123,18 @@ public sealed class BrowserFixTests : IDisposable
         var r = await Record(u, p => p.ClickAsync("text=Löschen")); Assert.Equal("browser.click button:has(:text-is(\"Löschen\"))", Steps(r)); Assert.Equal("2", await Play(u, r, "document.title"));
         r = await Record(Page("<div><button onclick='this.parentNode.remove()'><span>Weg</span></button></div>"), p => p.ClickAsync("button")); Assert.Equal("browser.click button:has(:text-is(\"Weg\"))", Steps(r));
     }
+    [Fact] public async Task Keys_that_are_commands_are_recorded()
+    {
+        var u = Page("<input id=i onkeydown=\"if (event.key === 'Escape') this.value += 'esc'; if (event.ctrlKey && event.key === 's') { event.preventDefault(); document.title += 's' + this.value } if (event.key === 'F2') document.title += 'f2'; if (event.ctrlKey && event.key === 'Enter') document.title += 'los'\"><button id=b>B</button>");
+        var r = await Record(u, async p => { await p.ClickAsync("#i"); await p.Keyboard.TypeAsync("ab"); foreach (var k in new[] { "Control+a", "End", "Control+c", "Control+s", "F2", "Control+Enter", "Escape" }) await p.Keyboard.PressAsync(k); await p.Keyboard.TypeAsync("c"); await p.ClickAsync("#b"); });
+        Assert.Equal("browser.fill #i text=ab / browser.keys #i key=Control+s / browser.keys #i key=F2 / browser.keys #i key=Control+Enter / browser.keys #i key=Escape / browser.fill #i text=abescc / browser.click #b", Steps(r));
+        Assert.Equal("sabf2los|abescc", await Play(u, r, "document.title + '|' + i.value"));
+        u = Page("<script>addEventListener('keydown', e => { if (e.key === 'Escape') document.title = 'zu' })</script>"); r = await Record(u, p => p.Keyboard.PressAsync("Escape")); Assert.Equal("zu", await Play(u, r, "document.title")); Assert.Equal("Seite", r.Elements.Single().Name);
+        r = await Record(u, p => p.Keyboard.PressAsync("F5")); Assert.Equal("browser.goto  action=reload", Steps(r));
+    }
+    [Fact] public async Task Keys_in_Fiori_fields_are_recorded()
+    {
+        var u = Page("<div data-sap-ui=x><label for=i>Menge</label><input id=i onkeydown=\"if (event.key === 'F4') document.title = 'Hilfe'\"></div>");
+        var r = await Record(u, async p => { await p.ClickAsync("#i"); await p.Keyboard.PressAsync("F4"); }); Assert.Equal("Hilfe", await Play(u, r, "document.title"));
+    }
 }

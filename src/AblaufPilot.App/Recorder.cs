@@ -305,7 +305,14 @@ static class Recorder
           // "change" does not leave a component, so each one that is used gets a listener of its own.
           on('change', changed); const inner = new WeakSet();
           for (const n of ['pointerdown', 'focusin', 'keydown']) on(n, ev => { for (const r of ev.composedPath()) if (r instanceof ShadowRoot && !inner.has(r)) { inner.add(r); r.addEventListener('change', ev => { if (window.__apRun === me) changed(ev); }, true); } });
-          on('keydown', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && ev.key === 'Enter' && e.matches && e.matches('input')) { typed = null; if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) put(e); send('enter', e); enter = true; } });
+          // Keys that command the page. What only edits the text shows in the text itself.
+          const command = (ev, e) => {
+            const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key, ctrl = ev.ctrlKey && !ev.altKey, field = e.isContentEditable || e.matches('input, textarea');
+            if (ev.repeat || ev.altKey || !/^(Escape|F\d+)$/.test(k) && !(ctrl && (k === 'Enter' || /^[a-z0-9]$/.test(k) && !'acvx'.includes(k) && !(field && 'zy'.includes(k))))) return;
+            flush(); const at = e.isContentEditable ? near(e) : e, key = () => send('key', at, { value: (ctrl ? 'Control+' : '') + (ev.shiftKey ? 'Shift+' : '') + k });
+            if (k === 'F5' || ctrl && k === 'r') setTimeout(() => ev.defaultPrevented ? key() : send('reload', at)); else key();
+          };
+          on('keydown', ev => { const e = ev.composedPath()[0]; if (!ev.isTrusted || !e.matches) return; if (ev.ctrlKey || ev.key !== 'Enter') { command(ev, e); return; } if (e.matches('input')) { typed = null; if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) put(e); send('enter', e); enter = true; } });
         })();
         """;
 
@@ -422,13 +429,14 @@ static class Recorder
                         told = true; return;
                     }
                     var name = m.GetProperty("name").GetString()!; var best = await Best(p, m);
+                    if (best == "body") name = L.T("Seite", "Page");
                     // A label outlasts a position, which is all that is left without a fixed id.
                     var label = ui5 && best == m.GetProperty("tries").EnumerateArray().Last().GetString() && await SapWebActions.Count(p, name, m.GetProperty("kind").GetString() == "click" ? "press" : "field") == 1;
                     string kind = m.GetProperty("kind").GetString()!, el = label ? Take.Lit(name) : take.Element(name, "web", best), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
                     // Enter reports the text and leaving the field reports it again.
                     var key = kind + el + v;
                     if (kind is "fill" or "secret" && key == last) return;
-                    last = kind == "enter" ? last : key;
+                    last = kind is "enter" or "key" ? last : key;
                     if (ui5)
                         switch (kind)
                         {
@@ -438,6 +446,7 @@ static class Recorder
                             case "check": take.Add("fiori.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); return;
                             case "enter" when take.Enter(el): return;
                         }
+                    if (label) el = take.Element(name, "web", best); // the steps below know no labels
                     switch (kind)
                     {
                         case "click": take.Add("browser.click", "element", el); break;
@@ -446,6 +455,8 @@ static class Recorder
                         case "select": take.Add("browser.select", "element", el, "option", v); break;
                         case "check": take.Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;
                         case "enter": take.Add("browser.keys", "element", el, "key", "Enter"); break;
+                        case "key": take.Add("browser.keys", "element", el, "key", v); break;
+                        case "reload": take.Add("browser.goto", "action", "reload"); break;
                         case "secret": take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("browser.fill", "element", el, "text", ""); break;
                     }
                 }
