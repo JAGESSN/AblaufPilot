@@ -193,6 +193,8 @@ static class DocumentActions
         });
         g.Add("images", "Bilder aus PDF entnehmen", "Extract images from PDF").Pdf().P("folder", "folder", "Zielordner", "Target folder", true).Text("prefix", "Namensanfang", "Name prefix", true, "Bild").Out("Images", "Bilddateien", "Image files").Do(c =>
         {
+            var pre = c.Text("prefix");
+            if (pre.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new FlowException(L.T($"„{pre}“ ist kein gültiger Name. Nicht erlaubt sind \\ / : * ? \" < > |", $"\"{pre}\" is not a valid name. Not allowed: \\ / : * ? \" < > |"));
             using var d = Open(c); var res = new List<object?>(); var dir = c.Path("folder"); int skipped = 0, no = 0;
             Directory.CreateDirectory(dir);
             foreach (var n in Pages(c.Text("pages"), d.NumberOfPages))
@@ -205,7 +207,7 @@ static class DocumentActions
                     else if (img.TryGetPng(out var png)) data = png;
                     if (data is null) { skipped++; continue; }
                     string f;
-                    do f = Path.Combine(dir, $"{c.Text("prefix")}_{++no}"); while (Path.Exists(f + ".jpg") || Path.Exists(f + ".png"));
+                    do f = Path.Combine(dir, $"{pre}_{++no}"); while (Path.Exists(f + ".jpg") || Path.Exists(f + ".png"));
                     f += ext;
                     File.WriteAllBytes(f, data); res.Add(new FileItem(f));
                 }

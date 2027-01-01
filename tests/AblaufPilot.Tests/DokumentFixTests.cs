@@ -158,4 +158,10 @@ public sealed class DokumentFixTests : IDisposable
             ("/Type /XObject /Subtype /Image /Width 40 /Height 40 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", z.ToArray()));
         await _l.Ok(S("pdf.images", "file=p.pdf", "folder=b")); Assert.Equal(Jpg(Color.Red), File.ReadAllBytes(_l.At(@"b\Bild_1.jpg")));
     }
+
+    [Theory] [InlineData("../raus")] [InlineData("a:b")] [InlineData("a?")] public async Task The_name_of_pdf_images_cannot_leave_the_folder(string prefix)
+    {
+        WithImage("r.pdf", Color.Red); Assert.Contains("kein gültiger Name", await _l.Fails(S("pdf.images", "file=r.pdf", "folder=b", "prefix=" + prefix))); Assert.Empty(Directory.GetFiles(_l.Dir, "*.jpg", SearchOption.AllDirectories));
+        await _l.Ok(S("pdf.images", "file=r.pdf", "folder=b", "prefix=Bild v1.")); Assert.True(File.Exists(_l.At(@"b\Bild v1._1.jpg")));
+    }
 }
