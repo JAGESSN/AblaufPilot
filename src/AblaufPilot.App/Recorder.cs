@@ -113,11 +113,12 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     public void Key(string name, string keys)
     {
         if (_unsure) Sync();
-        var f = _field;
+        var (f, keyed) = (_field, _keyed);
         if (name == "Enter" && f?.Hit.Type == "Document") { _typed = true; return; }
         // These change the text, which is read when the field is left. Only an empty field takes what the clipboard holds later.
         if (f is not null && (keys is "{Ctrl+Z}" or "{Ctrl+Y}" || keys == "{Ctrl+V}" && (_typed || !_keyed && f.Value.Before != ""))) { _typed = true; return; }
         if (f is null || keys != "{Ctrl+V}") Leave(); // what was pasted comes from the key
+        if (f is { } to && !keyed) take.Add("ui.focus", "element", take.Element(to.Hit.Name, "desktop", to.Hit.Selector));
         take.Add("keys.send", "keys", keys);
         // After Ctrl+A, for example, typing goes on in the same field.
         if (f is { } g) { Set(g.Hit, null); _unsure = _keyed = true; }

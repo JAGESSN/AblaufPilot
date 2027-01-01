@@ -377,7 +377,7 @@ public sealed class RegressionTests : IDisposable
         t.Click(H("A", "Document")); focus = H("Datei"); t.Key("S", "{Ctrl+S}"); Type("Datei", "neu.txt"); t.Key("Enter", "{Enter}"); gone = true; t.Leave(); gone = false;
         // The program empties the field by itself.
         t.Click(H("Chat")); Type("Chat", "hallo"); focus = H("Chat"); t.Key("Enter", "{Enter}"); text["Chat"] = ""; t.Leave();
-        Assert.Equal(["ui.setText A eins", "keys.send  ", "ui.setText B neu", "flow.comment  Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "ui.setText K ", "keys.send  ", "ui.setText Datei neu.txt", "keys.send  ", "ui.setText Chat hallo", "keys.send  "], Seen(take));
+        Assert.Equal(["ui.setText A eins", "ui.focus B ", "keys.send  ", "ui.setText B neu", "flow.comment  Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "ui.setText K ", "ui.focus A ", "keys.send  ", "ui.setText Datei neu.txt", "ui.focus Datei ", "keys.send  ", "ui.setText Chat hallo", "ui.focus Chat ", "keys.send  "], Seen(take));
     }
     // ----
 }

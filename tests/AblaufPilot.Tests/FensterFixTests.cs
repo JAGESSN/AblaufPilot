@@ -269,5 +269,11 @@ public sealed class FensterFixTests : IDisposable
         take = new([]); t = new(take, h => text[h.Name], () => Field(at)); Into("B"); text["B"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Leave();
         Into("C"); t.Key("A", "{Ctrl+A}"); text["C"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Leave(); Assert.Equal(["{Ctrl+V}", "{Ctrl+A}", "{Ctrl+V}"], take.Done().Steps.Where(s => s.Action != "ui.focus").Select(s => s.Params.GetValueOrDefault("keys") ?? s.Action));
     }
+    [Fact] public void Keys_go_into_the_field_that_was_clicked()
+    {
+        var text = new Dictionary<string, string> { ["A"] = "", ["B"] = "alt" }; var take = new Take([]); var at = "A"; var t = new Typing(take, h => text[h.Name], () => Field(at));
+        t.Click(Field("A")); text["A"] = "PASTE"; t.Key("V", "{Ctrl+V}"); t.Key("Enter", "{Enter}"); at = "B"; t.Click(Field("B")); t.Key("Enter", "{Enter}"); t.Leave();
+        Assert.Equal(["ui.focus A", "keys.send {Ctrl+V}", "keys.send {Enter}", "ui.focus B", "keys.send {Enter}"], Seen(take));
+    }
     // ----
 }
