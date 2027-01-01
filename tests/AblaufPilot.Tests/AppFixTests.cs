@@ -336,4 +336,13 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             Assert.Equal(1, keys.Count); return Task.CompletedTask;
         });
     }
+
+    [Fact] public Task Two_triggers_with_the_same_key_say_so()
+    {
+        Save("A", S("flow.log", "text=x")); Save("B", S("flow.log", "text=x"));
+        return Desk(Json(new() { Id = "1", Flow = "A", Kind = "hotkey", Hotkey = "Ctrl+Alt+Shift+F23" }, new() { Id = "2", Flow = "B", Kind = "hotkey", Hotkey = "Alt+Ctrl+Shift+F23" }), (t, _) =>
+        {
+            Assert.Null(t.List()[0].Problem); Assert.Contains("„A“", t.List()[1].Problem); return Task.CompletedTask;
+        });
+    }
 }

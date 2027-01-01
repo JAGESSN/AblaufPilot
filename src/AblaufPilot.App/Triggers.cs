@@ -176,6 +176,7 @@ public sealed class Triggers : IDisposable
                     else if (t.Kind == "hotkey")
                     {
                         var (mod, key) = Hotkey(t.Hotkey, true);
+                        if (_hot.Values.FirstOrDefault(x => Hotkey(x.Hotkey, true) == (mod, key)) is { } mine) throw new FlowException(L.T($"Dieses Tastenkürzel startet schon „{mine.Flow}“.", $"This hotkey already starts \"{mine.Flow}\"."));
                         if (!RegisterHotKey(_keys.Handle, ++n, mod, key)) throw new FlowException(L.T("Dieses Tastenkürzel benutzt schon ein anderes Programm.", "Another program already uses this hotkey."));
                         _hot[n] = t;
                         if ((mod & 0xB) == 0) _problems[t.Id] = L.T("Das funktioniert weiter, aber andere Programme bekommen diese Taste nicht mehr. Besser ist eine Kombination mit Strg, Alt oder Win.", "This still works, but other programs no longer get this key. A combination with Ctrl, Alt or Win is better.");
