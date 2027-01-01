@@ -241,4 +241,9 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         await _l.Ok(Open, S("excel.write", "value=%{['x',2,'y']}%"), S("excel.lookup", "value=x", "range=A1:B1", "column=3")); Assert.Equal("y", _l["LookupResult"]); Assert.True(Warned("2 Spalten"));
     }
+
+    [Fact] public async Task A_text_with_several_lines_is_one_cell()
+    {
+        await _l.Ok(Open, S("var.set", "name=V", "value=Zeile1\nZeile2"), S("excel.append", "value=%V%"), S("excel.append", "value=%['a','b']%"), S("excel.read", "range=A1:B2")); Assert.Equal("[[\"Zeile1\\nZeile2\",\"\"],[\"a\",\"b\"]]", Cells().Replace("\\r", ""));
+    }
 }

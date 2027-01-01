@@ -682,7 +682,7 @@ static class ExcelActions
         {
             var x = X(c); var s = x.Sheet; var y = (s.LastRowUsed()?.RowNumber() ?? 0) + 1;
             c.Out("FirstRow", y);
-            List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.ToList(v)] };
+            List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.Open(v) is string { Length: > 0 } ? [v] : Val.ToList(v)] };
             x.Changed(s, y, 1, rows.Count, rows.Select(r => r.Count).DefaultIfEmpty().Max());
             foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), c.Bool("numbers") ? Number(row[i]) : row[i]); y++; }
         });
