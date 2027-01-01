@@ -355,4 +355,19 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             var p = History.All()[0]; Assert.Equal(("failed", "a.txt"), (p.State, p.Reason)); Assert.NotNull(p.Error); lock (told) Assert.Single(told);
         });
     }
+
+    [Fact] public async Task Without_a_question_nobody_is_told_to_wait_for_the_user()
+    {
+        Settings.Level = "free"; Save("A", S("flow.wait", "seconds=1"));
+        // The report comes at once, before the run has begun.
+        Runs.TryStart("A", new(), "@manual"); Assert.True(Runs.Busy); Runs.Stop(); await Until(() => !Runs.Busy);
+        for (var i = 0; i < 20; i++)
+        {
+            var t = await Ok("run_flow", new { name = "A", wait = -10 });
+            Assert.DoesNotContain("waiting for the user", t); Assert.Contains("run_status", t);
+            await Ok("stop_run", new { job = Regex.Match(t, @"job (\w+)").Groups[1].Value }); await Until(() => !Runs.Busy);
+        }
+        Settings.Level = "ask"; var asked = await Ok("run_flow", new { name = "A", wait = 1 });
+        Assert.Contains("waiting for the user", asked); Approvals.Answer(Approvals.Open[0].Id, "no");
+    }
 }

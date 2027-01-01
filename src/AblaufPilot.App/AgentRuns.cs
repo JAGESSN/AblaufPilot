@@ -14,6 +14,7 @@ public sealed partial class AgentTools
         public readonly string Id = Step.NewId(), Kind = kind, Flow = flow;
         public readonly CancellationTokenSource Stop = new();
         public volatile string State = "waiting"; // waiting | running | done | failed | declined | stopped
+        public volatile bool Asked; // the user has a question to answer
         public string Text = "";
         public Task Work = Task.CompletedTask;
         readonly Lock _l = new();
@@ -45,6 +46,7 @@ public sealed partial class AgentTools
         public string Report()
         {
             var head = Kind + " '" + Flow + "' (job " + Id + "): ";
+            if (State == "waiting" && !Asked) return head + "starting. Call run_status with this job id for the result.";
             if (State == "waiting") return head + "waiting for the user, who has to agree in the AblaufPilot window. Tell them, then call run_status with this job id. Do not ask again.";
             lock (_l) return head + (State == "running" ? "running" + (_step is null ? "." : ", now at step " + _step + ". Call run_status for the result.") : Text)
                 + (_log.Count == 0 ? "" : "\nLog" + (_cut > 0 ? " (last 100 lines)" : "") + ":\n" + string.Join("\n", _log));
@@ -84,6 +86,7 @@ public sealed partial class AgentTools
         var shown = inputs.ToDictionary(i => i.Key, i => f.Flow.Variables.Any(v => v.Sensitive && v.Name.Equals(i.Key, StringComparison.OrdinalIgnoreCase)) ? Mask : i.Value);
         // A running flow could press the button in our window.
         if (desk.Runs.Busy) throw new FlowException("A flow is running, and questions to the user have to wait until it has finished. Try again then.");
+        j.Asked = true;
         if (await desk.Approvals.Ask(new(j.Id, kind, who, f.Name, f.Notes(), f.Rest(), f.Calls, f.Dynamic, shown, trigger, kind == "run" && !f.Dynamic), key, j.Stop.Token)) return true;
         j.Text = "The user did not agree. Do not try again unless they ask for it."; j.State = "declined";
         return false;
@@ -148,6 +151,7 @@ public sealed partial class AgentTools
             var j = Begin("Look at", win.Process, async j =>
             {
                 if (desk.Runs.Busy) throw new FlowException("A flow is running, and questions to the user have to wait until it has finished. Try again then.");
+                j.Asked = true;
                 if (await desk.Approvals.Ask(new(j.Id, "look", who, win.Process, [], [], [], false, new() { [L.T("Fenster", "Window")] = string.Join(", ", hits.Select(w => w.Title)) }, null, true), "look:" + win.Process, j.Stop.Token)) { _looked[win.Process] = true; j.Text = "The user agreed. Call inspect_windows again."; j.State = "done"; }
                 else { j.Text = "The user did not agree. Do not try again unless they ask for it."; j.State = "declined"; }
             });
