@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace AblaufPilot.Actions;
@@ -46,13 +47,34 @@ static class FileActions
     }
 
     /// <summary>Guards recursive deletes against a wrong or empty variable.</summary>
-    internal static void NotVital(string d)
+    internal static void NotVital(string d, bool link = false)
     {
-        d = Path.TrimEndingDirectorySeparator(d);
+        d = Plain(Path.TrimEndingDirectorySeparator(d));
         Environment.SpecialFolder[] vital = [Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
             Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.MyPictures];
         var bad = Path.GetDirectoryName(d) is null || vital.Select(Environment.GetFolderPath).Where(v => v.Length > 0).Any(v => v.Equals(d, StringComparison.OrdinalIgnoreCase) || v.StartsWith(d + "\\", StringComparison.OrdinalIgnoreCase));
+        // A link, a mapped drive or a network share can lead to the same folder. link: only the link itself goes.
+        if (!bad && !(link && new DirectoryInfo(d).LinkTarget is not null) && Id(d) is { } id)
+            bad = vital.Select(Environment.GetFolderPath).SelectMany(Up).Distinct(StringComparer.OrdinalIgnoreCase).Any(v => Id(v) == id);
+        static IEnumerable<string> Up(string v) { for (var p = v; !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p)!) yield return p; }
         if (bad) throw new FlowException(L.T($"„{d}“ ist ein geschützter Systemordner und wird nicht gelöscht oder geleert.", $"\"{d}\" is a protected system folder and will not be deleted or emptied."));
+    }
+
+    /// <summary>The usual spelling of a path such as \\?\C:\Data or \\localhost\C$\Data.</summary>
+    static string Plain(string p)
+    {
+        p = System.Text.RegularExpressions.Regex.Replace(p, @"^\\\\[?.]\\(UNC\\)?", m => m.Groups[1].Success ? @"\\" : "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var m = System.Text.RegularExpressions.Regex.Match(p, @"^\\\\([^\\]+)\\([a-z])\$(?=\\|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success && (m.Groups[1].Value.ToLowerInvariant() is "localhost" or "127.0.0.1" or "--1.ipv6-literal.net" || m.Groups[1].Value.Split('.')[0].Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) ? m.Groups[2].Value + ":" + (p.Length > m.Length ? p[m.Length..] : "\\") : p;
+    }
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct FileId { public uint Attributes; public long Created, Read, Written; public uint Volume, SizeHigh, SizeLow, Links, High, Low; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint how, uint flags, nint template);
+    [DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, out FileId i);
+    /// <summary>What tells a folder from all others, however its path is written. Null when it cannot be opened.</summary>
+    static (uint, uint, uint)? Id(string dir)
+    {
+        using var h = CreateFileW(dir, 0, 7, 0, 3, 0x02000000, 0); // only looks at it
+        return !h.IsInvalid && GetFileInformationByHandle(h, out var i) ? (i.Volume, i.High, i.Low) : null;
     }
 
     static void CopyDir(string from, string to, CancellationToken ct)
@@ -195,7 +217,7 @@ static class FileActions
         g.Add("create", "Ordner erstellen", "Create folder").P("folder", "folder", "Übergeordneter Ordner", "Parent folder", true).Text("name", "Name", "Name", true).Out("NewFolder", "Ordner", "Folder").Do(c => c.Out("NewFolder", new FileItem(Directory.CreateDirectory(Path.Combine(c.Path("folder"), c.Text("name"))).FullName)));
         g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>
         {
-            var d = c.Path("folder"); NeedDir(d); NotVital(d);
+            var d = c.Path("folder"); NeedDir(d); NotVital(d, true);
             if (c.Text("mode") == "permanent") Erase(c, Within(new(d)).Append(new DirectoryInfo(d)));
             else Native.Recycle(d);
         });

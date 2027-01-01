@@ -106,4 +106,15 @@ public sealed class DateiExcelFixTests : IDisposable
     {
         New("x/s/b.txt"); File.SetAttributes(_l.At("x/s"), FileAttributes.ReadOnly | FileAttributes.Directory); await _l.Ok(S(action, p)); Assert.False(Directory.Exists(_l.At("x/s")));
     }
+
+    [Theory] [InlineData("{0}")] [InlineData(@"\\?\{0}")] [InlineData(@"\\.\{0}")] [InlineData(@"\\localhost\{1}")] [InlineData(@"\\127.0.0.1\{1}")] [InlineData(@"\\{2}\{1}")] [InlineData(@"\\?\UNC\localhost\{1}")] public void System_folders_are_protected_in_every_spelling(string spelling)
+    {
+        // Only the check runs here, nothing is deleted.
+        foreach (var d in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\') })
+            Assert.Contains("geschützter Systemordner", Assert.Throws<FlowException>(() => FileActions.NotVital(string.Format(spelling, d, d.Replace(':', '$'), Environment.MachineName))).Message);
+    }
+    [Fact] public void A_link_to_a_system_folder_is_protected_from_emptying()
+    {
+        Junction("l", Environment.GetFolderPath(Environment.SpecialFolder.Windows)); try { Assert.Throws<FlowException>(() => FileActions.NotVital(_l.At("l"))); FileActions.NotVital(_l.Dir); } finally { Directory.Delete(_l.At("l")); }
+    }
 }
