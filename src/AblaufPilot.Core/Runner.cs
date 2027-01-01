@@ -269,7 +269,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 if (p is not null && attempt < p.Retries)
                 {
                     Emit(new(RunEventKind.Log, s.Id, L.T($"Versuch {attempt + 1} fehlgeschlagen: {LastError}", $"Attempt {attempt + 1} failed: {LastError}"), "warn"));
-                    await Task.Delay(TimeSpan.FromSeconds(Math.Max(0, p.RetryDelay)), _ct);
+                    await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(p.RetryDelay, 0, 4_000_000)), _ct);
                     continue;
                 }
                 Emit(new(RunEventKind.StepDone, s.Id, LastError, "error"));
@@ -399,7 +399,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
                 var msg = Describe(e);
                 c.Out("ErrorMessage", msg);
                 Emit(new(RunEventKind.Log, LastErrorStep, L.T("Im Block abgefangen: ", "Caught by block: ") + msg, "warn"));
-                if (attempt < retries) { await Task.Delay(TimeSpan.FromSeconds(c.Num("delay")), _ct); continue; }
+                if (attempt < retries) { await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(c.Num("delay"), 0, 4_000_000)), _ct); continue; }
                 switch (c.Text("then"))
                 {
                     case "continue": return Sig.None;

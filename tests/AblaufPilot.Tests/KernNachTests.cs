@@ -186,4 +186,10 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("var.truncate", "mode=round", "value=1.25", "digits=40"), S("var.truncate", "mode=round", "value=1e16", "digits=20").To("TruncatedValue", "G")); Assert.Equal((1.25, 1e16), ((double)_l.Vars["TruncatedValue"]!, (double)_l.Vars["G"]!));
         Assert.Contains("nicht negativ", await _l.Fails(S("var.truncate", "mode=round", "value=1", "digits=-2"))); Assert.Contains("nicht negativ", Assert.Throws<FlowException>(() => Ev("%round(1, -2)%")).Message);
     }
+    [Fact] public async Task The_delay_before_a_retry_may_be_anything()
+    {
+        await _l.Ok(S("flow.onError", "retries=1", "delay=-0.001").With(S("var.increase", "name=N"), S("flow.throw", "message=x"))); Assert.Equal(2d, _l.Vars["N"]);
+        using var stop = new CancellationTokenSource(300); var bad = S("flow.throw", "message=x"); bad.OnError = new() { Retries = 1, RetryDelay = 1e10 };
+        foreach (var s in new[] { S("flow.onError", "retries=1", "delay=1e10").With(S("flow.throw", "message=x")), bad }) Assert.True((await _l.Try(F(s), ct: stop.Token)).Cancelled);
+    }
 }
