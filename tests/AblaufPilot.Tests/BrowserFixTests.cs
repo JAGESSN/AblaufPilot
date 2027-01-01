@@ -98,4 +98,10 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal("browser.click #b", Steps(r)); Assert.Equal("!", await Play(u, r, "document.title"));
         r = await Record(Page("<div data-sap-ui=x>Viel Text</div>"), p => p.Mouse.ClickAsync(700, 600)); Assert.Empty(r.Steps);
     }
+    const string Cards = "<x-karte id=h1></x-karte><x-karte id=h2></x-karte><script>customElements.define('x-karte', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>x</p><button>OK</button><div id=box><button>Mehr</button><input type=checkbox><select><option>a<option>b</select></div>'; this.shadowRoot.querySelectorAll('button').forEach(b => b.onclick = () => document.title += this.id + b.textContent); } })</script>";
+    [Fact] public async Task Buttons_of_equal_components_are_told_apart()
+    {
+        var u = Page(Cards); var r = await Record(u, async p => { await p.ClickAsync("#h2 >> text=OK"); await p.ClickAsync("#h2 >> text=Mehr"); });
+        Assert.Equal("h2OKh2Mehr", await Play(u, r, "document.title"));
+    }
 }
