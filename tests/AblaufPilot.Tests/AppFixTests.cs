@@ -168,6 +168,13 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         Assert.True(t.Elapsed.TotalSeconds < 5, t.Elapsed.ToString());
     }
 
+    [Theory] [InlineData("0 25 * * *", "0–23")] [InlineData("60 8 * * *", "0–59")] [InlineData("0 8 * * 8", "0–7")] [InlineData("0 8 * *", "fünf Felder")] [InlineData("0 8 * * * * *", "fünf Felder")] [InlineData("0 8 * * * 1", "fünf Felder")]
+    public void A_wrong_schedule_says_what_is_wrong(string cron, string part)
+    {
+        var m = Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Upcoming(cron, 1).ToList()).Message;
+        Assert.Contains(part, m); Assert.Equal(part == "fünf Felder", m.Contains("fünf Felder"));
+    }
+
     [Fact] public void A_schedule_that_never_comes_is_refused()
     {
         Save("A", S("flow.log", "text=x"));

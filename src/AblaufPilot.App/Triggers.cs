@@ -118,6 +118,10 @@ public sealed class Triggers : IDisposable
     static CronExpression Cron(string s)
     {
         try { return CronExpression.Parse(s.Trim()); }
+        catch (CronFormatException e) when (s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length == 5)
+        {
+            throw new FlowException(L.T($"Im Zeitplan „{s}“ passt ein Wert nicht. Möglich sind Minute 0–59, Stunde 0–23, Tag 1–31, Monat 1–12 und Wochentag 0–7 (0 und 7 sind Sonntag).", $"A value in the schedule \"{s}\" does not fit. Possible are minute 0–59, hour 0–23, day 1–31, month 1–12 and weekday 0–7 (0 and 7 are Sunday)."), e);
+        }
         catch (CronFormatException e) { throw new FlowException(L.T($"Der Zeitplan „{s}“ ist ungültig. Er braucht fünf Felder: Minute Stunde Tag Monat Wochentag.", $"The schedule \"{s}\" is not valid. It needs five fields: minute hour day month weekday."), e); }
     }
     public static IEnumerable<DateTimeOffset> Upcoming(string cron, int n) => Cron(cron).GetOccurrences(DateTimeOffset.Now, DateTimeOffset.Now.AddYears(5), TimeZoneInfo.Local).Take(n);
