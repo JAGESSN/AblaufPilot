@@ -110,13 +110,15 @@ public static partial class AiFlow
         ["sap.fill"] = "The element is a clear name such as 'Order number'; the user picks it later. Then press Enter with sap.key.",
         ["sap.press"] = "The element is a clear name such as 'Save button'; the user picks it later. For Enter, F8 or saving take sap.key.",
         ["sap.key"] = "key is a number: 0 Enter, 8 F8 (execute), 11 save, 3 back, 12 cancel.",
-        ["sap.table"] = "For a list or table: loop over %SapTable%, columns as %CurrentItem['Name']%.",
-        ["sap.status"] = "%SapMessage% is the text, such as 'Order 4711 has been saved'.",
+        ["sap.get"] = "Reads one field into %SapValue%. The element is a clear name such as 'Description'; the user picks it later.",
+        ["sap.table"] = "For a list or table: loop over %SapTable%, columns as %CurrentItem['Name']%. To save it, give %SapTable% to file.writeCsv or excel.write.",
+        ["sap.status"] = "%SapMessage% is the text, such as 'Order 4711 has been saved'. For an error %SapMessageType% equals E.",
         ["fiori.login"] = "Comes first in every Fiori flow. The credential is a stored name, never a password.",
         ["fiori.app"] = "app is the title of the tile.",
         ["fiori.fill"] = "The element is the label exactly as the app shows it, like 'Supplier'.",
         ["fiori.press"] = "The element is the text on the button, like 'Save'.",
-        ["fiori.table"] = "Loop over %FioriTable%, columns as %CurrentItem['Name']%.",
+        ["fiori.table"] = "Leave out element. Loop over %FioriTable%, columns as %CurrentItem['Name']%. To save it, give %FioriTable% to file.writeCsv or excel.write.",
+        ["fiori.wait"] = "Rarely needed, the other steps wait by themselves.",
     };
 
     // ---- examples a small model can copy from; a test keeps them valid
@@ -150,11 +152,16 @@ public static partial class AiFlow
         new("Show order 4711 with transaction VA03 in SAP and tell me the message / SAP GUI anmelden, Transaktion starten, SAP-Feld ausfüllen, Enter, Statusmeldung lesen", [
             S(0, "sap.login", ("system", "Produktion"), ("credential", "SAP")), S(0, "sap.start", ("transaction", "VA03")), S(0, "sap.fill", ("element", "Auftrag"), ("text", "4711")), S(0, "sap.key", ("key", "0")),
             S(0, "sap.status"), S(0, "dialog.message", ("text", "%SapMessage%"))]),
+        new("Look up every material of an Excel file in SAP with MM03 and log the description / Für jede Zeile einer Excel-Tabelle in SAP nachsehen, Feld auslesen", [
+            S(0, "excel.open", ("file", "C:\\material.xlsx")), S(0, "excel.read", ("header", "true")), S(0, "excel.close"), S(0, "sap.login", ("system", "Produktion"), ("credential", "SAP")), S(0, "loop.foreach", ("list", "%ExcelData%")),
+            S(1, "sap.start", ("transaction", "MM03")), S(1, "sap.fill", ("element", "Material"), ("text", "%CurrentItem['Material']%")), S(1, "sap.key", ("key", "0")), S(1, "sap.get", ("element", "Description")), S(1, "flow.log", ("text", "%SapValue%"))]),
         new("Open the app Manage Purchase Orders in the SAP Fiori launchpad, search for a supplier and count the results / SAP Fiori App öffnen, Feld ausfüllen, Knopf klicken, Tabelle auslesen", [
             S(0, "fiori.login", ("url", "https://sap.example.com/launchpad"), ("credential", "SAP")), S(0, "fiori.app", ("app", "Manage Purchase Orders")), S(0, "fiori.fill", ("element", "Supplier"), ("text", "1000")), S(0, "fiori.press", ("element", "Go")),
             S(0, "fiori.table"), S(0, "dialog.message", ("text", "%FioriTable.Count% orders"))]),
     ];
-    static readonly Lazy<TextIndex<Example>> ByWish = new(() => new(Examples.Select(e => (e, new[] { (e.Wish, 2.0), (string.Join(" ", e.Steps.Select(s => Host.Actions.Find(s.Action)!).Select(a => a.Name.De + " " + a.Name.En)), 1.0) }))));
+    // Apart, so the SAP examples do not shift what fits other wishes.
+    static readonly Lazy<TextIndex<Example>> ByWish = new(() => ByWords(Examples)), ByPlainWish = new(() => ByWords(Examples.Where(e => !Registry.IsSap(e.Steps[0].Action) && !e.Steps.Any(s => Registry.IsSap(s.Action)))));
+    static TextIndex<Example> ByWords(IEnumerable<Example> l) => new(l.Select(e => (e, new[] { (e.Wish, 2.0), (string.Join(" ", e.Steps.Select(s => Host.Actions.Find(s.Action)!).Select(a => a.Name.De + " " + a.Name.En)), 1.0) })));
     static readonly JsonSerializerOptions Json = new(Paths.Json) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = false, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     static string Show(Example e) => "Request: " + e.Wish.Split(" / ")[0] + "\n" + JsonSerializer.Serialize(new { steps = Nest(FlatFlow.Build(Host.Actions, e.Steps, [])) }, Json);
 
@@ -194,7 +201,7 @@ public static partial class AiFlow
         catch (Exception e) when (e is JsonException or InvalidOperationException) { /* the search with the wish alone still finds most */ }
         var pick = Pick(wish, plan);
         stage("build");
-        var ex = ByWish.Value.Find(wish + " " + string.Join(" ", plan), 4).Select(x => x.Item).Where(x => sap || !Registry.IsSap(x.Steps[0].Action)).Take(2).ToList();
+        var ex = (sap ? ByWish : ByPlainWish).Value.Find(wish + " " + string.Join(" ", plan), 2).Select(x => x.Item).ToList();
         if (ex.Count == 0) ex = [Examples[0]];
         var user = new StringBuilder();
         user.AppendLine("Actions, as id (name): parameters -> results. " + FlatFlow.LineLegend);
@@ -768,6 +775,8 @@ public static partial class AiFlow
         foreach (var id in Basics.Concat(ByPath(wish)).Concat(Regex.IsMatch(wish, @"textdatei|text ?file|\.(txt|log|md)\b", RegexOptions.IgnoreCase) ? ["file.write", "file.read"] : [])) Add(Host.Actions.Find(id));
         // Nobody gets SAP steps who did not ask for SAP.
         var sap = Registry.AboutSap(wish) || flow.Contains("sap.") || flow.Contains("fiori.");
+        if (sap && Regex.IsMatch(wish, @"\bcsv\b", RegexOptions.IgnoreCase)) Add(Host.Actions.Find("file.writeCsv"));
+        if (sap && Regex.IsMatch(wish, "excel", RegexOptions.IgnoreCase)) foreach (var id in (string[])["excel.open", "excel.read", "excel.write", "excel.save", "excel.close"]) Add(Host.Actions.Find(id));
         var parts = plan.Select(p => Host.Actions.Search(p, 5, sap)).Append(Host.Actions.Search(wish, 8, sap)).ToList();
         for (var i = 0; i < 8; i++) foreach (var l in parts) if (i < l.Count) Partners(l[i]);
         return r;
@@ -777,6 +786,42 @@ public static partial class AiFlow
             Add(a);
             foreach (var id in a.Group switch { "excel" => (string[])["excel.open", "excel.save", "excel.close"], "browser" => ["browser.launch", "browser.fill", "browser.click", "browser.wait"], "json" => ["json.parse"], "sap" => ["sap.login", "sap.start", "sap.fill", "sap.key"], "fiori" => ["fiori.login", "fiori.app", "fiori.fill", "fiori.press"], _ => [] }) Add(Host.Actions.Find(id));
         }
+    }
+
+    /// <summary>A made up system or address must never end up in a flow for SAP: what the wish does not name stays empty and is said.</summary>
+    /// <param name="was">the flow before the change; what stood there stays</param>
+    public static AiAnswer Ungiven(AiAnswer a, string wish, Flow? was, IReadOnlyList<UiElement> elements)
+    {
+        var old = was?.Subflows.SelectMany(x => All(x.Steps)).ToLookup(s => s.Id);
+        List<string> notes = [], fields = [];
+        bool Stood(Step s, string name) => s.Params.GetValueOrDefault(name) is var v && old?[s.Id].Any(o => o.Params.GetValueOrDefault(name) == v) == true;
+        // Waiting for a text nobody has seen ends in an error, and the other steps wait by themselves.
+        void Waits(List<Step>? l)
+        {
+            l?.RemoveAll(s => s.Action == "fiori.wait" && s.Params.GetValueOrDefault("text") is { Length: > 0 } t && !t.Contains('%') && !wish.Contains(t, StringComparison.OrdinalIgnoreCase) && !Stood(s, "text"));
+            foreach (var s in l ?? []) Waits(s.Children);
+        }
+        Waits(a.Steps); foreach (var f in a.Edited?.Subflows ?? []) Waits(f.Steps);
+        foreach (var s in All(a.Steps).Concat(a.Edited?.Subflows.SelectMany(x => All(x.Steps)) ?? []).Where(s => Registry.IsSap(s.Action)))
+        {
+            var open = new List<Text2>();
+            foreach (var p in Host.Actions.Find(s.Action)?.Params ?? [])
+            {
+                if (s.Params.GetValueOrDefault(p.Name) is not { Length: > 0 } v || Stood(s, p.Name)) continue;
+                // Without an element it takes the only table there is.
+                if (s.Action == "fiori.table" && p.Name == "element" && v.IndexOfAny(['%', '#', '.', '[']) < 0 && !elements.Any(e => e.Name.Equals(v, StringComparison.OrdinalIgnoreCase))) { s.Params.Remove(p.Name); continue; }
+                if (p.Type == "element" && s.Action.StartsWith("sap.") && !v.Contains('%') && !SapRef.IsId(v) && !elements.Any(e => e.Name.Equals(v, StringComparison.OrdinalIgnoreCase))) fields.Add(L.T("„" + v + "“", "\"" + v + "\""));
+                if (!s.Action.EndsWith(".login") || p.Name is not ("system" or "url" or "credential" or "client" or "language")) continue;
+                // "SAP" is in every such wish and names nothing.
+                var named = Regex.IsMatch(wish, @"(?<!\w)" + Regex.Escape(v) + @"(?!\w)", p.Name is "client" or "language" ? RegexOptions.None : RegexOptions.IgnoreCase) && !Regex.IsMatch(v, @"^(sap|fiori|launchpad|[\s-]|gui|logon)+$", RegexOptions.IgnoreCase);
+                if (named || v.Contains('%') && !Regex.IsMatch(v, "^%(SAP|Browser)%$")) continue;
+                s.Params.Remove(p.Name);
+                if (p.Name is not ("client" or "language")) open.Add(p.Label);
+            }
+            if (open.Count > 0) notes.Add(L.T(Host.Actions.Find(s.Action)!.Name.De + ": Bitte noch eintragen: " + string.Join(", ", open.Select(x => x.De)) + ".", Host.Actions.Find(s.Action)!.Name.En + ": please fill in: " + string.Join(", ", open.Select(x => x.En)) + "."));
+        }
+        if (fields.Count > 0) notes.Add(L.T("Noch in SAP zu zeigen: " + string.Join(", ", fields.Distinct()) + ". Klick am Schritt auf das Fadenkreuz.", "Still to be picked in SAP: " + string.Join(", ", fields.Distinct()) + ". Click the crosshair at the step."));
+        return notes.Count == 0 ? a : a with { Notes = [.. a.Notes, .. notes.Distinct()] };
     }
 
     /// <summary>The kind of file in the wish says more than its words.</summary>

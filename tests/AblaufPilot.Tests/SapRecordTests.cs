@@ -156,6 +156,22 @@ public class SapRecordTests
     }
 
     [Fact]
+    public void The_assistant_never_makes_up_a_sap_system()
+    {
+        AiAnswer A(params Step[] s) => new("", [], [.. s], [], false);
+        var made = AiFlow.Ungiven(A(S("sap.login", "system=Produktion", "credential=SAP", "client=100", "language=EN"), S("sap.fill", "element=Auftrag", "text=1"), S("sap.fill", "element=wnd[0]/usr/txtA", "text=1"), S("fiori.login", "url=https://sap.example.com/launchpad"), S("fiori.fill", "element=Lieferant", "text=1"), S("fiori.wait", "text=Tabelle geladen"), S("fiori.table", "element=Table")), "Melde dich an SAP an", null, []);
+        Assert.Empty(made.Steps[0].Params); Assert.Empty(made.Steps[3].Params);
+        Assert.Equal(6, made.Steps.Count); Assert.Empty(made.Steps[5].Params);
+        Assert.Equal(3, made.Notes.Count); Assert.Contains("„Auftrag“.", made.Notes[2]); Assert.DoesNotContain("Lieferant", made.Notes[2]);
+        var given = AiFlow.Ungiven(A(S("sap.login", "system=T01 [Test]", "credential=Mein Konto", "client=100")), "Melde dich in t01 [test] Mandant 100 mit mein konto an", null, []);
+        Assert.Equal(3, given.Steps[0].Params.Count); Assert.Empty(given.Notes);
+        // What already stood in the flow is no invention.
+        var step = S("sap.login", "system=SAP"); var flow = new Flow { Name = "x", Subflows = [new() { Name = "Main", Steps = [step] }] };
+        Assert.Equal("SAP", AiFlow.Ungiven(new("", [], [], [], false) { Edited = flow }, "Warte danach", flow, []).Edited!.Subflows[0].Steps[0].Params["system"]);
+        Assert.Contains(AiFlow.Pick("Save the table from SAP Fiori as csv", []), a => a.Id == "file.writeCsv");
+    }
+
+    [Fact]
     public async Task Elements_of_sap_are_told_apart_from_others()
     {
         using var lab = new Lab();

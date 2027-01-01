@@ -169,6 +169,7 @@ public sealed class Ai(Func<AiSettings> settings, Action<string>? stage = null, 
                     : await AiFlow.EditAtOnce(chat, m.Task.Wish, m.User, open, m.Task.Elements, go, cts.Token)
                 : small ? await AiFlow.Small(chat, m.Task.Wish, m.Task.Facts, m.Task.Elements, m.Task.Known, go, cts.Token)
                 : await AiFlow.Wide(chat, m.User, m.Task.Elements, m.Task.Known, go, cts.Token);
+            a = AiFlow.Ungiven(a, m.Task.Wish, m.Task.Open?.Flow, m.Task.Elements);
             // Nothing came of it, whatever the model says about it.
             if (m.Task.Open is not null && a.Edited is null && a.Steps.Count == 0) return a with { Text = L.T("Dadurch ändert sich am Flow nichts: Entweder ist es schon so eingebaut, oder ich habe dich nicht richtig verstanden. Dann beschreib es bitte genauer, am besten mit der Nummer des Schritts.", "This changes nothing in the flow: either it is already built that way, or I got you wrong. In that case please describe it in more detail, best with the number of the step.") };
             // Small models like to repeat the wish instead of saying something about it.
