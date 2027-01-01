@@ -67,7 +67,7 @@ static class InputActions
             await Native.MoveTo(c.Int("fromX"), c.Int("fromY"), true, c.Ct);
             Native.MouseButton("left", true);
             try { await Task.Delay(80, c.Ct); await Native.MoveTo(c.Int("toX"), c.Int("toY"), true, c.Ct); await Task.Delay(80, c.Ct); }
-            finally { Native.MouseButton("left", false); }
+            finally { Native.LetGo(() => Native.MouseButton("left", false)); }
         });
         g.Add("toImage", "Maus auf Bild bewegen", "Move mouse to image").ImageOption().Num("timeout", "Höchstens suchen (s)", "Search for at most (s)", "10").ClickOption().Do(async c => await MoveAndClick(c, await WaitImage(c)));
         g.Add("toText", "Maus auf Text bewegen (OCR)", "Move mouse to text on screen (OCR)").Text("text", "Text", "Text", true).Num("timeout", "Höchstens suchen (s)", "Search for at most (s)", "10").ClickOption().Do(async c =>
@@ -109,7 +109,7 @@ static class InputActions
         });
     }
     /// <summary>Nothing stays pressed when a flow ends or stops between pressing and releasing.</summary>
-    sealed class Held(int vk, Action release) : IAsyncDisposable { public ValueTask DisposeAsync() { if (Native.GetAsyncKeyState(vk) < 0) release(); return default; } }
+    sealed class Held(int vk, Action release) : IAsyncDisposable { public ValueTask DisposeAsync() { Native.LetGo(() => { if (Native.Locked) throw new FlowException(""); if (Native.GetAsyncKeyState(vk) < 0) release(); }); return default; } }
     sealed class Unblock : IAsyncDisposable { public ValueTask DisposeAsync() { Blocker.Set(false); return default; } }
 
     static bool CursorBusy()

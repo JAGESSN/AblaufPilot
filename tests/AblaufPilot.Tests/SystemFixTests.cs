@@ -104,6 +104,13 @@ public sealed class SystemFixTests : IDisposable
         t.Start(); t.Join();
         Assert.True(there); Assert.IsType<FlowException>(key); Assert.Null(raise);
     }
+    [Fact] public void A_key_that_may_not_be_released_is_released_later()
+    {
+        var tries = 0; using var done = new ManualResetEventSlim();
+        AblaufPilot.Actions.Native.LetGo(() => { if (++tries < 3) throw new FlowException("gesperrt"); done.Set(); });
+        Assert.True(done.Wait(10000)); Thread.Sleep(600); Assert.Equal(3, tries);
+        AblaufPilot.Actions.Native.LetGo(() => tries++); Assert.Equal(4, tries);
+    }
     [Fact, Trait("Disturbs", "User")] public async Task Closing_the_cmd_session_closes_its_window()
     {
         await _l.Ok(S("cmd.open"), S("var.set", "name=Id", "value=%CmdSession.ProcessId%"), CloseCmd());

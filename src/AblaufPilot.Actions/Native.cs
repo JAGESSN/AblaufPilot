@@ -185,6 +185,21 @@ public static class Native
             throw new FlowException(L.T("Windows hat die Eingabe blockiert. Läuft das Zielfenster als Administrator oder ist der Bildschirm gesperrt?", "Windows blocked the input. Does the target window run as administrator, or is the screen locked?"));
     }
 
+    [DllImport("user32.dll")] static extern nint OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(nint desktop);
+    /// <summary>The lock screen and the admin prompt have a desktop of their own, which programs may not open.</summary>
+    public static bool Locked { get { var d = OpenInputDesktop(0, false, 1); if (d != 0) CloseDesktop(d); return d == 0; } }
+
+    /// <summary>Lets go of a key or button. When the screen locks in between, Windows refuses, so it is tried again until it works.</summary>
+    internal static void LetGo(Action up)
+    {
+        try { up(); }
+        catch (FlowException)
+        {
+            new Thread(() => { while (true) { Thread.Sleep(250); try { up(); return; } catch (FlowException) { } } }) { IsBackground = true, Name = "LetGo" }.Start();
+        }
+    }
+
     // Mouse ---------------------------------------------------------------
     public static Point Cursor { get { GetCursorPos(out var p); return new(p.X, p.Y); } }
     public static async Task MoveTo(int x, int y, bool smooth, CancellationToken ct)
@@ -209,14 +224,16 @@ public static class Native
     }
     public static async Task Click(string button, int count, CancellationToken ct)
     {
-        for (var i = 0; i < count; i++) { MouseButton(button, true); try { await Task.Delay(20, ct); } finally { MouseButton(button, false); } if (i + 1 < count) await Task.Delay(60, ct); }
+        for (var i = 0; i < count; i++) { MouseButton(button, true); try { await Task.Delay(20, ct); } finally { LetGo(() => MouseButton(button, false)); } if (i + 1 < count) await Task.Delay(60, ct); }
     }
     public static void Wheel(int delta, bool horizontal) => Send(new INPUT { type = 0, u = new() { mi = new() { mouseData = unchecked((uint)delta), dwFlags = horizontal ? 0x1000u : 0x800u } } });
 
     // Keyboard ------------------------------------------------------------
     static readonly HashSet<int> Extended = [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0xA3, 0xA5];
-    public static void Key(int vk, bool down) =>
-        Send(new INPUT { type = 1, u = new() { ki = new() { wVk = (ushort)vk, dwFlags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } });
+    static INPUT KeyInput(int vk, bool down) => new() { type = 1, u = new() { ki = new() { wVk = (ushort)vk, dwFlags = (down ? 0u : 2u) | (Extended.Contains(vk) ? 1u : 0u) } } };
+    public static void Key(int vk, bool down) => Send(KeyInput(vk, down));
+    /// <summary>Down and up in one go, so the screen cannot lock in between.</summary>
+    public static void Tap(int vk) => Send(KeyInput(vk, true), KeyInput(vk, false));
     public static void Char(char c) => Send(
         new INPUT { type = 1, u = new() { ki = new() { wScan = c, dwFlags = 4 } } },
         new INPUT { type = 1, u = new() { ki = new() { wScan = c, dwFlags = 6 } } });
@@ -243,7 +260,7 @@ public static class Native
     {
         var down = new Stack<int>();
         try { foreach (var k in keys) { Key(k, true); down.Push(k); await Task.Delay(12, ct); } }
-        finally { while (down.Count > 0) Key(down.Pop(), false); }
+        finally { while (down.Count > 0) { var k = down.Pop(); LetGo(() => Key(k, false)); } }
     }
 
     /// <summary>Text with {Enter}, {Ctrl+C} or the original's {Control}({A}). "{{" types a brace.</summary>

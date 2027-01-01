@@ -53,7 +53,7 @@ static class UiActions
         if (Native.IsIconic(h)) Native.ShowWindow(h, 9);
         if (Native.GetForegroundWindow() == h) return;
         // Windows only lets a process that just received input change the foreground window.
-        Native.Key(0x12, true); Native.Key(0x12, false);
+        Native.Tap(0x12);
         Native.SetForegroundWindow(h);
         Thread.Sleep(60);
     }
@@ -166,7 +166,7 @@ static class UiActions
         {
             Point a = Center(await Need(c)), b = Center(await Need(c, "target"));
             await Native.MoveTo(a.X, a.Y, true, c.Ct); Native.MouseButton("left", true);
-            try { await Task.Delay(100, c.Ct); await Native.MoveTo(b.X, b.Y, true, c.Ct); await Task.Delay(150, c.Ct); } finally { Native.MouseButton("left", false); }
+            try { await Task.Delay(100, c.Ct); await Native.MoveTo(b.X, b.Y, true, c.Ct); await Task.Delay(150, c.Ct); } finally { Native.LetGo(() => Native.MouseButton("left", false)); }
         });
         g.Add("get", "Element auslesen", "Get details of UI element").El().Enum("what", "Merkmal", "Attribute", "text|Text oder Wert|Text or value", "name|Name|Name", "checked|Angehakt/ausgewählt|Checked/selected", "enabled|Aktiviert|Enabled", "exists|Vorhanden|Exists", "location|Position und Größe|Location and size").Out("AttributeValue", "Wert", "Value").Do(async c =>
         {
