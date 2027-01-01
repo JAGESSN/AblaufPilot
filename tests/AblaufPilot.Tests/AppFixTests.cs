@@ -250,4 +250,17 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         try { await Desk(Json(f), (t, _) => { Assert.Contains("darf", t.List()[0].Problem); return Task.CompletedTask; }); }
         finally { acl.RemoveAccessRule(no); d.SetAccessControl(acl); }
     }
+
+    [Fact] public Task A_folder_that_was_renamed_and_made_again_is_watched()
+    {
+        Save("A", S("flow.log", "text=x")); var dir = Directory.CreateDirectory(Path.Combine(_in, "Eingang")).FullName; var f = Files(); f.Folder = dir;
+        return Desk(Json(f), async (t, _) =>
+        {
+            File.WriteAllText(Path.Combine(dir, "1.txt"), "x"); Assert.True(await Until(() => Ran == 1));
+            Directory.Move(dir, dir + "_alt"); Directory.CreateDirectory(dir);
+            await Task.Delay(7000); File.WriteAllText(Path.Combine(dir, "2.txt"), "x");
+            Assert.True(await Until(() => Ran == 2)); Assert.Null(t.List()[0].Problem);
+            Directory.Move(dir, dir + "_weg"); Assert.True(await Until(() => t.List()[0].Problem is not null, 9));
+        });
+    }
 }

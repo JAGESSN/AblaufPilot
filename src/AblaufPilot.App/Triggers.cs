@@ -59,6 +59,8 @@ public sealed class Triggers : IDisposable
 {
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(nint h, int id, uint mod, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(nint h, int id);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint how, uint flags, nint template);
+    [DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, [Out] uint[] info);
     const string FileName = "triggers.json";
     const int StopKey = 1;
 
@@ -70,6 +72,7 @@ public sealed class Triggers : IDisposable
     readonly ConcurrentDictionary<string, byte> _waiting = new();
     readonly Dictionary<string, string> _problems = [];
     readonly Dictionary<string, FileSystemWatcher> _watch = []; // by trigger id
+    readonly Dictionary<string, (uint, uint, uint)?> _place = [];
     readonly Dictionary<int, Trigger> _hot = [];
     readonly Lock _l = new();
     readonly Dictionary<string, DateTimeOffset> _next = [];
@@ -181,19 +184,32 @@ public sealed class Triggers : IDisposable
     }
 
     void Unwatch() { List<FileSystemWatcher> l; lock (_l) { l = [.. _watch.Values]; _watch.Clear(); } foreach (var w in l) w.Dispose(); }
-    /// <summary>A stick, network drive or folder that was gone may be back.</summary>
+    /// <summary>Which folder it really is, whatever its name. Null when that cannot be said.</summary>
+    static (uint, uint, uint)? Place(string folder)
+    {
+        using var h = CreateFileW(folder, 0, 7, 0, 3, 0x02000000, 0);
+        var i = new uint[13]; // BY_HANDLE_FILE_INFORMATION: 7 is the drive, 11 and 12 the number of the folder there
+        return !h.IsInvalid && GetFileInformationByHandle(h, i) && (i[11] | i[12]) != 0 ? (i[7], i[11], i[12]) : null;
+    }
+    /// <summary>A stick, network drive or folder that was gone may be back. A watcher follows a renamed folder, so a new one of the old name needs a new watcher.</summary>
     async Task Rewatch()
     {
         while (!_end.IsCancellationRequested)
         {
             await Task.Delay(5000);
-            List<Trigger> l; lock (_l) l = _all.FindAll(t => t.Enabled && t.Kind == "file" && !_watch.ContainsKey(t.Id));
-            foreach (var t in l)
+            List<(Trigger, FileSystemWatcher?, (uint, uint, uint)?)> l; lock (_l) l = [.. _all.Where(t => t.Enabled && t.Kind == "file").Select(t => (t, _watch.GetValueOrDefault(t.Id), _place.GetValueOrDefault(t.Id)))];
+            foreach (var (t, w, place) in l)
                 try
                 {
                     // Asking for a lost network drive takes long, so nothing else waits for it.
-                    if (!Directory.Exists(t.Folder)) continue;
-                    lock (_l) if (!_end.IsCancellationRequested && Now(t) is not null && !_watch.ContainsKey(t.Id)) { Watch(t); _problems.Remove(t.Id); }
+                    if (!Directory.Exists(t.Folder)) { if (w is not null) Lose(t, w, Trouble(t.Folder, new DirectoryNotFoundException())); continue; }
+                    if (w is not null && (place is null || Place(t.Folder) is not { } now || now == place)) continue;
+                    lock (_l)
+                    {
+                        if (_end.IsCancellationRequested || Now(t) is null || _watch.GetValueOrDefault(t.Id) != w) continue;
+                        Watch(t); if (w is null) _problems.Remove(t.Id);
+                    }
+                    w?.Dispose();
                 }
                 catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { /* stays shown as a problem, the next round tries again */ }
         }
@@ -217,7 +233,7 @@ public sealed class Triggers : IDisposable
             Lose(t, w, Trouble(t.Folder, e.GetException()));
         };
         w.EnableRaisingEvents = true;
-        _watch[t.Id] = w;
+        _watch[t.Id] = w; _place[t.Id] = Place(t.Folder);
     }
     void Lose(Trigger t, FileSystemWatcher w, string why)
     {
