@@ -240,7 +240,11 @@ static class BrowserActions
             var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.Raw(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.Raw(x) } });
             await (await Loc(c)).SelectOptionAsync(o, new() { Timeout = Ms(c) });
         });
-        g.Add("upload", "Datei auf Webseite hochladen", "Upload file to web page").B().El().P("file", "file", "Datei", "File", true).Web(async c => await (await Loc(c)).SetInputFilesAsync(c.Path("file"), new() { Timeout = Ms(c) }));
+        g.Add("upload", "Datei auf Webseite hochladen", "Upload file to web page").B().El().P("file", "file", "Datei (mehrere: Liste)", "File (several: list)", true).Web(async c =>
+        {
+            string[] files = c.Value("file") is string && Directory.Exists(c.Path("file")) ? [c.Path("file")] : [.. FileActions.Files(c, "file")];
+            await (await Loc(c)).SetInputFilesAsync(files, new() { Timeout = Ms(c) });
+        });
         g.Add("download", "Download-Link anklicken", "Click download link on web page").B().El().P("folder", "folder", "Zielordner", "Target folder", true).Out("DownloadedFile", "Datei", "File").Web(async c =>
         {
             var d = await Page(c).RunAndWaitForDownloadAsync(async () => await (await Loc(c)).ClickAsync(new() { Timeout = Ms(c) }), new() { Timeout = Ms(c) });

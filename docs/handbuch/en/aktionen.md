@@ -957,7 +957,7 @@ Hands a file to an upload field of the web page.
 - **Browser** (text): default `%Browser%`
 - **Web element** (UI element, required)
 - **Wait at most (s)** (number): default `30`
-- **File** (file, required)
+- **File (several: list)** (file, required)
 
 Id `browser.upload`
 

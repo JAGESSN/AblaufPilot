@@ -10,7 +10,7 @@ static class FileActions
     static ActionDef IfExists(this ActionDef a) => a.Enum("exists", "Wenn Ziel vorhanden", "If target exists", "skip|Überspringen|Skip", "overwrite|Überschreiben|Overwrite", "error|Fehler auslösen|Throw error");
 
     /// <summary>A single path, a pattern such as C:\Data\*.pdf, a list of files or one path per line.</summary>
-    static List<string> Files(Ctx c, string p)
+    internal static List<string> Files(Ctx c, string p)
     {
         var dir = c.Runner.Host.FlowDir(c.Runner.Flow.Name);
         var res = new List<string>();

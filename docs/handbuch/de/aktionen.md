@@ -957,7 +957,7 @@ Kennung `browser.select`
 - **Browser** (Text): Standard `%Browser%`
 - **Web-Element** (UI-Element, Pflicht)
 - **Höchstens warten (s)** (Zahl): Standard `30`
-- **Datei** (Datei, Pflicht)
+- **Datei (mehrere: Liste)** (Datei, Pflicht)
 
 Kennung `browser.upload`
 

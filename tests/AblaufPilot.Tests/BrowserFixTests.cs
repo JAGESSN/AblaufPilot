@@ -137,4 +137,17 @@ public sealed class BrowserFixTests : IDisposable
         var u = Page("<div data-sap-ui=x><label for=i>Menge</label><input id=i onkeydown=\"if (event.key === 'F4') document.title = 'Hilfe'\"></div>");
         var r = await Record(u, async p => { await p.ClickAsync("#i"); await p.Keyboard.PressAsync("F4"); }); Assert.Equal("Hilfe", await Play(u, r, "document.title"));
     }
+    [Fact] public async Task A_right_click_is_recorded()
+    {
+        var u = Page("<div id=c oncontextmenu=\"document.title = 'rechts'; return false\">Hier</div>"); var r = await Record(u, p => p.ClickAsync("#c", new() { Button = MouseButton.Right }));
+        Assert.Equal("browser.click #c kind=right", Steps(r)); Assert.Equal("rechts", await Play(u, r, "document.title"));
+    }
+    [Fact] public async Task A_chosen_file_is_recorded_as_an_upload()
+    {
+        var u = Page("<input type=file id=f multiple hidden><button id=b onclick=\"f.click()\">Datei</button>"); File.WriteAllText(_l.At("100%.txt"), "x"); File.WriteAllText(_l.At("b.txt"), "y");
+        var r = await Record(u, async p => { var c = await p.RunAndWaitForFileChooserAsync(() => p.ClickAsync("#b")); await c.SetFilesAsync([_l.At("100%.txt"), _l.At("b.txt")]); });
+        Assert.Equal(["flow.comment", "browser.upload"], r.Steps.Select(s => s.Action)); Assert.Contains("100%%.txt", r.Steps[0].Params["text"]);
+        Assert.Equal("100%.txt,b.txt", await Play(u, r, "[...f.files].map(x => x.name).join()"));
+        File.Delete(_l.At("b.txt")); Assert.Contains("Datei nicht gefunden", await _l.Fails([Open(u), .. r.Steps]));
+    }
 }

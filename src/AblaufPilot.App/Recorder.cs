@@ -70,6 +70,8 @@ sealed class Take
             s.Params["then"] = "enter"; return true;
         }
     }
+    /// <summary>Takes the last step back when it is one of these.</summary>
+    public void Undo(params string[] actions) { lock (_l) if (_steps.LastOrDefault() is { } s && actions.Contains(s.Action)) _steps.RemoveAt(_steps.Count - 1); }
     public Recording Done() { lock (_l) return new([.. _steps], [.. _elements]); }
     /// <summary>Percent signs mark variables, so recorded text has to double them.</summary>
     public static string Lit(string s) => s.Replace("%", "%%");
@@ -285,6 +287,7 @@ static class Recorder
             for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) on(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); });
             return;
           }
+          let opened = false; // a button of the page opened the choice of a file
           // "change" only comes when the field is left, never for editable text. So what was typed last is kept in mind.
           let typed; const flush = () => { const e = typed; typed = null; if (!e) return; if (!e.isContentEditable) put(e); else if (e.innerText.trim()) send('fill', e, { value: e.innerText }); };
           const put = e => secret(e) ? send('secret', e) : send('fill', e, { value: e.value });
@@ -300,8 +303,10 @@ static class Recorder
             if (list) { typed = null; send('select', list.matches('.sapMSlt') ? list : list.querySelector('input') ?? list, { value: text(item.querySelector('.sapMSLITitleOnly, .sapMSLITitle, .sapMSelectListFirstCell') ?? item) }); return true; }
             return item && !!typed; // a suggestion ends up in the field, which is read when it is left
           };
-          for (const n of ['click', 'dblclick']) on(n, ev => { if (!ev.isTrusted || enter && ev.detail === 0) return; if (ui5() && (n === 'dblclick' || choice(ev))) return; const e = near(ev.composedPath()[0]); if (page(e)) return; if (ui5() && e.matches('[role=checkbox], [role=switch]')) { if (e.getAttribute('aria-disabled') !== 'true') send('check', e, { on: e.getAttribute('aria-checked') !== 'true' /* it turns right after this */ }); return; } if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
-          const changed = ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input') && e.closest('[role=checkbox], [role=switch], [role=radio]:not(input)')) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input:not([type=file]), textarea')) put(e); };
+          for (const n of ['click', 'dblclick']) on(n, ev => { const at = ev.composedPath()[0]; if (!ev.isTrusted) { opened ||= at.matches?.('input[type=file]'); return; } opened = false; if (enter && ev.detail === 0) return; if (ui5() && (n === 'dblclick' || choice(ev))) return; const e = near(ev.composedPath()[0]); if (page(e)) return; if (ui5() && e.matches('[role=checkbox], [role=switch]')) { if (e.getAttribute('aria-disabled') !== 'true') send('check', e, { on: e.getAttribute('aria-checked') !== 'true' /* it turns right after this */ }); return; } if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
+          const changed = ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input') && e.closest('[role=checkbox], [role=switch], [role=radio]:not(input)')) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=file]')) { if (e.files.length) send('upload', e, { value: [...e.files].map(f => f.name).join('\n'), opened }); opened = false; } else if (e.matches('input, textarea')) put(e); };
+          // Only menus of the page itself. The one of the browser would stay open and is of no use to a flow.
+          on('contextmenu', ev => { const e = near(ev.composedPath()[0]); if (ev.isTrusted && !page(e)) setTimeout(() => { if (ev.defaultPrevented) send('right', e); }); });
           // "change" does not leave a component, so each one that is used gets a listener of its own.
           on('change', changed); const inner = new WeakSet();
           for (const n of ['pointerdown', 'focusin', 'keydown']) on(n, ev => { for (const r of ev.composedPath()) if (r instanceof ShadowRoot && !inner.has(r)) { inner.add(r); r.addEventListener('change', ev => { if (window.__apRun === me) changed(ev); }, true); } });
@@ -455,6 +460,11 @@ static class Recorder
                         case "select": take.Add("browser.select", "element", el, "option", v); break;
                         case "check": take.Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;
                         case "enter": take.Add("browser.keys", "element", el, "key", "Enter"); break;
+                        case "right": take.Add("browser.click", "element", el, "kind", "right"); break;
+                        case "upload":
+                            if (m.GetProperty("opened").GetBoolean()) take.Undo("browser.click", "fiori.press"); // else a window to choose a file opens while the flow runs
+                            take.Add("flow.comment", "text", L.T("Der Browser verrät nur den Namen der Datei. Im nächsten Schritt den ganzen Pfad eintragen: ", "The browser only tells the name of the file. Enter the full path in the next step: ") + v.Replace("\n", ", "));
+                            take.Add("browser.upload", "element", el, "file", v); break;
                         case "key": take.Add("browser.keys", "element", el, "key", v); break;
                         case "reload": take.Add("browser.goto", "action", "reload"); break;
                         case "secret": take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("browser.fill", "element", el, "text", ""); break;
