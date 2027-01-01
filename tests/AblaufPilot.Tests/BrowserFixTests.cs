@@ -180,4 +180,25 @@ public sealed class BrowserFixTests : IDisposable
         r = await Record(u, Click(("#b", true), ("#b", false)), Start); Assert.Contains("anders beantwortet", Steps(r));
         r = await Record(u, Click(("#c", true)), Start); Assert.Contains("nicht aufgezeichnet", Steps(r));
     }
+    [Fact] public async Task A_new_tab_is_recorded()
+    {
+        var u = Site(("/", "<title>Start</title><a id=n href=/neu target=_blank rel=noopener>Neu</a><button id=b>B</button>"), ("/neu", "<title>Neu</title><button id=x>X</button>"), ("/eigen", "<button id=y>Y</button>"));
+        var r = await Record(u + "/", async p =>
+        {
+            var q = await p.Context.RunAndWaitForPageAsync(() => p.ClickAsync("#n")); await q.WaitForLoadStateAsync(); await Task.Delay(1000); await q.ClickAsync("#x"); await p.ClickAsync("#b"); await q.ClickAsync("#x");
+            var own = await p.Context.NewPageAsync(); await own.GotoAsync(u + "/eigen"); await Task.Delay(1000); await own.ClickAsync("#y");
+        });
+        var h = u["http://".Length..];
+        Assert.Equal($"browser.click #n / browser.attach  match={h}/neu / browser.click #x browser=%Tab2% / browser.click #b / browser.click #x browser=%Tab2% / browser.newTab  url={u}/eigen / browser.click #y browser=%Tab3%", Steps(r));
+        Assert.Equal("Tab2", r.Steps[1].Outputs!["Browser"]); Assert.Equal("Tab3", r.Steps[5].Outputs!["NewTab"]);
+    }
+    [Fact] public async Task A_tab_that_opens_late_is_found()
+    {
+        var u = Site(("/", "<title>Start</title>"), ("/neu", "<title>Neu</title>"));
+        await Running(u + "/", async b =>
+        {
+            async Task Later() { await Task.Delay(2000); await (await b.Page.Context.NewPageAsync()).GotoAsync(u + "/neu"); }
+            var late = Later(); await _l.Ok(S("browser.attach", "match=/neu"), Js("document.title")); Assert.Equal("Neu", _l["Result"]); await late;
+        });
+    }
 }

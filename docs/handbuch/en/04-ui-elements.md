@@ -14,7 +14,7 @@ The fastest way to a flow that operates a program:
 
 AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, Esc, the F keys and key combinations with Ctrl. A text field is read once, when you leave it, also with `Alt+Tab`.
 
-In the browser, choosing a file is recorded too, and a right click when the page shows a menu of its own. The browser only tells the name of the file. Enter the full path in the step afterwards.
+In the browser, choosing a file is recorded too, and a right click when the page shows a menu of its own. When a new tab opens and you go on in it, the flow connects to it as well. The browser only tells the name of the file. Enter the full path in the step afterwards.
 
 - **Pasting:** When you paste into an empty field with `Ctrl+V`, the flow later uses whatever is in the clipboard then. If you had already typed something in the field, the finished text is recorded.
 - **Click without an element:** When a program does not answer in time, the flow gets a comment and a click at that spot on the screen. It is best to replace it with [Click UI element](aktionen.md#click-ui-element), because the window may be somewhere else next time.

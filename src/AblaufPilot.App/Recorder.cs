@@ -41,6 +41,12 @@ sealed class Take
         }
         Changed?.Invoke(n);
     }
+    public void AddTab(string action, string key, string value, string output, string tab)
+    {
+        int n;
+        lock (_l) { _steps.Add(new() { Action = action, Params = { [key] = value }, Outputs = new() { [output] = tab } }); n = _steps.Count; }
+        Changed?.Invoke(n);
+    }
     /// <summary>The second click of a double click turns the step before into one.</summary>
     public bool Double(string element)
     {
@@ -445,12 +451,28 @@ static class Recorder
     internal static Func<IFrame, JsonElement, Task> Writer(Take take, IPage? first = null)
     {
         var gate = new SemaphoreSlim(1); // keeps the order
-        var last = ""; var told = false;
+        var last = ""; var told = false; var tabs = new Dictionary<IPage, string>(); if (first is not null) tabs[first] = "Browser";
+        // The first tab is the browser of the first step. Others get a variable of their own when something happens in them.
+        async Task<string> Tab(IPage p)
+        {
+            if (tabs.TryGetValue(p, out var t)) return t;
+            if (tabs.Count == 0) return tabs[p] = "Browser";
+            tabs[p] = t = "Tab" + (tabs.Count + 1);
+            if (await p.OpenerAsync() is null) { take.AddTab("browser.newTab", "url", Take.Lit(p.Url), "NewTab", t); return t; }
+            var others = new List<string>(); foreach (var x in p.Context.Pages) if (x != p) { others.Add(x.Url); others.Add(await x.TitleAsync()); }
+            var url = System.Text.RegularExpressions.Regex.Replace(p.Url, "^https?://", "");
+            var match = new[] { url.Split('?', '#')[0], url, await p.TitleAsync() }.FirstOrDefault(s => s.Trim().Length > 0 && s != "about:blank" && !others.Any(o => o.Contains(s, StringComparison.OrdinalIgnoreCase)));
+            if (match is not null) take.AddTab("browser.attach", "match", Take.Lit(match), "Browser", t);
+            else take.Add("flow.comment", "text", L.T($"Hier ging es in einem neuen Tab weiter, der sich von den anderen nicht unterscheiden lässt. Die Schritte darin brauchen davor „Mit laufendem Browser verbinden“ mit der Ausgabe {t}.", $"The recording went on in a new tab here that cannot be told from the others. Its steps need \"Attach to running browser\" with the output {t} before them."));
+            return t;
+        }
         return async (p, m) =>
             {
                 await gate.WaitAsync();
                 try
                 {
+                    var tab = await Tab(p.Page);
+                    void Add(string action, params string[] kv) => take.Add(action, tab == "Browser" || !action.StartsWith("browser.") && !action.StartsWith("fiori.") ? kv : [.. kv, "browser", $"%{tab}%"]);
                     var ui5 = m.TryGetProperty("ui5", out var u) && u.GetBoolean();
                     // The first step signs in by itself, with a stored credential.
                     if (take.Starts("fiori.login") && m.TryGetProperty("login", out var l) && l.GetBoolean())
@@ -470,29 +492,29 @@ static class Recorder
                     if (ui5)
                         switch (kind)
                         {
-                            case "click": take.Add("fiori.press", "element", el); return;
-                            case "fill": take.Add("fiori.fill", "element", el, "text", v); return;
-                            case "select": take.Add("fiori.select", "element", el, "option", v); return;
-                            case "check": take.Add("fiori.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); return;
+                            case "click": Add("fiori.press", "element", el); return;
+                            case "fill": Add("fiori.fill", "element", el, "text", v); return;
+                            case "select": Add("fiori.select", "element", el, "option", v); return;
+                            case "check": Add("fiori.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); return;
                             case "enter" when take.Enter(el): return;
                         }
                     if (label) el = take.Element(name, "web", best); // the steps below know no labels
                     switch (kind)
                     {
-                        case "click": take.Add("browser.click", "element", el); break;
+                        case "click": Add("browser.click", "element", el); break;
                         case "dblclick": take.Double(el); break;
-                        case "fill": take.Add("browser.fill", "element", el, "text", v); break;
-                        case "select": take.Add("browser.select", "element", el, "option", v); break;
-                        case "check": take.Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;
-                        case "enter": take.Add("browser.keys", "element", el, "key", "Enter"); break;
-                        case "right": take.Add("browser.click", "element", el, "kind", "right"); break;
+                        case "fill": Add("browser.fill", "element", el, "text", v); break;
+                        case "select": Add("browser.select", "element", el, "option", v); break;
+                        case "check": Add("browser.check", "element", el, "state", m.GetProperty("on").GetBoolean() ? "on" : "off"); break;
+                        case "enter": Add("browser.keys", "element", el, "key", "Enter"); break;
+                        case "right": Add("browser.click", "element", el, "kind", "right"); break;
                         case "upload":
                             if (m.GetProperty("opened").GetBoolean()) take.Undo("browser.click", "fiori.press"); // else a window to choose a file opens while the flow runs
                             take.Add("flow.comment", "text", L.T("Der Browser verrät nur den Namen der Datei. Im nächsten Schritt den ganzen Pfad eintragen: ", "The browser only tells the name of the file. Enter the full path in the next step: ") + v.Replace("\n", ", "));
-                            take.Add("browser.upload", "element", el, "file", v); break;
-                        case "key": take.Add("browser.keys", "element", el, "key", v); break;
-                        case "reload": take.Add("browser.goto", "action", "reload"); break;
-                        case "secret": take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("browser.fill", "element", el, "text", ""); break;
+                            Add("browser.upload", "element", el, "file", v); break;
+                        case "key": Add("browser.keys", "element", el, "key", v); break;
+                        case "reload": Add("browser.goto", "action", "reload"); break;
+                        case "secret": take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); Add("browser.fill", "element", el, "text", ""); break;
                     }
                 }
                 finally { gate.Release(); }

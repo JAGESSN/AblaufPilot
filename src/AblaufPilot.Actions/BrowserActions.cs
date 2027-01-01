@@ -105,8 +105,11 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
     {
         var b = await TryConnect(Profile(kind)) ?? throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
         Answer(b, Profile(kind), accept);
-        foreach (var p in b.Contexts.SelectMany(c => c.Pages))
-            if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase)) return new() { Browser = b, Page = p };
+        // A tab that was just opened needs a moment.
+        for (var i = 0; i < (match.Length == 0 ? 1 : 50); i++, await Task.Delay(200))
+            foreach (var p in b.Contexts.SelectMany(c => c.Pages))
+                try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase)) return new() { Browser = b, Page = p }; }
+                catch (PlaywrightException) { /* the tab is just loading or closing */ }
         throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
     }
 

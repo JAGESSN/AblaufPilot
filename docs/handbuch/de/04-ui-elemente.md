@@ -14,7 +14,7 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 
 Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
-Im Browser kommen die Auswahl einer Datei und der Rechtsklick dazu, wenn die Seite dabei ein eigenes Menü zeigt. Der Browser verrät nur den Namen der Datei. Trag den ganzen Pfad danach im Schritt ein.
+Im Browser kommen die Auswahl einer Datei und der Rechtsklick dazu, wenn die Seite dabei ein eigenes Menü zeigt. Öffnet sich ein neuer Tab und du arbeitest darin weiter, verbindet sich auch der Flow mit ihm. Der Browser verrät nur den Namen der Datei. Trag den ganzen Pfad danach im Schritt ein.
 
 - **Einfügen:** Fügst du mit `Strg+V` in ein leeres Feld ein, nimmt der Flow später, was dann in der Zwischenablage liegt. Hast du im Feld schon etwas getippt, wird der fertige Text aufgezeichnet.
 - **Klick ohne Element:** Antwortet ein Programm nicht rechtzeitig, steht im Flow ein Kommentar und ein Klick auf die Stelle am Bildschirm. Ersetz ihn am besten durch [UI-Element anklicken](aktionen.md#ui-element-anklicken), denn das Fenster kann beim nächsten Mal woanders liegen.
