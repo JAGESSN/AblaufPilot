@@ -201,4 +201,11 @@ public sealed class BrowserFixTests : IDisposable
             var late = Later(); await _l.Ok(S("browser.attach", "match=/neu"), Js("document.title")); Assert.Equal("Neu", _l["Result"]); await late;
         });
     }
+    [Fact] public async Task Back_works_for_pages_kept_in_memory()
+    {
+        var u = Site(("/a", "<title>A</title>"), ("/b", "<title>B</title>"));
+        await _l.Ok(Open(u + "/a"), S("browser.goto", "url=" + u + "/b"), S("browser.goto", "action=back", "timeout=8"), Js("document.title")); Assert.Equal("A", _l["Result"]);
+        u = Serve(async (c, _) => await (c.Request.Url!.AbsolutePath == "/" ? Say(c, "x") : Task.Delay(4000)));
+        Assert.Contains("Die Seite war nicht rechtzeitig", await _l.Fails(Open(u), Js("history.pushState(0, '', '/langsam')"), S("browser.goto", "action=reload", "timeout=1")));
+    }
 }

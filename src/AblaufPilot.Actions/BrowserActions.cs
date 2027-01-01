@@ -83,7 +83,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
                 var port = Path.Combine(profile, "DevToolsActivePort");
                 try { File.Delete(port); } catch (IOException) { }
                 var psi = new ProcessStartInfo(exe) { UseShellExecute = true /* else it writes its messages into our console */ };
-                foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check" }) psi.ArgumentList.Add(a);
+                foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-back-forward-cache" /* a page from it never reports that it has loaded */ }) psi.ArgumentList.Add(a);
                 if (headless) psi.ArgumentList.Add("--headless=new");
                 if (maximized) psi.ArgumentList.Add("--start-maximized");
                 psi.ArgumentList.Add("about:blank");
@@ -196,7 +196,7 @@ static class BrowserActions
     internal static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
     {
         try { await run(c).WaitAsync(c.Ct); }
-        catch (TimeoutException e) { var n = c.Template("element") is { Length: > 0 } x ? x : c.Template("url"); throw new FlowException(L.T($"„{n}“ war nicht rechtzeitig bereit.", $"\"{n}\" was not ready in time."), e); }
+        catch (TimeoutException e) { var n = c.Template("element") is { Length: > 0 } x ? x : c.Template("url"); throw new FlowException(n.Length > 0 ? L.T($"„{n}“ war nicht rechtzeitig bereit.", $"\"{n}\" was not ready in time.") : L.T("Die Seite war nicht rechtzeitig bereit.", "The page was not ready in time."), e); }
         catch (PlaywrightException e) { throw new FlowException(e.Message.Split('\n')[0], e); }
     });
 
