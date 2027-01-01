@@ -146,7 +146,7 @@ static class TextActions
             var p = c.Text("kind") switch
             {
                 "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://(\([^\s<>""'()]*\)|[^\s<>""'()])+(?<![.,;:!?])", "phone" => @"(?<![\w.])(\+\d{1,3}|0)([\d ()-]|/(?! ?[0+])){5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
-                "iban" => "", _ => @"-?\d+([.,]\d+)*",
+                "iban" => "", _ => @"((?<!\d)-)?\d+([.,]\d+)*",
             };
             var t = c.Text("text");
             if (c.Text("kind") == "phone") foreach (var x in Ibans(t).Where(x => IbanEnd(x, Iban.Match(x)) == x.Length)) t = t.Replace(x, "#");
