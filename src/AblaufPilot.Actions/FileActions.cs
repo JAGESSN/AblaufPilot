@@ -270,6 +270,7 @@ static class FileActions
             using var zip = ZipFile.Open(z, ZipArchiveMode.Read, oem ? Encoding.GetEncoding(Native.GetOEMCP()) : null);
             // Every name is checked before the first file is written.
             var all = zip.Entries.Select(e => (Entry: e, To: InTarget(dir, e.FullName))).ToList();
+            if (zip.Entries.Any(e => e.IsEncrypted)) throw new FlowException(L.T("Das Archiv ist mit Kennwort geschützt. Solche Archive kann AblaufPilot nicht entpacken.", "The archive is protected with a password. AblaufPilot cannot extract such archives."));
             Directory.CreateDirectory(dir);
             foreach (var (e, to) in all)
             {

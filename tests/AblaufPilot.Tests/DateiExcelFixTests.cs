@@ -66,4 +66,17 @@ public sealed class DateiExcelFixTests : IDisposable
         await _l.Try(S("zip.extract", "archive=a.zip", "target=u/ziel")); Assert.All(Directory.GetFiles(_l.Dir, "raus.txt", SearchOption.AllDirectories), f => Assert.StartsWith(_l.At("u\\ziel") + "\\", f)); Assert.False(File.Exists(_l.At("u/raus.txt")));
     }
     [Fact] public void A_drive_contains_its_folders() { Assert.True(FileActions.Inside(@"D:\a", @"D:\")); Assert.False(FileActions.Inside(@"D:\ab", @"D:\a")); }
+
+    /// <summary>Marks the entries of an archive as encrypted, in the local headers and in the directory at the end.</summary>
+    static void Encrypt(string zip)
+    {
+        var b = File.ReadAllBytes(zip);
+        for (var i = 0; i + 10 < b.Length; i++) if (b[i] == 'P' && b[i + 1] == 'K') { if (b[i + 2] == 3 && b[i + 3] == 4) b[i + 6] |= 1; else if (b[i + 2] == 1 && b[i + 3] == 2) b[i + 8] |= 1; }
+        File.WriteAllBytes(zip, b);
+    }
+    [Theory] [InlineData("NoCompression")] [InlineData("Optimal")] public async Task Archives_with_a_password_are_refused(string level)
+    {
+        New("geheim.txt", "geheim geheim geheim"); await _l.Ok(S("zip.create", "files=geheim.txt", "archive=a.zip", "level=" + level)); Encrypt(_l.At("a.zip"));
+        Assert.Contains("Kennwort geschützt", await _l.Fails(S("zip.extract", "archive=a.zip", "target=x"))); Assert.False(File.Exists(_l.At("x/geheim.txt")));
+    }
 }
