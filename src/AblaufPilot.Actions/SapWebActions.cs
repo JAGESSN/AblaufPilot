@@ -392,7 +392,7 @@ static class SapWebActions
             IElementHandle at = null!;
             await With(c, "field", async e =>
             {
-                at = e; await e.FillAsync(c.Text("text").Replace("\r\n", "\n"), new() { Timeout = Ms(c) });
+                at = e; await Put(c, await e.EvaluateAsync<string>("e => e.type ?? ''"), c.Text("text").Replace("\r\n", "\n"), x => e.FillAsync(x, new() { Timeout = Ms(c) }), () => e.InputValueAsync());
                 if (c.Text("then") == "enter") await e.PressAsync("Enter"); else await e.EvaluateAsync("e => e.blur()");
             });
             await Idle(c, Page(c));

@@ -192,6 +192,23 @@ static class BrowserActions
         await l.SetCheckedAsync(on, new() { Timeout = Ms(c) });
     }
 
+    /// <summary>Some fields only take one spelling and silently stay empty with any other.</summary>
+    internal static async Task Put(Ctx c, string type, string t, Func<string, Task> fill, Func<Task<string>> read)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture; var s = t.Trim();
+        var shape = type switch { "date" => @"^\d{4}-\d\d-\d\d$", "datetime-local" => @"^\d{4}-\d\d-\d\dT\d\d:\d\d", "time" => @"^\d\d:\d\d", "month" => @"^\d{4}-\d\d$", "week" => @"^\d{4}-W\d\d$", "number" or "range" => @"^-?\d+(\.\d+)?$", "color" => "", _ => null };
+        if (shape is null || s.Length == 0) { await fill(t); return; }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(s, shape)) s = type switch
+        {
+            "number" or "range" => System.Text.RegularExpressions.Regex.IsMatch(s, @"^-?(\d+|\d{1,3}(\.\d{3})+),\d+$") ? s.Replace(".", "").Replace(',', '.') : c.Num("text").ToString("R", inv), "month" => c.Date("text").ToString("yyyy-MM", inv), "time" => c.Date("text").ToString("HH:mm", inv), "date" => c.Date("text").ToString("yyyy-MM-dd", inv),
+            "week" => c.Date("text") is var d ? $"{System.Globalization.ISOWeek.GetYear(d):0000}-W{System.Globalization.ISOWeek.GetWeekOfYear(d):00}" : "", _ => c.Date("text").ToString("yyyy-MM-ddTHH:mm", inv),
+        };
+        if (type == "color") s = s.ToLowerInvariant();
+        try { await fill(s); } catch (PlaywrightException e) when (e.Message.Contains("Malformed value")) { s = ""; }
+        if (s.Length == 0 || await read() is var now && (now.Length == 0 || type is "color" or "range" && now != s))
+            throw new FlowException(type == "color" ? L.T($"Das Farbfeld nimmt „{t}“ nicht an. Farben schreibt man dort wie #ff0000.", $"The colour field does not accept \"{t}\". Colours are written like #ff0000 there.") : L.T($"Das Feld nimmt „{t}“ nicht an.", $"The field does not accept \"{t}\"."));
+    }
+
     /// <summary>Turns Playwright's long log output into one readable sentence.</summary>
     internal static ActionDef Web(this ActionDef a, Func<Ctx, Task> run) => a.Do(async c =>
     {
@@ -242,10 +259,7 @@ static class BrowserActions
             else
             {
                 var l = await Loc(c);
-                // These fields only take one spelling and silently stay empty with any other.
-                var (shape, format) = await l.EvaluateAsync<string>("e => e.type ?? ''") switch { "date" => (@"^\d{4}-\d\d-\d\d$", "yyyy-MM-dd"), "datetime-local" => (@"^\d{4}-\d\d-\d\dT\d\d:\d\d", "yyyy-MM-ddTHH:mm"), "time" => (@"^\d\d:\d\d", "HH:mm"), _ => ("", "") };
-                if (format.Length > 0 && t.Trim().Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(t, shape)) t = c.Date("text").ToString(format, System.Globalization.CultureInfo.InvariantCulture);
-                await l.FillAsync(t, new() { Timeout = Ms(c) });
+                await Put(c, await l.EvaluateAsync<string>("e => e.type ?? ''"), t, x => l.FillAsync(x, new() { Timeout = Ms(c) }), () => l.InputValueAsync(new() { Timeout = Ms(c) }));
             }
         });
         g.Add("keys", "Taste im Web-Element drücken", "Press key on web element").B().El().Text("key", "Taste, z. B. Enter oder Control+A", "Key, e.g. Enter or Control+A", true, "Enter").Web(async c => await (await Loc(c)).PressAsync(c.Text("key"), new() { Timeout = Ms(c) }));
