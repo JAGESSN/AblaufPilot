@@ -396,4 +396,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         await Ok("edit_flow", new { name = "A", version, operations, subflow = " Main " });
         Assert.Single(Host.Store.Load("A").Subflows);
     }
+
+    [Fact] public Task A_flow_with_a_long_name_can_be_duplicated() => AblaufPilot.Actions.Native.Sta(() =>
+    {
+        var l = new string('L', 88) + " 😀" + new string('L', 9); Assert.Equal(100, l.Length); Save(l);
+        using var api = new Api((_, _) => { }, f => Task.FromResult(f()), f => f(), (_, _) => { });
+        for (var i = 0; i < 3; i++) Assert.DoesNotContain("error", api.Handle(System.Text.Json.JsonSerializer.Serialize(new { id = 1, method = "flow.duplicate", args = new { name = l } })).GetAwaiter().GetResult());
+        var all = Host.Store.List().Select(f => f.Name).ToList(); Assert.Equal(4, all.Count); Assert.Contains(all, n => n.EndsWith("L Kopie") || n.EndsWith("😀 Kopie") || n.EndsWith("L Kopie 3")); Assert.All(all, n => FlowStore.CheckName(n));
+        Assert.Contains("100", Assert.Throws<FlowException>(() => FlowStore.CheckName(l + "x")).Message);
+        return 0;
+    });
 }

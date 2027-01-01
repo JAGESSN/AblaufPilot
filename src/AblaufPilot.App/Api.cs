@@ -129,8 +129,15 @@ public sealed class Api : IAgentDesk, IDisposable
         });
         On("flow.duplicate", a =>
         {
-            string from = S(a, "name"), to = from + L.T(" Kopie", " copy");
-            for (var i = 2; Directory.Exists(store.Dir(to)); i++) to = from + L.T(" Kopie ", " copy ") + i;
+            string from = S(a, "name"), to = Named(1);
+            for (var i = 2; Directory.Exists(store.Dir(to)); i++) to = Named(i);
+            string Named(int i)
+            {
+                var end = L.T(" Kopie", " copy") + (i > 1 ? " " + i : "");
+                var n = Math.Min(from.Length, FlowStore.MaxName - end.Length);
+                if (n < from.Length && char.IsHighSurrogate(from[n - 1])) n--;
+                return from[..n].TrimEnd() + end;
+            }
             var src = store.Dir(from);
             foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories).Where(f => !Path.GetRelativePath(src, f).StartsWith('.'))) { var t = Path.Combine(store.Dir(to), Path.GetRelativePath(src, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)!); File.Copy(f, t); }
             store.Save(store.Load(to));

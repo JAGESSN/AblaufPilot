@@ -63,9 +63,10 @@ public sealed partial class FlowStore(string root)
 {
     public string Root { get; } = root;
 
-    public static void CheckName(string name, int max = 100)
+    public const int MaxName = 100;
+    public static void CheckName(string name, int max = MaxName)
     {
-        if (name.Length > max) throw new FlowException(L.T($"Der Name ist zu lang, erlaubt sind {max} Zeichen: „{name}“", $"The name is too long, {max} characters are allowed: \"{name}\""));
+        if (name?.Length > max) throw new FlowException(L.T($"Der Name ist zu lang, erlaubt sind {max} Zeichen: „{name}“", $"The name is too long, {max} characters are allowed: \"{name}\""));
         if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new FlowException(L.T($"„{name}“ ist kein gültiger Name. Nicht erlaubt sind \\ / : * ? \" < > |", $"\"{name}\" is not a valid name. Not allowed: \\ / : * ? \" < > |"));
         if (Reserved().IsMatch(name)) throw new FlowException(L.T($"„{name}“ ist in Windows ein reservierter Name. Bitte einen anderen wählen.", $"\"{name}\" is a reserved name in Windows. Please choose another one."));
