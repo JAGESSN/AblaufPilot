@@ -775,6 +775,7 @@ Starts Edge or Chrome with its own profile and optionally opens an address. Almo
 - **Initial URL** (text)
 - **Maximized** (on or off): default off
 - **Invisible (headless)** (on or off): default off
+- **Questions of the page ("Sure?")** (choice): Decline · Confirm; default Decline
 
 **Result**
 
@@ -790,6 +791,7 @@ Connects to a browser that AblaufPilot has already started and picks a tab.
 
 - **Browser** (choice): Microsoft Edge · Google Chrome; default Microsoft Edge
 - **Tab with title or URL (empty = first)** (text)
+- **Questions of the page ("Sure?")** (choice): Decline · Confirm; default Decline
 
 **Result**
 
@@ -1772,6 +1774,7 @@ Opens the Fiori launchpad or an SAP app in the browser and signs in with a store
 - **Language, e.g. EN (empty = default)** (text)
 - **Browser** (choice): Microsoft Edge · Google Chrome; default Microsoft Edge
 - **Invisible (headless)** (on or off): default off
+- **Questions of the page ("Sure?")** (choice): Decline · Confirm; default Decline
 - **Wait at most (s)** (number): default `90`
 
 **Result**

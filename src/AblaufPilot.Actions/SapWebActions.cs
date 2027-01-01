@@ -360,10 +360,10 @@ static class SapWebActions
     {
         var g = r.Group("fiori", "SAP Fiori", "SAP Fiori", "building");
         g.Add("login", "SAP Fiori öffnen und anmelden", "Open SAP Fiori and sign in").Text("url", "Adresse des Launchpads oder der App", "Address of the launchpad or app", true).P("credential", "credential", "Zugangsdaten (leer bei Single Sign-on)", "Credential (empty for single sign-on)").Text("client", "Mandant (leer = Vorgabe)", "Client (empty = default)").Text("language", "Sprache, z. B. DE (leer = Vorgabe)", "Language, e.g. EN (empty = default)")
-            .Enum("kind", "Browser", "Browser", Kinds).Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Wait(90).Out("Browser", "Browser", "Browser").Find("sap launchpad anmeldung login ui5 s/4hana").Web(async c =>
+            .Enum("kind", "Browser", "Browser", Kinds).Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Questions().Wait(90).Out("Browser", "Browser", "Browser").Find("sap launchpad anmeldung login ui5 s/4hana").Web(async c =>
             {
                 var (user, pass) = c.Text("credential") is { Length: > 0 } n ? c.Runner.Host.Credential(n) : ("", null);
-                var start = BrowserRef.Launch(c.Text("kind"), "", c.Bool("headless"), false, c.Ct);
+                var start = BrowserRef.Launch(c.Text("kind"), "", c.Bool("headless"), false, c.Ct, c.Text("questions") == "accept");
                 c.Runner.Own(new Starting(start)); var b = await start;
                 await Sign(c, b, Address(c.Text("url").Trim(), c.Text("client").Trim(), c.Text("language").Trim()), user, pass);
                 await Idle(c, b.Page);

@@ -40,7 +40,7 @@ public sealed class BrowserFixTests : IDisposable
     static async Task<Recording> Record(string url, Func<IPage, Task> act, Action<Take>? before = null)
     {
         await using var b = await BrowserRef.Launch("edge", url, true, false, default);
-        var t = new Take([]); before?.Invoke(t); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t)); await act(b.Page);
+        var t = new Take([]); before?.Invoke(t); await Recorder.Listen(b.Page.Context, "record", Recorder.Writer(t, b.Page), Recorder.Asked(t)); await act(b.Page);
         var n = -1; for (var i = 0; i < 20 && t.Done().Steps.Count != n || i < 2; i++) { n = t.Done().Steps.Count; await Task.Delay(300); }
         await Recorder.Quiet(b.Page.Context); await Task.Delay(200); return t.Done();
     }
@@ -149,5 +149,35 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal(["flow.comment", "browser.upload"], r.Steps.Select(s => s.Action)); Assert.Contains("100%%.txt", r.Steps[0].Params["text"]);
         Assert.Equal("100%.txt,b.txt", await Play(u, r, "[...f.files].map(x => x.name).join()"));
         File.Delete(_l.At("b.txt")); Assert.Contains("Datei nicht gefunden", await _l.Fails([Open(u), .. r.Steps]));
+    }
+    [Theory] [InlineData("browser.launch")] [InlineData("browser.attach")]
+    public async Task Questions_of_a_page_are_answered_as_chosen(string by)
+    {
+        var u = Page("<button id=b onclick=\"document.title = confirm('Sicher?') + '|' + prompt('Name?', 'abc')\">B</button>");
+        foreach (var (answer, want) in new[] { ("", "false|null"), ("dismiss", "false|null"), ("accept", "true|abc") })
+        {
+            string[] q = answer.Length > 0 ? ["questions=" + answer] : [];
+            if (by == "browser.launch") await _l.Ok(S(by, ["headless=true", "url=" + u, .. q]), S("browser.click", "element=#b"), Js("document.title"));
+            else await Running(u, async b => { await b.Browser.CloseAsync(); /* only disconnects */ await _l.Ok(S(by, q), S("browser.click", "element=#b"), Js("document.title")); });
+            Assert.Equal(want, _l["Result"]);
+        }
+    }
+    /// <summary>An invisible browser that can be attached to like a visible one.</summary>
+    static async Task Running(string url, Func<BrowserRef, Task> run)
+    {
+        await using var b = await BrowserRef.Launch("edge", url, true, false, default);
+        var temp = (string)typeof(BrowserRef).GetField("_tempProfile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(b)!;
+        var at = Path.Combine(Home.Data, "browser", "edge", "DevToolsActivePort"); Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+        using (var from = new FileStream(Path.Combine(temp, "DevToolsActivePort"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var to = File.Create(at)) from.CopyTo(to);
+        try { await run(b); } finally { File.Delete(at); }
+    }
+    [Fact] public async Task An_answer_given_while_recording_is_kept()
+    {
+        var u = Page("<button id=b onclick=\"document.title += confirm('Sicher?')\">B</button><button id=c onclick=\"prompt('Name?')\">C</button>"); void Start(Take t) => t.Add("browser.launch", "headless", "true");
+        static Func<IPage, Task> Click(params (string At, bool Yes)[] l) => async p => { var yes = false; p.Dialog += (_, d) => _ = yes ? d.AcceptAsync("x") : d.DismissAsync(); foreach (var (at, y) in l) { yes = y; await p.ClickAsync(at); await Task.Delay(300); } };
+        Assert.DoesNotContain("questions", Steps(await Record(u, Click(("#b", false)), Start)));
+        var r = await Record(u, Click(("#b", true)), Start); Assert.StartsWith("browser.launch  headless=true questions=accept / browser.click", Steps(r)); Assert.Equal(2, r.Steps.Count);
+        r = await Record(u, Click(("#b", true), ("#b", false)), Start); Assert.Contains("anders beantwortet", Steps(r));
+        r = await Record(u, Click(("#c", true)), Start); Assert.Contains("nicht aufgezeichnet", Steps(r));
     }
 }

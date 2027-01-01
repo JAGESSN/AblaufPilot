@@ -19,6 +19,10 @@ The browser stays open after the run. With [Attach to running browser](aktionen.
 > [!NOTE]
 > "Invisible (headless)" uses an empty profile every time. Pages that need a sign-in then need it inside the flow.
 
+## Questions of the page
+
+Some pages ask "Are you sure?" before they delete or send something. Unless you set it otherwise, AblaufPilot declines such questions. Choose **Confirm** under "Questions of the page" in [Launch browser](aktionen.md#launch-browser) if the flow should accept them. This then applies to all questions in this browser. While recording, it is set for you.
+
 ## Reading data
 
 - [Get details of element on web page](aktionen.md#get-details-of-element-on-web-page) reads a single text, value or link.

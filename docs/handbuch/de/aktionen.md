@@ -775,6 +775,7 @@ Startet Edge oder Chrome mit eigenem Profil und öffnet auf Wunsch eine Adresse.
 - **Adresse** (Text)
 - **Maximiert** (ein oder aus): Standard aus
 - **Unsichtbar im Hintergrund** (ein oder aus): Standard aus
+- **Rückfragen der Seite („Sicher?“)** (Auswahl): Ablehnen · Bestätigen; Standard Ablehnen
 
 **Ergebnis**
 
@@ -790,6 +791,7 @@ Verbindet sich mit einem Browser, den AblaufPilot schon gestartet hat, und wähl
 
 - **Browser** (Auswahl): Microsoft Edge · Google Chrome; Standard Microsoft Edge
 - **Tab mit Titel oder Adresse (leer = erster)** (Text)
+- **Rückfragen der Seite („Sicher?“)** (Auswahl): Ablehnen · Bestätigen; Standard Ablehnen
 
 **Ergebnis**
 
@@ -1772,6 +1774,7 @@ Kennung `sap.wait`
 - **Sprache, z. B. DE (leer = Vorgabe)** (Text)
 - **Browser** (Auswahl): Microsoft Edge · Google Chrome; Standard Microsoft Edge
 - **Unsichtbar im Hintergrund** (ein oder aus): Standard aus
+- **Rückfragen der Seite („Sicher?“)** (Auswahl): Ablehnen · Bestätigen; Standard Ablehnen
 - **Höchstens warten (s)** (Zahl): Standard `90`
 
 **Ergebnis**

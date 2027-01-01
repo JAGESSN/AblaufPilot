@@ -19,6 +19,10 @@ Der Browser bleibt nach dem Lauf offen. Mit [Mit laufendem Browser verbinden](ak
 > [!NOTE]
 > „Unsichtbar im Hintergrund“ benutzt jedes Mal ein leeres Profil. Seiten mit Anmeldung brauchen dort also die Anmeldung im Flow.
 
+## Rückfragen der Seite
+
+Manche Seiten fragen vor dem Löschen oder Senden „Sicher?“. Ohne Einstellung lehnt AblaufPilot solche Fragen ab. Wähl bei [Browser starten](aktionen.md#browser-starten) unter „Rückfragen der Seite“ **Bestätigen**, wenn der Flow sie annehmen soll. Das gilt dann für alle Fragen in diesem Browser. Beim Aufzeichnen stellt sich das von selbst ein.
+
 ## Daten auslesen
 
 - [Web-Element auslesen](aktionen.md#web-element-auslesen) liest einen einzelnen Text, Wert oder Link.

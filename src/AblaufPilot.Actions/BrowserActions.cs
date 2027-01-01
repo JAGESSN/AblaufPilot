@@ -53,7 +53,20 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         catch (Exception e) when (e is PlaywrightException or IOException or TimeoutException) { return null; }
     }
 
-    public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct)
+    // By profile, because every connection to a browser hears the same question.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Accepts = new();
+    /// <summary>Questions of web pages are confirmed or declined. Without an answer they are left to whoever listens.</summary>
+    static void Answer(IBrowser b, string profile, bool? accept)
+    {
+        if (accept is not { } yes) return;
+        Accepts[profile] = yes;
+        b.Contexts[0].Dialog += async (_, d) =>
+        {
+            try { if (Accepts.GetValueOrDefault(profile) || d.Type == "beforeunload") await d.AcceptAsync(d.Type == "prompt" ? d.DefaultValue : null); else await d.DismissAsync(); }
+            catch (PlaywrightException) { /* another connection was faster */ }
+        };
+    }
+    public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct, bool? accept = null)
     {
         var exe = Exe(kind);
         var temp = headless ? Path.Combine(Path.GetTempPath(), "AblaufPilot-" + Guid.NewGuid().ToString("N")) : null;
@@ -78,7 +91,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
                 for (var i = 0; i < Tries && browser is null; i++) { await Task.Delay(200, ct); if (File.Exists(port)) browser = await TryConnect(profile).WaitAsync(ct); }
                 if (browser is null) throw new FlowException(L.T("Der Browser hat nicht rechtzeitig geantwortet.", "The browser did not respond in time."));
             }
-            var ctx = browser.Contexts[0];
+            var ctx = browser.Contexts[0]; Answer(browser, profile, accept);
             var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync().WaitAsync(ct);
             res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
             if (!headless) await page.BringToFrontAsync();
@@ -88,9 +101,10 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         return res;
     }
 
-    public static async Task<BrowserRef> Attach(string kind, string match)
+    public static async Task<BrowserRef> Attach(string kind, string match, bool? accept = null)
     {
         var b = await TryConnect(Profile(kind)) ?? throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
+        Answer(b, Profile(kind), accept);
         foreach (var p in b.Contexts.SelectMany(c => c.Pages))
             if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase)) return new() { Browser = b, Page = p };
         throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
@@ -137,6 +151,7 @@ sealed class Starting(Task<BrowserRef> start) : IAsyncDisposable
 static class BrowserActions
 {
     internal static readonly string[] Kinds = ["edge|Microsoft Edge|Microsoft Edge", "chrome|Google Chrome|Google Chrome"];
+    internal static ActionDef Questions(this ActionDef a) => a.Enum("questions", "Rückfragen der Seite („Sicher?“)", "Questions of the page (\"Sure?\")", "dismiss|Ablehnen|Decline", "accept|Bestätigen|Confirm");
     internal static ActionDef B(this ActionDef a) => a.Text("browser", "Browser", "Browser", true, "%Browser%");
     static ActionDef El(this ActionDef a) => a.P("element", "element", "Web-Element", "Web element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "30");
     internal static IPage Page(Ctx c)
@@ -185,12 +200,12 @@ static class BrowserActions
     public static void Register(Registry r)
     {
         var g = r.Group("browser", "Browser", "Browser automation", "globe");
-        g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
+        g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Questions().Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
         {
-            var start = BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct);
+            var start = BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions") == "accept");
             c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
-        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match")); c.Runner.Own(b); c.Out("Browser", b); });
+        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions().Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions") == "accept"); c.Runner.Own(b); c.Out("Browser", b); });
         g.Add("goto", "Webseite öffnen", "Go to web page").B().Enum("action", "Navigation", "Navigate", "url|Zu Adresse|To URL", "back|Zurück|Back", "forward|Vorwärts|Forward", "reload|Neu laden|Reload").Text("url", "Adresse", "URL", true, when: "action=url").Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "60").Web(async c =>
         {
             var p = Page(c);

@@ -60,6 +60,16 @@ sealed class Take
         Add("flow.comment", "text", L.T("Zu diesem Klick ließ sich kein Element finden, aufgezeichnet ist nur die Stelle auf dem Bildschirm. Wähle das Element am besten selbst aus.", "No element was found for this click, only the spot on the screen is recorded. It is best to pick the element yourself."));
         Add("mouse.click", ["x", x.ToString(), "y", y.ToString(), .. right ? ["button", "right"] : Array.Empty<string>()]);
     }
+    bool? _yes;
+    /// <summary>The step that opens the browser says how questions are answered. False when this answer differs from an earlier one.</summary>
+    public bool Answer(bool yes)
+    {
+        lock (_l)
+        {
+            if (_yes is null && yes && _steps.FirstOrDefault() is { } s) s.Params["questions"] = "accept";
+            return (_yes ??= yes) == yes;
+        }
+    }
     public bool Starts(string action) { lock (_l) return _steps.FirstOrDefault()?.Action == action; }
     /// <summary>Enter right after filling a Fiori field belongs to that step.</summary>
     public bool Enter(string element)
@@ -326,7 +336,7 @@ static class Recorder
         if (url.Length == 0) return (await BrowserRef.Attach("edge", ""), false);
         return (await BrowserRef.Launch("edge", url, false, false, default), true);
     }
-    internal static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got)
+    internal static async Task Listen(IBrowserContext ctx, string mode, Func<IFrame, JsonElement, Task> got, Action<JsonElement, JsonElement>? asked = null)
     {
         var script = $"window.__apMode = '{mode}'; window.__apNext = '{Guid.NewGuid():N}';\n" + Script;
         async Task Hook(IPage p)
@@ -334,6 +344,13 @@ static class Recorder
             p.Dialog += (_, _) => { }; // with nobody listening, Playwright answers every question with "Cancel"
             try
             {
+                if (asked is not null)
+                {
+                    var s = await ctx.NewCDPSessionAsync(p); JsonElement? q = null;
+                    s.Event("Page.javascriptDialogOpening").OnEvent += (_, e) => q = e;
+                    s.Event("Page.javascriptDialogClosed").OnEvent += (_, e) => { if (q is { } o && e is { } a) asked(o, a); };
+                    await s.SendAsync("Page.enable");
+                }
                 await p.ExposeBindingAsync("__ap", async (BindingSource s, string j) => { await got(s.Frame, JsonDocument.Parse(j).RootElement); return true; });
                 await p.AddInitScriptAsync(script);
                 foreach (var f in p.Frames) try { await f.EvaluateAsync("() => {" + script + "}"); } catch (PlaywrightException) { /* frame just went away */ }
@@ -343,6 +360,14 @@ static class Recorder
         ctx.Page += (_, p) => _ = Hook(p);
         foreach (var p in ctx.Pages) await Hook(p);
     }
+    /// <summary>Keeps how a question of the page was answered.</summary>
+    internal static Action<JsonElement, JsonElement> Asked(Take take) => (q, a) =>
+    {
+        var type = q.GetProperty("type").GetString(); var yes = a.GetProperty("result").GetBoolean();
+        if (type is not ("confirm" or "prompt")) return;
+        if (!take.Answer(yes)) take.Add("flow.comment", "text", L.T("Diese Rückfrage wurde anders beantwortet als die davor. Ein Flow beantwortet alle gleich, so wie im ersten Schritt eingestellt.", "This question was answered differently from the one before. A flow answers all of them the same way, as set in the first step."));
+        if (yes && type == "prompt" && a.TryGetProperty("userInput", out var u) && u.GetString() != (q.TryGetProperty("defaultPrompt", out var d) ? d.GetString() : "")) take.Add("flow.comment", "text", L.T("Was in die Rückfrage der Seite eingegeben wurde, ist nicht aufgezeichnet. Ein Flow bestätigt dort den vorgegebenen Text.", "What was entered into the question of the page is not recorded. A flow confirms the suggested text there."));
+    };
     /// <summary>Takes over what was typed last. Without the rest the frame would keep following the pointer until a reload.</summary>
     internal static async Task Quiet(IBrowserContext ctx)
     {
@@ -408,7 +433,7 @@ static class Recorder
         try
         {
             b.Browser.Disconnected += (_, _) => end.TrySetResult(true);
-            await Listen(b.Page.Context, "record", Writer(take));
+            await Listen(b.Page.Context, "record", Writer(take, b.Page), Asked(take));
             await b.Page.BringToFrontAsync();
             var keep = await end.Task;
             await Quiet(b.Page.Context);
@@ -417,7 +442,7 @@ static class Recorder
         finally { bar.Close(); }
     }
     /// <summary>Turns what the pages report into steps.</summary>
-    internal static Func<IFrame, JsonElement, Task> Writer(Take take)
+    internal static Func<IFrame, JsonElement, Task> Writer(Take take, IPage? first = null)
     {
         var gate = new SemaphoreSlim(1); // keeps the order
         var last = ""; var told = false;
