@@ -175,4 +175,10 @@ public sealed class KernNachTests : IDisposable
     [Fact] public void A_column_named_like_a_number_is_found() { var t = new Table(["2024", "b"]); t.AddRow([1d, 2d]); Assert.Equal(1d, Ev("%T[0][2024]%", ("T", t))); Assert.Equal(2d, Ev("%T[0][1]%", ("T", t))); Assert.Throws<FlowException>(() => Ev("%T[0][7]%", ("T", t))); }
     [Theory] [InlineData("-1e30", "1e30")] [InlineData("0", "1e30")] [InlineData("-9.3e18", "0")] public async Task Random_numbers_refuse_limits_that_are_too_large(string min, string max) => Assert.Contains("zu groß", await _l.Fails(S("var.random", "min=" + min, "max=" + max, "count=2")));
     [Fact] public async Task Random_numbers_work_in_a_very_large_range() { await _l.Ok(S("var.random", "min=-9e18", "max=9e18", "count=5", "unique=true")); Assert.All(Val.ToList(_l.Vars["RandomNumber"]), x => Assert.InRange((double)x!, -9e18, 9e18)); }
+    // ---- messages
+    [Fact] public async Task An_unknown_input_of_another_flow_is_reported()
+    {
+        _l.Flows["Kind"] = With(F(S("flow.log", "text=%Name%")), new FlowVar { Name = "Name" }); await _l.Ok(S("flow.runFlow", "flow=Kind", "inputs=name=a\nNmae=b"));
+        Assert.Equal(["[Kind] a"], Logs("info")); Assert.Equal(["Der Flow „Kind“ hat keine Eingabe „Nmae“, der Wert wird nicht benutzt."], Logs("warn"));
+    }
 }

@@ -414,7 +414,10 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
     public async Task<RunResult> RunChild(string name, Dictionary<string, object?> inputs, string? shown = null)
     {
         if (FlowDepth >= 20) throw new FlowException(L.T("Flows rufen sich endlos gegenseitig auf.", "Flows call each other endlessly."));
-        var child = new Runner(registry, host.LoadFlow(name), host, new() { Inputs = inputs, StepDelayMs = options.StepDelayMs }) { FlowDepth = FlowDepth + 1, Gate = Gate };
+        var called = host.LoadFlow(name);
+        foreach (var k in inputs.Keys.Where(k => !called.Variables.Any(v => v.Name.Trim().Trim('%').Equals(k.Trim('%'), StringComparison.OrdinalIgnoreCase))))
+            Emit(new(RunEventKind.Log, _at.Id, L.T($"Der Flow „{shown ?? name}“ hat keine Eingabe „{k}“, der Wert wird nicht benutzt.", $"The flow \"{shown ?? name}\" has no input \"{k}\", the value is not used."), "warn"));
+        var child = new Runner(registry, called, host, new() { Inputs = inputs, StepDelayMs = options.StepDelayMs }) { FlowDepth = FlowDepth + 1, Gate = Gate };
         child.Event += e =>
         {
             if (e.Kind == RunEventKind.Log) Emit(e with { StepId = null, Text = $"[{shown ?? name}] {e.Text}" });
