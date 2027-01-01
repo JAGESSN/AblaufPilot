@@ -93,6 +93,19 @@ static class UiActions
         return type is ControlType.Slider or ControlType.ProgressBar or ControlType.Spinner && e.Patterns.RangeValue.IsSupported ? Val.ToText(e.Patterns.RangeValue.Pattern.Value.ValueOrDefault) : Name(e);
     }
 
+    /// <summary>Which entry a part of a menu path means: the one with this name, also without dots and shortcut, else the only one that begins with it. -1 when there is none.</summary>
+    internal static int MenuEntry(string[] names, string part)
+    {
+        static string Bare(string s) => s.Split('\t')[0].TrimEnd('.', '…', ' ');
+        const StringComparison ic = StringComparison.OrdinalIgnoreCase;
+        var at = Array.FindIndex(names, n => n.Equals(part, ic));
+        if (at < 0) at = Array.FindIndex(names, n => Bare(n).Equals(Bare(part), ic));
+        if (at >= 0) return at;
+        var some = names.Where(n => n.StartsWith(part, ic)).Select(Bare).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (some.Count > 1) throw new FlowException(L.T($"„{part}“ passt auf mehrere Menüeinträge: {string.Join(", ", some)}. Schreib den Eintrag aus.", $"\"{part}\" matches several menu items: {string.Join(", ", some)}. Write the full name."));
+        return Array.FindIndex(names, n => n.StartsWith(part, ic));
+    }
+
     const int MostItems = 10000;
     /// <summary>All entries of a list. Programs often create only the visible ones, and hand out the others one after the other.</summary>
     static List<AutomationElement> Items(Ctx c, AutomationElement e)
@@ -205,16 +218,32 @@ static class UiActions
         g.Add("menu", "Menüeintrag auswählen", "Select menu option").Win().Text("path", "Menüpfad, z. B. Datei > Speichern", "Menu path, e.g. File > Save", true).Do(async c =>
         {
             var w = (await NeedWindow(c)).Element; Focus(w.Properties.NativeWindowHandle.Value);
-            foreach (var part in c.Text("path").Split('>', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            var open = new Stack<AutomationElement>();
+            try
             {
-                AutomationElement? m = null;
-                IEnumerable<AutomationElement> Items(AutomationElement x) => x.FindAllDescendants(f => f.ByControlType(ControlType.MenuItem));
-                await c.Until(() => Task.FromResult((m = Items(w).Concat(Uia.Desktop.FindAllChildren(f => f.ByControlType(ControlType.Menu)).SelectMany(Items)).FirstOrDefault(x => x.Name.StartsWith(part, StringComparison.OrdinalIgnoreCase))) is not null), 5);
-                if (m is null) throw new FlowException(L.T($"Menüeintrag „{part}“ gibt es nicht.", $"Menu item \"{part}\" does not exist."));
-                if (m.Patterns.ExpandCollapse.IsSupported && m.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.ValueOrDefault != ExpandCollapseState.LeafNode) m.Patterns.ExpandCollapse.Pattern.Expand();
-                else if (m.Patterns.Invoke.IsSupported) m.Patterns.Invoke.Pattern.Invoke();
-                else await Click(c, m, "left");
-                await Task.Delay(120, c.Ct);
+                foreach (var part in c.Text("path").Split('>', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                    AutomationElement? m = null;
+                    IEnumerable<AutomationElement> Items(AutomationElement x) => x.FindAllDescendants(f => f.ByControlType(ControlType.MenuItem));
+                    await c.Until(() =>
+                    {
+                        var all = Items(w).Concat(Uia.Desktop.FindAllChildren(f => f.ByControlType(ControlType.Menu)).SelectMany(Items)).ToList();
+                        m = MenuEntry([.. all.Select(Name)], part) is >= 0 and var i ? all[i] : null;
+                        return Task.FromResult(m is not null);
+                    }, 5);
+                    if (m is null) throw new FlowException(L.T($"Menüeintrag „{part}“ gibt es nicht.", $"Menu item \"{part}\" does not exist."));
+                    if (!Enabled(m)) throw Off(part);
+                    if (m.Patterns.ExpandCollapse.IsSupported && m.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.ValueOrDefault != ExpandCollapseState.LeafNode) { open.Push(m); m.Patterns.ExpandCollapse.Pattern.Expand(); }
+                    else if (m.Patterns.Invoke.IsSupported) m.Patterns.Invoke.Pattern.Invoke();
+                    else await Click(c, m, "left");
+                    await Task.Delay(120, c.Ct);
+                }
+            }
+            catch
+            {
+                // An open menu would swallow the keys of the next steps.
+                while (open.TryPop(out var x)) try { x.Patterns.ExpandCollapse.Pattern.Collapse(); } catch (Exception e) when (Uia.Gone(e) || e is InvalidOperationException) { /* closed already */ }
+                throw;
             }
         });
         g.Add("expand", "Baumknoten auf-/zuklappen", "Expand/collapse tree node").El().Enum("state", "Aktion", "Action", "expand|Aufklappen|Expand", "collapse|Zuklappen|Collapse").Do(async c =>

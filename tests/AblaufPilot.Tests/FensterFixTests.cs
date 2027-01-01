@@ -111,5 +111,26 @@ public sealed class FensterFixTests : IDisposable
         var hit = false; f.Invoke(() => f.Controls[3].Click += (_, _) => hit = true); _ = Task.Run(async () => { await Task.Delay(700); f.Invoke(() => f.Controls[3].Enabled = true); });
         await _l.Ok(S("ui.press", El("spaet"), "timeout=5")); for (var i = 0; i < 40 && !hit; i++) await Task.Delay(50); Assert.True(hit);
     });
+    [Fact] public void A_menu_entry_with_exactly_this_name_comes_first()
+    {
+        string At(string part, params string[] names) => UiActions.MenuEntry(names, part) is >= 0 and var i ? names[i] : "";
+        Assert.Equal("Speichern", At("Speichern", "Speichern unter...", "Speichern")); Assert.Equal("Speichern\tStrg+S", At("speichern", "Speichern unter...", "Speichern\tStrg+S")); Assert.Equal("Öffnen…", At("Öffnen", "Öffnen und reparieren", "Öffnen…"));
+        Assert.Equal("Speichern unter...", At("Speichern u", "Speichern", "Speichern unter...")); Assert.Equal("Beenden", At("Been", "Beenden", "Beenden")); Assert.Equal("", At("Weg", "Datei"));
+        var e = Assert.Throws<FlowException>(() => At("Speich", "Speichern unter...", "Speichern", "Datei")).Message; Assert.Contains("Speichern unter, Speichern", e); Assert.DoesNotContain("Datei", e);
+    }
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task A_menu_runs_what_the_path_says_and_closes_after_an_error()
+    {
+        var ran = "";
+        await Form(() =>
+        {
+            var m = new WF.MenuStrip(); var d = new WF.ToolStripMenuItem("Datei");
+            foreach (var n in new[] { "Speichern unter...", "Speichern", "Zu" }) d.DropDownItems.Add(n, null, (_, _) => ran += n + ";"); d.DropDownItems[2].Enabled = false; m.Items.Add(d); return [m, new WF.TextBox { Name = "feld", Top = 60 }];
+        }, async (win, f) =>
+        {
+            await _l.Ok(S("ui.menu", "window=" + win, "path=Datei > Speichern")); for (var i = 0; i < 40 && ran.Length == 0; i++) await Task.Delay(50); Assert.Equal("Speichern;", ran);
+            Assert.Contains("gibt es nicht", await _l.Fails(S("ui.menu", "window=" + win, "path=Datei > Fehlt"))); Assert.Contains("deaktiviert", await _l.Fails(S("ui.menu", "window=" + win, "path=Datei > Zu")));
+            await _l.Ok(S("ui.focus", $"element={win} >> Edit[id=\"feld\"]"), S("keys.send", "keys=zz")); await Task.Delay(300); Assert.Equal("zz", f.Invoke(() => f.Controls.Find("feld", true)[0].Text));
+        }, on: true);
+    }
     // ----
 }
