@@ -191,8 +191,10 @@ public sealed partial class AgentTools(IAgentDesk desk)
         FlowStore.CheckName(name);
         if (steps is null == subflows is null) throw new FlowException("Give either 'steps' or 'subflows'.");
         var flaws = new List<string>();
-        var subs = (subflows ?? [new("Main", steps!)]).Select(s => new Subflow { Name = s.Name.Trim(), Steps = Build(s.Steps ?? [], flaws, s.Name) }).ToList();
+        var subs = (subflows ?? [new("Main", steps!)]).Select(s => new Subflow { Name = (s.Name ?? "").Trim(), Steps = Build(s.Steps ?? [], flaws, s.Name) }).ToList();
         if (subs.All(s => s.Name != "Main")) flaws.Add("The subflow 'Main' is missing.");
+        if (subs.Any(s => s.Name.Length == 0)) flaws.Add("There is a subflow without a name.");
+        if (variables?.Any(v => (v.Name ?? "").Trim('%', ' ').Length == 0) == true) flaws.Add("There is a variable without a name.");
         if (subs.GroupBy(s => s.Name.ToLowerInvariant()).Any(g => g.Count() > 1)) flaws.Add("Two subflows have the same name.");
         Reject(flaws);
         FlowVar? Masked(NewVariable v) => v.Default == Mask ? old?.Variables.Find(x => x.Name.Equals(v.Name.Trim('%', ' '), StringComparison.OrdinalIgnoreCase)) : null;
@@ -217,8 +219,10 @@ public sealed partial class AgentTools(IAgentDesk desk)
     public Task<CallToolResult> EditFlow(McpServer server, [Description("Name of the flow")] string name, [Description("Version from get_flow or from the last change")] string version, Edit[] operations, [Description("Created when it does not exist")] string subflow = "Main", CancellationToken ct = default) => Change(server, name, version, old =>
     {
         var f = old ?? Store.Load(name);
+        subflow = (subflow ?? "Main").Trim();
+        if (subflow.Length == 0) throw new FlowException("'subflow' needs a name. Leave it out for 'Main'.");
         var sub = f.Subflows.Find(s => s.Name.Equals(subflow, StringComparison.OrdinalIgnoreCase));
-        if (sub is null) f.Subflows.Add(sub = new() { Name = subflow.Trim() });
+        if (sub is null) f.Subflows.Add(sub = new() { Name = subflow });
         var flaws = new List<string>();
         var n = 0;
         foreach (var o in operations) Apply(sub, o, "Operation " + ++n, flaws);

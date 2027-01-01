@@ -386,4 +386,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         // Left out or null means the same where a value is optional.
         await Ok("save_flow", new { name = "N", steps = Array.Empty<object>(), variables = (object?)null, description = (string?)null });
     }
+
+    [Fact] public async Task A_subflow_needs_a_name()
+    {
+        Save("A"); var version = await Read("A"); var operations = new[] { new { op = "insert", steps = new[] { Log("x") } } };
+        foreach (var subflow in new[] { "", " " }) { var (t, e) = await Call("edit_flow", new { name = "A", version, operations, subflow }); Assert.True(e, t); Assert.Contains("name", t); }
+        foreach (var name in new[] { "", null }) { var (t, e) = await Call("save_flow", new { name = "B", subflows = new object[] { new { name = "Main", steps = new[] { Log("x") } }, new { name, steps = new[] { Log("x") } } } }); Assert.True(e, t); Assert.Contains("without a name", t); }
+        foreach (var name in new[] { "", "%", null }) { var (t, e) = await Call("save_flow", new { name = "B", steps = new[] { Log("x") }, variables = new[] { new { name } } }); Assert.True(e, t); Assert.Contains("without a name", t); }
+        await Ok("edit_flow", new { name = "A", version, operations, subflow = " Main " });
+        Assert.Single(Host.Store.Load("A").Subflows);
+    }
 }
