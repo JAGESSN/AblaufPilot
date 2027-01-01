@@ -227,12 +227,15 @@ static class TextActions
         static string Hash(Ctx c, byte[] data, bool key)
         {
             var n = new HashAlgorithmName(c.Text("algorithm"));
-            return Convert.ToHexStringLower(key ? CryptographicOperations.HmacData(n, Encoding.UTF8.GetBytes(c.Text("key")), data) : CryptographicOperations.HashData(n, data));
+            try { return Convert.ToHexStringLower(key ? CryptographicOperations.HmacData(n, Encoding.UTF8.GetBytes(c.Text("key")), data) : CryptographicOperations.HashData(n, data)); }
+            catch (CryptographicException e) { throw Unknown(n, e); }
         }
+        static FlowException Unknown(HashAlgorithmName n, Exception e) => new(L.T($"Das Verfahren „{n.Name}“ gibt es nicht.", $"The algorithm \"{n.Name}\" does not exist."), e);
         static async Task<string> HashFile(Ctx c, bool key)
         {
             var n = new HashAlgorithmName(c.Text("algorithm")); using var s = Open(c.Path("file"));
-            return Convert.ToHexStringLower(key ? await CryptographicOperations.HmacDataAsync(n, Encoding.UTF8.GetBytes(c.Text("key")), s, c.Ct) : await CryptographicOperations.HashDataAsync(n, s, c.Ct));
+            try { return Convert.ToHexStringLower(key ? await CryptographicOperations.HmacDataAsync(n, Encoding.UTF8.GetBytes(c.Text("key")), s, c.Ct) : await CryptographicOperations.HashDataAsync(n, s, c.Ct)); }
+            catch (CryptographicException e) { throw Unknown(n, e); }
         }
         g.Add("encrypt", "Text verschlüsseln (AES)", "Encrypt text (AES)").Multi("text", "Text", "Text", true).Text("password", "Kennwort", "Password", true).Out("EncryptedText", "Verschlüsselt (Base64)", "Encrypted (Base64)").Do(c => c.Out("EncryptedText", Convert.ToBase64String(Encrypt(Encoding.UTF8.GetBytes(c.Text("text")), c.Text("password")))));
         g.Add("decrypt", "Text entschlüsseln (AES)", "Decrypt text (AES)").Multi("text", "Verschlüsselter Text (Base64)", "Encrypted text (Base64)", true).Text("password", "Kennwort", "Password", true).Out("DecryptedText", "Text", "Text").Do(c =>

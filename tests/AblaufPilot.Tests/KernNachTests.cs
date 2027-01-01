@@ -199,4 +199,11 @@ public sealed class KernNachTests : IDisposable
         L.Lang = "en"; Assert.Equal("The pattern \"(\" is not a valid regular expression.", await _l.Fails(S("text.parse", "text=a", "find=(", "regex=true")));
         L.Lang = "de"; Assert.Equal("Das Muster braucht für diesen Text zu lange.", Runner.Describe(new System.Text.RegularExpressions.RegexMatchTimeoutException("x", "y", TimeSpan.FromSeconds(1))));
     }
+    [Theory, InlineData("crypto.hash"), InlineData("crypto.hmac"), InlineData("crypto.hashFile"), InlineData("crypto.hmacFile")]
+    public async Task An_unknown_hash_algorithm_is_named(string action)
+    {
+        File.WriteAllText(_l.At("a.txt"), "a");
+        var s = S(action, "algorithm=CRC", action.EndsWith("File") ? "file=a.txt" : "text=a"); if (action.Contains("hmac")) s.Params["key"] = "k";
+        Assert.Equal("Das Verfahren „CRC“ gibt es nicht.", await _l.Fails(s));
+    }
 }
