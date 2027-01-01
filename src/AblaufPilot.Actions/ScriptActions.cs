@@ -39,7 +39,8 @@ sealed partial class HiddenCmd : CmdRef
     StringBuilder? _aside; // while variables are set, so that their prompts do not show up
     long _wrote;
     bool _noPrompt;
-    Task? _probe;
+    Probe? _probe;
+    long _pumped; // bytes that have arrived in the buffers
     volatile bool _done;
     volatile string? _error; // for the next action, because sending happens later
     public override IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
@@ -56,9 +57,11 @@ sealed partial class HiddenCmd : CmdRef
         {
             for (int n; (n = await _out.ReadAsync(raw)) > 0;) lock (_buf)
             {
+                var got = n;
                 n = utf8.GetChars(raw, 0, n, b, 0);
                 Cut(_tail.Append(b, 0, n), 4096);
                 if (_aside is not null) _aside.Append(b, 0, n); else Add(b.AsSpan(0, n));
+                _pumped += got;
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
@@ -172,7 +175,7 @@ sealed partial class HiddenCmd : CmdRef
     /// <param name="unfinished">Length of a line without its end. Nobody is the answer when more of it comes.</param>
     Who Ask(int unfinished = 0, int ms = int.MaxValue)
     {
-        var res = Who.Nobody; long one = 0, none = 0;
+        var res = Who.Nobody; long one = -1, none = 0;
         Until(() =>
         {
             if (_done) return true;
@@ -181,20 +184,34 @@ sealed partial class HiddenCmd : CmdRef
             if (wanted > 1) { res = Who.Program; return true; }
             if (wanted == 1)
             {
-                none = 0; if (one == 0) one = Stopwatch.GetTimestamp();
-                // Whoever waits has written its question before, but we may not have read it yet. A program in the background can write all the time.
-                if (Native.Wanted(_out.ClientSafePipeHandle) != Portion && Stopwatch.GetElapsedTime(one).TotalMilliseconds < 500) return false;
+                none = 0; long pumped; lock (_buf) pumped = _pumped; if (one < 0) one = pumped;
+                // Whoever waits has written its question before, but we may not have read it yet. A program in the background can write all the time,
+                // so it is also enough when more has arrived than the pipe and one read can hold. Time says nothing on a busy PC.
+                if (Native.Wanted(_out.ClientSafePipeHandle) != Portion && pumped - one < 4 * Portion) return false;
                 if (Prompt() is not null || _noPrompt && !Asks()) { res = Who.Cmd; return true; }
                 res = Who.Key; return true; // choice, pause or another program that reads single characters
             }
-            one = 0; if (none == 0) none = Stopwatch.GetTimestamp();
+            one = -1; if (none == 0) none = Stopwatch.GetTimestamp();
             if (Stopwatch.GetElapsedTime(none).TotalMilliseconds < 300) return false;
             // Some programs, such as Node.js, wait with an empty read. It locks the reading end for everybody, also for this question.
-            if (_probe is not { IsCompleted: false }) _probe = Task.Run(() => { try { Native.Wanted(_in.ClientSafePipeHandle); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } });
-            if ((_probe.Wait(100) || Native.Wanted(_in.SafePipeHandle) > 0) && !Polls()) { none = 0; return false; }
+            if (_probe is not { Done: false }) _probe = new(() => Native.Wanted(_in.ClientSafePipeHandle));
+            if ((!Until(() => _done || _probe.Done || _probe.Blocked, 5000) || _done || _probe.Done || Native.Wanted(_in.SafePipeHandle) > 0) && !Polls()) { none = 0; return false; }
             res = Who.Program; return true;
         }, ms);
         return res;
+    }
+    /// <summary>A call that may be locked. On a busy PC it can also take long only because its thread does not get its turn, so Windows is asked what the thread does.</summary>
+    sealed class Probe
+    {
+        volatile uint _id; long _since;
+        public volatile bool Done;
+        public Probe(Action call) => new Thread(() =>
+        {
+            Volatile.Write(ref _since, Stopwatch.GetTimestamp()); _id = Native.GetCurrentThreadId();
+            try { call(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+            Done = true;
+        }) { IsBackground = true, Name = "CMD probe" }.Start();
+        public bool Blocked => _id != 0 && Stopwatch.GetElapsedTime(Volatile.Read(ref _since)).TotalMilliseconds > 100 && Native.Waits(_id) && !Done;
     }
     /// <summary>Git Bash and other Cygwin programs never wait in the pipe, they only look from time to time.</summary>
     bool Polls() => Children(p => p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName is "msys-2.0.dll" or "cygwin1.dll"));

@@ -141,6 +141,13 @@ public static class Native
         if (NtQueryInformationFile(writingEnd, status, i, 40, 24) != 0) throw new IOException();
         return i[4] - i[7];
     }
+    /// <summary>Whether a thread of this process waits for something, not only for its turn.</summary>
+    public static bool Waits(uint thread)
+    {
+        using var p = System.Diagnostics.Process.GetCurrentProcess();
+        try { return p.Threads.Cast<System.Diagnostics.ProcessThread>().Any(t => t.Id == thread && t.ThreadState == System.Diagnostics.ThreadState.Wait); }
+        catch (InvalidOperationException) { return false; } // it has just ended
+    }
     [DllImport("user32.dll")] public static extern nint GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint LoadKeyboardLayout(string id, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(nint h, uint msg, nint w, nint l);
@@ -330,7 +337,7 @@ public static class Native
         finally { hay.UnlockBits(a); needle.UnlockBits(b); }
     }
 
-    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread, Each f, nint l);
     /// <summary>Like Sta, but closes the windows of the thread when cancelled. Dialogs of Windows know no other way.</summary>
     public static async Task<T> Dialog<T>(Func<T> f, CancellationToken ct)

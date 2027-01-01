@@ -27,7 +27,7 @@ try {
     Invoke-Step 'Oberflaeche: Pakete' { npm --prefix ui ci --no-audit --no-fund }
     Invoke-Step 'Oberflaeche: Tests' { npm --prefix ui test }
     Invoke-Step 'Oberflaeche: Build' { npm --prefix ui run build }
-    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q }
+    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q --logger 'console;verbosity=minimal' }
     if ($DryRun) { Write-Host "Probelauf in Ordnung, v$version waere bereit."; return }
     Invoke-Step 'Aenderungen vormerken' { git add -A }
     Invoke-Step 'Commit' { git commit --quiet -m "v$version - $Message" }
