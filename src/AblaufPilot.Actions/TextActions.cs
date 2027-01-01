@@ -145,10 +145,12 @@ static class TextActions
         {
             var p = c.Text("kind") switch
             {
-                "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://(\([^\s<>""'()]*\)|[^\s<>""'()])+(?<![.,;:!?])", "phone" => @"(?<![\w.])(\+\d{1,3}|0)[\d /()-]{5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
+                "email" => @"[\w.+-]+@[\w-]+(\.[\w-]+)+", "url" => @"https?://(\([^\s<>""'()]*\)|[^\s<>""'()])+(?<![.,;:!?])", "phone" => @"(?<![\w.])(\+\d{1,3}|0)([\d ()-]|/(?! ?[0+])){5,}\d", "date" => @"\b(\d{1,2}\.\d{1,2}\.\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4})\b",
                 "iban" => "", _ => @"-?\d+([.,]\d+)*",
             };
-            c.Out("Entities", p.Length == 0 ? Ibans(c.Text("text")) : Regex.Matches(c.Text("text"), p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
+            var t = c.Text("text");
+            if (c.Text("kind") == "phone") foreach (var x in Ibans(t).Where(x => IbanEnd(x, Iban.Match(x)) == x.Length)) t = t.Replace(x, "#");
+            c.Out("Entities", p.Length == 0 ? Ibans(t) : Regex.Matches(t, p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
         });
         T("html", "HTML oder URL kodieren/dekodieren", "Encode or decode HTML/URL").Enum("mode", "Umwandlung", "Conversion", "encode|HTML kodieren|Encode HTML", "decode|HTML dekodieren|Decode HTML", "urlEncode|URL kodieren|Encode URL", "urlDecode|URL dekodieren|Decode URL").Out("Result", "Text", "Text")
             .Do(c => { var t = c.Text("text"); c.Out("Result", c.Text("mode") switch { "encode" => WebUtility.HtmlEncode(t), "decode" => WebUtility.HtmlDecode(t), "urlEncode" => Uri.EscapeDataString(t), _ => Uri.UnescapeDataString(t) }); });

@@ -144,4 +144,6 @@ public sealed class KernNachTests : IDisposable
         foreach (var u in new[] { "months", "years" }) Assert.Contains("ganze Zahl", await _l.Fails(S("date.add", "date=2027-03-01", "amount=1.5", "unit=" + u)));
         await _l.Ok(S("date.add", "date=2027-03-01", "amount=%0.1 * 30%", "unit=months"), S("date.add", "date=2027-03-01", "amount=-1", "unit=years").To("ResultedDate", "J")); Assert.Equal(("2027-06-01", "2026-03-01"), (_l["ResultedDate"], _l["J"]));
     }
+    [Theory] [InlineData("Tel +49 (0) 30 1234-567 / 030 12345 oder 0171/2345678", "+49 (0) 30 1234-567|030 12345|0171/2345678")] [InlineData("030 / 1234567, 030/1234567", "030 / 1234567|030/1234567")] [InlineData("IBAN DE89 3704 0044 0532 0130 00 Tel 0301 2345678", "0301 2345678")] [InlineData("030 12345/+49 171 2345678", "030 12345|+49 171 2345678")]
+    public async Task Phone_numbers_are_found_one_by_one(string text, string want) { await _l.Ok(S("text.entities", "kind=phone", "text=" + text)); Assert.Equal(want, string.Join("|", Val.ToList(_l.Vars["Entities"]).Select(Val.ToText))); }
 }
