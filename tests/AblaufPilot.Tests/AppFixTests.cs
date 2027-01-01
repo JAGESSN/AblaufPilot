@@ -323,4 +323,17 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             File.WriteAllText(Path.Combine(_in, "Brief.docx"), "x"); Assert.True(await Until(() => Ran == 1));
         });
     }
+
+    [Fact] public async Task A_key_alone_is_refused_but_an_old_trigger_keeps_working()
+    {
+        Save("A", S("flow.log", "text=x"));
+        foreach (var k in new[] { "F5", "Shift+F5", "F23" }) Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = k }));
+        AblaufPilot.App.Triggers.Check(new() { Flow = "A", Kind = "hotkey", Hotkey = "Alt+F5" });
+        await Desk(Json(new Trigger { Id = "k", Flow = "A", Kind = "hotkey", Hotkey = "Shift+F23" }), (t, _) =>
+        {
+            Assert.Contains("funktioniert weiter", t.List()[0].Problem);
+            var keys = (System.Collections.IDictionary)typeof(Triggers).GetField("_hot", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(t)!;
+            Assert.Equal(1, keys.Count); return Task.CompletedTask;
+        });
+    }
 }

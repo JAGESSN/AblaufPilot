@@ -121,12 +121,13 @@ public sealed class Triggers : IDisposable
     }
     public static IEnumerable<DateTimeOffset> Upcoming(string cron, int n) => Cron(cron).GetOccurrences(DateTimeOffset.Now, DateTimeOffset.Now.AddYears(5), TimeZoneInfo.Local).Take(n);
 
-    static (uint Mod, uint Key) Hotkey(string s)
+    /// <param name="old">An F key alone was possible once. It works on, but no other program gets that key.</param>
+    static (uint Mod, uint Key) Hotkey(string s, bool old = false)
     {
         uint mod = 0; var key = 0;
         foreach (var k in Native.Combo(s))
             switch (k) { case 0x11: mod |= 2; break; case 0x12: mod |= 1; break; case 0x10: mod |= 4; break; case 0x5B: mod |= 8; break; default: key = key == 0 ? k : -1; break; }
-        if (key <= 0 || mod is 0 or 4 && key is < 0x70 or > 0x87) throw new FlowException(L.T("Ein Tastenkürzel braucht Strg, Alt oder Win und eine weitere Taste, z. B. Ctrl+Alt+R.", "A hotkey needs Ctrl, Alt or Win and one more key, e.g. Ctrl+Alt+R."));
+        if (key <= 0 || mod is 0 or 4 && (!old || key is < 0x70 or > 0x87)) throw new FlowException(L.T("Ein Tastenkürzel braucht Strg, Alt oder Win und eine weitere Taste, z. B. Ctrl+Alt+R.", "A hotkey needs Ctrl, Alt or Win and one more key, e.g. Ctrl+Alt+R."));
         if (mod == 6 && key == 0x7B) throw new FlowException(L.T("Strg+Umschalt+F12 stoppt laufende Flows und ist deshalb vergeben.", "Ctrl+Shift+F12 stops running flows and is therefore taken."));
         return (mod | 0x4000, (uint)key);
     }
@@ -174,9 +175,10 @@ public sealed class Triggers : IDisposable
                     if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is { } at) _next[t.Id] = at;
                     else if (t.Kind == "hotkey")
                     {
-                        var (mod, key) = Hotkey(t.Hotkey);
+                        var (mod, key) = Hotkey(t.Hotkey, true);
                         if (!RegisterHotKey(_keys.Handle, ++n, mod, key)) throw new FlowException(L.T("Dieses Tastenkürzel benutzt schon ein anderes Programm.", "Another program already uses this hotkey."));
                         _hot[n] = t;
+                        if ((mod & 0xB) == 0) _problems[t.Id] = L.T("Das funktioniert weiter, aber andere Programme bekommen diese Taste nicht mehr. Besser ist eine Kombination mit Strg, Alt oder Win.", "This still works, but other programs no longer get this key. A combination with Ctrl, Alt or Win is better.");
                     }
                     else if (t.Kind == "file") { Watch(t); if (Hopeless(t.Pattern) is { } why) _problems[t.Id] = why; }
                 }
