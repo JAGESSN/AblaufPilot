@@ -47,12 +47,14 @@ static class VariableActions
 
     static void Random(Ctx c)
     {
-        long min = (long)Math.Ceiling(c.Num("min")), max = (long)Math.Floor(c.Num("max"));
+        double lo = Math.Ceiling(c.Num("min")), hi = Math.Floor(c.Num("max"));
+        if (!(Math.Abs(lo) <= 9e18 && Math.Abs(hi) <= 9e18)) throw new FlowException(L.T("Die kleinste oder größte Zahl ist zu groß, möglich sind höchstens 18 Nullen.", "The minimum or maximum is too large, at most 18 zeros are possible."));
+        long min = (long)lo, max = (long)hi;
         var n = c.Int("count");
         if (max < min) throw new FlowException(L.T("Die größte Zahl ist kleiner als die kleinste.", "The maximum is smaller than the minimum."));
         if (n < 1) throw new FlowException(L.T("Die Anzahl muss mindestens 1 sein.", "The count must be at least 1."));
         if (n == 1) { c.Out("RandomNumber", System.Random.Shared.NextInt64(min, max + 1)); return; }
-        if (c.Bool("unique") && max - min + 1 < n) throw new FlowException(L.T("So viele verschiedene Zahlen gibt es im Bereich nicht.", "The range does not contain that many different numbers."));
+        if (c.Bool("unique") && hi - lo + 1 < n) throw new FlowException(L.T("So viele verschiedene Zahlen gibt es im Bereich nicht.", "The range does not contain that many different numbers."));
         var seen = new HashSet<long>();
         var l = new List<object?>();
         while (l.Count < n) { var x = System.Random.Shared.NextInt64(min, max + 1); if (!c.Bool("unique") || seen.Add(x)) l.Add((double)x); }
