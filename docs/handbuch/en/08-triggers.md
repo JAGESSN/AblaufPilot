@@ -36,7 +36,7 @@ If the PC was asleep, AblaufPilot only catches up on a run that is less than fiv
 
 ## File
 
-The flow starts as soon as a new file that matches the pattern, such as `*.pdf`, is in the folder. AblaufPilot waits until it has been copied completely. Subfolders are not watched.
+The flow starts as soon as a new file that matches the pattern, such as `*.pdf`, is in the folder. Separate several patterns with a semicolon: `*.pdf;*.docx`. AblaufPilot waits until it has been copied completely. Subfolders are not watched.
 
 The flow finds the path in `%TriggerFile%`. AblaufPilot creates this input itself.
 

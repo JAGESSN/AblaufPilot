@@ -153,6 +153,7 @@ public sealed class Triggers : IDisposable
         if (!Host.Store.Exists(t.Flow)) throw new FlowException(L.T("Bitte einen Flow wählen.", "Please choose a flow."));
         if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is null) throw new FlowException(L.T($"Der Zeitplan „{t.Cron}“ trifft nie zu. Bitte Tag und Monat prüfen.", $"The schedule \"{t.Cron}\" never comes true. Please check day and month."));
         if (t.Kind == "hotkey") Hotkey(t.Hotkey);
+        if (t.Kind == "file" && Hopeless(t.Pattern) is { } why) throw new FlowException(why);
         if (t.Kind == "file" && !Directory.Exists(t.Folder)) throw new FlowException(L.T($"Den Ordner „{t.Folder}“ gibt es nicht.", $"The folder \"{t.Folder}\" does not exist."));
     }
     public void Remove(string id) { lock (_l) _all.RemoveAll(t => t.Id == id); Save(); }
@@ -177,7 +178,7 @@ public sealed class Triggers : IDisposable
                         if (!RegisterHotKey(_keys.Handle, ++n, mod, key)) throw new FlowException(L.T("Dieses Tastenkürzel benutzt schon ein anderes Programm.", "Another program already uses this hotkey."));
                         _hot[n] = t;
                     }
-                    else if (t.Kind == "file") Watch(t);
+                    else if (t.Kind == "file") { Watch(t); if (Hopeless(t.Pattern) is { } why) _problems[t.Id] = why; }
                 }
                 catch (Exception e) when (e is FlowException or ArgumentException or IOException or UnauthorizedAccessException) { _problems[t.Id] = t.Kind == "file" ? Trouble(t.Folder, e) : e.Message; }
         }
@@ -220,7 +221,8 @@ public sealed class Triggers : IDisposable
         : e is FileNotFoundException or UnauthorizedAccessException ? L.T($"AblaufPilot darf den Ordner „{folder}“ nicht lesen.", $"AblaufPilot is not allowed to read the folder \"{folder}\".") : e.Message;
     void Watch(Trigger t)
     {
-        var w = new FileSystemWatcher(t.Folder, t.Pattern.Length > 0 ? t.Pattern : "*") { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+        var w = new FileSystemWatcher(t.Folder) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+        foreach (var p in Patterns(t.Pattern)) w.Filters.Add(p);
         // Many programs save into a second file and put it in the place of the old one. That is a change, not a new file.
         // Firefox, however, keeps the place for a download with an empty file.
         var gone = new ConcurrentDictionary<string, long>(StringComparer.OrdinalIgnoreCase); var empty = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
@@ -234,7 +236,7 @@ public sealed class Triggers : IDisposable
         w.Created += (_, e) => Hit(e.FullPath);
         w.Deleted += (_, e) => Left(e.FullPath);
         // Windows also reports files that only fitted under their old name.
-        w.Renamed += (_, e) => { Left(e.OldFullPath); if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(w.Filter, Path.GetFileName(e.FullPath)) && (!Replaced(e.FullPath) || t.Changed)) Hit(e.FullPath); };
+        w.Renamed += (_, e) => { Left(e.OldFullPath); if ((w.Filters.Count == 0 || w.Filters.Any(f => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(f, Path.GetFileName(e.FullPath)))) && (!Replaced(e.FullPath) || t.Changed)) Hit(e.FullPath); };
         if (t.Changed) w.Changed += (_, e) => Hit(e.FullPath);
         w.Error += (_, e) =>
         {
@@ -244,6 +246,16 @@ public sealed class Triggers : IDisposable
         };
         w.EnableRaisingEvents = true;
         _watch[t.Id] = w; _place[t.Id] = Place(t.Folder);
+    }
+    static string[] Patterns(string s) => s.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    /// <summary>Why no file will ever fit, or null.</summary>
+    static string? Hopeless(string pattern)
+    {
+        if (pattern.Split(',', StringSplitOptions.TrimEntries) is { Length: > 1 } l && l.All(p => p.StartsWith("*."))) return L.T("Mehrere Muster trennst du mit einem Semikolon, z. B. *.pdf;*.docx.", "Separate several patterns with a semicolon, e.g. *.pdf;*.docx.");
+        foreach (var p in Patterns(pattern))
+            if (p.IndexOfAny(['\\', '/', ':', '"', '<', '>', '|']) >= 0) return L.T($"Das Muster „{p}“ passt auf keinen Dateinamen. Es darf keinen Ordner enthalten, Unterordner werden nicht beobachtet.", $"The pattern \"{p}\" fits no file name. It must not contain a folder, subfolders are not watched.");
+            else if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^\.?[A-Za-z0-9]{3,4}$")) return L.T($"„{p}“ passt nur auf eine Datei, die genau so heißt. Meinst du *.{p.TrimStart('.')}?", $"\"{p}\" only fits a file with exactly this name. Do you mean *.{p.TrimStart('.')}?");
+        return null;
     }
     /// <summary>What Word leaves in the folder for a moment while it saves.</summary>
     static bool Scratch(string name) => name.StartsWith("~WR", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);

@@ -296,4 +296,21 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
             File.Delete(P("a.pdf")); await Task.Delay(1200); File.WriteAllText(P("c.tmp"), "x"); File.Move(P("c.tmp"), P("a.pdf")); Assert.True(await Until(() => Ran == n + 2));
         });
     }
+
+    [Theory] [InlineData("*.pdf;*.docx", 2)] [InlineData(" *.pdf ; ", 1)] [InlineData(" ", 3)] [InlineData("rechnung?.pdf", 0)] public Task Several_patterns_are_possible(string pattern, int runs)
+    {
+        Save("A", S("flow.log", "text=x"));
+        return Desk(Json(Files(pattern)), async (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_in, "a.pdf"), "x"); File.WriteAllText(Path.Combine(_in, "b.txt"), "x");
+            File.WriteAllText(Path.Combine(_in, "c.tmp1"), "x"); File.Move(Path.Combine(_in, "c.tmp1"), Path.Combine(_in, "c.docx"));
+            await Until(() => Ran >= runs, 4); await Task.Delay(700); Assert.Equal(runs, Ran);
+        });
+    }
+    [Theory] [InlineData("*.pdf, *.docx", false)] [InlineData("pdf", false)] [InlineData(".pdf", false)] [InlineData("sub\\*.txt", false)] [InlineData("*.pdf;docx", false)] [InlineData("*.pdf;*.docx", true)] [InlineData("Müller, *.pdf", true)] [InlineData("fertig", true)] [InlineData("", true)]
+    public void A_pattern_that_fits_nothing_is_refused(string pattern, bool good)
+    {
+        Save("A", S("flow.log", "text=x")); var t = Files(pattern);
+        if (good) AblaufPilot.App.Triggers.Check(t); else Assert.Throws<FlowException>(() => AblaufPilot.App.Triggers.Check(t));
+    }
 }

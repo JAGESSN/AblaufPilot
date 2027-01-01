@@ -215,7 +215,7 @@ public sealed partial class AgentTools
     [McpServerTool(Name = "set_trigger", Title = "Create or change a trigger", Destructive = false, Idempotent = true, OpenWorld = false), Description("Lets a flow start on its own, or changes, pauses (enabled: false) or resumes a trigger. Usually the user has to agree in AblaufPilot first. Triggers work while AblaufPilot is running, also in the tray.")]
     public Task<CallToolResult> SetTrigger(McpServer server, [Description("Id from list_triggers to change that trigger. Leave out for a new one.")] string? id = null, [Description("Name of the flow. Needed for a new trigger.")] string? flow = null,
         [Description("schedule, file, hotkey or start (when AblaufPilot starts). Needed for a new trigger.")] string? kind = null, [Description("For schedule: five fields 'minute hour day month weekday' in local time, e.g. '0 8 * * 1-5'")] string? cron = null,
-        [Description("For file: folder to watch. The flow gets the path as %TriggerFile%.")] string? folder = null, [Description("For file: file name pattern such as '*.pdf'")] string? pattern = null, [Description("For file: also when an existing file changes")] bool? changed = null,
+        [Description("For file: folder to watch. The flow gets the path as %TriggerFile%.")] string? folder = null, [Description("For file: file name pattern such as '*.pdf', several separated by ';'")] string? pattern = null, [Description("For file: also when an existing file changes")] bool? changed = null,
         [Description("For hotkey, e.g. 'Ctrl+Alt+R'")] string? hotkey = null, bool? enabled = null, [Description("Seconds to wait for the user, up to 50")] int wait = 45, CancellationToken ct = default) => Later(() =>
     {
         MayStart();
