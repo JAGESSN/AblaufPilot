@@ -36,7 +36,10 @@ static class UiActions
     {
         AutomationElement? e = null;
         var secs = window ? 10 : Math.Max(0.1, c.Num("timeout"));
-        if (!await c.Until(() => Task.FromResult((e = FindAll(c, p, window, hidden).FirstOrDefault()) is not null), secs, 250))
+        var n = 0;
+        // Looking for an entry outside the visible part takes longer, so not every time.
+        bool Find() => (e = FindAll(c, p, window, hidden).FirstOrDefault()) is not null || !window && n++ % 8 == 0 && c.Runner.Element(Val.Raw(c.Value(p))) is { Kind: not ("sap" or "web") } x && Selector.Parse(x.Selector).Reveal() && (e = FindAll(c, p, window, hidden).FirstOrDefault()) is not null;
+        if (!await c.Until(() => Task.FromResult(Find()), secs, 250))
             throw new FlowException(L.T($"{(window ? "Fenster" : "UI-Element")} „{Val.Short(c.Value(p))}“ wurde nicht gefunden.", $"{(window ? "Window" : "UI element")} \"{Val.Short(c.Value(p))}\" was not found."));
         return e!;
     }
@@ -76,6 +79,34 @@ static class UiActions
         if (e.Patterns.Text.IsSupported) return e.Patterns.Text.Pattern.DocumentRange.GetText(-1);
         if (type == ControlType.ComboBox && e.Patterns.Selection.IsSupported) return string.Join("\n", (e.Patterns.Selection.Pattern.Selection.ValueOrDefault ?? []).Select(Name));
         return type is ControlType.Slider or ControlType.ProgressBar or ControlType.Spinner && e.Patterns.RangeValue.IsSupported ? Val.ToText(e.Patterns.RangeValue.Pattern.Value.ValueOrDefault) : Name(e);
+    }
+
+    const int MostItems = 10000;
+    /// <summary>All entries of a list. Programs often create only the visible ones, and hand out the others one after the other.</summary>
+    static List<AutomationElement> Items(Ctx c, AutomationElement e)
+    {
+        var seen = e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem).Or(f.ByControlType(ControlType.TreeItem)).Or(f.ByControlType(ControlType.DataItem))).ToList();
+        if (!e.Patterns.ItemContainer.IsSupported || seen.Any(x => x.Properties.ControlType.ValueOrDefault == ControlType.TreeItem)) return seen;
+        AutomationElement? Next(AutomationElement? after) => e.Patterns.ItemContainer.Pattern.FindItemByProperty(after!, null!, null!);
+        AutomationElement? x;
+        try { x = Next(null); } catch (Exception y) when (Uia.Gone(y)) { return seen; }
+        var all = new List<AutomationElement>(); var ids = new HashSet<string>();
+        for (; x is not null && ids.Add(string.Join('.', x.Properties.RuntimeId.ValueOrDefault ?? [])); x = Next(x))
+        {
+            c.Ct.ThrowIfCancellationRequested();
+            if (all.Count == MostItems) throw new FlowException(L.T($"Die Liste hat mehr als {MostItems} Einträge. Grenz sie im Programm ein, etwa mit einem Filter.", $"The list has more than {MostItems} items. Narrow it down in the program, for example with a filter."));
+            all.Add(x);
+        }
+        if (all.Count <= seen.Count) all = seen;
+        if (seen.Count > 0 && seen[0].Properties.SizeOfSet.TryGetValue(out var size) && size > all.Count) c.Log(L.T($"Das Programm nennt nur {all.Count} von {size} Einträgen. Gleich lautende lassen sich nicht unterscheiden.", $"The program only reports {all.Count} of {size} items. Items with the same text cannot be told apart."), "warn");
+        return all;
+    }
+
+    /// <summary>The text of an entry. Some programs only know it once the entry is created.</summary>
+    static string Entry(AutomationElement x)
+    {
+        if (Name(x).Length == 0 && x.Patterns.VirtualizedItem.IsSupported) x.Patterns.VirtualizedItem.Pattern.Realize();
+        return Name(x);
     }
 
     static async Task Click(Ctx c, AutomationElement e, string kind)
@@ -140,12 +171,17 @@ static class UiActions
         g.Add("select", "Auswahlliste setzen", "Set drop-down list value").El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "index|Position|Index").Text("value", "Eintrag", "Item", true).Do(async c =>
         {
             var e = await Need(c); var v = c.Text("value");
+            AutomationElement? it; string names;
             if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); await Task.Delay(150, c.Ct); }
-            var items = e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem));
-            var it = c.Text("by") == "index" ? items.ElementAtOrDefault(c.Int("value")) : items.FirstOrDefault(x => x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)) ?? items.FirstOrDefault(x => x.Name.Contains(v, StringComparison.OrdinalIgnoreCase));
-            var names = string.Join(", ", items.Take(20).Select(x => x.Name));
-            it?.Patterns.SelectionItem.Pattern.Select();
-            if (e.Patterns.ExpandCollapse.IsSupported) e.Patterns.ExpandCollapse.Pattern.Collapse();
+            try
+            {
+                var items = Items(c, e).Select(x => (El: x, Name: Entry(x))).ToList();
+                it = c.Text("by") == "index" ? items.ElementAtOrDefault(c.Int("value")).El : items.FirstOrDefault(x => x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)).El ?? items.FirstOrDefault(x => x.Name.Contains(v, StringComparison.OrdinalIgnoreCase)).El;
+                names = string.Join(", ", items.Take(20).Select(x => x.Name));
+                if (it is not null && it.Patterns.VirtualizedItem.IsSupported) it.Patterns.VirtualizedItem.Pattern.Realize();
+                it?.Patterns.SelectionItem.Pattern.Select();
+            }
+            finally { if (e.Patterns.ExpandCollapse.IsSupported) e.Patterns.ExpandCollapse.Pattern.Collapse(); }
             if (it is null) throw new FlowException(L.T($"Eintrag „{v}“ gibt es nicht. Vorhanden: {names}", $"Item \"{v}\" does not exist. Available: {names}"));
         });
         g.Add("tab", "Registerkarte auswählen", "Select tab").El().Do(async c => { var e = await Need(c); if (e.Patterns.SelectionItem.IsSupported) e.Patterns.SelectionItem.Pattern.Select(); else await Click(c, e, "left"); });
@@ -210,8 +246,15 @@ static class UiActions
                 c.Out("DataFromWindow", t);
                 return;
             }
-            var items = e.FindAllDescendants(f => f.ByControlType(ControlType.ListItem).Or(f.ByControlType(ControlType.TreeItem)).Or(f.ByControlType(ControlType.DataItem)));
-            c.Out("DataFromWindow", items.Length > 0 ? items.Select(x => x.Name).ToList() : e.FindAllDescendants().Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());
+            var items = Items(c, e);
+            if (items.Count == 0 && e.Properties.ControlType.ValueOrDefault == ControlType.ComboBox)
+            {
+                // Its entries only exist while it is open.
+                if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); try { await Task.Delay(150, c.Ct); c.Out("DataFromWindow", Items(c, e).Select(Entry).ToList()); } finally { e.Patterns.ExpandCollapse.Pattern.Collapse(); } }
+                else c.Out("DataFromWindow", new List<string>());
+                return;
+            }
+            c.Out("DataFromWindow", items.Count > 0 ? items.Select(Entry).ToList() : e.FindAllDescendants().Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());
         });
         g.Add("screenshot", "Bildschirmfoto eines Elements", "Take screenshot of UI element").El().P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Do(async c =>
         {

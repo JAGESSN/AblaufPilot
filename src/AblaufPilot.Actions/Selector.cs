@@ -135,6 +135,22 @@ public sealed class Selector
         foreach (var l in Levels.Skip(1)) cur = Step(cur, l);
         return cur;
     }
+    /// <summary>A long list creates only its visible entries. Brings the one with this name into view; false when there is none.</summary>
+    internal bool Reveal()
+    {
+        var l = Levels[^1];
+        if (Levels.Count < 2 || l.Index > 0 || l.Type.ToLowerInvariant() is not ("*" or "listitem" or "dataitem") || l.Conds.Find(c => c is { Attr: "name", Op: "=" }) is not { } name) return false;
+        var at = Windows(Levels[0], false);
+        foreach (var x in Levels.Skip(1).SkipLast(1)) at = Step(at, x);
+        foreach (var r in at)
+            try
+            {
+                foreach (var list in r.FindAllDescendants(f => f.ByControlType(ControlType.List).Or(f.ByControlType(ControlType.DataGrid))).Prepend(r).Where(x => x.Patterns.ItemContainer.IsSupported))
+                    if (list.Patterns.ItemContainer.Pattern.FindItemByProperty(null!, Uia.Automation.PropertyLibrary.Element.Name, name.Value) is { } hit && hit.Patterns.VirtualizedItem.IsSupported) { hit.Patterns.VirtualizedItem.Pattern.Realize(); return true; }
+            }
+            catch (Exception x) when (Uia.Gone(x)) { /* the element vanished while searching */ }
+        return false;
+    }
     /// <summary>For clicks: the button, not the caption inside it.</summary>
     public static AutomationElement Target(AutomationElement e)
     {

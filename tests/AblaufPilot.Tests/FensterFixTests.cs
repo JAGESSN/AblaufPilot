@@ -60,5 +60,22 @@ public sealed class FensterFixTests : IDisposable
             await _l.Ok(S("ui.extract", $"element={win} >> *[id=\"gitter\"]")); Assert.Equal(["x", ""], Assert.IsType<Table>(_l.Vars["DataFromWindow"]).Rows.Single().Select(Val.ToText));
         });
     }
+    [Fact, Trait("Needs", "Desktop")] public Task A_long_list_is_read_and_used_to_its_end() => Wpf(() => new StackPanel { Children = {
+        Named(new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 500).Select(i => "Posten " + i).ToList() }, "liste"), Named(new ComboBox { ItemsSource = Enumerable.Range(1, 200).Select(i => "Wahl " + i).ToList() }, "auswahl"),
+        Named(new ListBox { Height = 60, ItemsSource = Enumerable.Range(1, 300).Select(i => "D" + i % 3).ToList() }, "doppelt") } }, async (win, w) =>
+    {
+        object? Picked() => w.Dispatcher.Invoke(() => ((ListBox)((StackPanel)w.Content).Children[0]).SelectedItem);
+        string El(string id) => $"element={win} >> *[id=\"{id}\"]";
+        await _l.Ok(S("ui.extract", El("liste"))); var l = Val.ToList(_l.Vars["DataFromWindow"]); Assert.Equal((500, "Posten 500"), (l.Count, Val.ToText(l[^1])));
+        await _l.Ok(S("ui.extract", El("auswahl"))); l = Val.ToList(_l.Vars["DataFromWindow"]); Assert.Equal((200, "Wahl 200"), (l.Count, Val.ToText(l[^1])));
+        await _l.Ok(S("ui.select", El("liste"), "value=Posten 400")); Assert.Equal("Posten 400", Picked());
+        await _l.Ok(S("ui.select", El("liste"), "value=sten 321")); Assert.Equal("Posten 321", Picked());
+        await _l.Ok(S("ui.select", El("liste"), "by=index", "value=499")); Assert.Equal("Posten 500", Picked());
+        Assert.Contains("gibt es nicht", await _l.Fails(S("ui.select", El("liste"), "value=Posten 501")));
+        await _l.Ok(S("ui.radio", $"element={win} >> ListItem[name=\"Posten 250\"]", "timeout=3")); Assert.Equal("Posten 250", Picked());
+        Assert.Contains("nicht gefunden", await _l.Fails(S("ui.radio", $"element={win} >> ListItem[name=\"Posten 501\"]", "timeout=0.5")));
+        // WPF itself does not tell equal entries apart.
+        await _l.Ok(S("ui.extract", El("doppelt"))); Assert.Contains(_l.Events, e => e.Text?.Contains("3 von 300") == true);
+    });
     // ----
 }
