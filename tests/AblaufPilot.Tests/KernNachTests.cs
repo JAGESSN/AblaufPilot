@@ -138,4 +138,5 @@ public sealed class KernNachTests : IDisposable
     }
     // ---- texts and dates
     [Theory] [InlineData("NaN", "de")] [InlineData("Infinity", "inv")] [InlineData("∞", "de")] [InlineData("-∞", "en")] public async Task Nan_is_not_a_number(string t, string culture) => Assert.Contains("ist keine Zahl", await _l.Fails(S("text.toNumber", "text=" + t, "culture=" + culture)));
+    [Theory] [InlineData("inv", "1234.57")] [InlineData("en", "1,234.57")] [InlineData("de", "1.234,57")] public async Task The_neutral_notation_has_no_thousands_separator(string culture, string want) { await _l.Ok(S("text.fromNumber", "number=1234.567", "culture=" + culture)); Assert.Equal(want, _l["FormattedNumber"]); }
 }

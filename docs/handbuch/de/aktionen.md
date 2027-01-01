@@ -3184,7 +3184,7 @@ Schreibt eine Zahl mit festen Nachkommastellen und Trennzeichen.
 
 - **Zahl** (Zahl, Pflicht)
 - **Nachkommastellen** (Zahl): Standard `2`
-- **Tausendertrennzeichen** (ein oder aus): Standard ein
+- **Tausendertrennzeichen** (ein oder aus): Standard ein; nur bei Schreibweise = Deutsch (1.234,56) oder Englisch (1,234.56)
 - **Schreibweise** (Auswahl): Deutsch (1.234,56) · Englisch (1,234.56) · Neutral (1234.56); Standard Deutsch (1.234,56)
 
 **Ergebnis**

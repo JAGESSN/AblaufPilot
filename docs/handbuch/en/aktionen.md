@@ -3184,7 +3184,7 @@ Writes a number with fixed decimals and separators.
 
 - **Number** (number, required)
 - **Decimal places** (number): default `2`
-- **Thousands separator** (on or off): default on
+- **Thousands separator** (on or off): default on; only with Notation = German (1.234,56) or English (1,234.56)
 - **Notation** (choice): German (1.234,56) · English (1,234.56) · Neutral (1234.56); default German (1.234,56)
 
 **Result**

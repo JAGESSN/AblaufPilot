@@ -100,8 +100,8 @@ static class TextActions
             c.Out("TextWithNewCase", c.Text("to") switch { "upper" => t.ToUpper(ci), "lower" => t.ToLower(ci), "title" => ci.TextInfo.ToTitleCase(t.ToLower(ci)), _ => Regex.Replace(t.ToLower(ci), @"(^|[.!?]\s+)(\p{L})", m => m.Value.ToUpper(ci)) });
         });
         T("toNumber", "Text in Zahl umwandeln", "Convert text to number").Notation().Out("TextAsNumber", "Zahl", "Number").Do(c => c.Out("TextAsNumber", c.Value("text") switch { double n => n, SecretText => new SecretText(Number(c)), _ => Number(c) }));
-        g.Add("fromNumber", "Zahl in Text umwandeln", "Convert number to text").Num("number", "Zahl", "Number").Num("decimals", "Nachkommastellen", "Decimal places", "2").Bool("group", "Tausendertrennzeichen", "Thousands separator", true).Notation().Out("FormattedNumber", "Text", "Text")
-            .Do(c => c.Out("FormattedNumber", Val.Show(c.Num("number"), (c.Bool("group") ? "N" : "F") + Math.Clamp(c.Int("decimals"), 0, 20), Culture(c))));
+        g.Add("fromNumber", "Zahl in Text umwandeln", "Convert number to text").Num("number", "Zahl", "Number").Num("decimals", "Nachkommastellen", "Decimal places", "2").Bool("group", "Tausendertrennzeichen", "Thousands separator", true, when: "culture=de|en").Notation().Out("FormattedNumber", "Text", "Text")
+            .Do(c => c.Out("FormattedNumber", Val.Show(c.Num("number"), (c.Bool("group") && c.Text("culture") != "inv" ? "N" : "F") + Math.Clamp(c.Int("decimals"), 0, 20), Culture(c))));
         T("toDate", "Text in Datum umwandeln", "Convert text to datetime").Text("format", "Format (leer = automatisch)", "Format (empty = automatic)").Out("TextAsDateTime", "Datum", "Datetime").Do(c =>
         {
             var f = c.Text("format"); var t = c.Text("text").Trim(); var shown = Val.Short(c.Value("text"));
