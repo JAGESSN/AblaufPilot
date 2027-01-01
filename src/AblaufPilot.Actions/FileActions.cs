@@ -231,6 +231,8 @@ static class FileActions
                 else if (File.Exists(p)) items.Add((p, Path.GetFileName(p)));
                 else throw new FlowException(L.T($"Nicht gefunden: {p}", $"Not found: {p}"));
             }
+            items.RemoveAll(i => i.File.Equals(z, StringComparison.OrdinalIgnoreCase));
+            if (items.Count + empty.Count == 0 && File.Exists(z)) throw new FlowException(L.T($"Es gibt nichts zu packen. Das vorhandene Archiv bleibt, wie es ist: {z}", $"There is nothing to pack. The existing archive stays as it is: {z}"));
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string Free(string e)
             {
@@ -245,7 +247,7 @@ static class FileActions
                 using (var a = new ZipArchive(File.Create(part), ZipArchiveMode.Create))
                 {
                     foreach (var d in empty.Distinct(StringComparer.OrdinalIgnoreCase)) a.CreateEntry(d);
-                    foreach (var (f, e) in items.Where(i => !i.File.Equals(z, StringComparison.OrdinalIgnoreCase)))
+                    foreach (var (f, e) in items)
                     {
                         c.Ct.ThrowIfCancellationRequested();
                         using var from = Shared(f); var n = a.CreateEntry(Free(e), lv); if (File.GetLastWriteTime(f) is { Year: >= 1980 and <= 2107 } w) n.LastWriteTime = w;
