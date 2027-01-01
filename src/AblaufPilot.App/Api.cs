@@ -257,7 +257,7 @@ public sealed class Api : IAgentDesk, IDisposable
         var id = 0;
         try
         {
-            using var d = JsonDocument.Parse(json);
+            using var d = JsonDocument.Parse(json, new() { MaxDepth = Paths.Json.MaxDepth });
             id = d.RootElement.GetProperty("id").GetInt32();
             var m = d.RootElement.GetProperty("method").GetString()!;
             if (!_m.TryGetValue(m, out var f)) throw new FlowException("Unknown method " + m);

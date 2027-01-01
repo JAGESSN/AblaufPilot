@@ -107,4 +107,19 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("flow.throw", "message=x").Err("goto", "100%%"), S("var.set", "name=Falsch", "value=1"), S("flow.label", "name=100%%")); Assert.False(_l.Vars.ContainsKey("Falsch"));
     }
     [Fact] public async Task A_start_at_a_missing_step_runs_nothing() { var r = await _l.Try(F(S("var.set", "name=E", "value=1")), new() { StartAt = "weg" }); Assert.Contains("gibt es nicht mehr", r.Error); Assert.False(_l.Vars.ContainsKey("E")); }
+    [Fact] public async Task Deeply_nested_blocks_can_be_saved_and_run()
+    {
+        static Flow Deep(int n, Step s) { for (var i = 0; i < n; i++) s = S("flow.region", "name=" + i).With(s); return F(s); }
+        var store = new FlowStore(_l.At("flows")); var f = Deep(99, S("var.set", "name=E", "value=1")); store.Save(f); store.Backup("Test", "x"); store.Restore("Test", store.Versions("Test").Single().Id);
+        Assert.True((await _l.Try(store.Load("Test"))).Ok); Assert.Equal("1", _l["E"]);
+        Assert.Contains("höchstens 100", Assert.Throws<FlowException>(() => store.Save(Deep(150, S("flow.log", "text=x")))).Message); Assert.Equal(100, store.List().Single().Steps);
+        // Calls itself 50 times through 99 blocks. Without care this overflows the stack.
+        f = Deep(1, S("flow.runSubflow", "subflow=T")); f.Subflows.Add(new() { Name = "T", Steps = Deep(97, S("if.if", "left=%N%", "op=lt", "right=50").With(S("var.increase", "name=N"), S("flow.runSubflow", "subflow=T"))).Main.Steps }); f.Variables = [new() { Name = "N", Default = "0" }]; var r = await Task.Run(() => _l.Try(f)); Assert.True(r.Ok, r.Error); Assert.Equal("50", _l["N"]);
+    }
+    [Fact] public void The_designer_can_hand_over_deeply_nested_blocks()
+    {
+        var s = S("flow.log", "text=x"); for (var i = 0; i < 99; i++) s = S("flow.region", "name=a").With(s);
+        var json = System.Text.Json.JsonSerializer.Serialize(new { id = 1, method = "flow.check", args = new { flow = F(s), elements = Array.Empty<UiElement>() } }, Val.Json);
+        using var d = System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = Val.Json.MaxDepth }); Assert.Empty(Validator.Check(Reg, System.Text.Json.JsonSerializer.Deserialize<Flow>(d.RootElement.GetProperty("args").GetProperty("flow"), Val.Json)!, []));
+    }
 }

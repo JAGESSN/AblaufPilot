@@ -173,6 +173,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
 
     async Task<Sig> RunList(List<Step> steps, Subflow sub, List<int>? start)
     {
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) await Task.Yield(); // as in RunSubflow
         var i = 0;
         bool? chain = null; // result of the preceding If chain, null when there is none
         if (start is { Count: > 0 })

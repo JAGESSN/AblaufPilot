@@ -159,7 +159,12 @@ public sealed partial class FlowStore(string root)
         return f;
     }
 
-    public void Save(Flow flow) => WriteAtomic(FileOf(flow.Name), JsonSerializer.Serialize(flow, Val.Json));
+    public void Save(Flow flow)
+    {
+        static int Deep(List<Step> l) => l.Count == 0 ? 0 : 1 + l.Max(s => s.Children is { } c ? Deep(c) : 0);
+        if (flow.Subflows.Any(s => Deep(s.Steps) > 101)) throw new FlowException(L.T("Der Flow hat zu viele Blöcke ineinander, möglich sind höchstens 100. Lagere einen Teil in einen Subflow aus.", "The flow has too many blocks inside each other, at most 100 are possible. Move a part into a subflow."));
+        WriteAtomic(FileOf(flow.Name), JsonSerializer.Serialize(flow, Val.Json));
+    }
 
     public List<UiElement> LoadElements(string name)
     {
