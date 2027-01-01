@@ -45,8 +45,12 @@ for (const { lang, file, command, done } of BOOKS) {
     await until('Die Oberflaeche', () => ev("!!document.querySelector('.shell')"));
     // Das Fenster fuer den Speicherort beantwortet das Skript.
     await ev(`(() => { const w = chrome.webview, post = w.postMessage.bind(w); w.postMessage = m => m.method === 'pickPath' ? setTimeout(() => w.dispatchEvent(new MessageEvent('message', { data: { id: m.id, result: ${JSON.stringify(target)} } }))) : post(m); })()`);
-    await key('k', 75, 2);
-    await until('Die Befehlsliste', () => ev("!!document.querySelector('.palette')"));
+    // Kurz nach dem Start hoert die Oberflaeche noch nicht auf Tasten.
+    await until('Die Befehlsliste', async () => {
+      await key('k', 75, 2);
+      await wait(750);
+      return ev("!!document.querySelector('.palette')");
+    });
     await send('Input.insertText', { text: command });
     await wait(400);
     await key('Enter', 13);

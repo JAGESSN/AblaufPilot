@@ -135,7 +135,7 @@ Der Rückgabewert ist 0 bei Erfolg. Details im [Handbuch](docs/handbuch/de/11-ko
 <details>
 <summary><b>Versionen</b></summary>
 
-`v0.2.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an (mit `-Desktop` auch die Tests, die Fenster und Tastatur benutzen), `tools/push.ps1` überträgt ihn.
+`v0.3.X`: X zählt die Commits auf `development`. `tools/commit.ps1 "Beschreibung"` baut, testet und legt den Commit an (mit `-Desktop` auch die Tests, die Fenster und Tastatur benutzen), `tools/push.ps1` überträgt ihn.
 
 </details>
 

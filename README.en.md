@@ -135,7 +135,7 @@ The exit code is 0 on success. Details in the [manual](docs/handbuch/en/11-comma
 <details>
 <summary><b>Versions</b></summary>
 
-`v0.2.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit (with `-Desktop` also the tests that use windows and the keyboard), `tools/push.ps1` uploads it.
+`v0.3.X`: X counts the commits on `development`. `tools/commit.ps1 "description"` builds, tests and creates the commit (with `-Desktop` also the tests that use windows and the keyboard), `tools/push.ps1` uploads it.
 
 </details>
 

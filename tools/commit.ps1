@@ -1,5 +1,5 @@
-# Ein Commit = eine Version v0.2.X, X = Anzahl der Commits auf development.
-# Baut, testet und legt alle offenen Aenderungen als "v0.2.X - Beschreibung" ab. Uebertragen wird mit tools/push.ps1.
+# Ein Commit = eine Version v0.3.X, X = Anzahl der Commits auf development.
+# Baut, testet und legt alle offenen Aenderungen als "v0.3.X - Beschreibung" ab. Uebertragen wird mit tools/push.ps1.
 #   tools/commit.ps1 "Beschreibung"
 # Schlaegt etwas fehl, bleibt die Versionsnummer unverbraucht.
 #   -Desktop  auch die Tests, die Fenster nach vorn holen oder Tasten druecken. Vor einem Release und nach Aenderungen an
@@ -29,7 +29,7 @@ if ($Desktop -and (Get-Process LogonUI -ErrorAction SilentlyContinue)) { throw '
 # Wer am PC arbeitet, hat Vorrang. Alles, was von hier startet, erbt das.
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 
-$version = "0.2.$([int](git rev-list --count HEAD) + 1)"
+$version = "0.3.$([int](git rev-list --count HEAD) + 1)"
 $file = "$PWD/VERSION"
 $old = [IO.File]::ReadAllText($file)
 $done = $false
