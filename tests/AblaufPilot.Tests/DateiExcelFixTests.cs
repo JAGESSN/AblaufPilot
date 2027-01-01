@@ -194,4 +194,18 @@ public sealed class DateiExcelFixTests : IDisposable
     }
     [Theory] [InlineData("=SUM(A2,A3)*1.5")] [InlineData("='Mein Blatt'!A1&\" x; y\"")] [InlineData("=IF(A1>=2,TRUE,\"\")")] [InlineData("=_xlfn.XLOOKUP(2,A1:A2,B1:B2)")] [InlineData("=SUM({1,2;3,4})")] [InlineData("=SUM(Lager[Menge])")] [InlineData("=SUM((A1:A2,B1:B2))")] [InlineData("=Jan:Dez!A1")] [InlineData("=-A1%")] [InlineData("=A1#")] [InlineData("=[1]Blatt!A1")]
     public async Task Valid_formulas_are_still_written(string f) { await _l.Ok(Open, S("excel.write", "value=" + f.Replace("%", "%'%'%")), S("excel.formula", "range=A1")); Assert.Equal(f, _l["CellFormula"]); }
+
+    [Theory] [InlineData("12", 12d)] [InlineData("-7", -7d)] [InlineData("0", 0d)] [InlineData("1,5", 1.5)] [InlineData("1,50", 1.5)] [InlineData("2.25", 2.25)] [InlineData("0,125", 0.125)] [InlineData("1234,567", 1234.567)] [InlineData("1.234,56", 1234.56)] [InlineData("1,234.56", 1234.56)] [InlineData("1.234.567", 1234567d)] [InlineData("-1,234,567", -1234567d)] [InlineData("123456789012345", 123456789012345d)]
+    [InlineData("00123", null)] [InlineData("01,5", null)] [InlineData("1234567890123456", null)] [InlineData("12345678901234,56", null)] [InlineData("1,234", null)] [InlineData("1.234", null)] [InlineData("1e5", null)] [InlineData("+49", null)] [InlineData("12-5", null)] [InlineData("1.2.3", null)] [InlineData("31.12.2026", null)] [InlineData("abc", null)] [InlineData("", null)]
+    public async Task Numbers_from_csv_become_numbers_only_on_request(string text, double? want)
+    {
+        File.WriteAllText(_l.At("a.csv"), "Wert;n\n\"" + text + "\";x\n"); Step csv = S("file.readCsv", "file=a.csv");
+        await _l.Ok(csv, Open, S("excel.write", "value=%CSVTable%", "numbers=true", "header=true"), S("excel.append", "value=%CSVTable%", "numbers=true"), S("excel.append", "value=%[CSVTable[0]['Wert'], 'x']%", "numbers=true"), S("excel.read", "range=A2:A4"));
+        Assert.All(((Table)_l.Vars["ExcelData"]!).Rows, r => Assert.Equal(want ?? (object)text, r[0]));
+        await _l.Ok(csv, Open, S("excel.write", "value=%CSVTable%"), S("excel.append", "value=%CSVTable%"), S("excel.read", "range=A1:A2")); Assert.All(((Table)_l.Vars["ExcelData"]!).Rows, r => Assert.Equal(text, r[0]));
+    }
+    [Fact] public async Task Numbers_from_csv_can_be_added_up()
+    {
+        File.WriteAllText(_l.At("a.csv"), "1,50\n2,25\n"); await _l.Ok(S("file.readCsv", "file=a.csv", "header=false", "separator=semicolon"), Open, S("excel.write", "value=%CSVTable%", "numbers=true"), S("excel.write", "value==SUM(A1:A2)", "cell=B1"), S("excel.read", "range=B1")); Assert.Equal(3.75, _l.Vars["ExcelData"]);
+    }
 }

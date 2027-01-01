@@ -33,6 +33,9 @@ Zeile für Zeile geht es mit [Für jeden Eintrag](aktionen.md#für-jeden-eintrag
 - [Zeilen in Excel anhängen](aktionen.md#zeilen-in-excel-anhängen) setzt eine Zeile unter die letzte benutzte. Mehrere Werte gibst du als Liste an: `%['Apfel', 3, today()]%`.
 - [Zellen formatieren](aktionen.md#zellen-formatieren) und [Spalten oder Zeilen anpassen](aktionen.md#spalten-oder-zeilen-anpassen) kümmern sich ums Aussehen.
 
+> [!TIP]
+> Zahlen aus einer CSV-Datei sind Text, eine Summe darüber ergibt 0. Schalt **Zahlen als Zahlen schreiben** ein, dann werden eindeutige Zahlen wie `1,50`, `2.25` oder `1.234,56` umgewandelt. Text bleiben Nummern mit führenden Nullen wie `00123`, mehr als 15 Ziffern und alles, was zwei Bedeutungen hat, etwa `1.234`.
+
 ## Formeln
 
 AblaufPilot berechnet Formeln selbst neu, sobald sich ihre Zellen ändern. Einige kann es nicht berechnen:
@@ -51,6 +54,8 @@ Beim Suchen und Ersetzen lässt AblaufPilot Zellen mit solchen Formeln aus und n
 ## CSV
 
 [CSV-Datei lesen](aktionen.md#csv-datei-lesen) erkennt Trennzeichen und Zeichensatz selbst und liefert dieselbe Art Tabelle wie Excel. [CSV-Datei schreiben](aktionen.md#csv-datei-schreiben) schreibt so, dass Excel Umlaute richtig zeigt.
+
+Eine Datei mit nur einer Spalte und Dezimalkomma (`1,5`) sieht aus wie zwei Spalten. Wähl dann als Trennzeichen **Semikolon**.
 
 ## PDF
 

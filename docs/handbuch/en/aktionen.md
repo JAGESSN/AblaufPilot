@@ -2199,6 +2199,7 @@ Writes a value, list, table or formula to the sheet, starting at a cell.
 - **Value, list, table or =formula** (multi-line text)
 - **Start at cell** (text): default `A1`
 - **Include column names (tables)** (on or off): default off
+- **Write numbers as numbers** (on or off): default off
 
 Id `excel.write`
 
@@ -2210,6 +2211,7 @@ Writes a row or table below the last used row.
 
 - **Excel workbook** (text): default `%Excel%`
 - **Table, row or list** (text, required)
+- **Write numbers as numbers** (on or off): default off
 
 **Result**
 

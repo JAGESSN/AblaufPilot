@@ -33,6 +33,9 @@ To go row by row, use [For each](aktionen.md#for-each). The value is then called
 - [Append cells in Excel worksheet](aktionen.md#append-cells-in-excel-worksheet) adds a row below the last used one. Give several values as a list: `%['Apple', 3, today()]%`.
 - [Format cells](aktionen.md#format-cells) and [Resize columns or rows](aktionen.md#resize-columns-or-rows) take care of the looks.
 
+> [!TIP]
+> Numbers from a CSV file are text, and a sum over them gives 0. Switch on **Write numbers as numbers** to convert clear numbers such as `1,50`, `2.25` or `1,234.56`. Numbers with leading zeros such as `00123`, more than 15 digits and anything with two meanings, such as `1,234`, stay text.
+
 ## Formulas
 
 AblaufPilot recalculates formulas itself as soon as their cells change. There are some it cannot calculate:
@@ -51,6 +54,8 @@ Find and replace skips cells with such formulas and names them in the log.
 ## CSV
 
 [Read from CSV file](aktionen.md#read-from-csv-file) recognises the separator and the encoding by itself and returns the same kind of table as Excel. [Write to CSV file](aktionen.md#write-to-csv-file) writes so that Excel shows special characters correctly.
+
+A file with a single column and decimal commas (`1,5`) looks like two columns. Choose **Semicolon** as the separator in that case.
 
 ## PDF
 

@@ -543,6 +543,17 @@ static class ExcelActions
         if (v is not List<object?> { Count: > 0 } l || !l.All(x => x is TableRow or List<object?>)) return v;
         var t = new Table(l[0] is TableRow r ? r.Table.Columns : []); foreach (var x in l) t.AddRow(Val.ToList(x)); return t;
     }
+    static ActionDef Numbers(this ActionDef a) => a.Bool("numbers", "Zahlen als Zahlen schreiben", "Write numbers as numbers");
+    /// <summary>A text that can only mean one number, written the German or the English way. 00123 and 1,234 stay text, like more digits than Excel can hold.</summary>
+    static object? Number(object? v)
+    {
+        if (Val.Open(v) is not string s || s.Count(char.IsAsciiDigit) > 15) return v;
+        bool Is(string p) => Regex.IsMatch(s, $@"^-?{p}\z");
+        var t = Is(@"(0|[1-9][0-9]*)([.,][0-9]+)?") && !Is(@"[1-9][0-9]{0,2}[.,][0-9]{3}") ? s.Replace(',', '.')
+            : Is(@"[1-9][0-9]{0,2}((\.[0-9]{3})+,[0-9]+|(\.[0-9]{3}){2,})") ? s.Replace(".", "").Replace(',', '.')
+            : Is(@"[1-9][0-9]{0,2}((,[0-9]{3})+\.[0-9]+|(,[0-9]{3}){2,})") ? s.Replace(",", "") : null;
+        return t is null ? v : double.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
+    }
     static void Put(ExcelRef x, IXLCell c, object? v)
     {
         var formula = v is string { Length: > 1 } f && f[0] == '=';
@@ -629,8 +640,9 @@ static class ExcelActions
             for (var y = head ? 2 : 1; y <= rg.RowCount(); y++) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); var yy = y; t.Rows.Add(Enumerable.Range(1, t.Columns.Count).Select(i => Read(x, rg.Cell(yy, i), tx)).ToList()); }
             c.Out("ExcelData", t);
         });
-        g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Do(c =>
+        g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Numbers().Do(c =>
         {
+            object? N(object? a) => c.Bool("numbers") ? Number(a) : a;
             var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not TableRow);
             var (h, w) = v switch { Table t => (t.Rows.Count + 1, Math.Max(t.Columns.Count, t.Rows.Select(r => r.Count).DefaultIfEmpty().Max())), TableRow r => (1, r.Cells.Count), List<object?> l => (l.Count, 1), _ => (1, 1) };
             var s = o.Worksheet; x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h - (v is Table && !head ? 1 : 0), w);
@@ -640,21 +652,21 @@ static class ExcelActions
                 case Table t:
                     var y = 0;
                     if (head) { for (var i = 0; i < t.Columns.Count; i++) Put(x, At(0, i), t.Columns[i]); y = 1; }
-                    foreach (var row in t.Rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, At(y, i), row[i]); y++; }
+                    foreach (var row in t.Rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, At(y, i), N(row[i])); y++; }
                     break;
-                case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), tr.Cells[i]); break;
-                case List<object?> l: for (var i = 0; i < l.Count; i++) Put(x, At(i, 0), l[i]); break;
+                case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), N(tr.Cells[i])); break;
+                case List<object?> l: for (var i = 0; i < l.Count; i++) Put(x, At(i, 0), N(l[i])); break;
                 case string q when Val.TryNum(q, out var n) && q == Val.NumText(n): Put(x, o, n); break;
-                default: Put(x, o, v); break;
+                default: Put(x, o, N(v)); break;
             }
         });
-        g.Add("append", "Zeilen in Excel anhängen", "Append cells in Excel worksheet").E().Text("value", "Tabelle, Zeile oder Liste", "Table, row or list", true).Out("FirstRow", "Erste neue Zeile", "First new row").Do(c =>
+        g.Add("append", "Zeilen in Excel anhängen", "Append cells in Excel worksheet").E().Text("value", "Tabelle, Zeile oder Liste", "Table, row or list", true).Numbers().Out("FirstRow", "Erste neue Zeile", "First new row").Do(c =>
         {
             var x = X(c); var s = x.Sheet; var y = (s.LastRowUsed()?.RowNumber() ?? 0) + 1;
             c.Out("FirstRow", y);
             List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.ToList(v)] };
             x.Changed(s, y, 1, rows.Count, rows.Select(r => r.Count).DefaultIfEmpty().Max());
-            foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), row[i]); y++; }
+            foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), c.Bool("numbers") ? Number(row[i]) : row[i]); y++; }
         });
         g.Add("formula", "Formel aus Excel lesen", "Read formula from Excel").E().RangeOption("A1").Out("CellFormula", "Formel", "Formula").Do(c => { var cell = Rng(c).FirstCell(); c.Out("CellFormula", cell.HasFormula ? "=" + cell.FormulaA1 : ""); });
         g.Add("free", "Erste freie Zeile und Spalte", "Get first free column/row").E().Out("FirstFreeColumn", "Spalte", "Column").Out("FirstFreeRow", "Zeile", "Row").Do(c => { var s = X(c).Sheet; c.Out("FirstFreeColumn", (s.LastColumnUsed()?.ColumnNumber() ?? 0) + 1); c.Out("FirstFreeRow", (s.LastRowUsed()?.RowNumber() ?? 0) + 1); });
