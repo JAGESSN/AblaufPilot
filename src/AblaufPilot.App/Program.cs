@@ -82,5 +82,5 @@ static class Program
         if (!res.Ok) Console.Error.WriteLine(res.Error);
         return res.Ok ? 0 : 1;
     }
-    static int Usage() { Console.Error.WriteLine("AblaufPilot run <Flow> [--input Name=Wert]… [--quiet]\nAblaufPilot list\nAblaufPilot mcp"); return 2; }
+    static int Usage() { Console.Error.WriteLine(L.T("AblaufPilot run <Flow> [--input Name=Wert]… [--quiet]", "AblaufPilot run <flow> [--input name=value]… [--quiet]") + "\nAblaufPilot list\nAblaufPilot mcp"); return 2; }
 }

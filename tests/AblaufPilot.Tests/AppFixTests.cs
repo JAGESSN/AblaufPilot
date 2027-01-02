@@ -126,6 +126,14 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         finally { File.Delete(Paths.In("settings.json")); }
     }
 
+    [Theory] [InlineData("de", "<Flow> [--input Name=Wert]")] [InlineData("en", "<flow> [--input name=value]")]
+    public async Task The_help_of_the_command_line_speaks_the_chosen_language(string lang, string usage)
+    {
+        File.WriteAllText(Paths.In("settings.json"), $"{{\"language\":\"{lang}\"}}");
+        try { var (code, text) = await Cli("--help"); Assert.Equal(2, code); Assert.Contains(usage, text); }
+        finally { File.Delete(Paths.In("settings.json")); }
+    }
+
     [Fact] public async Task Runs_from_several_programs_all_get_into_the_history()
     {
         Save("A", S("flow.log", "text=x"));
