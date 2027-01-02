@@ -68,6 +68,14 @@ public sealed class TriggerTests : IDisposable
         await r.TryStart("A", new(), "@manual")!; await Until(() => false, 1.2);
         lock (seen) { Assert.Contains(seen, x => x.Contains("eins")); Assert.Contains("finished", seen[^1]); }
     }
+    [Fact] public async Task Stopping_a_flow_blocks_nobody()
+    {
+        // Without a window thread the rest of the run went on inside Stop, which held the lock all the time.
+        Save("A", S("flow.log", "text=x")); var free = false; Runs r = null!;
+        r = new((n, d) => { if (n == "run" && System.Text.Json.JsonSerializer.Serialize(d).Contains("finished")) free = Task.Run(() => r.Busy).Wait(3000); });
+        var run = r.TryStart("A", new() { Step = true }, "@manual")!; await Task.Delay(500); // waits before the first step
+        await Task.Run(r.Stop); Assert.True((await run).Cancelled); Assert.True(free);
+    }
     [Fact] public async Task A_fast_flow_loses_no_log_lines_and_no_times()
     {
         var seen = new List<string>(); Save("A", S("flow.wait", "seconds=0"), S("loop.count", "from=1", "to=1500").With(S("flow.log", "text=Zeile %LoopIndex%.")));

@@ -95,7 +95,8 @@ public sealed class Runs(Action<string, object> send)
     }
     static string Clock() => DateTime.Now.ToString("HH:mm:ss.fff");
     void Done() { lock (_l) { _cts?.Dispose(); _cts = null; _gate = null; _now = null; _what = null; } }
-    public void Stop() { lock (_l) _cts?.Cancel(); }
+    /// <summary>A paused run would go on right here, with the lock held, if nothing handed it to another thread.</summary>
+    public void Stop() { lock (_l) _cts?.CancelAsync(); }
     public void Pause() { lock (_l) _gate?.Pause(); }
     public void Resume() { lock (_l) _gate?.Resume(); }
     public void StepOnce() { lock (_l) _gate?.StepOnce(); }
