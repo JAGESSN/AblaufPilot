@@ -61,11 +61,13 @@ public static class Secrets
     public static List<string> Names => [.. All.Keys.Order()];
     /// <summary>Upper and lower case do not matter. Older files can hold both spellings, so the exact one comes first.</summary>
     static string Key(Dictionary<string, Entry> a, string name) => a.ContainsKey(name) ? name : a.Keys.Order(StringComparer.Ordinal).FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
-    public static void Set(string name, string user, string password)
+    /// <param name="add">only a new one: the password of an existing one would be gone for good</param>
+    public static void Set(string name, string user, string password, bool add = false)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new FlowException(L.T("Der Name fehlt.", "The name is missing."));
         var a = All;
         name = Key(a, name.Trim());
+        if (add && a.ContainsKey(name)) throw new FlowException(L.T($"„{name}“ gibt es schon. Zum Ändern klick in der Liste darauf.", $"\"{name}\" already exists. To change it, click it in the list."));
         // The form cannot show the old password, so an empty field means: keep it.
         if (password.Length == 0 && a.TryGetValue(name, out var old)) old.User = user;
         else a[name] = new() { User = user, Data = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)) };

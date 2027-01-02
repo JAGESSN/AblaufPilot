@@ -56,7 +56,7 @@ export function Home() {
 
 function SecretForm({ name: n0 = '', user: u0 = '', done }: { name?: string; user?: string; done: (l: Cred[]) => void }) {
   const [name, setName] = useState(n0), [user, setUser] = useState(u0), [password, setPassword] = useState('');
-  return <form className="form pad" data-tour="secret-form" onSubmit={async e => { e.preventDefault(); const l = await ask<Cred[]>('credential.set', { name, user, password }); if (l) { closePop(); done(l); } }}>
+  return <form className="form pad" data-tour="secret-form" onSubmit={async e => { e.preventDefault(); const l = await ask<Cred[]>('credential.set', { name, user, password, add: !n0 }); if (l) { closePop(); done(l); } }}>
     <Field label="Name" id="sec-name"><input id="sec-name" autoFocus={!n0} required value={name} readOnly={!!n0} onChange={e => setName(e.target.value)} /></Field><Field label={t('Benutzername', 'User name')} id="sec-user"><input id="sec-user" value={user} autoComplete="off" onChange={e => setUser(e.target.value)} /></Field>
     <Field label={t('Kennwort', 'Password')} id="sec-pass"><input id="sec-pass" type="password" autoFocus={!!n0} placeholder={n0 && t('Leer lassen, um es zu behalten', 'Leave empty to keep it')} value={password} autoComplete="new-password" onChange={e => setPassword(e.target.value)} /></Field><button className="primary">{t('Sichern', 'Save')}</button></form>;
 }

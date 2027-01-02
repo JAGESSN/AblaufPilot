@@ -10,7 +10,7 @@ public sealed class UiFixTests : IDisposable
 {
     public UiFixTests() { L.Lang = "de"; Clean(); }
     public void Dispose() => Clean();
-    static void Clean() { File.Delete(Paths.In("triggers.json")); File.Delete(Paths.In("history.json")); if (Directory.Exists(Home.Flows)) Directory.Delete(Home.Flows, true); }
+    static void Clean() { File.Delete(Paths.In("triggers.json")); File.Delete(Paths.In("history.json")); File.Delete(Paths.In("credentials.json")); if (Directory.Exists(Home.Flows)) Directory.Delete(Home.Flows, true); }
     static void Save(string name, params Step[] s) { var f = F(s); f.Name = name; Host.Store.Save(f); }
     static async Task<bool> Until(Func<bool> f, double secs = 8) { for (var i = 0; i < secs * 20; i++) { if (f()) return true; await Task.Delay(50); } return f(); }
 
@@ -69,6 +69,17 @@ public sealed class UiFixTests : IDisposable
             Assert.True(Host.Store.Exists("Lang"));
             api.Runs.Stop(); Assert.True(await Until(() => !api.Runs.Busy));
             Assert.Contains("gibt es nicht", (await Ask(api, "flow.delete", new { name = "Kind" })).GetProperty("error").GetString());
+        });
+    }
+    [Fact] public Task Adding_credentials_does_not_replace_others()
+    {
+        return Desk(async api =>
+        {
+            Assert.True((await Ask(api, "credential.set", new { name = "SAP", user = "anna", password = "eins", add = true })).TryGetProperty("result", out _));
+            foreach (var p in new[] { "zwei", "" }) Assert.Contains("„SAP“ gibt es schon", (await Ask(api, "credential.set", new { name = " sap ", user = "ben", password = p, add = true })).GetProperty("error").GetString());
+            var (user, word) = Secrets.Get("SAP"); Assert.Equal(("anna", "eins"), (user, word.Value));
+            Assert.True((await Ask(api, "credential.set", new { name = "SAP", user = "ben", password = "", add = false })).TryGetProperty("result", out _));
+            (user, word) = Secrets.Get("SAP"); Assert.Equal(("ben", "eins"), (user, word.Value));
         });
     }
 }

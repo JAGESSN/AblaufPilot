@@ -222,7 +222,7 @@ public sealed class Api : IAgentDesk, IDisposable
 
         On("settings.set", a => { Settings = a.GetProperty("settings").Deserialize<Settings>(Paths.Json)!; L.Lang = Settings.Language; Paths.Write("settings.json", Settings); SettingsChanged?.Invoke(); return Settings; });
         On("credentials", _ => Secrets.List());
-        On("credential.set", a => { Secrets.Set(S(a, "name"), S(a, "user"), S(a, "password")); return Secrets.List(); });
+        On("credential.set", a => { Secrets.Set(S(a, "name"), S(a, "user"), S(a, "password"), a.TryGetProperty("add", out var add) && add.ValueKind == JsonValueKind.True); return Secrets.List(); });
         On("credential.delete", a => { Secrets.Delete(S(a, "name")); return Secrets.List(); });
         _m["pickPath"] = a => _ui(() =>
         {
