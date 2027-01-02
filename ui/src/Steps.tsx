@@ -60,7 +60,7 @@ const StepRow = memo(function StepRow({ r, sel, lone }: { r: Row; sel: boolean; 
         <ActionIcon def={d} />
         <div className="what">
           <b>{d ? tx(d.name) : s.action}</b>
-          <span className="sum">{d && summary(s, d)}{outs.length > 0 && <span className="outs">→ {outs.map(o => <code key={o}>{o}</code>)}</span>}{block && closed && kids > 0 && <span className="opt">{t(`${kids} Aktionen`, `${kids} actions`)}</span>}</span>
+          <span className="sum">{d && summary(s, d)}{outs.length > 0 && <span className="outs">→ {outs.map(o => <code key={o}>{o}</code>)}</span>}{block && closed && kids > 0 && <span className="opt">{t(`${kids} ${kids === 1 ? 'Aktion' : 'Aktionen'}`, `${kids} ${kids === 1 ? 'action' : 'actions'}`)}</span>}</span>
         </div>
         {ms !== undefined && !now && <span className="ms">{secs(ms)}</span>}
         {issue && <span className={'warnicon ' + issue.level} title={issue.message}><TriangleAlert /></span>}
