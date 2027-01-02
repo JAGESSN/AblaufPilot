@@ -117,12 +117,15 @@ static class SapWebActions
           }
           const all = lines(t), tab = t.matches('table') ? t : t.querySelector('table.sapMListTbl');
           if (!tab) return { rows: all.map((r, i) => [i, shown(r).split('\n').map(flat).filter(Boolean).map((s, j) => ['Text' + (j ? j + 1 : ''), s])]), total: all.length, columns: [] };
-          const top = tab.tHead?.rows[0] ?? (tab.rows[0] && ![...tab.rows[0].cells].some(c => c.tagName === 'TD') ? tab.rows[0] : null);
+          const first = [...tab.rows].findIndex(r => [...r.cells].some(c => c.tagName === 'TD')), top = tab.tHead?.rows.length ? [...tab.tHead.rows] : [...tab.rows].slice(0, first < 0 ? undefined : first);
           // Next to the columns there are narrow ones for selecting, colours and arrows.
           const cells = r => { const a = [...r.cells], own = a.filter(c => c.matches('.sapMListTblCell')); return own.length ? own : a; };
-          const head = top ? cells(top).map(c => flat(c.innerText)) : [];
+          // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
+          const spread = rows => { const m = rows.map(() => []); rows.forEach((r, y) => { let x = 0; const own = cells(r); for (const c of own) { while (m[y][x]) x++; const w = own.length > 1 ? c.colSpan : 1, h = c.rowSpan || rows.length; for (let i = y; i < Math.min(y + h, rows.length); i++) for (let j = x; j < x + w; j++) m[i][j] ??= c; } }); return m.map(r => Array.from(r)); };
+          const names2 = spread(top).filter((_, y) => top.length === 1 || cells(top[y]).length > 1), body = spread(all);
+          const head = (names2[0] ?? []).map((_, j) => [...new Set(names2.map(r => r[j] ? flat(r[j].innerText) : ''))].filter(Boolean).join(' '));
           const rows = all.map((r, i) => {
-            const v = cells(r).map((c, j) => [head[j] ?? '', textOf(c)]);
+            const v = body[i].map((c, j) => [head[j] ?? '', c ? textOf(c) : '']);
             const more = r.nextElementSibling; // columns without room stand in a row of their own
             if (more?.matches('.sapMListTblSubRow')) for (const x of more.querySelectorAll('.sapMListTblSubCntRow')) v.push([flat(x.querySelector('.sapMListTblSubCntHdr')?.innerText).replace(/\s*:$/, ''), textOf(x.querySelector('.sapMListTblSubCntVal') ?? x)]);
             return [i, v];

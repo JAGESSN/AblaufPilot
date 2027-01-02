@@ -382,4 +382,10 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok([Open(u), .. new[] { "Anna", "Bert", "Cleo", "Dora" }.Select(n => S("fiori.row", "value=" + n, "action=mark")), Js("[...document.querySelectorAll('input, [role=checkbox]')].map(x => x.checked ?? x.getAttribute('aria-checked')).join()")]);
         Assert.Equal("true,true,true,true", _l["Result"]);
     }
+    [Fact] public async Task Merged_cells_do_not_shift_the_columns_of_a_Fiori_table()
+    {
+        var u = Page("<div data-sap-ui=x><table><thead><tr><th rowspan=2>Ort<th colspan=2>Person<tr><th>Name<th>Betrag</thead><tr><td rowspan=2>Köln<td>A<td>1<tr><td>B<td>2</table></div>");
+        await _l.Ok(Open(u), S("fiori.table"), S("fiori.row", "value=B", "column=Person Name")); var t = (Table)_l.Vars["FioriTable"]!;
+        Assert.Equal(["Ort", "Person Name", "Person Betrag"], t.Columns); Assert.Equal(["Köln|A|1", "Köln|B|2"], t.Rows.Select(r => string.Join("|", r)));
+    }
 }
