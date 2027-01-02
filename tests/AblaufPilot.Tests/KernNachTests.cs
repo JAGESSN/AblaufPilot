@@ -31,7 +31,7 @@ public sealed class KernNachTests : IDisposable
             foreach (var z in a) if (c < 0 && Val.Compare(y, z) < 0) Assert.True(Val.Compare(x, z) is null or < 0, $"{x} < {y} < {z}");
         }
     }
-    [Theory] [InlineData("%'9,50' > 10%", false)] [InlineData("%'10,50' > '9,50'%", true)] [InlineData("%'1.234,56' > 100%", true)] [InlineData("%'1,234.56' > 100%", true)] [InlineData("%'-2,5' < 0%", true)] [InlineData("%'0,125' < '0,5'%", true)] [InlineData("%'1,234' = 1.234%", false)] [InlineData("%'9,50' = '9,5'%", false)] [InlineData("%'9,50' = 9.5%", false)]
+    [Theory] [InlineData("%'9,50' > 10%", false)] [InlineData("%'10,50' > '9,50'%", true)] [InlineData("%'1.234,56' > 100%", true)] [InlineData("%'1,234.56' > 100%", true)] [InlineData("%'-2,5' < 0%", true)] [InlineData("%'0,125' < '0,5'%", true)] [InlineData("%'1,234' = 1.234%", false)] [InlineData("%'9,50' = '9,5'%", false)] [InlineData("%'9,50' = 9.5%", true)] [InlineData("%9.5 <> '9,50'%", false)] [InlineData("%1234.56 = '1.234,56'%", true)] [InlineData("%'00123' = 123%", true)] [InlineData("%'00123' = '123'%", false)] [InlineData("%'00123,5' = '123,5'%", false)] [InlineData("%contains([9.5, 1], '9,50')%", true)]
     public void Numbers_with_a_comma_compare_as_numbers(string t, bool want) => Assert.Equal(want, Ev(t));
     [Fact] public void Numbers_with_a_comma_stay_text_when_they_could_mean_two_things() { Assert.Equal(3, Val.Order("1,234").Rank); Assert.Equal(3, Val.Order("1,2,3").Rank); Assert.Equal(3, Val.Order("10,50 €").Rank); }
     [Fact] public async Task Numbers_with_a_comma_are_filtered_and_sorted()
@@ -205,5 +205,24 @@ public sealed class KernNachTests : IDisposable
         File.WriteAllText(_l.At("a.txt"), "a");
         var s = S(action, "algorithm=CRC", action.EndsWith("File") ? "file=a.txt" : "text=a"); if (action.Contains("hmac")) s.Params["key"] = "k";
         Assert.Equal("Das Verfahren „CRC“ gibt es nicht.", await _l.Fails(s));
+    }
+    // ---- a number and a text with a comma
+    [Fact] public void Equal_fits_the_order_for_numbers_and_texts()
+    {
+        object?[] a = [9.5, 1234.56, 1.234, 1234d, 123d, 0d, "9.5", "9,50", "9.50", "1.234,56", "1,234.56", "1,234", "00123", "0,0", "-9,5", "abc", "", "31.12.2026", new DateTime(2026, 12, 31)];
+        foreach (var x in a) foreach (var y in a) if (Val.AreEqual(x, y)) { Assert.Equal(0, Val.Order(x).CompareTo(Val.Order(y))); Assert.Equal(Val.Hash(x), Val.Hash(y)); } else if (x is double && y is string or double) Assert.NotEqual(0, Val.Compare(x, y));
+    }
+    [Fact] public async Task Equal_finds_numbers_with_a_comma_everywhere()
+    {
+        await _l.Ok(S("table.fromCsv", "csv=A;P\nx;9,50\ny;12,00\nz;1,234"), S("var.set", "name=p", "value=9.5"), S("table.filter", "table=DataTable", "column=P", "op=eq", "value=%p%").To("FilteredTable", "Eq"), S("table.filter", "table=DataTable", "column=P", "op=ne", "value=%p%").To("FilteredTable", "Ne"), S("table.filter", "table=DataTable", "column=P", "op=eq", "value=%1.234%").To("FilteredTable", "No"),
+            S("if.if", "left=9,50", "op=eq", "right=%p%").With(S("var.set", "name=Ja", "value=1")), S("var.set", "name=L", "value=%[9.5, 7, 9.5]%"), S("list.remove", "list=L", "by=value", "value=9,50", "all=true"), S("var.set", "name=D", "value=%[9.5, '9,50', '00123', '123']%"), S("list.distinct", "list=D"),
+            S("var.set", "name=T", "value=%{^['P'],[9.5],[19.5]}%"), S("table.find", "table=T", "find=9,50", "replace=true", "with=8,25"), S("table.join", "first=%DataTable%", "second=%{^['K','V'],[9.5,'da']}%", "firstKey=P", "secondKey=K", "mode=inner"));
+        Assert.Equal(("x", "y,z", "", "1", "[7]", "[9.5,\"00123\",\"123\"]", "[{\"P\":8.25},{\"P\":19.5}]", "da"), (A("Eq"), A("Ne"), A("No"), _l["Ja"], J("L"), J("D"), J("T"), Val.ToText(((Table)_l.Vars["JoinedTable"]!).Rows.Single()[^1])));
+        string A(string v) => string.Join(",", ((Table)_l.Vars[v]!).Rows.Select(r => Val.ToText(r[0])));
+    }
+    [Fact] public async Task Excel_finds_a_number_by_a_text_with_a_comma()
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=%{^['P','V'],[9.5,'a'],[19.5,'b'],['9,50','c']}%"), S("excel.lookup", "value=9,50"), S("excel.find", "find=9,50"), S("excel.find", "find=9,50", "whole=true", "replace=true", "with=8,25").To("Cells", "W"), S("excel.read", "range=A1:A3"));
+        Assert.Equal(("True", "a", "[\"A1\",\"A3\"]", "[\"A1\",\"A3\"]"), (_l["Found"], _l["LookupResult"], J("Cells"), J("W"))); Assert.Equal([8.25, 19.5, "8,25"], ((Table)_l.Vars["ExcelData"]!).Rows.Select(r => r[0]));
     }
 }

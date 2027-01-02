@@ -281,10 +281,17 @@ public static partial class Val
     {
         if (a is SecretText || b is SecretText) return AreEqual(Bare(a), Bare(b), ignoreCase);
         if (a is bool || b is bool) { try { return ToBool(a) == ToBool(b); } catch (FlowException) { return false; } }
-        if ((a is double || b is double) && TryNum(a, out var x) && TryNum(b, out var y)) return Clean(x) == Clean(y);
+        if ((a is double || b is double) && Num(a, out var x) && Num(b, out var y)) return Clean(x) == Clean(y);
         if (a is DateTime || b is DateTime) { try { return ToDate(a) == ToDate(b); } catch (FlowException) { return false; } }
         return string.Equals(Raw(a), Raw(b), ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
+
+    /// <summary>A number, or a text that is one by the same rules as in Order.</summary>
+    static bool Num(object? v, out double d) => TryNum(v, out d) || v is string s && CommaNum(s, out d);
+    /// <summary>For searching: 9,50 finds the number 9.5, though its text is different.</summary>
+    public static bool ByComma(object? v, string find) => Open(v) is double d && CommaNum(find, out var n) && Clean(d) == n;
+    /// <summary>What replaces a number found that way: 8,25 is meant as a number too.</summary>
+    public static object? Meant(object? with) => Num(Open(with), out var n) ? n : with;
 
     /// <summary>Null when there is no order: an empty value is neither before nor after a number or a date.</summary>
     public static int? Compare(object? a, object? b)

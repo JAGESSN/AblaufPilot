@@ -776,9 +776,10 @@ static class ExcelActions
             foreach (var (cell, v) in cells.Select(cell => (cell, Read(x, cell, false))).ToList())
             {
                 var t = Val.ToText(v);
-                if (c.Bool("whole") ? !t.Equals(f, cmp) : !t.Contains(f, cmp)) continue;
+                var hit = c.Bool("whole") ? t.Equals(f, cmp) : t.Contains(f, cmp); var num = !hit && Val.ByComma(v, f);
+                if (!hit && !num) continue;
                 hits.Add(cell.Address.ToString());
-                if (c.Bool("replace") && !cell.HasFormula) { x.Changed(cell.AsRange(), false); Put(x, cell, Val.Replaced(v, c.Bool("whole") ? c.Value("with") : t.Replace(f, c.Text("with"), cmp))); }
+                if (c.Bool("replace") && !cell.HasFormula) { x.Changed(cell.AsRange(), false); Put(x, cell, Val.Replaced(v, num ? Val.Meant(c.Value("with")) : c.Bool("whole") ? c.Value("with") : t.Replace(f, c.Text("with"), cmp))); }
             }
             c.Out("Cells", hits);
         });

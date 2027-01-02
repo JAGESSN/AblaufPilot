@@ -156,12 +156,13 @@ static class VariableActions
                     for (var x = 0; x < t.Columns.Count; x++)
                     {
                         var (old, s) = (t.Rows[y][x], Val.Raw(t.Rows[y][x]));
-                        if (whole ? !s.Equals(find, cmp) : !s.Contains(find, cmp)) continue;
+                        var hit = whole ? s.Equals(find, cmp) : s.Contains(find, cmp); var num = !hit && Val.ByComma(old, find);
+                        if (!hit && !num) continue;
                         hits.AddRow([(double)y, t.Columns[x]]);
                         if (!rep) continue;
                         var with = c.Value("with");
-                        var now = Val.Replaced(Val.Open(old), whole ? with : s.Replace(find, Val.Raw(with), cmp));
-                        t.Rows[y][x] = !whole && (old is SecretText || Val.HasSecret(with)) ? Val.Seal(now) : now;
+                        var now = Val.Replaced(Val.Open(old), num ? Val.Meant(with) : whole ? with : s.Replace(find, Val.Raw(with), cmp));
+                        t.Rows[y][x] = !whole && !num && (old is SecretText || Val.HasSecret(with)) ? Val.Seal(now) : now;
                     }
                 if (rep) Touch(c, "table", t);
                 c.Out("Matches", hits);
