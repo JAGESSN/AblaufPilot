@@ -353,5 +353,13 @@ public sealed class FensterFixTests : IDisposable
         Assert.All(all, e => Assert.True(Meets(e), e.Name)); Assert.False(Meets(Selector.Parse(win + " >> ListItem[name=\"f2\"]").FindAll().Single()));
         f.Invoke(() => { var d = new WF.Panel { Size = new(400, 200) }; f.Controls.Add(d); d.BringToFront(); }); Assert.All(all, e => Assert.False(Meets(e), e.Name)); return Task.CompletedTask;
     });
+    [Fact, Trait("Needs", "Desktop")] public async Task A_cover_of_exactly_the_same_size_is_seen()
+    {
+        bool Meets(string s) { var e = Selector.Parse(s).FindAll().Single(); var r = e.BoundingRectangle; return UiActions.Meets(e, new(r.X + r.Width / 2, r.Y + r.Height / 2)); }
+        await Form(() => [new WF.Label { Text = "Decke", Size = new(100, 50) }, new WF.Button { Text = "Knopf", Size = new(100, 50) }, new WF.Button { Text = "Frei", Top = 100 }], (win, _) =>
+        {
+            Assert.Equal((false, true), (Meets(win + " >> Button[name=\"Knopf\"]"), Meets(win + " >> Button[name=\"Frei\"]"))); return Task.CompletedTask;
+        });
+    }
     // ----
 }

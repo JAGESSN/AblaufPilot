@@ -87,7 +87,8 @@ static class UiActions
         // Other programs name what lies beside the scroll bar. Windows itself knows better.
         for (var x = e; x is not null && x.Properties.NativeWindowHandle.ValueOrDefault == 0; x = walker.GetParent(x))
             if (x.Properties.ControlType.ValueOrDefault == ControlType.ScrollBar) { if (Native.OnScrollBar(Window(x), p)) return true; break; }
-        return hit.Properties.BoundingRectangle.ValueOrDefault == e.BoundingRectangle;
+        // Some programs show the same area twice, for example a browser with a window of its own for the page.
+        return hit.Properties.BoundingRectangle.ValueOrDefault == e.BoundingRectangle && Window(e) is var mine && Window(hit) is var other && (mine == other || Native.IsChild(mine, other));
     }
     /// <summary>The window of Windows an element lies in.</summary>
     static nint Window(AutomationElement e)
