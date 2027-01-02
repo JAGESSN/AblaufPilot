@@ -173,11 +173,14 @@ public sealed class Updates : IDisposable
         }
         finally { _load = null; }
     }
+    /// <summary>Null when the drive does not tell, as with a network folder.</summary>
+    internal static long? Free(string path)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace; } catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { return null; }
+    }
     void Room(long size)
     {
-        long free;
-        try { free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(_exe))!).AvailableFreeSpace; } catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { return; } // a network folder does not tell
-        if (free < size + (20 << 20)) throw new FlowException(L.T($"Für das Update fehlt Platz: {size >> 20} MB nötig, {free >> 20} MB frei.", $"Not enough space for the update: {size >> 20} MB needed, {free >> 20} MB free."));
+        if (Free(_exe) is { } free && free < size + (20 << 20)) throw new FlowException(L.T($"Für das Update fehlt Platz: {size >> 20} MB nötig, {free >> 20} MB frei.", $"Not enough space for the update: {size >> 20} MB needed, {free >> 20} MB free."));
     }
     /// <summary>At most the announced size, and never a minute without any data.</summary>
     async Task<byte[]> Fetch(string url, long max, Stream? to, CancellationToken stop)

@@ -70,6 +70,8 @@ Mit einem Anbieter oder einer eigenen Adresse:
 ## AblaufPilot startet nicht
 
 - **WebView2 fehlt:** AblaufPilot sagt das statt ein Fenster zu öffnen. Du bekommst die Laufzeit kostenlos bei Microsoft, die Adresse steht in der Meldung. Aktive Auslöser arbeiten im Infobereich weiter, sonst beendet sich AblaufPilot.
+- **„Der Pfad zum Datenordner ist zu lang“:** Verschieb die EXE samt Datenordner in einen Ordner mit kürzerem Pfad. Bis rund 200 Zeichen sind in Ordnung.
+- **„Das Fenster lässt sich nicht öffnen“:** Die Meldung nennt den Grund, etwa einen vollen Datenträger.
 - **SmartScreen hält die EXE auf:** Sie ist nicht signiert. Bist du dir sicher, woher sie stammt, geht es über „Weitere Informationen“ weiter.
 - **Die Firma blockiert sie:** Das kann nur deine IT freigeben.
 

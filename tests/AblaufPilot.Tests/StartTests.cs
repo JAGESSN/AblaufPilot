@@ -31,6 +31,23 @@ public sealed class StartTests
     }
 
     [Fact]
+    public void A_path_that_is_too_long_for_WebView2_is_named()
+    {
+        L.Lang = "de";
+        Assert.Contains("zu lang", MainWindow.Blocked(profile: new('x', 238)));
+        Assert.DoesNotContain("zu lang", MainWindow.Blocked(profile: new('x', 237)) ?? "");
+    }
+
+    [Fact]
+    public void A_window_that_cannot_open_says_why_in_plain_words()
+    {
+        L.Lang = "de";
+        var e = new System.Runtime.InteropServices.COMException("Starten des Servers fehlgeschlagen", unchecked((int)0x80080005));
+        Assert.Contains("voll", MainWindow.Why(e, 1000)); Assert.DoesNotContain("Servers", MainWindow.Why(e, 1000));
+        foreach (var free in new long?[] { null, 1L << 33 }) { var t = MainWindow.Why(e, free); Assert.DoesNotContain("voll", t); Assert.Contains("WebView2", t); Assert.Contains("Servers", t); }
+    }
+
+    [Fact]
     public Task The_window_fits_before_it_is_shown() => AblaufPilot.Actions.Native.Sta(() =>
     {
         var w = new Window { Width = 20000, Height = 20000, MinWidth = 15000, MinHeight = 15000, WindowStartupLocation = WindowStartupLocation.CenterScreen };

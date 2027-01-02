@@ -92,12 +92,16 @@ public sealed class MainWindow : Window
     {
         if (_web.CoreWebView2 is null && Blocked() is { } why) { if (tell) Refuse(why); return false; }
         Show();
+        if (_failed) { _failed = false; _ = Open(); }
         return true;
     }
+    bool _failed;
     /// <summary>What the page needs and this PC lacks, null when everything is there.</summary>
     /// <param name="browser">null: where Windows has it</param>
-    internal static string? Blocked(string? browser = null)
+    internal static string? Blocked(string? browser = null, string? profile = null)
     {
+        // WebView2 appends \EBWebView, and Windows creates folders only up to 247 characters.
+        if ((profile ?? Paths.In("webview")).Length > 237) return L.T($"Der Pfad zum Datenordner ist zu lang:\n{Home.Data}\n\nVerschieb AblaufPilot mit seinem Datenordner in einen Ordner mit kürzerem Pfad.", $"The path of the data folder is too long:\n{Home.Data}\n\nMove AblaufPilot and its data folder to a folder with a shorter path.");
         try { CoreWebView2Environment.GetAvailableBrowserVersionString(browser); return null; }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -105,6 +109,10 @@ public sealed class MainWindow : Window
                 "AblaufPilot needs the WebView2 runtime by Microsoft for its window. It is missing on this PC.\n\nYou get it from Microsoft for free:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nInstall it, then open AblaufPilot again.");
         }
     }
+    /// <summary>Why the page did not open although everything seemed to be there.</summary>
+    internal static string Why(Exception e, long? free) => free < 50 << 20
+        ? L.T($"Das Fenster lässt sich nicht öffnen, weil der Datenträger mit dem Datenordner voll ist:\n{Home.Data}\n\nMach dort Platz und öffne AblaufPilot dann noch einmal.", $"The window cannot be opened because the disk with the data folder is full:\n{Home.Data}\n\nFree some space there, then open AblaufPilot again.")
+        : L.T("Das Fenster lässt sich nicht öffnen, weil die WebView2-Laufzeit von Microsoft nicht startet. Öffne AblaufPilot noch einmal oder starte den PC neu. Hilft das nicht, installier die Laufzeit neu:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nWindows meldet: ", "The window cannot be opened because the WebView2 runtime by Microsoft does not start. Open AblaufPilot again or restart the PC. If that does not help, reinstall the runtime:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nWindows says: ") + Runner.Describe(e);
     bool _refusing;
     /// <summary>Says why there is no window. Without triggers or agents there is nothing left to do then.</summary>
     void Refuse(string why)
@@ -207,7 +215,17 @@ public sealed class MainWindow : Window
             var o = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true, AdditionalBrowserArguments = Environment.GetEnvironmentVariable("ABLAUFPILOT_DEBUG_PORT") is { Length: > 0 } p && int.TryParse(p, out var n) ? "--remote-debugging-port=" + n : "" };
             await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Paths.In("webview"), o));
         }
-        catch (WebView2RuntimeNotFoundException e) { Refuse(Blocked() ?? e.Message); return; }
+        catch (Exception e)
+        {
+            if (_gone) return;
+            // This one is of no use any more. The next time the window opens, a new one tries.
+            Hide();
+            var old = _web;
+            Content = _web = new WebView2(); _failed = true;
+            old.Dispose(); Paint();
+            Refuse(Blocked() ?? Why(e, Updates.Free(Home.Data)));
+            return;
+        }
         var w = _web.CoreWebView2;
         w.Settings.AreDefaultContextMenusEnabled = false; w.Settings.IsStatusBarEnabled = false; w.Settings.IsZoomControlEnabled = true;
         w.Settings.AreBrowserAcceleratorKeysEnabled = false; w.Settings.IsPasswordAutosaveEnabled = false; w.Settings.IsGeneralAutofillEnabled = false;
