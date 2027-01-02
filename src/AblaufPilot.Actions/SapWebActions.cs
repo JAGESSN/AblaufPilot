@@ -166,7 +166,7 @@ static class SapWebActions
         catch (PlaywrightException) when (!f.Page.IsClosed) { return default; /* the page just changed */ }
     }
     /// <summary>How many elements a label fits. For the recorder.</summary>
-    internal static async Task<int> Count(IFrame f, string label, string want) { try { return await Ask<int>(f, "const r = find(a.q, a.want); return r.loose ? 0 : r.length;", new { q = label, want }); } catch (PlaywrightException) { return 0; } }
+    internal const string Fits = "(q, want) => { " + Js + " const r = find(q, want); return r.loose ? 0 : r.length; }";
     static async Task<IElementHandle?> Pick(IFrame f, string code, object? arg = null) => (await f.EvaluateHandleAsync(In(code), arg)).AsElement();
 
     /// <summary>Loaded, no busy sign and no open request for a short while.</summary>

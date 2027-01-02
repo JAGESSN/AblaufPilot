@@ -312,7 +312,7 @@ static class Recorder
     }
 
     // ---- browser: a small script in every page reports back
-    const string Script = """
+    static readonly string Script = """
         (() => {
           const me = window.__apNext; if (window.__apRun === me) return; window.__apRun = me;
           // Listeners of an earlier recording stay in the page and must keep quiet.
@@ -330,14 +330,23 @@ static class Recorder
           const safe = (e, s) => { const v = e.isContentEditable ? e.innerText.trim() : entry(e) && typeof e.value === 'string' ? e.value.trim() : ''; return s && !(v && (secret(e) ? s.includes(v) : s.trim() === v)) ? s : ''; };
           const text = e => entry(e) || e.querySelector('[contenteditable]:not([contenteditable=false])') ? '' : (e.innerText || e.value || '').trim().replace(/\s+/g, ' ');
           const page = e => e === document.body || e === document.documentElement;
-          const pathOf = e => { if (e === document.documentElement) return 'html'; const p = []; for (; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement ?? e.parentNode?.host) { if (e.id && !odd(e.id)) { p.unshift('#' + esc(e.id)); if (e.getRootNode() === document) break; continue; /* an id counts inside its component only */ } const same = [...e.parentNode?.children ?? [e]].filter(x => x.tagName === e.tagName); p.unshift(e.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(e) + 1) + ')' : '')); } return p.join(' > '); };
+          const pathOf = e => { if (e === document.documentElement) return 'html'; const p = []; for (; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement ?? e.parentNode?.host) { if (e.id && !odd(e.id) && every('#' + esc(e.id)).length === 1) { p.unshift('#' + esc(e.id)); if (e.getRootNode() === document) break; continue; /* an id counts inside its component only */ } const same = [...e.parentNode?.children ?? [e]].filter(x => x.tagName === e.tagName); p.unshift(e.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(e) + 1) + ')' : '')); } return p.join(' > '); };
           const tries = e => { const t = e.tagName.toLowerCase(), r = []; if (e.id && !odd(e.id)) r.push('#' + esc(e.id)); else if (own(e) && !odd(own(e))) r.push('[id$=' + q(own(e)) + ']'); for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'title', 'alt']) { const v = safe(e, e.getAttribute(a)); if (v && v.length < 80 && !odd(v)) r.push(t + '[' + a + '=' + q(v) + ']'); } const x = text(e); if (['a', 'button', 'label', 'summary', 'li', 'td', 'h1', 'h2', 'h3', 'span'].includes(t) && x && x.length < 60 && e.tagName !== 'INPUT') { r.push(t + ':text-is(' + q(x) + ')'); if (['a', 'button', 'summary'].includes(t)) r.push(t + ':has(:text-is(' + q(x) + '))'); } const head = e.matches('.sapMLIB') && e.querySelector('.sapMSLITitle, .sapMSLITitleOnly'); if (head) r.push('.sapMLIB:has(.' + [...head.classList].find(c => c.startsWith('sapMSLITitle')) + ':text-is(' + q(text(head)) + '))'); r.push(pathOf(e)); return r; };
           const nameOf = e => { if (page(e)) return e.tagName.toLowerCase(); let l = e.labels && e.labels[0]; if (l) { l = l.cloneNode(true); l.querySelectorAll('select, textarea, button, [contenteditable]').forEach(x => x.remove()); l = l.textContent.trim().replace(/\s+/g, ' '); } return (safe(e, l) || safe(e, e.getAttribute('aria-label')) || safe(e, e.placeholder) || (e.matches('input,select,textarea') ? safe(e, e.name) : '') || text(e) || safe(e, e.id) || e.tagName.toLowerCase()).slice(0, 40).trim(); };
-          // Checked right now too, because the click may remove the element. A text counts as Playwright's :text-is does.
-          const flat = e => e.textContent.trim().replace(/\s+/g, ' ');
-          const one = (s, e) => { try { const r = e.getRootNode(); if (r !== document) return false; const m = s.match(/^([a-z0-9]+)(:has\()?:text-is\(/), x = text(e), is = y => m[2] ? [...y.querySelectorAll('*')].some(k => flat(k) === x) : flat(y) === x && ![...y.children].some(k => flat(k) === x); return m ? is(e) && [...r.querySelectorAll(m[1])].filter(is).length === 1 : r.querySelectorAll(s).length === 1; } catch { return false; } };
-          let sent; window.__apFlush = null; window.__apTries = tries;
-          const send = (kind, e, o) => { const all = tries(e); sent = window.__ap(JSON.stringify({ kind, tries: all, now: all.find(s => one(s, e)), name: nameOf(e), ui5: ui5(), login: [...document.querySelectorAll('input')].some(x => secret(x) && x.getClientRects().length), ...o })); sent.catch(() => {}); };
+          // Looked up before the page reacts: the click may remove the element, or others that look the same. Components count as for Playwright, and a text as for its :text-is.
+          const soft = new RegExp('[' + String.fromCharCode(8203, 173) + ']', 'g'), flat = s => s.replace(soft, '').trim().replace(/\s+/g, ' ');
+          const roots = r => [r, ...[...r.querySelectorAll('*')].flatMap(e => e.shadowRoot ? roots(e.shadowRoot) : [])], every = (s, r = document) => roots(r).flatMap(x => [...x.querySelectorAll(s)]);
+          const says = (e, x) => { if (e.matches('input')) return /^(button|submit|reset)$/.test(e.type) && flat(e.value) === x; let s = ''; for (const n of [...e.childNodes, null]) if (n?.nodeType === 3) s += n.data; else if (n?.nodeType !== 8) { if (s && flat(s) === x) return true; s = ''; } return false; };
+          const found = s => { try { const m = s.match(/^([\w.-]+?)(:has\(([\w.-]*))?:text-is\("(.*)"\)+$/); if (!m) return every(s); const x = flat(m[4].replace(/\\(.)/g, '$1')); return every(m[1]).filter(e => m[2] ? [...every(m[3] || '*', e), ...e.shadowRoot ? every(m[3] || '*', e.shadowRoot) : []].some(k => says(k, x)) : says(e, x)); } catch { return []; } };
+          // Another page inside the tab may have the same element. Then the selector names the embedded pages on the way to it. Those of other sites cannot be asked from here.
+          const around = s => { if (window === top) return {}; try { const all = w => [w, ...Array.from({ length: w.length }, (_, i) => w[i]).flatMap(all)], up = []; if (!all(top).some(w => w !== window && w.__apHas?.(s))) return { up }; for (let w = window; w !== top; w = w.parent) up.unshift(w.parent.__apLook(w.frameElement).now); return { up }; } catch { return {}; } };
+          const fits = FITS;
+          const look = e => { const all = tries(e), name = nameOf(e), now = all.find(s => { const r = found(s); return r.length === 1 && r[0] === e; }) ?? all.at(-1), fit = w => ui5() && now === all.at(-1) && fits(name, w) === 1; return { now, name, press: fit('press'), field: fit('field'), ...around(now) }; };
+          window.__apHas = s => found(s).length > 0; window.__apLook = look;
+          let seen = new Map(), typed, drop, first; const hold = e => { if (e?.matches && !page(e) && !seen.has(e)) seen.set(e, look(e)); return e; };
+          const writes = e => e.isContentEditable || e.matches('input:not([type=checkbox], [type=radio], [type=file], [type=button], [type=submit], [type=reset], [type=image]), textarea'), listed = b => b.matches('.sapMSlt') ? b : b.querySelector('input') ?? b;
+          let sent; window.__apFlush = null;
+          const send = (kind, e, o) => { const { press, field, ...l } = seen.get(e) ?? look(e); sent = window.__ap(JSON.stringify({ kind, ...l, label: kind === 'click' ? press : field, ui5: ui5(), login: [...document.querySelectorAll('input')].some(x => secret(x) && x.getClientRects().length), ...o })); sent.catch(() => {}); };
           const near = e => { if (!e.isContentEditable) return hit(e); while (e.parentElement?.isContentEditable) e = e.parentElement; return e; };
           const hit = e => ui5() && e.closest('[role=checkbox], [role=switch], [role=radio], .sapMSlt, .sapMGT, .sapUshellTile, li.sapMLIB') || e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
@@ -347,26 +356,32 @@ static class Recorder
             for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) on(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); });
             return;
           }
+          for (const n of ['pointerdown', 'keydown']) on(n, ev => {
+            const at = ev.composedPath()[0]; if (!at.matches || n === 'keydown' && writes(at) && !ev.ctrlKey && !/^(Enter|Escape|F\d+)$/.test(ev.key)) return;
+            seen = new Map([...seen].filter(([e]) => e === typed || drop && e === listed(drop))); const e = hold(near(at)); if (e.tagName === 'LABEL') hold(e.control);
+          });
+          on('beforeinput', ev => { const e = ev.composedPath()[0]; if (e !== typed) { seen.delete(e); hold(e); } });
           // A tab that the page closes itself closes that way while the flow runs, too.
           const shut = window.close; window.close = function () { if (window.__apRun === me) window.__ap('{"kind":"shut"}').catch(() => {}); return shut.call(window); };
           let opened = false; // a button of the page opened the choice of a file
           // "change" only comes when the field is left, never for editable text. So what was typed last is kept in mind.
-          let typed; const flush = () => { const e = typed; typed = null; if (!e) return; if (!e.isContentEditable) put(e); else if (e.innerText.trim()) send('fill', e, { value: e.innerText }); };
+          const flush = () => { const e = typed; typed = null; if (!e) return; if (!e.isContentEditable) put(e); else if (e.innerText.trim()) send('fill', e, { value: e.innerText }); };
           const put = e => secret(e) ? send('secret', e) : send('fill', e, { value: e.value });
-          on('input', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && (e.isContentEditable || e.matches?.('input:not([type=checkbox], [type=radio], [type=file]), textarea'))) typed = e; });
+          on('input', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && (e.isContentEditable || e.matches?.('input:not([type=checkbox], [type=radio], [type=file]), textarea'))) { hold(e); typed = e; } });
           on('focusout', flush); window.__apFlush = () => { flush(); return sent; };
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
           let enter = false; on('keyup', () => enter = false);
           // A list of Fiori opens in a place of its own. The choice belongs to the field that opened it.
-          let drop; const choice = ev => {
+          const choice = ev => {
             const at = ev.composedPath()[0], box = at.closest?.('.sapMSlt, .sapMComboBoxBase'), item = at.closest?.('[role=option], .sapMSelectListItem');
-            if (box && (box.matches('.sapMSlt') || at.closest('.sapMInputBaseIconContainer'))) { drop = box; return true; }
+            if (box && (box.matches('.sapMSlt') || at.closest('.sapMInputBaseIconContainer'))) { drop = box; seen.delete(listed(box)); hold(listed(box)); return true; }
             const list = item && !item.closest('.sapMTokenizer') && (drop?.isConnected ? drop : typed?.closest?.('.sapMComboBoxBase'));
-            if (list) { typed = null; send('select', list.matches('.sapMSlt') ? list : list.querySelector('input') ?? list, { value: text(item.querySelector('.sapMSLITitleOnly, .sapMSLITitle, .sapMSelectListFirstCell') ?? item) }); return true; }
+            if (list) { typed = null; send('select', listed(list), { value: text(item.querySelector('.sapMSLITitleOnly, .sapMSLITitle, .sapMSelectListFirstCell') ?? item) }); return true; }
             return item && !!typed; // a suggestion ends up in the field, which is read when it is left
           };
-          for (const n of ['click', 'dblclick']) on(n, ev => { const at = ev.composedPath()[0]; if (!ev.isTrusted) { opened ||= at.matches?.('input[type=file]'); return; } opened = false; if (enter && ev.detail === 0) return; if (ui5() && (n === 'dblclick' || choice(ev))) return; const e = near(ev.composedPath()[0]); if (page(e)) return; if (ui5() && e.matches('[role=checkbox], [role=switch]')) { if (e.getAttribute('aria-disabled') !== 'true') send('check', e, { on: e.getAttribute('aria-checked') !== 'true' /* it turns right after this */ }); return; } if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
-          const changed = ev => { const e = ev.composedPath()[0]; if (!e.matches) return; if (e === typed) typed = null; if (e.matches('input') && e.closest('[role=checkbox], [role=switch], [role=radio]:not(input)')) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=file]')) { if (e.files.length) send('upload', e, { value: [...e.files].map(f => f.name).join('\n'), opened }); opened = false; } else if (e.matches('input, textarea')) put(e); };
+          let turned;
+          for (const n of ['click', 'dblclick']) on(n, ev => { const at = ev.composedPath()[0]; if (!ev.isTrusted) { opened ||= at.matches?.('input[type=file]'); return; } opened = false; if (enter && ev.detail === 0) return; if (ui5() && (n === 'dblclick' || choice(ev))) return; const e = near(at); if (page(e)) return; if (ev.detail > 1 && first?.[0] === e) seen.set(...first); else if (n === 'dblclick') return; else first = [hold(e), seen.get(e)]; if (ui5() && e.matches('[role=checkbox], [role=switch]')) { if (e.getAttribute('aria-disabled') !== 'true') send('check', e, { on: e.getAttribute('aria-checked') !== 'true' /* it turns right after this */ }); return; } if (e.matches('input[type=checkbox], input[type=radio]')) { const on = e.checked; turned = null; setTimeout(() => { if (!e.isConnected && turned !== e && !ev.defaultPrevented) send(e.type === 'radio' ? 'click' : 'check', e, { on }); }); /* removed by its own click, it reports no change */ } if (e.matches('select, textarea, option') || e.tagName === 'LABEL' && e.control || e.matches('input') && !['button', 'submit', 'reset', 'image'].includes(e.type)) return; send(n, e); });
+          const changed = ev => { const e = ev.composedPath()[0]; if (!e.matches) return; turned = e; if (e === typed) typed = null; if (e.matches('input') && e.closest('[role=checkbox], [role=switch], [role=radio]:not(input)')) return; if (e.matches('input[type=checkbox]')) send('check', e, { on: e.checked }); else if (e.matches('input[type=radio]')) send('click', e); else if (e.matches('select')) send('select', e, { value: [...e.selectedOptions].map(x => x.label).join('\n') }); else if (e.matches('input[type=file]')) { if (e.files.length) send('upload', e, { value: [...e.files].map(f => f.name).join('\n'), opened }); opened = false; } else if (e.matches('input, textarea')) put(e); };
           // Only menus of the page itself. The one of the browser would stay open and is of no use to a flow.
           on('contextmenu', ev => { const e = near(ev.composedPath()[0]); if (ev.isTrusted && !page(e)) setTimeout(() => { if (ev.defaultPrevented) send('right', e); }); });
           // "change" does not leave a component, so each one that is used gets a listener of its own.
@@ -381,7 +396,7 @@ static class Recorder
           };
           on('keydown', ev => { const e = ev.composedPath()[0]; if (!ev.isTrusted || !e.matches) return; if (ev.ctrlKey || ev.key !== 'Enter') { command(ev, e); return; } if (e.matches('input')) { typed = null; if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) put(e); send('enter', e); enter = true; } });
         })();
-        """;
+        """.Replace("FITS", SapWebActions.Fits);
 
     static async Task<(BrowserRef B, bool Started)> Browser(string url)
     {
@@ -425,13 +440,14 @@ static class Recorder
     {
         foreach (var f in ctx.Pages.SelectMany(p => p.Frames).ToList()) try { await f.EvaluateAsync("async () => { try { await window.__apFlush?.(); } catch { } window.__apRun = ''; document.querySelectorAll('div[style*=\"2147483647\"]').forEach(x => x.remove()); }").WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception e) when (e is PlaywrightException or TimeoutException) { /* closed meanwhile, or a question of the page is open */ }
     }
-    /// <summary>The first suggestion that finds exactly one element.</summary>
+    /// <summary>The selector the page found before it reacted. When another page inside the tab has the same element, it also names the embedded page.</summary>
     static async Task<string> Best(IFrame p, JsonElement m)
     {
-        var s = await Best(p, [.. m.GetProperty("tries").EnumerateArray().Select(x => x.GetString()!)], m.TryGetProperty("now", out var now) ? now.GetString() : null);
-        return await Inside(p, s);
+        var s = m.GetProperty("now").GetString()!;
+        return p.ParentFrame is null ? s : m.TryGetProperty("up", out var up) ? string.Join(Into, [.. up.EnumerateArray().Select(x => x.GetString()), s]) : await Inside(p, s);
     }
-    /// <summary>When another page inside the tab has the same element, the selector also names the embedded page.</summary>
+    const string Into = " >> internal:control=enter-frame >> ";
+    /// <summary>The same, asked from here, because pages of different sites do not see each other.</summary>
     static async Task<string> Inside(IFrame p, string s)
     {
         if (p.ParentFrame is not { } up) return s;
@@ -439,18 +455,9 @@ static class Recorder
         {
             var twice = false;
             foreach (var f in p.Page.Frames) if (f != p) try { twice |= await f.Locator(s).CountAsync() > 0; } catch (PlaywrightException) { }
-            if (!twice) return s;
-            var tries = await (await p.FrameElementAsync()).EvaluateAsync<string[]>("e => window.__apTries(e)");
-            return await Inside(up, await Best(up, [.. tries], null) + " >> internal:control=enter-frame >> " + s);
+            return !twice ? s : await Inside(up, await (await p.FrameElementAsync()).EvaluateAsync<string>("e => window.__apLook(e).now") + Into + s);
         }
         catch (PlaywrightException) { return s; /* the embedded page is gone */ }
-    }
-    static async Task<string> Best(IFrame p, List<string> all, string? now)
-    {
-        var gone = true;
-        foreach (var s in all.SkipLast(1)) try { var n = await p.Locator(s).CountAsync(); if (n == 1) return s; gone &= n == 0; } catch (PlaywrightException) { }
-        // Nothing left of it, so the page was right about it when it was clicked.
-        return gone && now is not null ? now : all[^1];
     }
 
     public static async Task<UiElement?> PickWeb(string url)
@@ -548,7 +555,7 @@ static class Recorder
                     var name = m.GetProperty("name").GetString()!; var best = await Best(p, m);
                     if (best == "body") name = L.T("Seite", "Page");
                     // A label outlasts a position, which is all that is left without a fixed id.
-                    var label = ui5 && best == m.GetProperty("tries").EnumerateArray().Last().GetString() && await SapWebActions.Count(p, name, m.GetProperty("kind").GetString() == "click" ? "press" : "field") == 1;
+                    var label = m.GetProperty("label").GetBoolean();
                     string kind = m.GetProperty("kind").GetString()!, el = label ? Take.Lit(name) : take.Element(name, "web", best), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
                     // Enter reports the text and leaving the field reports it again.
                     var key = kind + el + v;

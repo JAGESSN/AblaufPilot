@@ -137,6 +137,54 @@ public sealed class BrowserFixTests : IDisposable
         var u = Page("<div data-sap-ui=x><label for=i>Menge</label><input id=i onkeydown=\"if (event.key === 'F4') document.title = 'Hilfe'\"></div>");
         var r = await Record(u, async p => { await p.ClickAsync("#i"); await p.Keyboard.PressAsync("F4"); }); Assert.Equal("Hilfe", await Play(u, r, "document.title"));
     }
+    /// <summary>What the title says after recording must also stand there after playing.</summary>
+    async Task Same(string html, Func<IPage, Task> act, string want)
+    {
+        var u = Page("<title>:</title><script>function log(s) { document.title += ' ' + s }</script>" + html); var was = "";
+        var r = await Record(u, async p => { await act(p); await Task.Delay(300); was = await p.TitleAsync(); }); Assert.Equal(": " + want, was);
+        try { Assert.Equal(was, await Play(u, r, "document.title")); } catch (Exception e) { throw new Exception(Steps(r), e); }
+    }
+    const string Two = "<ul><li>Anna <button title=Entfernen onclick=\"log('Anna'); this.parentNode.remove()\">x</button></li><li>Bert <button title=Entfernen onclick=\"log('Bert'); this.parentNode.remove()\">x</button></li></ul>";
+    [Fact] public async Task What_was_clicked_is_told_from_what_is_left_after_the_click()
+    {
+        await Same("<div><button onclick=\"log('SEITE')\">Speichern</button></div><div id=d><button onclick=\"log('DIALOG'); d.remove()\">Speichern</button></div>", p => p.ClickAsync("#d button"), "DIALOG");
+        await Same(Two, p => p.ClickAsync("li:nth-child(2) button"), "Bert");
+        await Same("<div id=l></div><script>let d = ['A', 'B', 'C']; const draw = () => { l.innerHTML = d.map(x => '<div class=row><span>' + x + '</span> <button>Weg</button></div>').join(''); l.querySelectorAll('button').forEach((b, i) => b.onclick = () => { log(d[i]); d.splice(i, 1); draw() }) }; draw()</script>",
+            async p => { for (var i = 0; i < 2; i++) await p.ClickAsync(".row:nth-child(2) button"); }, "B C");
+        // A page that reacts when the button goes down.
+        await Same(Two.Replace("onclick=", "onmousedown=\"this.title = 'Weg'\" onclick="), p => p.ClickAsync("li:nth-child(2) button"), "Bert");
+        // By keyboard.
+        await Same(Two, async p => { await p.FocusAsync("li:nth-child(2) button"); await p.Keyboard.PressAsync("Enter"); }, "Bert");
+        // A text that stands there twice until one of them goes.
+        await Same("<div><a href=# onclick=\"log('eins')\">Mehr</a></div><div id=z><a href=# onclick=\"log('zwei'); z.remove()\">Mehr</a></div>", p => p.ClickAsync("#z a"), "zwei");
+    }
+    [Fact] public async Task Choices_that_vanish_are_told_from_what_is_left()
+    {
+        string Rows(string field, string on) => string.Concat(new[] { "a", "b" }.Select(x => $"<p id=p_{x}0000>" + field.Replace("ON", $"{on}=\"log('{x}' + (/box|radio/.test(this.type) ? this.checked : this.value)); this.closest('p').remove()\"") + "</p>"));
+        foreach (var on in new[] { "onclick", "onchange" }) await Same(Rows("<input type=checkbox name=c ON>", on), p => p.ClickAsync("p:nth-of-type(2) input"), "btrue");
+        await Same(Rows("<input type=radio name=c ON>", "onclick"), p => p.ClickAsync("p:nth-of-type(2) input"), "btrue");
+        await Same(Rows("<label><input type=checkbox name=c ON>Fertig</label>", "onchange"), p => p.ClickAsync("p:nth-of-type(2) label"), "btrue");
+        await Same(Rows("<select name=c ON><option>x<option>y</select>", "onchange"), p => p.SelectOptionAsync("p:nth-of-type(2) select", "y"), "by");
+        await Same(Rows("<input name=c ON>", "onchange") + "<button id=ok>OK</button>", async p => { await p.ClickAsync("p:nth-of-type(2) input"); await p.Keyboard.TypeAsync("z"); await p.Keyboard.PressAsync("Tab"); await p.ClickAsync("#ok"); }, "bz");
+        await Same(Rows("<input name=c ON>", "onkeyup"), async p => { await p.ClickAsync("p:nth-of-type(2) input"); await p.Keyboard.PressAsync("F2"); }, "b");
+    }
+    [Fact] public async Task A_double_click_stays_one_when_the_first_click_changes_the_button()
+    {
+        await Same("<button onclick=\"this.textContent = 'Zu'\" ondblclick=\"log('doppelt')\">Auf</button><button>Zu</button>", p => p.DblClickAsync("button >> nth=0"), "doppelt");
+        // Two quick clicks on different entries are no double click.
+        await Same("<ul></ul><script>let d = ['A', 'B', 'C', 'D']; const u = document.querySelector('ul'), draw = () => { u.innerHTML = d.map(x => '<li><button>Weg</button></li>').join(''); u.querySelectorAll('button').forEach((b, i) => b.onclick = () => { log(d[i]); d.splice(i, 1); draw() }) }; draw()</script>",
+            async p => { var b = (await p.Locator("li:nth-child(2) button").BoundingBoxAsync())!; await p.Mouse.DblClickAsync(b.X + 5, b.Y + 5); }, "B C");
+    }
+    [Fact] public async Task What_vanishes_in_components_and_embedded_pages_is_told_apart()
+    {
+        await Same("<x-l></x-l><script>customElements.define('x-l', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>1 <button>Weg</button></p><p>2 <button>Weg</button></p>'; this.shadowRoot.querySelectorAll('button').forEach((b, i) => b.onclick = () => { log(i); b.parentNode.remove() }) } })</script>", p => p.ClickAsync("x-l p:nth-of-type(2) button"), "1");
+        string F(int n) => $"<iframe id=f{n} srcdoc=\"<button onclick='parent.log({n}); frameElement.remove()'>OK</button>\"></iframe>";
+        await Same(F(1) + F(2), p => p.Frames[2].ClickAsync("button"), "2");
+        // A button that stands twice in the embedded page until it is clicked.
+        await Same("<iframe srcdoc=\"<p><button onclick='parent.log(1)'>OK</button></p><p><button onclick='parent.log(2); this.remove()'>OK</button></p>\"></iframe>", p => p.Frames[1].ClickAsync("p:nth-of-type(2) button"), "2");
+    }
+    [Fact] public async Task A_Fiori_button_of_a_closed_dialog_is_told_from_the_one_behind_it() =>
+        await Same("<div data-sap-ui=x><button onclick=\"log('SEITE')\">Sichern</button><div id=d><button onclick=\"log('ZWEI'); d.remove()\">Sichern</button></div></div>", p => p.ClickAsync("#d button"), "ZWEI");
     [Fact] public async Task A_right_click_is_recorded()
     {
         var u = Page("<div id=c oncontextmenu=\"document.title = 'rechts'; return false\">Hier</div>"); var r = await Record(u, p => p.ClickAsync("#c", new() { Button = MouseButton.Right }));
@@ -480,6 +528,6 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), S("fiori.press", "element=Senden"), Js("document.title")); Assert.Equal("1", _l["Result"]);
         await _l.Ok(Open(u), S("fiori.press", "element=Löschen"), Js("document.title")); Assert.Equal("kurz", _l["Result"]); Assert.Contains(_l.Events, e => e.Text?.Contains("Löschen und alle Positionen entfernen") == true);
         await _l.Ok(Open(u), S("fiori.press", "element=Löschen", "timeout=1")); // the time may be up before
-        await using var b = await BrowserRef.Launch("edge", u, true, false, default); Assert.Equal(0, await SapWebActions.Count(b.Page.MainFrame, "Löschen", "press")); // the recorder has to keep the element
+        await using var b = await BrowserRef.Launch("edge", u, true, false, default); Assert.Equal(0, await b.Page.EvaluateAsync<int>("(" + SapWebActions.Fits + ")('Löschen', 'press')")); // the recorder has to keep the element
     }
 }
