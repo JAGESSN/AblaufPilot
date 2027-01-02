@@ -322,5 +322,25 @@ public sealed class FensterFixTests : IDisposable
     {
         await _l.Ok(S("ui.extract", $"element={win} >> ComboBox[id=\"farbe\"]")); Assert.Contains("Rot", _l["DataFromWindow"]); Assert.Contains("Blau", _l["DataFromWindow"]); Assert.DoesNotContain("Öffnen", _l["DataFromWindow"]);
     }, on: true);
+    [Fact, Trait("Needs", "Desktop")] public Task A_number_that_only_counts_the_entries_is_no_id() => Wpf(() =>
+    {
+        // The file list of the Explorer numbers its entries like this.
+        var l = new ListBox { Width = 200, Height = 300 }; foreach (var n in new[] { "docs", "src", "zzz" }) Entry(l, l.Items.Count, n);
+        var k = new StackPanel { Children = { l } }; foreach (var id in new[] { "7", "4711" }) { var b = new Button { Content = "Taste " + id }; System.Windows.Automation.AutomationProperties.SetAutomationId(b, id); k.Children.Add(b); } return k;
+    }, async (win, w) =>
+    {
+        string Build(string name) => Selector.Build(Selector.Parse($"{win} >> *[name=\"{name}\"]").FindAll().First(e => e.Properties.ControlType.ValueOrDefault is not FlaUI.Core.Definitions.ControlType.Text));
+        var docs = Build("docs"); Assert.EndsWith(">> ListItem[name=\"docs\"]", docs); Assert.EndsWith(">> ListItem[name=\"zzz\"]", Build("zzz")); Assert.EndsWith(">> Button[id=\"7\"]", Build("Taste 7")); Assert.EndsWith(">> Button[id=\"4711\"]", Build("Taste 4711"));
+        Assert.Contains(Look.Elements(Selector.Parse(win).FindAll().Single()), e => e.Type == "ListItem" && e.Selector.EndsWith("[name=\"src\"]"));
+        w.Dispatcher.Invoke(() => { var l = (ListBox)((StackPanel)w.Content).Children[0]; l.Items.Clear(); foreach (var n in new[] { "aaa", "docs", "src", "zzz" }) Entry(l, l.Items.Count, n); }); await Task.Delay(200);
+        Assert.Equal("docs", Selector.Parse(docs).FindAll().Single().Name);
+        // What was stored before goes on as it was.
+        Assert.Equal("aaa", Selector.Parse(docs.Replace("name=\"docs\"", "id=\"0\"")).FindAll().Single().Name);
+    });
+    static void Entry(ListBox l, int id, string name) { var i = new ListBoxItem { Content = name }; System.Windows.Automation.AutomationProperties.SetAutomationId(i, id.ToString()); l.Items.Add(i); }
+    [Fact, Trait("Needs", "Desktop")] public Task The_line_of_a_Windows_list_is_no_id() => Form(() => { var l = new WF.ListView { Name = "liste", View = WF.View.Details, Width = 300 }; l.Columns.Add("Datei", 200); foreach (var n in new[] { "a.txt", "b.txt", "b.txt" }) l.Items.Add(n); return [l]; }, (win, _) =>
+    {
+        string At(int i) => Selector.Build(Selector.Parse(win + " >> ListItem").FindAll()[i]); Assert.EndsWith(">> ListItem[name=\"a.txt\"]", At(0)); Assert.EndsWith(">> ListItem[name=\"b.txt\"][index=1]", At(2)); return Task.CompletedTask;
+    });
     // ----
 }

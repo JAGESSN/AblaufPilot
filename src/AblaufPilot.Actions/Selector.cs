@@ -192,6 +192,20 @@ public sealed class Selector
         return e;
     }
 
+    /// <summary>A number that only says at which place an entry stands. Another file in the folder, and it means the neighbour.</summary>
+    static int Place(string id) => Regex.Match(id, @"^(?:ListViewItem-)?(\d{1,4})$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : -1;
+    static bool IsPlace(AutomationElement e, string id)
+    {
+        // A control with a window of its own has its number from the program.
+        if (Place(id) is var n && n < 0 || e.Properties.NativeWindowHandle.ValueOrDefault != 0) return false;
+        var w = Uia.Automation.TreeWalkerFactory.GetControlViewWalker(); var t = e.Properties.ControlType.ValueOrDefault;
+        AutomationElement? Next(AutomationElement x, bool back) { var y = x; do y = back ? w.GetPreviousSibling(y) : w.GetNextSibling(y); while (y is not null && y.Properties.ControlType.ValueOrDefault != t); return y; }
+        // A long list creates only its visible entries, so there the neighbours tell.
+        if (t is ControlType.ListItem or ControlType.DataItem or ControlType.TreeItem && (Next(e, true) is { } a && Place(Get(a, "id")) == n - 1 || Next(e, false) is { } b && Place(Get(b, "id")) == n + 1)) return true;
+        var at = 0; for (var x = Next(e, true); x is not null && at <= n; x = Next(x, true)) at++;
+        return at == n;
+    }
+
     static readonly Regex Volatile = new(@"[0-9a-f]{8}-|\d{5,}", RegexOptions.IgnoreCase);
 
     /// <summary>Shortest selector that still finds exactly this element.</summary>
@@ -205,7 +219,9 @@ public sealed class Selector
         var top = e;
         for (var p = walker.GetParent(top); p is not null && !p.Equals(desktop); p = walker.GetParent(top)) top = p;
         string Type(AutomationElement x) => x.Properties.ControlType.ValueOrDefault.ToString();
-        return new(e, Type(e), Get(e, "id"), Label(e), Get(e, "class"), top, Type(top), Get(top, "process"), Get(top, "class"), Get(top, "name"));
+        string id = Get(e, "id"), name = Label(e);
+        if (name.Length > 0 && IsPlace(e, id)) id = "";
+        return new(e, Type(e), id, name, Get(e, "class"), top, Type(top), Get(top, "process"), Get(top, "class"), Get(top, "name"));
     }
     internal static string Build(Facts f)
     {
@@ -254,6 +270,13 @@ public sealed class Selector
         })];
     }
 
+    /// <summary>The same as IsPlace for a whole list.</summary>
+    internal static List<(string Type, string Name, string Id, string Class)> Unplaced(List<(string Type, string Name, string Id, string Class)> all)
+    {
+        int Near(int i, int step) { for (var k = i + step; k >= 0 && k < all.Count; k += step) if (all[k].Type == all[i].Type) return Place(all[k].Id); return -1; }
+        return [.. all.Select((e, i) => e.Name.Length > 0 && e.Type is "ListItem" or "DataItem" or "TreeItem" && Place(e.Id) is >= 0 and var n && (n == 0 || Near(i, -1) == n - 1 || Near(i, 1) == n + 1) ? e with { Id = "" } : e)];
+    }
+
     public static string Describe(AutomationElement e)
     {
         var n = Label(e).ReplaceLineEndings(" ").Trim();
@@ -294,7 +317,7 @@ public static class Look
         foreach (var x in new[] { p.Name, p.AutomationId, p.ClassName, p.ControlType, Uia.Automation.PropertyLibrary.Value.Value }) cr.Add(x);
         using (cr.Activate())
             all = [.. window.FindAllDescendants().Select(e => (e.Properties.ControlType.ValueOrDefault.ToString(), Selector.Label(e), e.Properties.AutomationId.ValueOrDefault ?? "", e.Properties.ClassName.ValueOrDefault ?? ""))];
-        return Selector.For(win, all);
+        return Selector.For(win, Selector.Unplaced(all));
     }
 }
 
