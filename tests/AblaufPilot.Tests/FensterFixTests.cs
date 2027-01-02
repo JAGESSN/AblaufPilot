@@ -60,7 +60,7 @@ public sealed class FensterFixTests : IDisposable
             await _l.Ok(S("ui.extract", $"element={win} >> *[id=\"gitter\"]")); Assert.Equal(["x", ""], Assert.IsType<Table>(_l.Vars["DataFromWindow"]).Rows.Single().Select(Val.ToText));
         });
     }
-    [Fact, Trait("Needs", "Desktop")] public Task A_long_list_is_read_and_used_to_its_end() => Wpf(() => new StackPanel { Children = {
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public Task A_long_list_is_read_and_used_to_its_end() => Wpf(() => new StackPanel { Children = {
         Named(new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 500).Select(i => "Posten " + i).ToList() }, "liste"), Named(new ComboBox { ItemsSource = Enumerable.Range(1, 200).Select(i => "Wahl " + i).ToList() }, "auswahl"),
         Named(new ListBox { Height = 60, ItemsSource = Enumerable.Range(1, 300).Select(i => "D" + i % 3).ToList() }, "doppelt") } }, async (win, w) =>
     {
@@ -77,7 +77,7 @@ public sealed class FensterFixTests : IDisposable
         // WPF itself does not tell equal entries apart.
         await _l.Ok(S("ui.extract", El("doppelt"))); Assert.Contains(_l.Events, e => e.Text?.Contains("3 von 300") == true);
     });
-    [Fact, Trait("Needs", "Desktop")] public async Task A_password_field_is_never_read()
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public async Task A_password_field_is_never_read()
     {
         async Task Check(string win, Func<string> now)
         {
@@ -95,12 +95,12 @@ public sealed class FensterFixTests : IDisposable
         var g = new WF.DataGridView { Name = "gitter", Height = 80 }; g.Columns.Add("a", "A"); g.Rows.Add("x");
         return [g, new WF.CheckBox { Text = "Haken", Checked = true, Top = 100 }, new WF.CheckBox { Text = "Aus", Top = 130 }, new WF.RadioButton { Text = "Wahl", Checked = true, Top = 160 }];
     }, async (win, _) => { await _l.Ok(S("ui.selected", "window=" + win)); Assert.Equal(["Haken", "Wahl"], Val.ToList(_l.Vars["Selected"]).Select(Val.ToText).Order()); });
-    [Fact, Trait("Needs", "Desktop")] public Task Line_breaks_arrive_in_a_Windows_text_field() => Form(() => [new WF.TextBox { Name = "viel", Multiline = true, Height = 90 }, new WF.TextBox { Name = "eins", Top = 100 }], async (win, f) =>
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public Task Line_breaks_arrive_in_a_Windows_text_field() => Form(() => [new WF.TextBox { Name = "viel", Multiline = true, Height = 90 }, new WF.TextBox { Name = "eins", Top = 100 }], async (win, f) =>
     {
         await _l.Ok(S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=Zeile1\nZeile2"), S("ui.setText", $"element={win} >> Edit[id=\"viel\"]", "text=\nZeile3", "mode=append"), S("ui.setText", $"element={win} >> Edit[id=\"eins\"]", "text=kurz"));
         Assert.Equal(("Zeile1\r\nZeile2\r\nZeile3", "kurz"), f.Invoke(() => (f.Controls[0].Text, f.Controls[1].Text)));
     });
-    [Fact, Trait("Needs", "Desktop")] public Task What_cannot_be_used_says_so() => Form(() =>
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")] public Task What_cannot_be_used_says_so() => Form(() =>
         [new WF.Button { Name = "knopf", Text = "Knopf", Enabled = false }, new WF.TextBox { Name = "zu", Text = "alt", Enabled = false, Top = 40 }, new WF.TextBox { Name = "fest", Text = "alt", ReadOnly = true, Top = 80 }, new WF.Button { Name = "spaet", Text = "Später", Enabled = false, Top = 120 }], async (win, f) =>
     {
         string El(string id) => $"element={win} >> *[id=\"{id}\"]";
