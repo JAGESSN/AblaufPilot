@@ -791,7 +791,7 @@ Verbindet sich mit einem Browser, den AblaufPilot schon gestartet hat, und wähl
 
 - **Browser** (Auswahl): Microsoft Edge · Google Chrome; Standard Microsoft Edge
 - **Tab mit Titel oder Adresse (leer = erster)** (Text)
-- **Rückfragen der Seite („Sicher?“)** (Auswahl): Ablehnen · Bestätigen; Standard Ablehnen
+- **Rückfragen der Seite („Sicher?“)** (Auswahl): Wie bisher · Ablehnen · Bestätigen; Standard Wie bisher
 
 **Ergebnis**
 

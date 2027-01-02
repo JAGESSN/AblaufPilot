@@ -55,18 +55,18 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
 
     // By profile, because every connection to a browser hears the same question.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Accepts = new();
-    /// <summary>Questions of web pages are confirmed or declined. Without an answer they are left to whoever listens.</summary>
-    static void Answer(IBrowser b, string profile, bool? accept)
+    /// <summary>Questions of web pages are confirmed or declined, or as before with "keep". Without an answer they are left to whoever listens.</summary>
+    static void Answer(IBrowser b, string profile, string? how)
     {
-        if (accept is not { } yes) return;
-        Accepts[profile] = yes;
+        if (how is null) return;
+        if (how != "keep") Accepts[profile] = how == "accept";
         b.Contexts[0].Dialog += async (_, d) =>
         {
             try { if (Accepts.GetValueOrDefault(profile) || d.Type == "beforeunload") await d.AcceptAsync(d.Type == "prompt" ? d.DefaultValue : null); else await d.DismissAsync(); }
             catch (PlaywrightException) { /* another connection was faster */ }
         };
     }
-    public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct, bool? accept = null)
+    public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct, string? questions = null)
     {
         var exe = Exe(kind);
         var temp = headless ? Path.Combine(Path.GetTempPath(), "AblaufPilot-" + Guid.NewGuid().ToString("N")) : null;
@@ -82,6 +82,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
             {
                 var port = Path.Combine(profile, "DevToolsActivePort");
                 try { File.Delete(port); } catch (IOException) { }
+                Accepts.TryRemove(profile, out _);
                 var psi = new ProcessStartInfo(exe) { UseShellExecute = true /* else it writes its messages into our console */ };
                 foreach (var a in new[] { "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-back-forward-cache" /* a page from it never reports that it has loaded */ }) psi.ArgumentList.Add(a);
                 if (headless) psi.ArgumentList.Add("--headless=new");
@@ -91,7 +92,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
                 for (var i = 0; i < Tries && browser is null; i++) { await Task.Delay(200, ct); if (File.Exists(port)) browser = await TryConnect(profile).WaitAsync(ct); }
                 if (browser is null) throw new FlowException(L.T("Der Browser hat nicht rechtzeitig geantwortet.", "The browser did not respond in time."));
             }
-            var ctx = browser.Contexts[0]; Answer(browser, profile, accept);
+            var ctx = browser.Contexts[0]; Answer(browser, profile, questions);
             var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync().WaitAsync(ct);
             res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
             if (!headless) await page.BringToFrontAsync();
@@ -101,10 +102,10 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         return res;
     }
 
-    public static async Task<BrowserRef> Attach(string kind, string match, bool? accept = null)
+    public static async Task<BrowserRef> Attach(string kind, string match, string? questions = null)
     {
         var b = await TryConnect(Profile(kind)) ?? throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
-        Answer(b, Profile(kind), accept);
+        Answer(b, Profile(kind), questions);
         // A tab that was just opened needs a moment.
         for (var i = 0; i < (match.Length == 0 ? 1 : 50); i++, await Task.Delay(200))
             foreach (var p in b.Contexts.SelectMany(c => c.Pages))
@@ -163,7 +164,7 @@ sealed class Starting(Task<BrowserRef> start) : IAsyncDisposable
 static class BrowserActions
 {
     internal static readonly string[] Kinds = ["edge|Microsoft Edge|Microsoft Edge", "chrome|Google Chrome|Google Chrome"];
-    internal static ActionDef Questions(this ActionDef a) => a.Enum("questions", "Rückfragen der Seite („Sicher?“)", "Questions of the page (\"Sure?\")", "dismiss|Ablehnen|Decline", "accept|Bestätigen|Confirm");
+    internal static ActionDef Questions(this ActionDef a, params string[] first) => a.Enum("questions", "Rückfragen der Seite („Sicher?“)", "Questions of the page (\"Sure?\")", [.. first, "dismiss|Ablehnen|Decline", "accept|Bestätigen|Confirm"]);
     internal static ActionDef B(this ActionDef a) => a.Text("browser", "Browser", "Browser", true, "%Browser%");
     static ActionDef El(this ActionDef a) => a.P("element", "element", "Web-Element", "Web element", true).Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "30");
     internal static IPage Page(Ctx c)
@@ -276,10 +277,10 @@ static class BrowserActions
         var g = r.Group("browser", "Browser", "Browser automation", "globe");
         g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Questions().Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
         {
-            var start = BrowserRef.Launch(c.Text("kind"), Url(c), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions") == "accept");
+            var start = BrowserRef.Launch(c.Text("kind"), Url(c), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions"));
             c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
-        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions().Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions") == "accept"); c.Runner.Own(b); c.Out("Browser", b); });
+        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions("keep|Wie bisher|As before").Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions")); c.Runner.Own(b); c.Out("Browser", b); });
         g.Add("goto", "Webseite öffnen", "Go to web page").B().Enum("action", "Navigation", "Navigate", "url|Zu Adresse|To URL", "back|Zurück|Back", "forward|Vorwärts|Forward", "reload|Neu laden|Reload").Text("url", "Adresse", "URL", true, when: "action=url").Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "60").Web(async c =>
         {
             var p = Page(c);

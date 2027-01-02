@@ -84,7 +84,7 @@ sealed class Take
     {
         lock (_l)
         {
-            if (_yes is null && yes && _steps.FirstOrDefault() is { } s) s.Params["questions"] = "accept";
+            if (_yes is null && _steps.FirstOrDefault() is { } s && (yes || s.Action == "browser.attach")) s.Params["questions"] = yes ? "accept" : "dismiss";
             return (_yes ??= yes) == yes;
         }
     }

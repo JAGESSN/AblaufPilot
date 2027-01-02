@@ -162,6 +162,20 @@ public sealed class BrowserFixTests : IDisposable
             Assert.Equal(want, _l["Result"]);
         }
     }
+    [Fact] public async Task Attaching_leaves_the_answer_to_questions_as_it_is()
+    {
+        var u = Page("<button id=b onclick=\"document.title = confirm('Sicher?')\">B</button>");
+        await Running(u, async b =>
+        {
+            await b.Browser.CloseAsync();
+            foreach (var (q, want) in new[] { ("questions=accept", "true"), ("match=", "true"), ("questions=dismiss", "false"), ("match=", "false") })
+            {
+                await _l.Ok(S("browser.attach", q), S("browser.click", "element=#b"), Js("document.title")); Assert.Equal(want, _l["Result"]);
+            }
+        });
+        // The recorder says it when it starts in a browser that is already open.
+        var r = await Record(u, async p => { p.Dialog += (_, d) => _ = d.DismissAsync(); await p.ClickAsync("#b"); await Task.Delay(300); }, t => t.Add("browser.attach")); Assert.StartsWith("browser.attach  questions=dismiss / browser.click", Steps(r));
+    }
     /// <summary>An invisible browser that can be attached to like a visible one.</summary>
     static async Task Running(string url, Func<BrowserRef, Task> run)
     {

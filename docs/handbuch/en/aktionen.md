@@ -791,7 +791,7 @@ Connects to a browser that AblaufPilot has already started and picks a tab.
 
 - **Browser** (choice): Microsoft Edge · Google Chrome; default Microsoft Edge
 - **Tab with title or URL (empty = first)** (text)
-- **Questions of the page ("Sure?")** (choice): Decline · Confirm; default Decline
+- **Questions of the page ("Sure?")** (choice): As before · Decline · Confirm; default As before
 
 **Result**
 

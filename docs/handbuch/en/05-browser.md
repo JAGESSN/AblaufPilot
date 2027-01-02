@@ -21,7 +21,7 @@ The browser stays open after the run. With [Attach to running browser](aktionen.
 
 ## Questions of the page
 
-Some pages ask "Are you sure?" before they delete or send something. Unless you set it otherwise, AblaufPilot declines such questions. Choose **Confirm** under "Questions of the page" in [Launch browser](aktionen.md#launch-browser) if the flow should accept them. This then applies to all questions in this browser. While recording, it is set for you.
+Some pages ask "Are you sure?" before they delete or send something. Unless you set it otherwise, AblaufPilot declines such questions. Choose **Confirm** under "Questions of the page" in [Launch browser](aktionen.md#launch-browser) if the flow should accept them. This then applies to all questions in this browser, also after [Attach to running browser](aktionen.md#attach-to-running-browser). The setting there is "As before", and only another choice changes it. While recording, it is set for you.
 
 ## Reading data
 

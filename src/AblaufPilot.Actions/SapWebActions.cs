@@ -392,7 +392,7 @@ static class SapWebActions
             .Enum("kind", "Browser", "Browser", Kinds).Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Questions().Wait(90).Out("Browser", "Browser", "Browser").Find("sap launchpad anmeldung login ui5 s/4hana").Web(async c =>
             {
                 var (user, pass) = c.Text("credential") is { Length: > 0 } n ? c.Runner.Host.Credential(n) : ("", null);
-                var start = BrowserRef.Launch(c.Text("kind"), "", c.Bool("headless"), false, c.Ct, c.Text("questions") == "accept");
+                var start = BrowserRef.Launch(c.Text("kind"), "", c.Bool("headless"), false, c.Ct, c.Text("questions"));
                 c.Runner.Own(new Starting(start)); var b = await start;
                 await Sign(c, b, Address(c.Text("url").Trim(), c.Text("client").Trim(), c.Text("language").Trim()), user, pass);
                 await Idle(c, b.Page);
