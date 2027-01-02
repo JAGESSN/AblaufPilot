@@ -91,6 +91,9 @@ static class SystemActions
 
     internal static string NoPrinter(string name, string[] all) => all.Length == 0 ? L.T("Es ist kein Drucker installiert.", "No printer is installed.") : L.T($"Drucker „{name}“ gibt es nicht. Vorhanden: ", $"Printer \"{name}\" does not exist. Available: ") + string.Join(", ", all);
 
+    /// <summary>Only the search for a name ends with a socket error. Anything else means that there is no way to the address.</summary>
+    internal static string PingProblem(PingException e) => e.InnerException is System.Net.Sockets.SocketException ? "UnknownHost" : IPStatus.DestinationNetworkUnreachable.ToString();
+
     internal static Func<ProcessStartInfo, Process?> Launch = Process.Start;
     /// <summary>While Windows asks which app to use, a further start only returns after the answer. Stopping the flow must work all the same.</summary>
     static Task<Process?> Start(Ctx c, ProcessStartInfo psi) => Task.Factory.StartNew(() => Launch(psi), default, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(c.Ct);
@@ -139,10 +142,10 @@ static class SystemActions
         g.Add("waitProcess", "Auf Prozess warten", "Wait for process").Text("process", "Prozessname oder ID", "Process name or ID", true).Enum("state", "Bis er", "Until it", run).Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Do(c => c.WaitFor(() => Task.FromResult(Running(c.Text("process")) == (c.Text("state") == "running")), c.Num("timeout"), 300));
         g.Add("ping", "Ping", "Ping").Text("host", "Rechnername oder IP", "Host name or IP", true).Num("timeout", "Höchstens warten (s)", "Timeout (s)", "5").Out("PingResult", "Ergebnis", "Result").Out("RoundTripTime", "Antwortzeit (ms)", "Round trip time (ms)").Do(async c =>
         {
-            using var p = new Ping(); PingReply? a = null;
-            try { a = await p.SendPingAsync(c.Text("host"), TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 600)), cancellationToken: c.Ct); } catch (PingException) { }
+            using var p = new Ping(); PingReply? a = null; var problem = "";
+            try { a = await p.SendPingAsync(c.Text("host").Trim(), TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 600)), cancellationToken: c.Ct); } catch (PingException e) { problem = PingProblem(e); }
             catch (ArgumentException e) { throw new FlowException(L.T($"„{c.Text("host")}“ lässt sich nicht anpingen. Bitte einen Rechnernamen oder eine andere Adresse angeben.", $"\"{c.Text("host")}\" cannot be pinged. Please enter a host name or another address."), e); }
-            c.Out("PingResult", a?.Status.ToString() ?? "UnknownHost"); c.Out("RoundTripTime", (double)(a?.RoundtripTime ?? 0));
+            c.Out("PingResult", a?.Status.ToString() ?? problem); c.Out("RoundTripTime", (double)(a?.RoundtripTime ?? 0));
         });
         string[] scope = ["user|Benutzer|User", "machine|System|System", "process|Nur dieser Lauf|This process only"];
         g.Add("getEnv", "Umgebungsvariable lesen", "Get Windows environment variable").Text("name", "Name", "Name", true).Out("EnvironmentVariableValue", "Wert", "Value").Do(c => { var n = c.Text("name"); c.Out("EnvironmentVariableValue", Environment.GetEnvironmentVariable(n) ?? Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.User) ?? Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.Machine) ?? ""); });

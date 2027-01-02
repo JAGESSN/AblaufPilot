@@ -139,4 +139,9 @@ public sealed class SystemNachTests : IDisposable
         Assert.Contains("kein Drucker installiert", SystemActions.NoPrinter("x", [])); Assert.Contains("A, B", SystemActions.NoPrinter("x", ["A", "B"]));
     }
     [Fact] public void The_default_printer_is_the_one_of_Windows() { var p = new System.Drawing.Printing.PrinterSettings(); if (p.IsValid) Assert.Equal(p.PrinterName, Native.DefaultPrinter()); }
+    [Fact] public async Task Ping_tells_an_unknown_name_from_a_missing_way()
+    {
+        await _l.Ok(S("system.ping", "host= 127.0.0.1 ")); Assert.Equal("Success", _l["PingResult"]);
+        Assert.Equal("UnknownHost", SystemActions.PingProblem(new("x", new System.Net.Sockets.SocketException(11001)))); Assert.Equal("DestinationNetworkUnreachable", SystemActions.PingProblem(new("x", new Win32Exception(1231))));
+    }
 }
