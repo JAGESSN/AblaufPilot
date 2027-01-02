@@ -9,11 +9,18 @@ static class SystemActions
 {
     [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, nint pv, uint ini);
 
+    /// <summary>The name as Windows lists it. An empty one would stand for all processes.</summary>
+    internal static string ProcessName(string s)
+    {
+        var n = s.Trim();
+        if (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) n = n[..^4].TrimEnd();
+        return n.Length > 0 ? n : throw new FlowException(L.T("Der Prozessname ist leer. Hat die Variable einen Wert?", "The process name is empty. Does the variable have a value?"));
+    }
     static Process[] Named(string s)
     {
-        s = s.Trim();
-        if (int.TryParse(s, out var id)) try { return [Process.GetProcessById(id)]; } catch (ArgumentException) { return []; }
-        return Process.GetProcessesByName(s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s[..^4] : s);
+        var name = ProcessName(s);
+        if (int.TryParse(s.Trim(), out var id)) try { return [Process.GetProcessById(id)]; } catch (ArgumentException) { return []; }
+        return Process.GetProcessesByName(name);
     }
     static bool Running(string s) { var p = Named(s); foreach (var x in p) x.Dispose(); return p.Length > 0; }
 
