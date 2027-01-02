@@ -248,9 +248,11 @@ public sealed class Api : IAgentDesk, IDisposable
     /// <summary>Starts in the tray when Windows starts, only for this user.</summary>
     static bool Autostart
     {
-        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("AblaufPilot") is not null; }
-        set { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey); if (value) k.SetValue("AblaufPilot", "\"" + Environment.ProcessPath + "\" --tray"); else k.DeleteValue("AblaufPilot", false); }
+        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return Starts(k?.GetValue("AblaufPilot") as string, Environment.ProcessPath!); }
+        set { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey); if (value) k.SetValue("AblaufPilot", "\"" + Environment.ProcessPath + "\" --tray"); else if (Autostart) k.DeleteValue("AblaufPilot", false); }
     }
+    /// <summary>Another copy may have set the entry, then Windows starts that one.</summary>
+    internal static bool Starts(string? entry, string exe) => entry is not null && entry.StartsWith('"') && entry.Split('"')[1].Equals(exe, StringComparison.OrdinalIgnoreCase);
     /// <summary>A portable EXE may have been moved since the autostart was set. Another copy that still exists keeps its entry.</summary>
     static void Follow()
     {

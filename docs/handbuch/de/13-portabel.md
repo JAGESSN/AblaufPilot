@@ -26,7 +26,7 @@ So kommt AblaufPilot mit allen Flows in einen anderen Ordner, auf einen Stick od
 3. Gib auf einem anderen PC die Zugangsdaten neu ein.
 4. Erneuere die Einrichtung in deinen [Agenten](10-agenten.md), denn der Pfad hat sich geändert.
 
-„Mit Windows starten“ passt sich beim nächsten Start selbst an den neuen Ort an.
+„Mit Windows starten“ passt sich beim nächsten Start selbst an den neuen Ort an. Gibt es mehrere Kopien, ist der Schalter nur in der an, die Windows startet.
 
 ## Neue Version
 

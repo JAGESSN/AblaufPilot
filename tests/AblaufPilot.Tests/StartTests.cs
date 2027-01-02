@@ -30,6 +30,11 @@ public sealed class StartTests
         finally { L.Lang = "de"; Directory.Delete(d, true); }
     }
 
+    [Theory]
+    [InlineData("\"C:\\a b\\AblaufPilot.exe\" --tray", true)] [InlineData("\"c:\\A B\\ablaufpilot.EXE\" --tray", true)]
+    [InlineData("\"C:\\b\\AblaufPilot.exe\" --tray", false)] [InlineData("C:\\a b\\AblaufPilot.exe", false)] [InlineData("", false)] [InlineData(null, false)]
+    public void Starting_with_Windows_is_on_only_for_the_copy_that_is_started(string? entry, bool on) => Assert.Equal(on, Api.Starts(entry, @"C:\a b\AblaufPilot.exe"));
+
     [Fact]
     public void A_path_that_is_too_long_for_WebView2_is_named()
     {

@@ -26,7 +26,7 @@ This is how you move AblaufPilot with all flows to another folder, a USB stick o
 3. On another PC, enter the credentials again.
 4. Renew the setup in your [agents](10-agents.md), because the path has changed.
 
-"Start with Windows" adapts to the new place at the next start.
+"Start with Windows" adapts to the new place at the next start. If there are several copies, the switch is on only in the one Windows starts.
 
 ## New version
 
