@@ -142,7 +142,7 @@ sealed class Tracker : IDisposable
     {
         try
         {
-            var e = Uia.Automation.FromPoint(new(x, y));
+            var e = Uia.At(new(x, y));
             if (e is null || Selector.Pid(e) == _own) return null;
             e = AblaufPilot.Actions.Selector.Target(e);
             return new(Selector.Note(e), e.BoundingRectangle, Selector.Describe(e), e.Properties.IsPassword.ValueOrDefault);

@@ -75,7 +75,7 @@ static class UiActions
     internal static bool Meets(AutomationElement e, Point p)
     {
         AutomationElement? hit;
-        try { hit = Uia.Automation.FromPoint(p); } catch (Exception x) when (Uia.Gone(x)) { return true; } // the program does not say
+        try { hit = Uia.At(p); } catch (Exception x) when (Uia.Gone(x)) { return true; } // the program does not say
         if (hit is null) return true;
         var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
         for (var x = hit; x is not null; x = walker.GetParent(x)) if (x.Equals(e)) return true;

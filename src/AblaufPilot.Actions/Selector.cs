@@ -307,6 +307,19 @@ public static class Uia
     /// <summary>The window or element vanished, or its program does not answer.</summary>
     public static bool Gone(Exception x) => x is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.FlaUIException or FlaUI.Core.Exceptions.PropertyNotSupportedException or TimeoutException or System.ComponentModel.Win32Exception;
     public static AutomationElement Desktop => Automation.GetDesktop();
+    /// <summary>The element at a point. At times UI Automation names the whole desktop for every point, then the window there is searched.</summary>
+    public static AutomationElement? At(Point p)
+    {
+        var e = Automation.FromPoint(p);
+        if (e is null || !e.Equals(Desktop) || WindowFromPoint(p) is var h && (h == 0 || From(h) is not { } top || top.Equals(e))) return e;
+        for (e = top; ; )
+        {
+            var inner = e.FindAllChildren().Where(x => !x.Properties.IsOffscreen.ValueOrDefault && x.Properties.BoundingRectangle.ValueOrDefault.Contains(p)).MinBy(x => { var r = x.BoundingRectangle; return (long)r.Width * r.Height; });
+            if (inner is null) return e;
+            e = inner;
+        }
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint WindowFromPoint(Point p);
 }
 
 public sealed class WindowRef(nint handle) : IProps
