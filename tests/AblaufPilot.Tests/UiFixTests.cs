@@ -58,4 +58,17 @@ public sealed class UiFixTests : IDisposable
             Assert.True((await Ask(api, "flow.rename", new { name = "Lang", to = "Kurz" })).TryGetProperty("result", out _));
         });
     }
+    [Fact] public Task A_running_flow_and_what_it_calls_cannot_be_deleted()
+    {
+        // „Kind“ is missing on purpose: nothing of this test may ever reach the recycle bin.
+        Save("Lang", S("flow.wait", "seconds=60"), S("flow.runFlow", "flow=kind"));
+        return Desk(async api =>
+        {
+            api.Runs.Start("Lang", new());
+            foreach (var n in new[] { "Kind", "LANG" }) Assert.Contains($"„Lang“ läuft gerade. „{n}“", (await Ask(api, "flow.delete", new { name = n })).GetProperty("error").GetString());
+            Assert.True(Host.Store.Exists("Lang"));
+            api.Runs.Stop(); Assert.True(await Until(() => !api.Runs.Busy));
+            Assert.Contains("gibt es nicht", (await Ask(api, "flow.delete", new { name = "Kind" })).GetProperty("error").GetString());
+        });
+    }
 }

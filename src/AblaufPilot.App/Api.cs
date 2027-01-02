@@ -147,7 +147,16 @@ public sealed class Api : IAgentDesk, IDisposable
             store.Save(store.Load(to));
             return Flows();
         });
-        On("flow.delete", a => { Host.Recycle(S(a, "name")); return Flows(); });
+        On("flow.delete", a =>
+        {
+            var n = S(a, "name");
+            lock (Host.Writing)
+            {
+                if (Runs.Now is { } run && Runs.Uses(n)) throw new FlowException(L.T($"„{run.Flow}“ läuft gerade. „{n}“ lässt sich erst danach löschen.", $"\"{run.Flow}\" is running. \"{n}\" can only be deleted afterwards."));
+                Host.Recycle(n);
+            }
+            return Flows();
+        });
         Do("flow.folder", a => { using var _ = Process.Start("explorer.exe", "\"" + store.Dir(S(a, "name")) + "\""); });
 
         On("triggers", _ => Triggers.List());
