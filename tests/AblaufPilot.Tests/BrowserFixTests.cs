@@ -244,4 +244,9 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(Page("<ul><li>a<li hidden>b<li>c</ul>")), S("browser.extract", "element=ul", "shown=true")); Assert.DoesNotContain("b", J("DataFromWebPage"));
         await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.extract", "element=li", "fields=T=", "shown=true")); Assert.Equal(2, ((Table)_l.Vars["DataFromWebPage"]!).Rows.Count);
     }
+    [Fact] public async Task Columns_take_the_same_selectors_as_elements()
+    {
+        var u = Page("<div class=r><b>Preis</b><i>1</i><a href=x>Mehr</a><a href=y>Kaufen</a></div><div class=r><b>Preis</b><i>2</i><a href=z>Kaufen</a></div>");
+        await _l.Ok(Open(u), S("browser.extract", "element=.r", "fields=P=i\nL=a:text-is(\"Kaufen\")@href\nM=a:text-is(\"Mehr\")")); var t = (Table)_l.Vars["DataFromWebPage"]!;
+        Assert.Equal(["1|y|Mehr", "2|z|"], t.Rows.Select(r => string.Join("|", r)));    }
 }

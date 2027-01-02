@@ -327,7 +327,7 @@ static class BrowserActions
           const vis = e => !shown || e.getClientRects().length > 0; els = els.filter(vis);
           if (!els.length) return { rows: [] };
           const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
-          if (fields.length) return { rows: els.map(e => fields.map(f => { const x = f.sel ? e.querySelector(f.sel) : e; return x ? (f.attr ? x.getAttribute(f.attr) ?? '' : text(x)) : ''; })) };
+          if (fields.length) return { rows: els.map(e => fields.map(f => { const x = f.mark ? [...e.querySelectorAll('*')].find(y => y.__apCol?.[f.mark]) : f.sel ? e.querySelector(f.sel) : e; return x ? (f.attr ? x.getAttribute(f.attr) ?? '' : text(x)) : ''; })) };
           const t = els[0].closest('table') ?? els[0].querySelector('table');
           if (t) { const rows = [...t.rows].map(() => []);
             // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
@@ -350,13 +350,17 @@ static class BrowserActions
         var page = Page(c);
         var sel = Sel(c);
         var fields = c.Text("fields").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).Where(x => x.Length == 2)
-            .Select(x => (Name: x[0].Trim(), M: System.Text.RegularExpressions.Regex.Match(x[1], @"^(.*?)(?:@\s*([\w:.-]+)\s*)?$"))).Select(x => new Dictionary<string, object> { ["name"] = x.Name, ["sel"] = x.M.Groups[1].Value.Trim(), ["attr"] = x.M.Groups[2].Value }).ToArray();
+            .Select(x => (Name: x[0].Trim(), M: System.Text.RegularExpressions.Regex.Match(x[1], @"^(.*?)(?:@\s*([\w:.-]+)\s*)?$"))).Select(x => new Dictionary<string, object> { ["name"] = x.Name, ["sel"] = x.M.Groups[1].Value.Trim(), ["attr"] = x.M.Groups[2].Value, ["mark"] = "" }).ToArray();
         var next = c.Text("next");
         var res = new Table(fields.Select(f => (string)f["name"]));
         var plain = new List<object?>(); var list = false;
         for (var n = 0; n < Math.Max(1, c.Int("pages")); n++)
         {
             var frame = await In(c, sel);
+            // Pages themselves only know plain CSS. What goes beyond it is looked up first and marked.
+            foreach (var f in fields.Where(f => (string)f["sel"] != ""))
+                if (!await frame.EvaluateAsync<bool>("s => { try { document.createDocumentFragment().querySelector(s); return true; } catch { return false; } }", f["sel"]))
+                    await frame.Locator(sel).Locator((string)f["sel"]).EvaluateAllAsync("(els, n) => els.forEach(e => (e.__apCol ??= {})[n] = 1)", f["mark"] = Guid.NewGuid().ToString("N"));
             var j = await frame.Locator(sel).EvaluateAllAsync<JsonElement>(ExtractJs, new { fields, shown = c.Bool("shown") });
             if (j.TryGetProperty("list", out var l)) { list = true; plain.AddRange((List<object?>)Val.FromJson(l)!); }
             else
