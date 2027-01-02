@@ -76,6 +76,10 @@ static class SystemActions
         catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
     }
 
+    internal static Func<ProcessStartInfo, Process?> Launch = Process.Start;
+    /// <summary>While Windows asks which app to use, a further start only returns after the answer. Stopping the flow must work all the same.</summary>
+    static Task<Process?> Start(Ctx c, ProcessStartInfo psi) => Task.Factory.StartNew(() => Launch(psi), default, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(c.Ct);
+
     /// <summary>.NET wraps what Windows says in an English sentence.</summary>
     internal static FlowException NoStart(string app, System.ComponentModel.Win32Exception e) => new(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + new System.ComponentModel.Win32Exception(e.NativeErrorCode).Message, e);
 
@@ -93,7 +97,7 @@ static class SystemActions
             var psi = new ProcessStartInfo(app, c.Text("args")) { UseShellExecute = true, WorkingDirectory = c.Text("folder").Length > 0 ? c.Path("folder") : "", WindowStyle = c.Text("style") switch { "max" => ProcessWindowStyle.Maximized, "min" => ProcessWindowStyle.Minimized, "hidden" => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal } };
             if (c.Bool("admin")) psi.Verb = "runas";
             Process? p;
-            try { p = Process.Start(psi); }
+            try { p = await Start(c, psi); }
             catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { throw new FlowException(L.T($"Windows durfte „{app}“ nicht als Administrator starten, die Nachfrage wurde abgelehnt.", $"Windows was not allowed to start \"{app}\" as administrator, the prompt was declined."), e); }
             catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + e.Message, e); }
             using (p)
@@ -153,11 +157,11 @@ static class SystemActions
             if (c.Text("to") == "clipboard") { await Native.Sta(() => { System.Windows.Forms.Clipboard.SetImage(b); return 0; }); return; }
             Directory.CreateDirectory(Path.GetDirectoryName(c.Path("file"))!); b.Save(c.Path("file"));
         });
-        g.Add("print", "Dokument drucken", "Print document").P("file", "file", "Dokument", "Document", true).Do(c =>
+        g.Add("print", "Dokument drucken", "Print document").P("file", "file", "Dokument", "Document", true).Do(async c =>
         {
             var f = c.Path("file");
             if (!File.Exists(f)) throw new FlowException(L.T($"Datei nicht gefunden: {f}", $"File not found: {f}"));
-            try { using var p = Process.Start(new ProcessStartInfo(f) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized }); }
+            try { using var p = await Start(c, new ProcessStartInfo(f) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized }); }
             catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T("Für diesen Dateityp kennt Windows kein Druckprogramm.", "Windows knows no program to print this file type."), e); }
         });
         g.Add("getPrinter", "Standarddrucker lesen", "Get default printer").Out("PrinterName", "Drucker", "Printer").Do(c => c.Out("PrinterName", new System.Drawing.Printing.PrinterSettings().PrinterName));

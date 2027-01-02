@@ -91,4 +91,18 @@ public sealed class SystemNachTests : IDisposable
     {
         foreach (var p in new[] { _l.At("fehlt.exe"), _l.Dir }) { var e = await _l.Fails(S("script.python", "code=1", "python=" + p)); Assert.Contains(p, e); Assert.Contains("lässt sich nicht starten", e); Assert.DoesNotContain("An error", e); }
     }
+    [Fact] public async Task A_start_that_Windows_holds_up_can_be_stopped()
+    {
+        var old = SystemActions.Launch; using var end = new ManualResetEventSlim();
+        SystemActions.Launch = _ => { end.Wait(5000); return null; };
+        try
+        {
+            File.WriteAllText(_l.At("a.txt"), "x");
+            foreach (var s in new[] { S("system.run", "app=a.txt"), S("workstation.print", "file=a.txt") })
+            {
+                using var quick = new CancellationTokenSource(500); var t = Stopwatch.StartNew(); var r = await _l.Try(F(s), ct: quick.Token); Assert.True(r.Cancelled, r.Error); Assert.InRange(t.ElapsedMilliseconds, 0, 3000);
+            }
+        }
+        finally { end.Set(); SystemActions.Launch = old; }
+    }
 }
