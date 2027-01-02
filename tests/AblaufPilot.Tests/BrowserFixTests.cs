@@ -298,4 +298,12 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), S("browser.wait", "state=text", "text=im rahmen", "timeout=5"), S("browser.wait", "state=text", "text=im baustein", "timeout=2"), S("browser.wait", "state=noText", "text=versteckt", "timeout=2"), S("browser.wait", "state=noText", "text=unsichtbar", "timeout=2"));
         await _l.Fails(Open(u), S("browser.wait", "state=noText", "text=im rahmen", "timeout=2"));
     }
+    [Fact] public async Task A_list_goes_out_as_json()
+    {
+        var got = ""; var u = Serve((c, b) => { got = Encoding.UTF8.GetString(b); return Say(c, "ok", "text/plain"); });
+        foreach (var (body, type, want) in new[] { ("%split('x|a', '|')%", "application/json", "[\"x\",\"a\"]"), ("%split('x|a', '|')%", "text/plain", "x\r\na"), ("%split('{|}', '|')%", "application/json", "{\r\n}"), ("[1]", "application/json", "[1]") })
+        {
+            await _l.Ok(S("http.request", "method=POST", "url=" + u, "body=" + body, "contentType=" + type)); Assert.Equal(want, got);
+        }
+    }
 }

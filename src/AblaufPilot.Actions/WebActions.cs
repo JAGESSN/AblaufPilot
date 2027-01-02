@@ -97,6 +97,14 @@ static class WebActions
         return target;
     }
 
+    /// <summary>A list becomes JSON where JSON is expected, unless its lines already are the JSON text.</summary>
+    static string Json(Ctx c)
+    {
+        var v = c.Value("body"); var s = Val.Raw(v);
+        if (v is not List<object?> || !c.Text("contentType").Contains("json", StringComparison.OrdinalIgnoreCase)) return s;
+        try { if (s.TrimStart() is ['{' or '[', ..]) { Val.ParseJson(s); return s; } } catch (FlowException) { }
+        return Val.ToJson(Val.Bare(v));
+    }
     public static void Register(Registry r)
     {
         var g = r.Group("http", "HTTP und Webdienste", "HTTP", "cloud-download");
@@ -105,7 +113,7 @@ static class WebActions
             .Out("WebServiceResponse", "Antwort", "Response").Out("StatusCode", "Statuscode", "Status code").Out("WebServiceResponseHeaders", "Antwort-Kopfzeilen", "Response headers").Find("rest api json http get post").Do(async c =>
         {
             var m = new HttpMethod(c.Text("method")); HttpContent? body = null;
-            if (m.Method is "POST" or "PUT" or "PATCH" or "DELETE" && Val.Raw(c.Value("body")) is { Length: > 0 } b)
+            if (m.Method is "POST" or "PUT" or "PATCH" or "DELETE" && Json(c) is { Length: > 0 } b)
             {
                 var ct = c.Text("contentType"); var e = Encoding.UTF8;
                 try { if (MediaTypeHeaderValue.TryParse(ct, out var mt) && mt.CharSet?.Trim('"') is { Length: > 0 } n) e = Encoding.GetEncoding(n); } catch (ArgumentException) { }
