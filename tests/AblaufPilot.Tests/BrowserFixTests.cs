@@ -384,6 +384,9 @@ public sealed class BrowserFixTests : IDisposable
     [InlineData("month", "31.12.2026", "2026-12")] [InlineData("month", "2026-11", "2026-11")] [InlineData("month", "Dezember 2026", "2026-12")]
     [InlineData("week", "31.12.2026", "2026-W53")] [InlineData("week", "2026-W07", "2026-W07")]
     [InlineData("time", "25:00", null)] [InlineData("time", "8:05", "08:05")] [InlineData("time", "08:05", "08:05")]
+    [InlineData("time", "31.12.2026", null)] [InlineData("time", "31.12.2026 14:30", "14:30")] [InlineData("time", "2:30 PM", "14:30")] [InlineData("date", "14:30", null)] [InlineData("month", "14:30", null)] [InlineData("week", "14:30", null)] [InlineData("datetime-local", "14:30", null)]
+    [InlineData("week", "2026-9", "2026-W09")] [InlineData("week", "2026-W9", "2026-W09")] [InlineData("week", "2026W09", "2026-W09")] [InlineData("week", "KW 9 2026", "2026-W09")] [InlineData("week", "KW9/2026", "2026-W09")] [InlineData("week", "9/2026", "2026-W09")] [InlineData("week", "9. KW 2026", "2026-W09")] [InlineData("week", "2025-53", null)] [InlineData("week", "2025-W53", null)]
+    [InlineData("time", "%ResultedDate%", "00:00")] [InlineData("date", "%ResultedDate%", "2026-12-31")]
     [InlineData("number", "3,5", "3.5")] [InlineData("number", "1.5", "1.5")] [InlineData("number", "abc", null)]
     [InlineData("range", "70", "70")] [InlineData("range", "abc", null)] [InlineData("range", "500", null)]
     [InlineData("color", "#FF0000", "#ff0000")] [InlineData("color", "rot", null)]
@@ -391,8 +394,8 @@ public sealed class BrowserFixTests : IDisposable
     {
         var u = Page($"<label for=i>Feld</label><input id=i type={type} step=any>"); var step = S("browser.fill", "element=#i", "text=" + text);
         if (want is null) { var e = await _l.Fails(Open(u), step); Assert.Contains(text, e); Assert.DoesNotContain("Error", e); return; }
-        await _l.Ok(Open(u), step, Js("i.value")); Assert.Equal(want, _l["Result"]);
-        if (type == "date" && text.Length > 0) { await _l.Ok(Open(Page("<div data-sap-ui=x><label for=i>Feld</label><input id=i type=date></div>")), S("fiori.fill", "element=Feld", "text=" + text), Js("i.value")); Assert.Equal(want, _l["Result"]); }
+        await _l.Ok(S("date.add", "date=2026-12-30", "amount=1"), Open(u), step, Js("i.value")); Assert.Equal(want, _l["Result"]);
+        if (type == "date" && text.Length > 0) { await _l.Ok(S("date.add", "date=2026-12-30", "amount=1"), Open(Page("<div data-sap-ui=x><label for=i>Feld</label><input id=i type=date></div>")), S("fiori.fill", "element=Feld", "text=" + text), Js("i.value")); Assert.Equal(want, _l["Result"]); }
     }
     [Theory]
     [InlineData("50.0", "50", "0 100 1")] [InlineData("50,0", "50", "0 100 1")] [InlineData("007", "7", "0 100 1")] [InlineData("0.50", "0.5", "0 1 0.1")] [InlineData("1.0", "1", "0 1 0.1")] [InlineData("-5,0", "-5", "-10 10 1")]

@@ -257,17 +257,26 @@ static class BrowserActions
         var inv = System.Globalization.CultureInfo.InvariantCulture; var s = t.Trim();
         var shape = type switch { "date" => @"^\d{4}-\d\d-\d\d$", "datetime-local" => @"^\d{4}-\d\d-\d\dT\d\d:\d\d", "time" => @"^\d\d:\d\d", "month" => @"^\d{4}-\d\d$", "week" => @"^\d{4}-W\d\d$", "number" or "range" => @"^-?\d+(\.\d+)?$", "color" => "", _ => null };
         if (shape is null || s.Length == 0) { await fill(t); return; }
+        // A text that names only a date has no time, and one that names only a time has no date.
+        DateTime Day() => System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d{1,2}(:\d\d){1,2}(\.\d+)?( ?[ap]\.?m\.?)?$|^\d{1,2} ?[ap]\.?m\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? throw No() : c.Date("text");
+        string Week()
+        {
+            if (System.Text.RegularExpressions.Regex.Match(s, @"^(?<y>\d{4}) ?([-/ ]|[-/]? ?(KW|W) ?)(?<w>\d\d?)$|^(KW|W)? ?(?<w>\d\d?)\.? ?(KW)? ?[-/ ] ?(?<y>\d{4})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is not { Success: true } m) { var d = Day(); return $"{System.Globalization.ISOWeek.GetYear(d):0000}-W{System.Globalization.ISOWeek.GetWeekOfYear(d):00}"; }
+            int y = int.Parse(m.Groups["y"].Value), w = int.Parse(m.Groups["w"].Value); return y > 0 && w >= 1 && w <= System.Globalization.ISOWeek.GetWeeksInYear(y) ? $"{y:0000}-W{w:00}" : throw No();
+        }
         if (!System.Text.RegularExpressions.Regex.IsMatch(s, shape)) s = type switch
         {
-            "number" or "range" => System.Text.RegularExpressions.Regex.IsMatch(s, @"^-?(\d+|\d{1,3}(\.\d{3})+),\d+$") ? s.Replace(".", "").Replace(',', '.') : c.Num("text").ToString("R", inv), "month" => c.Date("text").ToString("yyyy-MM", inv), "time" => c.Date("text").ToString("HH:mm", inv), "date" => c.Date("text").ToString("yyyy-MM-dd", inv),
-            "week" => c.Date("text") is var d ? $"{System.Globalization.ISOWeek.GetYear(d):0000}-W{System.Globalization.ISOWeek.GetWeekOfYear(d):00}" : "", _ => c.Date("text").ToString("yyyy-MM-ddTHH:mm", inv),
+            "number" or "range" => System.Text.RegularExpressions.Regex.IsMatch(s, @"^-?(\d+|\d{1,3}(\.\d{3})+),\d+$") ? s.Replace(".", "").Replace(',', '.') : c.Num("text").ToString("R", inv), "month" => Day().ToString("yyyy-MM", inv), "date" => Day().ToString("yyyy-MM-dd", inv),
+            "time" => c.Date("text") is var d && d.TimeOfDay == default && c.Value("text") is not DateTime && !System.Text.RegularExpressions.Regex.IsMatch(s, @"\d:\d|\d ?[ap]\.?m", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? throw No() : d.ToString("HH:mm", inv),
+            "week" => Week(), _ => Day().ToString("yyyy-MM-ddTHH:mm", inv),
         };
         // A slider gives back the number in its shortest spelling.
         if (type == "range" && decimal.TryParse(s, System.Globalization.NumberStyles.Float, inv, out var at)) s = at.ToString("0.############################", inv);
         if (type == "color") s = s.ToLowerInvariant();
         try { await fill(s); } catch (PlaywrightException e) when (e.Message.Contains("Malformed value")) { s = ""; }
         if (s.Length == 0 || await read() is var now && (now.Length == 0 || type is "color" or "range" && now != s))
-            throw new FlowException(type == "color" ? L.T($"Das Farbfeld nimmt „{t}“ nicht an. Farben schreibt man dort wie #ff0000.", $"The colour field does not accept \"{t}\". Colours are written like #ff0000 there.") : L.T($"Das Feld nimmt „{t}“ nicht an.", $"The field does not accept \"{t}\"."));
+            throw No();
+        FlowException No() => new(type == "color" ? L.T($"Das Farbfeld nimmt „{t}“ nicht an. Farben schreibt man dort wie #ff0000.", $"The colour field does not accept \"{t}\". Colours are written like #ff0000 there.") : L.T($"Das Feld nimmt „{t}“ nicht an.", $"The field does not accept \"{t}\"."));
     }
 
     /// <summary>Turns Playwright's long log output into one readable sentence.</summary>
