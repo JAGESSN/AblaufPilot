@@ -21,3 +21,16 @@ jobs:
       - name: Bauen und testen
         shell: powershell
         run: tools/build-portable.ps1 -NoDesktopTests
+      # Zeigt direkt beim Lauf, was fehlgeschlagen ist. GitHub nimmt hoechstens zehn Meldungen je Schritt.
+      - name: Fehlgeschlagene Tests nennen
+        if: failure()
+        shell: powershell
+        run: |
+          $trx = 'tests/AblaufPilot.Tests/TestResults/letzter-lauf.trx'
+          if (-not (Test-Path $trx)) { return }
+          $x = New-Object xml; $x.Load((Resolve-Path $trx).Path)
+          $bad = @($x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' })
+          foreach ($r in $bad) {
+              $text = "$($r.testName) | $($r.Output.ErrorInfo.Message) | $(("$($r.Output.ErrorInfo.StackTrace)" -split "`n" | Select-Object -First 4) -join ' ')"
+              Write-Host "::error::$($text.Substring(0, [math]::Min(900, $text.Length)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))"
+          }

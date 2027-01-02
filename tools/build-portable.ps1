@@ -41,7 +41,7 @@ if (-not $SkipTests) { Invoke-Step 'Oberflaeche: Tests' { npm --prefix ui test }
 Invoke-Step 'Oberflaeche: Build' { npm --prefix ui run build }
 if (-not $SkipTests) {
     $filter = @(); if ($NoDesktopTests) { $filter = @('--filter', 'Needs!=Desktop') }
-    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q --logger 'console;verbosity=minimal' @filter }
+    Invoke-Step 'Engine und App: Tests' { dotnet test tests/AblaufPilot.Tests -c Release --nologo -v q --logger 'console;verbosity=minimal' --logger 'trx;LogFileName=letzter-lauf.trx' @filter }
 }
 
 # Erst in einen Zwischenordner, damit ein Fehler die letzte gute EXE nicht mitnimmt.
