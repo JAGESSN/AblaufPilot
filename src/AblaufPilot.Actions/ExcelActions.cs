@@ -875,9 +875,11 @@ static class ExcelActions
         });
         g.Add("resize", "Spalten oder Zeilen anpassen", "Resize columns or rows").E().Enum("what", "Anpassen", "Resize", "columns|Spalten|Columns", "rows|Zeilen|Rows").Num("size", "Größe (leer = automatisch)", "Size (empty = automatic)", req: false).RangeOption(req: false).Do(c =>
         {
-            var a = Rng(c).RangeAddress; var s = a.Worksheet!; var z = c.NumOr("size"); var max = c.Text("what") == "columns" ? 255 : 409;
+            var g = Rng(c); var a = g.RangeAddress; var s = a.Worksheet!; var z = c.NumOr("size"); var max = c.Text("what") == "columns" ? 255 : 409;
             if (z is not (null or >= 0) || z > max) throw new FlowException(L.T($"Die Größe geht von 0 bis {max}.", $"The size ranges from 0 to {max}."));
             if (c.Text("what") == "columns") { var k = s.Columns(a.FirstAddress.ColumnNumber, a.LastAddress.ColumnNumber); if (z is { } w) k.Width = w; else X(c).Keep(() => k.AdjustToContents()); }
+            // All rows of the sheet: the empty ones follow its default height.
+            else if (g.RowCount() == XLHelper.MaxRowNumber) { var k = s.RowsUsed(XLCellsUsedOptions.All); if (z is { } h) { s.RowHeight = h; foreach (var x in k) x.Height = h; } else X(c).Keep(() => { foreach (var x in k) x.AdjustToContents(); }); }
             else { var k = s.Rows(a.FirstAddress.RowNumber, a.LastAddress.RowNumber); if (z is { } h) k.Height = h; else X(c).Keep(() => k.AdjustToContents()); }
         });
         g.Add("macro", "Excel-Makro ausführen (braucht Excel)", "Run Excel macro (needs Excel)").P("file", "file", "Datei (.xlsm)", "File (.xlsm)", true).Text("macro", "Makro", "Macro", true).Multi("args", "Argumente (eines je Zeile)", "Arguments (one per line)").Bool("save", "Danach speichern", "Save afterwards", true).Out("MacroResult", "Rückgabe", "Return value").Do(async c =>

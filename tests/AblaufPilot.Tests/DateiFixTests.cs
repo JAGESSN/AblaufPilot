@@ -617,4 +617,10 @@ public sealed class DateiFixTests : IDisposable
         Assert.Equal("B1= B2= B9= C4=r", await Look("B1 B2 B9 C4", col, S("excel.clear", "range=B:B", "what=formats"))); Assert.Equal("B9= B10=0.00", (await Look("B9 B10", col, S("excel.clear", "range=B7:B9", "what=all"))).Replace("General", "")); Assert.Equal("B4= C4=", await Look("B4 C4", S("excel.clear", "range=4:4", "what=formats")));
         Assert.Equal("E2=0.00b E9=0.00", await Look("E2 E9", col, S("excel.copy", "range=B:B", "target=E1"))); Assert.Equal("E9=0.00 E10=", await Look("E9 E10", col, S("excel.copy", "range=B1:B9", "target=E1"))); Assert.Equal("B9= C2=0.00b C9=0.00", await Look("B9 C2 C9", col, S("excel.copy", "range=A:B", "target=B1")));
     }
+    [Fact] public async Task Excel_resizes_all_rows_without_filling_the_sheet()
+    {
+        Book(("B1", 1, null), ("B2", "a\nb\nc", null)); await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.resize", "range=B:B", "what=rows", "size=33"), S("excel.save", "file=f.xlsx"), S("excel.resize", "range=B:B", "what=rows"), S("excel.save", "file=g.xlsx"));
+        foreach (var n in new[] { "f.xlsx", "g.xlsx" }) Assert.InRange(new FileInfo(_l.At(n)).Length, 1, 20_000);
+        using var f = new XLWorkbook(_l.At("f.xlsx")); Assert.Equal([33d, 33, 33], new[] { 1, 2, 5000 }.Select(y => f.Worksheet(1).Row(y).Height)); using var g = new XLWorkbook(_l.At("g.xlsx")); Assert.InRange(g.Worksheet(1).Row(1).Height, 10, 25);
+    }
 }
