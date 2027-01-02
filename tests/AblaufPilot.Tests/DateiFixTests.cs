@@ -603,4 +603,18 @@ public sealed class DateiFixTests : IDisposable
             }
         }
     }
+    [Fact] public async Task Excel_formats_whole_columns_and_rows_without_filling_them()
+    {
+        Book(("B1", 1, null), ("B2", 5.5, null), ("C2", "x", null)); using (var b = new XLWorkbook(_l.At("a.xlsx"))) { b.Worksheet(1).Cell("B2").Style.Font.Bold = true; b.Worksheet(1).Row(4).Style.Fill.BackgroundColor = XLColor.Red; b.Save(); }
+        async Task<string> Look(string cells, params Step[] s)
+        {
+            await _l.Ok([S("excel.open", "file=a.xlsx"), .. s, S("excel.save", "file=f.xlsx"), S("excel.close")]); Assert.InRange(new FileInfo(_l.At("f.xlsx")).Length, 1, 20_000);
+            using var b = new XLWorkbook(_l.At("f.xlsx")); return string.Join(" ", cells.Split(' ').Select(c => b.Worksheet(1).Cell(c).Style is var y ? c + "=" + y.NumberFormat.Format + (y.Font.Bold ? "b" : "") + (y.Fill.BackgroundColor == XLColor.Red ? "r" : "") : ""));
+        }
+        var col = S("excel.format", "range=B:B", "number=0.00"); var row = S("excel.format", "range=4:4", "bold=true");
+        Assert.Equal("A9= B1=0.00 B2=0.00b B4=0.00r B9999=0.00 C4=r", await Look("A9 B1 B2 B4 B9999 C4", col));
+        Assert.Equal("B3=0.00 B4=0.00br C4=br XFD4=br", await Look("B3 B4 C4 XFD4", col, row)); Assert.Equal("B3=0.00 B4=0.00br C4=br", await Look("B3 B4 C4", row, col));
+        Assert.Equal("B1= B2= B9= C4=r", await Look("B1 B2 B9 C4", col, S("excel.clear", "range=B:B", "what=formats"))); Assert.Equal("B9= B10=0.00", (await Look("B9 B10", col, S("excel.clear", "range=B7:B9", "what=all"))).Replace("General", "")); Assert.Equal("B4= C4=", await Look("B4 C4", S("excel.clear", "range=4:4", "what=formats")));
+        Assert.Equal("E2=0.00b E9=0.00", await Look("E2 E9", col, S("excel.copy", "range=B:B", "target=E1"))); Assert.Equal("E9=0.00 E10=", await Look("E9 E10", col, S("excel.copy", "range=B1:B9", "target=E1"))); Assert.Equal("B9= C2=0.00b C9=0.00", await Look("B9 C2 C9", col, S("excel.copy", "range=A:B", "target=B1")));
+    }
 }

@@ -496,6 +496,21 @@ static class ExcelActions
         IXLRangeAddress a = r.RangeAddress; int y1 = a.FirstAddress.RowNumber, x1 = a.FirstAddress.ColumnNumber;
         return s.Range(y1, x1, Math.Clamp(s.LastRowUsed()?.RowNumber() ?? 1, y1, a.LastAddress.RowNumber), Math.Clamp(s.LastColumnUsed()?.ColumnNumber() ?? 1, x1, a.LastAddress.ColumnNumber));
     }
+    /// <summary>Whole columns or rows, else nothing. They have a style of their own, which also holds for their empty cells. So nobody has to style a million cells.</summary>
+    static List<IXLRangeBase> Lines(IXLRange r)
+    {
+        IXLAddress a = r.RangeAddress.FirstAddress, b = r.RangeAddress.LastAddress;
+        return r.RowCount() == XLHelper.MaxRowNumber ? [.. r.Worksheet.Columns(a.ColumnNumber, b.ColumnNumber)] : r.ColumnCount() == XLHelper.MaxColumnNumber ? [.. r.Worksheet.Rows(a.RowNumber, b.RowNumber)] : [];
+    }
+    /// <summary>For parts of columns and rows that have a style: gives their cells one of their own, also the empty ones.</summary>
+    static void Looks(IXLRange r, Func<IXLCell, IXLStyle> look)
+    {
+        if (Lines(r).Count > 0) return;
+        var s = r.Worksheet; IXLAddress a = r.RangeAddress.FirstAddress, b = r.RangeAddress.LastAddress;
+        foreach (var x in s.ColumnsUsed(XLCellsUsedOptions.All).Select(x => x.ColumnNumber()).Where(x => x >= a.ColumnNumber && x <= b.ColumnNumber && !s.Column(x).Style.Equals(s.Style)).ToList()) Set(s.Range(a.RowNumber, x, b.RowNumber, x));
+        foreach (var y in s.RowsUsed(XLCellsUsedOptions.All).Select(y => y.RowNumber()).Where(y => y >= a.RowNumber && y <= b.RowNumber && !s.Row(y).Style.Equals(s.Style)).ToList()) Set(s.Range(y, a.ColumnNumber, y, b.ColumnNumber));
+        void Set(IXLRange part) { foreach (var c in part.Cells()) c.Style = look(c); }
+    }
     /// <summary>The new name of a sheet. self: the sheet that is being renamed.</summary>
     static string SheetName(Ctx c, IXLWorksheet? self = null)
     {
@@ -747,13 +762,20 @@ static class ExcelActions
         g.Add("insertColumn", "Spalte in Excel einfügen", "Insert column to Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(() => r.InsertColumnsBefore(1), r, true, true); });
         g.Add("deleteColumn", "Spalte in Excel löschen", "Delete column from Excel worksheet").E().Column().Do(c => { var r = X(c).Sheet.Column(Col(c)); X(c).Shift(r.Delete, r, true); });
         g.Add("deleteCells", "Zellen in Excel löschen", "Delete from Excel worksheet").E().RangeOption().Enum("shift", "Zellen verschieben", "Shift cells", "up|Nach oben|Up", "left|Nach links|Left").Do(c => { var r = Rng(c); var left = c.Text("shift") != "up"; X(c).Shift(() => r.Delete(left ? XLShiftDeletedCells.ShiftCellsLeft : XLShiftDeletedCells.ShiftCellsUp), r, left); });
-        g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { if (c.Text("what") != "formats") X(c).Changed(Rng(c)); Rng(c).Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); });
+        g.Add("clear", "Zellen in Excel leeren", "Clear cells in Excel worksheet").E().RangeOption().Enum("what", "Leeren", "Clear", "contents|Nur Inhalt|Contents", "formats|Nur Formatierung|Formats", "all|Alles|All").Do(c => { var g = Rng(c); if (c.Text("what") != "formats") X(c).Changed(g); g.Clear(c.Text("what") switch { "formats" => XLClearOptions.AllFormats, "all" => XLClearOptions.All, _ => XLClearOptions.Contents }); if (c.Text("what") != "contents") { var plain = g.Worksheet.Style; foreach (var x in Lines(g)) x.Style = plain; Looks(g, x => { x.Style = plain; x.Style.NumberFormat.Format = "General"; return x.Style; /* an empty cell without any format would not be saved */ }); } });
         g.Add("copy", "Zellen in Excel kopieren", "Copy and paste cells").E().RangeOption().Text("target", "Ab Zelle", "Paste at cell", true).Text("sheet", "Zielblatt (leer = aktives)", "Target sheet (empty = active)").Do(c => { var s = c.Text("sheet").Length > 0 ? SheetOf(c, "sheet") : X(c).Sheet; var from = Rng(c); var all = Data(c); var act = X(c).Sheet;
             X(c).Sheet = s;
             try { var to = Rng(c, "target").FirstCell(); s = to.Worksheet; Fits(to.Address, all.RowCount(), all.ColumnCount()); X(c).Changed(s, to.Address.RowNumber, to.Address.ColumnNumber, from.RowCount(), from.ColumnCount()); X(c).FormulasChanged(); int dy = Math.Abs(to.Address.RowNumber - from.RangeAddress.FirstAddress.RowNumber), dx = Math.Abs(to.Address.ColumnNumber - from.RangeAddress.FirstAddress.ColumnNumber);
-                if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { from.CopyTo(to); return; }
+                Looks(from, x => x.Style); var looks = new List<Action>();
+                if (Lines(from) is { Count: > 0 } lines && (from.RowCount() == XLHelper.MaxRowNumber ? dy : dx) == 0)
+                    foreach (var (x, look, i) in lines.Select((x, i) => (x, x.Style, i)))
+                    {
+                        IXLRangeBase there = x is IXLColumn ? s.Column(to.Address.ColumnNumber + i) : s.Row(to.Address.RowNumber + i);
+                        if (!look.Equals(from.Worksheet.Style) || !there.Style.Equals(s.Style)) looks.Add(() => there.Style = look);
+                    }
+                if (from.Worksheet != s || dy >= from.RowCount() || dx >= from.ColumnCount()) { looks.ForEach(l => l()); from.CopyTo(to); return; }
                 // The library empties the target first, and with it the part of the source below it.
-                using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); held.CopyTo(to); } finally { X(c).Sheet = act; } });
+                using var b = new XLWorkbook(); var held = b.AddWorksheet().Range(from.RangeAddress.ToString()!); from.CopyTo(held.FirstCell()); looks.ForEach(l => l()); held.CopyTo(to); } finally { X(c).Sheet = act; } });
         g.Add("fill", "Zellen automatisch ausfüllen", "Auto fill cells").E().Text("source", "Ausgangszelle", "Source cell", true).RangeOption().Enum("mode", "Werte", "Values", "count|Zahlen hochzählen|Count numbers up", "same|Überall gleich|Same everywhere", "dates|Zahlen und Datum hochzählen|Count numbers and dates up").Do(c =>
         {
             var mode = c.Text("mode"); var s = Rng(c, "source").FirstCell(); var a = s.Address; X(c).Changed(Rng(c));
@@ -842,11 +864,14 @@ static class ExcelActions
         g.Add("clearFilter", "Filter in Excel aufheben", "Clear filters").E().Do(c => { var s = X(c).Sheet; if (s.AutoFilter.IsEnabled) s.AutoFilter.Clear(); foreach (var t in s.Tables) ExcelRef.Unfilter(t); foreach (var row in s.RowsUsed(XLCellsUsedOptions.All)) row.Unhide(); X(c).RowsChanged(); });
         g.Add("format", "Zellen formatieren", "Format cells").E().RangeOption().Text("fill", "Füllfarbe, z. B. #FFF2CC", "Fill color, e.g. #FFF2CC").Text("color", "Schriftfarbe", "Font color").Bool("bold", "Fett", "Bold").Text("number", "Zahlenformat, z. B. #,##0.00", "Number format, e.g. #,##0.00").Find("farbe color").Do(c =>
         {
-            var s = Rng(c).Style;
-            if (c.Text("fill") is { Length: > 0 } f) s.Fill.BackgroundColor = Color(f);
-            if (c.Text("color") is { Length: > 0 } k) s.Font.FontColor = Color(k);
-            if (c.Bool("bold")) s.Font.Bold = true;
-            if (c.Text("number") is { Length: > 0 } n) s.NumberFormat.Format = n;
+            var g = Rng(c); var lines = Lines(g);
+            foreach (var s in lines.Count > 0 ? lines.Select(x => x.Style) : [g.Style])
+            {
+                if (c.Text("fill") is { Length: > 0 } f) s.Fill.BackgroundColor = Color(f);
+                if (c.Text("color") is { Length: > 0 } k) s.Font.FontColor = Color(k);
+                if (c.Bool("bold")) s.Font.Bold = true;
+                if (c.Text("number") is { Length: > 0 } n) s.NumberFormat.Format = n;
+            }
         });
         g.Add("resize", "Spalten oder Zeilen anpassen", "Resize columns or rows").E().Enum("what", "Anpassen", "Resize", "columns|Spalten|Columns", "rows|Zeilen|Rows").Num("size", "Größe (leer = automatisch)", "Size (empty = automatic)", req: false).RangeOption(req: false).Do(c =>
         {
