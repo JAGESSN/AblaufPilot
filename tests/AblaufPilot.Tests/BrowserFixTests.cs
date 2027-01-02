@@ -185,6 +185,28 @@ public sealed class BrowserFixTests : IDisposable
     }
     [Fact] public async Task A_Fiori_button_of_a_closed_dialog_is_told_from_the_one_behind_it() =>
         await Same("<div data-sap-ui=x><button onclick=\"log('SEITE')\">Sichern</button><div id=d><button onclick=\"log('ZWEI'); d.remove()\">Sichern</button></div></div>", p => p.ClickAsync("#d button"), "ZWEI");
+    [Fact] public async Task Typed_text_comes_before_the_click_that_uses_it()
+    {
+        const string send = " onclick=\"log('<' + m.value + '>'); m.value = ''\">Senden</button>";
+        // The button leaves the focus where it is.
+        foreach (var field in new[] { "<input id=m>", "<textarea id=m></textarea>" })
+            await Same(field + "<button onmousedown='event.preventDefault()'" + send, async p => { foreach (var x in new[] { "Hallo", "Hallo", "du" }) { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync(x); await p.ClickAsync("button"); } }, "<Hallo> <Hallo> <du>");
+        Assert.EndsWith("browser.fill #m text= / browser.click #b", Steps(await Record(Page("<input id=m type=password><button id=b onmousedown='event.preventDefault()'>B</button>"), async p => { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync("x"); await p.ClickAsync("#b"); })));
+        // The field stays as it is and is left later.
+        var r = await Record(Page("<input id=m><button id=b onmousedown='event.preventDefault()'>B</button><button id=c>C</button>"), async p => { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync("x"); await p.ClickAsync("#b"); await p.ClickAsync("#c"); }); Assert.Equal("browser.fill #m text=x / browser.click #b / browser.click #c", Steps(r));
+        // The page already sends when the button goes down.
+        foreach (var keep in new[] { "event.preventDefault()", "" }) await Same("<input id=m><button onmousedown=\"m.dataset.v = m.value; m.value = ''; " + keep + "\" onclick=\"log('<' + (m.dataset.v || m.value) + '>')\">Senden</button>", async p => { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync("Hallo"); await p.ClickAsync("button"); }, "<Hallo>");
+        // Editable text, a check box, a choice and a field in an embedded page.
+        await Same("<div contenteditable id=m>alt</div><button onmousedown='event.preventDefault()' onclick='log(m.innerText)'>OK</button>", async p => { await p.ClickAsync("#m"); await p.Keyboard.PressAsync("Control+a"); await p.Keyboard.TypeAsync("neu"); await p.ClickAsync("button"); }, "neu");
+        await Same("<input id=m><input type=checkbox id=h onmousedown='event.preventDefault()' onchange='log(m.value)'>", async p => { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync("a"); await p.ClickAsync("#h"); }, "a");
+        await Same("<iframe srcdoc='<input id=m oninput=parent.v=this.value>'></iframe><button onmousedown='event.preventDefault()' onclick='log(v)'>OK</button>", async p => { await p.Frames[1].ClickAsync("#m"); await p.Keyboard.TypeAsync("innen"); await p.ClickAsync("button"); }, "innen");
+    }
+    [Fact] public async Task A_suggestion_taken_when_the_button_goes_down_stays_the_text_of_the_field()
+    {
+        foreach (var keep in new[] { "e.preventDefault(); ", "" })
+            await Same("<input id=k autocomplete=off><ul id=s></ul><button onclick='log(k.value)'>OK</button><script>k.oninput = () => { s.innerHTML = '<li>Müller GmbH</li>'; s.firstChild.onmousedown = e => { " + keep + "k.value = 'Müller GmbH'; s.innerHTML = '' } }</script>",
+                async p => { await p.ClickAsync("#k"); await p.Keyboard.TypeAsync("Mü"); await p.ClickAsync("li"); await p.ClickAsync("button"); }, "Müller GmbH");
+    }
     [Fact] public async Task A_right_click_is_recorded()
     {
         var u = Page("<div id=c oncontextmenu=\"document.title = 'rechts'; return false\">Hier</div>"); var r = await Record(u, p => p.ClickAsync("#c", new() { Button = MouseButton.Right }));

@@ -339,14 +339,14 @@ static class Recorder
           const says = (e, x) => { if (e.matches('input')) return /^(button|submit|reset)$/.test(e.type) && flat(e.value) === x; let s = ''; for (const n of [...e.childNodes, null]) if (n?.nodeType === 3) s += n.data; else if (n?.nodeType !== 8) { if (s && flat(s) === x) return true; s = ''; } return false; };
           const found = s => { try { const m = s.match(/^([\w.-]+?)(:has\(([\w.-]*))?:text-is\("(.*)"\)+$/); if (!m) return every(s); const x = flat(m[4].replace(/\\(.)/g, '$1')); return every(m[1]).filter(e => m[2] ? [...every(m[3] || '*', e), ...e.shadowRoot ? every(m[3] || '*', e.shadowRoot) : []].some(k => says(k, x)) : says(e, x)); } catch { return []; } };
           // Another page inside the tab may have the same element. Then the selector names the embedded pages on the way to it. Those of other sites cannot be asked from here.
-          const around = s => { if (window === top) return {}; try { const all = w => [w, ...Array.from({ length: w.length }, (_, i) => w[i]).flatMap(all)], up = []; if (!all(top).some(w => w !== window && w.__apHas?.(s))) return { up }; for (let w = window; w !== top; w = w.parent) up.unshift(w.parent.__apLook(w.frameElement).now); return { up }; } catch { return {}; } };
+          const pages = w => [w, ...Array.from({ length: w.length }, (_, i) => w[i]).flatMap(pages)], around = s => { if (window === top) return {}; try { const up = []; if (!pages(top).some(w => w !== window && w.__apHas?.(s))) return { up }; for (let w = window; w !== top; w = w.parent) up.unshift(w.parent.__apLook(w.frameElement).now); return { up }; } catch { return {}; } };
           const fits = FITS;
           const look = e => { const all = tries(e), name = nameOf(e), now = all.find(s => { const r = found(s); return r.length === 1 && r[0] === e; }) ?? all.at(-1), fit = w => ui5() && now === all.at(-1) && fits(name, w) === 1; return { now, name, press: fit('press'), field: fit('field'), ...around(now) }; };
           window.__apHas = s => found(s).length > 0; window.__apLook = look;
           let seen = new Map(), typed, drop, first; const hold = e => { if (e?.matches && !page(e) && !seen.has(e)) seen.set(e, look(e)); return e; };
           const writes = e => e.isContentEditable || e.matches('input:not([type=checkbox], [type=radio], [type=file], [type=button], [type=submit], [type=reset], [type=image]), textarea'), listed = b => b.matches('.sapMSlt') ? b : b.querySelector('input') ?? b;
           let sent; window.__apFlush = null;
-          const send = (kind, e, o) => { const { press, field, ...l } = seen.get(e) ?? look(e); sent = window.__ap(JSON.stringify({ kind, ...l, label: kind === 'click' ? press : field, ui5: ui5(), login: [...document.querySelectorAll('input')].some(x => secret(x) && x.getClientRects().length), ...o })); sent.catch(() => {}); };
+          const send = (kind, e, o) => { const { press, field, ...l } = seen.get(e) ?? look(e); if (!/^(fill|secret|pick)$/.test(kind)) settle(e); sent = window.__ap(JSON.stringify({ kind, ...l, label: kind === 'click' ? press : field, ui5: ui5(), login: [...document.querySelectorAll('input')].some(x => secret(x) && x.getClientRects().length), ...o })); sent.catch(() => {}); };
           const near = e => { if (!e.isContentEditable) return hit(e); while (e.parentElement?.isContentEditable) e = e.parentElement; return e; };
           const hit = e => ui5() && e.closest('[role=checkbox], [role=switch], [role=radio], .sapMSlt, .sapMGT, .sapUshellTile, li.sapMLIB') || e.closest('button, a, [role=button], [role=menuitem], [role=tab], [role=option], summary, label, input, select, textarea') || e;
           const box = document.createElement('div'); box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2.5px solid #3f7dff;border-radius:6px;background:#3f7dff22;display:none';
@@ -365,10 +365,16 @@ static class Recorder
           const shut = window.close; window.close = function () { if (window.__apRun === me) window.__ap('{"kind":"shut"}').catch(() => {}); return shut.call(window); };
           let opened = false; // a button of the page opened the choice of a file
           // "change" only comes when the field is left, never for editable text. So what was typed last is kept in mind.
-          const flush = () => { const e = typed; typed = null; if (!e) return; if (!e.isContentEditable) put(e); else if (e.innerText.trim()) send('fill', e, { value: e.innerText }); };
-          const put = e => secret(e) ? send('secret', e) : send('fill', e, { value: e.value });
-          on('input', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && (e.isContentEditable || e.matches?.('input:not([type=checkbox], [type=radio], [type=file]), textarea'))) { hold(e); typed = e; } });
-          on('focusout', flush); window.__apFlush = () => { flush(); return sent; };
+          // The same text is reported once, unless it was typed again.
+          const told = new WeakMap(), now = e => e.isContentEditable ? e.innerText : e.value;
+          const put = (e, v = now(e)) => { if (told.get(e) === v || e.isContentEditable && !v.trim()) return; told.set(e, v); if (secret(e)) send('secret', e); else send('fill', e, { value: v }); };
+          const flush = v => { const e = typed; typed = null; if (e) put(e, v); };
+          // What was typed comes before the click that may use it, also when the focus stays in the field or the page has emptied it as the button went down.
+          let held; const settle = e => { const h = held; held = null; if (typed && typed !== e) flush(h?.e === typed ? h.v : undefined); try { for (const w of pages(top)) if (w !== window) w.__apFlush?.(); } catch { /* a page of another site */ } };
+          on('pointerdown', () => held = typed && { e: typed, v: now(typed) });
+          on('pointerup', () => setTimeout(() => { if (held && typed === held.e && !held.e.matches(':focus')) flush(); held = null; }));
+          on('input', ev => { const e = ev.composedPath()[0]; if (ev.isTrusted && (e.isContentEditable || e.matches?.('input:not([type=checkbox], [type=radio], [type=file]), textarea'))) { hold(e); typed = e; told.delete(e); } });
+          on('focusout', () => { if (!held || typed !== held.e || now(typed) === held.v) flush(); /* else the click decides */ }); window.__apFlush = () => { flush(); return sent; };
           // Enter in a field also "clicks" the submit button. The key alone repeats that already.
           let enter = false; on('keyup', () => enter = false);
           // A list of Fiori opens in a place of its own. The choice belongs to the field that opened it.
