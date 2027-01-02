@@ -186,8 +186,8 @@ public static class Native
     /// <summary>Moves a file or folder to the recycle bin. FileSystem.DeleteFile would show a dialog on errors and wait for someone to answer.</summary>
     public static void Recycle(string path)
     {
-        // FO_DELETE; ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI and NO_CONNECTED_ELEMENTS. The list of paths ends with an empty one.
-        var o = new SHFILEOPSTRUCT { Func = 3, From = Path.TrimEndingDirectorySeparator(path) + '\0', Flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x2000 };
+        // FO_DELETE; ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, NO_CONNECTED_ELEMENTS and WANTNUKEWARNING. The list of paths ends with an empty one.
+        var o = new SHFILEOPSTRUCT { Func = 3, From = Path.TrimEndingDirectorySeparator(path) + '\0', Flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x2000 | 0x4000 };
         var e = SHFileOperationW(ref o);
         if (e != 0 || o.Aborted != 0) throw new FlowException(L.T($"„{path}“ lässt sich nicht in den Papierkorb legen. Ist etwas davon noch geöffnet oder schreibgeschützt? (Fehler {e})", $"\"{path}\" cannot be moved to the recycle bin. Is it still open or write-protected? (Error {e})"));
     }

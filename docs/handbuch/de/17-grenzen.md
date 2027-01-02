@@ -31,7 +31,7 @@ AblaufPilot arbeitet lokal. SharePoint, Azure, AWS und andere Cloud-Dienste komm
 - Flows aus anderen Automatisierungsprogrammen lassen sich nicht importieren.
 - Der Browser ist immer Edge oder Chrome mit eigenem Profil.
 - Texterkennung braucht das passende Sprachpaket in Windows.
-- USB-Sticks, Netzlaufwerke und mit `subst` angelegte Laufwerke haben keinen Papierkorb. [Datei(en) löschen](aktionen.md#dateien-löschen) und [Ordner löschen](aktionen.md#ordner-löschen) brechen dort ab, bis du **Endgültig** wählst.
+- USB-Sticks, Netzlaufwerke und mit `subst` angelegte Laufwerke haben keinen Papierkorb. [Datei(en) löschen](aktionen.md#dateien-löschen) und [Ordner löschen](aktionen.md#ordner-löschen) brechen dort ab, bis du **Endgültig** wählst. Dasselbe gilt, wenn der Papierkorb ausgeschaltet ist, wenn etwas größer ist als er oder wenn ein Pfad zu lang für ihn ist (etwa ab 250 Zeichen, auch tief in einem Ordner).
 - Einige Excel-Formeln lassen sich [nicht neu berechnen](06-excel-pdf.md#formeln).
 - Dateien verschlüsseln und entschlüsseln geht bis 2 GB je Datei.
 

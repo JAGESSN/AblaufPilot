@@ -91,6 +91,7 @@ public sealed class Host : IRunHost
     public static void Recycle(string flow)
     {
         if (!Store.Exists(flow)) throw new FlowException(L.T("Diesen Flow gibt es nicht.", "This flow does not exist."));
+        if (FileActions.NoBin(Store.Dir(flow)) is { } why) throw new FlowException(why + L.T($" Der Flow bleibt. Soll er weg, lösche im Explorer den Ordner {Store.Dir(flow)}.", $" The flow stays. If it should go, delete the folder {Store.Dir(flow)} in Explorer."));
         Native.Recycle(Store.Dir(flow));
     }
     /// <summary>Flows that call this one keep working.</summary>

@@ -60,12 +60,52 @@ static class FileActions
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint QueryDosDeviceW(string drive, [Out] char[] target, uint max);
     /// <summary>Only fixed drives have a recycle bin, and not the letter that SUBST gives to a folder.</summary>
     internal static bool HasBin(uint type, string device) => type == 3 && !device.StartsWith(@"\??\", StringComparison.Ordinal);
-    /// <summary>Without a recycle bin Windows would delete for good and not say so.</summary>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumePathNameW(string path, [Out] char[] mount, uint max);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumeNameForVolumeMountPointW(string mount, [Out] char[] name, uint max);
     internal static void NeedBin(string path)
     {
-        var root = Path.GetPathRoot(Plain(path))!; var b = new char[1024];
-        if (!root.StartsWith(@"\\", StringComparison.Ordinal) && HasBin(GetDriveTypeW(root), new string(b, 0, (int)QueryDosDeviceW(root.TrimEnd('\\'), b, 1024)))) return;
-        throw new FlowException(L.T($"{root} hat keinen Papierkorb. Es wurde nichts gelöscht. Soll „{path}“ trotzdem weg, wähle bei „Löschen“ „Endgültig“.", $"{root} has no recycle bin. Nothing was deleted. If \"{path}\" should go anyway, choose \"Permanently\" under \"Delete\"."));
+        if (NoBin(path) is { } why) throw new FlowException(why + L.T($" Es wurde nichts gelöscht. Soll „{path}“ trotzdem weg, wähle bei „Löschen“ „Endgültig“.", $" Nothing was deleted. If \"{path}\" should go anyway, choose \"Permanently\" under \"Delete\"."));
+    }
+    /// <summary>Why the recycle bin cannot take it, or null. Windows would then delete for good and not say so, not even with FOF_WANTNUKEWARNING.</summary>
+    internal static string? NoBin(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(Plain(path)); var root = Path.GetPathRoot(path)!; var b = new char[1024];
+        if (root.StartsWith(@"\\", StringComparison.Ordinal) || !HasBin(GetDriveTypeW(root), new string(b, 0, (int)QueryDosDeviceW(root.TrimEnd('\\'), b, 1024)))) return L.T($"{root} hat keinen Papierkorb.", $"{root} has no recycle bin.");
+        static string Text(char[] c) => new(c, 0, Math.Max(0, Array.IndexOf(c, '\0')));
+        // A volume can also be mounted in a folder. Each one has a bin of its own.
+        var mount = GetVolumePathNameW(path, b, 1024) ? Text(b) : root; var (on, room) = BinOf(GetVolumeNameForVolumeMountPointW(mount, b, 1024) ? Text(b) : "", mount);
+        if (!on) return L.T($"Der Papierkorb ist für {mount} ausgeschaltet.", $"The recycle bin is turned off for {mount}.");
+        IEnumerable<FileSystemInfo> all = Directory.Exists(path) ? Within(new(path)).Append(new DirectoryInfo(path)) : File.Exists(path) ? [new FileInfo(path)] : [];
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return TooMuch(path, all.Select(x => (x.FullName, x is FileInfo f ? f.Length : (long?)null)), Path.Combine(mount, "$Recycle.Bin", me.User!.Value, "$R123456"), room);
+    }
+    /// <summary>What the user has set for the recycle bin of a volume and the policies of the company: whether it is on and how many bytes it holds.</summary>
+    static (bool On, long Room) BinOf(string volume, string mount)
+    {
+        const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\";
+        long size; try { size = new DriveInfo(mount).TotalSize; } catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { size = long.MaxValue; }
+        using var own = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Explorer + @"Explorer\BitBucket\Volume\" + volume.Replace(@"\\?\Volume", "").TrimEnd('\\'));
+        using var user = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Explorer + @"Policies\Explorer"); using var pc = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Explorer + @"Policies\Explorer");
+        return Bin(size, own?.GetValue("NukeOnDelete"), own?.GetValue("MaxCapacity"), user?.GetValue("NoRecycleFiles") ?? pc?.GetValue("NoRecycleFiles"), user?.GetValue("RecycleBinSize") ?? pc?.GetValue("RecycleBinSize"));
+    }
+    /// <param name="max">in MB. Before the first use it is missing, then Windows takes about a twentieth of the drive.</param>
+    /// <param name="percent">of the drive, set by the company</param>
+    internal static (bool On, long Room) Bin(long drive, object? nuke, object? max, object? never, object? percent)
+    {
+        var room = max is int mb ? (uint)mb * 1024L * 1024 : drive / 20;
+        return (nuke is not (int and not 0) && never is not (int and not 0), percent is int p ? Math.Min(room, drive / 100 * Math.Clamp(p, 0, 100)) : room);
+    }
+    /// <param name="inBin">where the item will lie. Its path there can be longer than before.</param>
+    internal static string? TooMuch(string path, IEnumerable<(string Path, long? Size)> all, string inBin, long room)
+    {
+        long size = 0;
+        foreach (var (p, n) in all)
+        {
+            // Windows still keeps to MAX_PATH here, for a folder with room for a short file name.
+            if (Math.Max(p.Length, p.Length - path.Length + inBin.Length) >= (n is null ? 248 : 260)) return L.T($"Der Pfad ist für den Papierkorb zu lang: {p}.", $"The path is too long for the recycle bin: {p}.");
+            size += n ?? 0;
+        }
+        return size >= room ? L.T("Das ist größer als der Papierkorb.", "This is larger than the recycle bin.") : null;
     }
 
     /// <summary>Guards recursive deletes against a wrong or empty variable.</summary>
