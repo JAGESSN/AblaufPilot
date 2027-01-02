@@ -116,7 +116,7 @@ public sealed class IntegrationTests : IDisposable
         Assert.Equal(false, WindowRef.From(0x7FFFFFF0).Props["Exists"]);
     }
 
-    [Fact, Trait("Needs", "Desktop")]
+    [Fact, Trait("Needs", "Desktop"), Trait("Disturbs", "User")]
     public async Task UiAutomationDrivesAWindow()
     {
         var title = "AblaufPilot Testfenster " + Guid.NewGuid().ToString("N")[..6];
