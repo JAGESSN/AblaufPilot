@@ -23,7 +23,7 @@ public sealed class UpdateTests : IDisposable
     string Exe => Path.Combine(_dir, "Mein Pilot.exe");
     string Beside(string end) => Path.Combine(_dir, "Mein Pilot" + end);
 
-    public UpdateTests() { File.WriteAllText(Exe, "alt"); File.Delete(Paths.In("update.json")); }
+    public UpdateTests() { L.Lang = "de"; File.WriteAllText(Exe, "alt"); File.Delete(Paths.In("update.json")); }
     public void Dispose() { File.Delete(Paths.In("update.json")); Directory.Delete(_dir, true); }
 
     sealed class Net(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
@@ -158,7 +158,11 @@ public sealed class UpdateTests : IDisposable
     {
         using var u = Make();
         await u.Check(); await u.Load();
-        using (File.Open(Exe, FileMode.Open, FileAccess.Read, FileShare.None)) await Assert.ThrowsAsync<FlowException>(() => u.Replace(_ => Task.FromResult(true)));
+        using (File.Open(Exe, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var text = (await Assert.ThrowsAsync<FlowException>(() => u.Replace(_ => Task.FromResult(true)))).Message;
+            Assert.Contains("Von einem anderen Programm geöffnet", text); Assert.DoesNotContain("process", text);
+        }
         Assert.Equal("ready", u.State.Stage); Assert.Equal("alt", File.ReadAllText(Exe));
         await u.Replace(_ => Task.FromResult(true));
     }
@@ -182,7 +186,7 @@ public sealed class UpdateTests : IDisposable
         _body = () => new Torn(_new);
         using var u = Make();
         await u.Check();
-        await Assert.ThrowsAnyAsync<Exception>(u.Load);
+        Assert.Contains("GitHub ist gerade nicht erreichbar", (await Assert.ThrowsAsync<FlowException>(u.Load)).Message);
         Untouched(); Assert.Equal("found", u.State.Stage);
     }
     sealed class Torn(byte[] b) : MemoryStream(b)

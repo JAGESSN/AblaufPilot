@@ -190,10 +190,12 @@ public sealed class Updates : IDisposable
         using var r = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
         r.EnsureSuccessStatusCode();
         await using var from = await r.Content.ReadAsStreamAsync(quiet.Token);
+        // A torn connection and a full disk are both an IOException, so this one is told apart here.
+        async Task<int> Next(byte[] to) { try { return await from.ReadAsync(to, quiet.Token); } catch (IOException e) { throw Away(e); } }
         using var small = new MemoryStream();
         var b = new byte[1 << 17];
         long all = 0;
-        for (int n, last = 0; (n = await from.ReadAsync(b, quiet.Token)) > 0;)
+        for (int n, last = 0; (n = await Next(b)) > 0;)
         {
             if ((all += n) > max) throw new FlowException(L.T("Der Download ist größer als angekündigt und wurde verworfen.", "The download is larger than announced and was discarded."));
             await (to ?? small).WriteAsync(b.AsMemory(0, n), quiet.Token);
@@ -233,7 +235,7 @@ public sealed class Updates : IDisposable
         {
             // The checked download is still good when the running EXE could not be moved.
             Set(File.Exists(New) ? "ready" : "found");
-            if (e is IOException or UnauthorizedAccessException) throw new FlowException(L.T("Die EXE ließ sich nicht ersetzen, vielleicht benutzt sie gerade ein anderes Programm: ", "The EXE could not be replaced, another program may be using it: ") + e.Message, e);
+            if (e is IOException or UnauthorizedAccessException) throw new FlowException(L.T("Die EXE ließ sich nicht ersetzen. ", "The EXE could not be replaced. ") + Runner.Describe(e), e);
             throw;
         }
     }
