@@ -333,7 +333,7 @@ static class SapWebActions
     {
         var p = Page(c); var f = (await e.OwnerFrameAsync())!; var name = c.Text("element");
         var wanted = c.List("option").Select(Val.Raw).ToList();
-        if (await e.EvaluateAsync<bool>("e => e.tagName === 'SELECT'")) { await e.SelectOptionAsync(wanted.Select(x => new SelectOptionValue { Label = x }), new() { Timeout = Ms(c) }); return; }
+        if (await e.EvaluateAsync<bool>("e => e.tagName === 'SELECT'")) { await Option("text", wanted, o => e.SelectOptionAsync(o, new() { Timeout = Ms(c) }), js => e.EvaluateAsync<string[]>(js)); return; }
         // A combo box opens with its arrow, a selection list anywhere.
         var arrow = (await e.EvaluateHandleAsync("e => e.closest('.sapMSlt') ?? e.closest('.sapMInputBase')?.querySelector('.sapMInputBaseIconContainer [role=button], .sapMInputBaseIconContainer .sapUiIcon') ?? e")).AsElement()!;
         await arrow.ClickAsync(new() { Timeout = Ms(c) });

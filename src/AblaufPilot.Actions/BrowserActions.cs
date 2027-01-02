@@ -192,6 +192,20 @@ static class BrowserActions
         await l.SetCheckedAsync(on, new() { Timeout = Ms(c) });
     }
 
+    /// <summary>Playwright waits for a missing entry until the time is up and then does not say what was missing.</summary>
+    internal static async Task Option(string by, List<string> wanted, Func<IEnumerable<SelectOptionValue>, Task> set, Func<string, Task<string[]>> ask)
+    {
+        try { await set(wanted.Select(x => by switch { "value" => new SelectOptionValue { Value = x }, "index" => new SelectOptionValue { Index = int.Parse(x) }, _ => new SelectOptionValue { Label = x } })); }
+        catch (TimeoutException)
+        {
+            static string Flat(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            var all = (await ask("e => [...e.options ?? []].map(o => " + (by == "value" ? "o.value" : "o.label") + ")")).Select(Flat).ToArray();
+            if (wanted.FirstOrDefault(x => by == "index" ? int.Parse(x) < 0 || int.Parse(x) >= all.Length : !all.Contains(Flat(x))) is not { } w) throw;
+            var has = string.Join(", ", all.Take(20));
+            throw new FlowException(by == "index" ? L.T($"Den Eintrag an Position {w} gibt es nicht. Die Liste hat {all.Length}, gezählt ab 0: {has}", $"There is no entry at index {w}. The list has {all.Length}, counted from 0: {has}") : L.T($"Den Eintrag „{w}“ gibt es nicht. Vorhanden: {has}", $"There is no entry \"{w}\". Available: {has}"));
+        }
+    }
+
     /// <summary>Some fields only take one spelling and silently stay empty with any other.</summary>
     internal static async Task Put(Ctx c, string type, string t, Func<string, Task> fill, Func<Task<string>> read)
     {
@@ -298,8 +312,8 @@ static class BrowserActions
         g.Add("radio", "Web-Optionsfeld auswählen", "Select radio button on web page").B().El().Web(c => Check(c, true));
         g.Add("select", "Web-Auswahlliste setzen", "Set drop-down list value on web page").B().El().Enum("by", "Auswählen nach", "Select by", "text|Text|Text", "value|Wert|Value", "index|Position|Index").Text("option", "Eintrag (mehrere: Liste)", "Option (several: list)", true).Web(async c =>
         {
-            var o = c.List("option").Select(x => c.Text("by") switch { "value" => new SelectOptionValue { Value = Val.Raw(x) }, "index" => new SelectOptionValue { Index = (int)Val.ToNum(x) }, _ => new SelectOptionValue { Label = Val.Raw(x) } });
-            await (await Loc(c)).SelectOptionAsync(o, new() { Timeout = Ms(c) });
+            var l = await Loc(c); var by = c.Text("by");
+            await Option(by, [.. c.List("option").Select(x => by == "index" ? ((int)Val.ToNum(x)).ToString() : Val.Raw(x))], o => l.SelectOptionAsync(o, new() { Timeout = Ms(c) }), js => l.EvaluateAsync<string[]>(js));
         });
         g.Add("upload", "Datei auf Webseite hochladen", "Upload file to web page").B().El().P("file", "file", "Datei (mehrere: Liste)", "File (several: list)", true).Web(async c =>
         {

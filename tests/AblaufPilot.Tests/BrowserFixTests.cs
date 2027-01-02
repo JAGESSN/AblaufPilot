@@ -265,4 +265,10 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Contains("nicht erreichbar", await _l.Fails(Open(u), S("browser.goto", "url=http://127.0.0.1:20001")));
         await _l.Ok(Open(u), S("browser.screenshot", "file=bild")); Assert.Equal(0x89, File.ReadAllBytes(_l.At("bild"))[0]);
     }
+    [Fact] public async Task A_missing_entry_of_a_choice_is_named()
+    {
+        var html = "<label for=s>Land</label><select id=s><option value=1>Deutschland<option value=2>Österreich</select>";
+        foreach (var (by, x) in new[] { ("text", "Italien"), ("value", "7"), ("index", "5") }) { var e = await _l.Fails(Open(Page(html)), S("browser.select", "element=#s", "by=" + by, "option=" + x, "timeout=2")); Assert.Contains(x, e); Assert.Contains(by == "value" ? "1, 2" : "Deutschland, Österreich", e); }
+        Assert.Contains("Deutschland", await _l.Fails(Open(Page("<div data-sap-ui=x>" + html + "</div>")), S("fiori.select", "element=Land", "option=Italien", "timeout=3")));
+    }
 }
