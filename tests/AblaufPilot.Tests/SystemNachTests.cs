@@ -62,4 +62,18 @@ public sealed class SystemNachTests : IDisposable
         var want = $"f{System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.InstalledUICulture.TextInfo.OEMCodePage).GetString([0x81])}r ü😀";
         Assert.Equal(want, await PowerShell("cmd /c type alt.txt")); Assert.Equal(want + "|ä", await PowerShell("$a = cmd /c type alt.txt; \"$a|ä\"")); Assert.Equal(want, await PowerShell("function Lies { cmd /c type alt.txt }\n$a = Lies; $a"));
     }
+    [Fact] public async Task The_DOS_command_timeout_waits()
+    {
+        var t = Stopwatch.StartNew(); await _l.Ok(S("script.cmd", "code=>neu.cmd echo timeout /t 9\nif 1==1 (%%SystemRoot%%\\System32\\timeout.exe /t 2 >nul)\necho weiter"));
+        Assert.Equal(("weiter", ""), (_l["ScriptOutput"], _l["ScriptError"])); Assert.InRange(t.Elapsed.TotalSeconds, 1, 20); Assert.Equal("timeout /t 9", File.ReadAllText(_l.At("neu.cmd")).Trim());
+        t.Restart(); await _l.Ok(S("cmd.open", "window=hidden"), S("cmd.write", "session=%CmdSession%", "command=%%SystemRoot%%\\System32\\timeout.exe /t 2 >nul"), S("cmd.write", "session=%CmdSession%", "command=echo weiter"), S("cmd.wait", "session=%CmdSession%", "text=weiter")); Assert.InRange(t.Elapsed.TotalSeconds, 1, 20);
+    }
+    [Theory] [InlineData("timeout /t 2", "W2")] [InlineData("@TIMEOUT.EXE 5 /nobreak>nul", "@W5>nul")] [InlineData("a&timeout 5&b", "a&W5&b")] [InlineData("\"C:\\x y\\timeout.exe\" /nobreak /t 1", "W1")] [InlineData("timeout /t %n% >nul\r\nb", "W%n% >nul\r\nb")]
+    [InlineData("if exist a.txt (timeout /t 3) else timeout /t 4", "if exist a.txt (W3) else W4")] [InlineData("if \"%a%\"==\"x y\" timeout 5", "if \"%a%\"==\"x y\" W5")] [InlineData("for %%i in (1 2) do timeout /t %%i", "for %%i in (1 2) do W%%i")]
+    [InlineData("timeout 5 curl x", null)] [InlineData("set timeout=5", null)] [InlineData("echo timeout /t 2", null)] [InlineData("if 1==1 echo timeout /t 2", null)] [InlineData("echo \"a & timeout /t 2\"", null)] [InlineData("echo a ^& timeout /t 2", null)] [InlineData("curl --timeout 5", null)] [InlineData("timeout /t -1", null)]
+    public void Only_the_command_timeout_is_replaced(string code, string? want)
+    {
+        const string P = @"%SystemRoot%\System32\ping.exe -n ";
+        Assert.Equal(want ?? code, System.Text.RegularExpressions.Regex.Replace(ScriptActions.LetWait(code), @"\(" + System.Text.RegularExpressions.Regex.Escape(P) + @"2 127\.0\.0\.1&" + System.Text.RegularExpressions.Regex.Escape(P) + @"(\S+) 127\.0\.0\.1\)>nul", "W$1"));
+    }
 }

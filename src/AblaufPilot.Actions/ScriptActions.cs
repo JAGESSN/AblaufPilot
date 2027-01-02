@@ -161,7 +161,7 @@ sealed partial class HiddenCmd : CmdRef
             return;
         }
         if (NoPrompt().IsMatch(line)) _noPrompt = true; else if (PromptBack().IsMatch(line)) _noPrompt = false;
-        Send(cmd, line.Length);
+        Send(ScriptActions.LetWait(cmd), line.Length);
     }
     void Answer(Who who, string t)
     {
@@ -357,8 +357,12 @@ sealed class ConsoleText : DecoderFallback
     }
 }
 
-static class ScriptActions
+static partial class ScriptActions
 {
+    [GeneratedRegex(@"(?<=(^|(?<!\^)[&|(]|\)[ \t]*(do|else)[ \t])[ \t]*(@[ \t]*)?(if[ \t]+(/i[ \t]+)?(not[ \t]+)?((exist|errorlevel|defined)[ \t]+(""[^""\r\n]*""|[^\s""&|]+)|(""[^""\r\n]*""|[^\s""&|]+)[ \t]*(==|[ \t](equ|neq|lss|leq|gtr|geq)[ \t])[ \t]*(""[^""\r\n]*""|[^\s""&|]+))[ \t]+)?)(""[^""\r\n]*\\timeout(\.exe)?""|([^\s""&|()<>]*\\)?timeout(\.exe)?)([ \t]+/nobreak)?([ \t]+/t)?[ \t]+(?<s>\d+|%[^%\s]+%|%%?~?\w|![^!\s]+!)([ \t]+/nobreak)?(?=[ \t]*(\r|$|[&|)]|\d?>))", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.ExplicitCapture)] private static partial Regex DosTimeout();
+    /// <summary>The command "timeout" refuses to wait without a keyboard, and nobody could press a key here. Ping waits a second between two calls to this PC, so one and then the rest.</summary>
+    internal static string LetWait(string code) => DosTimeout().Replace(code, @"(%SystemRoot%\System32\ping.exe -n 2 127.0.0.1&%SystemRoot%\System32\ping.exe -n ${s} 127.0.0.1)>nul");
+
     static ActionDef Script(this ActionDef a, string sample) => a.P("code", "code", "Skript (%Variable% wird ersetzt, %% ergibt %)", "Script (%Variable% is replaced, %% gives %)", true, sample).P("folder", "folder", "Arbeitsordner (leer = Flow-Ordner)", "Working folder (empty = flow folder)").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "0").Bool("fail", "Bei Fehlercode abbrechen", "Fail on error exit code", true)
         .Out("ScriptOutput", "Ausgabe", "Output").Out("ScriptError", "Fehlerausgabe", "Error output").Out("ExitCode", "Exitcode", "Exit code");
 
@@ -370,7 +374,7 @@ static class ScriptActions
         if (!Directory.Exists(dir)) dir = c.Text("folder").Length == 0 ? Path.GetTempPath() : throw new FlowException(L.T($"Ordner nicht gefunden: {dir}", $"Folder not found: {dir}"));
         try
         {
-            await File.WriteAllTextAsync(f, before + c.Text("code").ReplaceLineEndings("\r\n"), fileEnc, c.Ct);
+            await File.WriteAllTextAsync(f, before + (ext == ".cmd" ? LetWait(c.Text("code")) : c.Text("code")).ReplaceLineEndings("\r\n"), fileEnc, c.Ct);
             var psi = new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = outEnc, StandardErrorEncoding = outEnc };
             foreach (var a in args(f)) psi.ArgumentList.Add(a);
             psi.Environment["PYTHONUTF8"] = "1";
