@@ -11,7 +11,7 @@ static class WebActions
     static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client, bool follow = true)
     {
         var u = c.Text("url").Trim();
-        if (!BrowserRef.HasScheme(u)) u = "https://" + u;
+        if (!BrowserRef.HasScheme(u)) u = (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
         if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new FlowException(L.T($"„{u}“ ist keine gültige Webadresse.", $"\"{u}\" is not a valid web address."));
         // Redirects are followed here, because only this way what is secret stays with the server it is meant for.
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct); limit.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400)));
@@ -43,10 +43,12 @@ static class WebActions
         }
         if (!q.Headers.Contains("User-Agent")) q.Headers.TryAddWithoutValidation("User-Agent", "AblaufPilot"); // some services refuse calls without one
         try { return await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, limit); }
-        catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time."), e); }
+        catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time.") + (uri.Scheme == "https" && !uri.IsDefaultPort ? L.T(" Kennt der Server nur http, muss die Adresse mit http:// beginnen.", " If the server only knows http, the address has to begin with http://.") : ""), e); }
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError) { throw new FlowException(L.T($"Die sichere Verbindung zu {uri.Host} kam nicht zustande. Entweder ist das Zertifikat ungültig, oder der Server kennt nur http. Dann muss die Adresse mit http:// beginnen.", $"The secure connection to {uri.Host} could not be made. Either the certificate is not valid, or the server only knows http. Then the address has to begin with http://."), e); }
+        catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.InvalidResponse) { throw new FlowException(L.T($"{uri.Host} hat keine vollständige Antwort geschickt.", $"{uri.Host} did not send a complete response."), e); }
         catch (HttpRequestException e) { throw new FlowException(L.T($"{uri.Host} ist nicht erreichbar: ", $"{uri.Host} cannot be reached: ") + (e.InnerException?.Message ?? e.Message), e); }
     }
-    static HttpClient Client() => new(new SocketsHttpHandler { AllowAutoRedirect = false /* see Send */, AutomaticDecompression = DecompressionMethods.All });
+    static HttpClient Client() => new(new SocketsHttpHandler { AllowAutoRedirect = false /* see Send */, AutomaticDecompression = DecompressionMethods.All, RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8 });
     static Obj Headers(HttpResponseMessage r) { var o = new Obj(); foreach (var h in r.Headers.Concat(r.Content.Headers)) o[h.Key] = string.Join(", ", h.Value); return o; }
     /// <summary>The content of an answer. The time limit applies to each pause, so large downloads may take longer.</summary>
     static async Task Read(Ctx c, HttpResponseMessage r, Stream to)
@@ -58,6 +60,7 @@ static class WebActions
             using var t = CancellationTokenSource.CreateLinkedTokenSource(c.Ct); t.CancelAfter(max); int n;
             try { n = await s.ReadAsync(b, t.Token); }
             catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { var h = r.RequestMessage!.RequestUri!.Host; throw new FlowException(L.T($"{h} hat die Antwort nicht zu Ende geschickt.", $"{h} did not finish sending the response."), e); }
+            catch (IOException e) { var h = r.RequestMessage!.RequestUri!.Host; throw new FlowException(L.T($"{h} hat die Antwort nicht zu Ende geschickt.", $"{h} did not finish sending the response."), e); }
             if (n == 0) return;
             await to.WriteAsync(b.AsMemory(0, n), c.Ct);
         }

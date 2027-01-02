@@ -330,4 +330,14 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(S("http.request", "url=" + u)); Assert.Equal("AblaufPilot", got);
         await _l.Ok(S("http.download", "url=" + u, "to=text", "headers=User-Agent: Eigener/1")); Assert.Equal("Eigener/1", got);
     }
+    [Fact] public async Task Web_service_mistakes_are_explained()
+    {
+        string? got = null;
+        var u = Serve(async (c, _) => { got = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(c.Request.Headers["X-Ort"] ?? "")); if (c.Request.Url!.AbsolutePath == "/ab") { c.Response.ContentLength64 = 100; await c.Response.OutputStream.WriteAsync(new byte[10]); await c.Response.OutputStream.FlushAsync(); c.Response.Abort(); } else await Say(c, "ok", "text/plain"); });
+        Assert.Contains("nicht zu Ende", await _l.Fails(S("http.request", "url=" + u + "/ab")));
+        await _l.Ok(S("http.request", "url=" + u["http://".Length..], "headers=X-Ort: Köln")); Assert.Equal("ok", _l["WebServiceResponse"]); Assert.Equal("Köln", got);
+        // A server that only speaks http, as far as https is concerned.
+        var t = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); t.Start(); _ = t.AcceptSocketAsync();
+        try { Assert.Contains("http://", await _l.Fails(S("http.request", "url=https://127.0.0.1:" + ((IPEndPoint)t.LocalEndpoint).Port, "timeout=2"))); } finally { t.Stop(); }
+    }
 }
