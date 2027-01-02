@@ -395,4 +395,12 @@ public sealed class BrowserFixTests : IDisposable
             await _l.Ok(Open(Page("<div data-sap-ui=x>" + html + "</div>")), S("fiori.table")); Assert.Empty(((Table)_l.Vars["FioriTable"]!).Rows);
         }
     }
+    [Fact] public async Task A_button_with_a_longer_name_is_only_a_last_resort()
+    {
+        var u = Page("<div data-sap-ui=x id=d><button onclick=\"document.title = 'falsch'\">Senden an alle</button><button onclick=\"document.title = 'kurz'\">Löschen und alle Positionen entfernen</button></div><script>setTimeout(() => d.insertAdjacentHTML('beforeend', '<button onclick=\"document.title = 1\">Senden</button>'), 1200)</script>");
+        await _l.Ok(Open(u), S("fiori.press", "element=Senden"), Js("document.title")); Assert.Equal("1", _l["Result"]);
+        await _l.Ok(Open(u), S("fiori.press", "element=Löschen"), Js("document.title")); Assert.Equal("kurz", _l["Result"]); Assert.Contains(_l.Events, e => e.Text?.Contains("Löschen und alle Positionen entfernen") == true);
+        await _l.Ok(Open(u), S("fiori.press", "element=Löschen", "timeout=1")); // the time may be up before
+        await using var b = await BrowserRef.Launch("edge", u, true, false, default); Assert.Equal(0, await SapWebActions.Count(b.Page.MainFrame, "Löschen", "press")); // the recorder has to keep the element
+    }
 }

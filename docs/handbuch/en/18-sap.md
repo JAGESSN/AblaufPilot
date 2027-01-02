@@ -131,6 +131,7 @@ AblaufPilot then cannot tell which field is meant and says so. Click the crossha
 - Try flows that post or change something in the test system first.
 - Give the flow only the rights it needs, ideally through its own SAP user if your company provides for that.
 - Check the message after saving before the flow goes on.
+- Write the names of buttons and tiles in Fiori in full. A shortened name works too but costs some seconds, because an exact match is waited for first.
 - What the flow reads stays on your PC. Exceptions come only from your own steps, an [assistant at a provider](09-assistant.md) or an [agent](10-agents.md).
 
 ## Not possible yet

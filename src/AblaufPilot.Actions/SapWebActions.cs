@@ -72,12 +72,13 @@ static class SapWebActions
             const all = [...root.querySelectorAll(want === 'press' ? PRESS : INPUT)].filter(vis);
             let hit = want === 'press' ? [] : labelled(root, q).filter(vis);
             if (!hit.length) hit = all.filter(e => names(e).includes(q));
-            if (!hit.length && want === 'press') hit = all.filter(e => names(e).some(n => n.split(' ').length < 12 && n.startsWith(q + ' ')));
+            const loose = !hit.length && want === 'press'; // only the beginning fits
+            if (loose) hit = all.filter(e => names(e).some(n => n.split(' ').length < 12 && n.startsWith(q + ' ')));
             hit = [...new Set(hit)];
             hit = hit.filter(e => !hit.some(x => x !== e && e.contains(x)));
             const app = hit.filter(e => !e.closest('#shell-header, .sapUshellShellHead, .sapUshellShellHeader'));
-            if (app.length) return app;
-            if (hit.length) { hit.shell = true; return hit; }
+            if (app.length) { app.loose = loose; return app; }
+            if (hit.length) { hit.shell = true; hit.loose = loose; return hit; }
           }
           return [];
         };
@@ -165,7 +166,7 @@ static class SapWebActions
         catch (PlaywrightException) when (!f.Page.IsClosed) { return default; /* the page just changed */ }
     }
     /// <summary>How many elements a label fits. For the recorder.</summary>
-    internal static async Task<int> Count(IFrame f, string label, string want) { try { return await Ask<int>(f, "return find(a.q, a.want).length;", new { q = label, want }); } catch (PlaywrightException) { return 0; } }
+    internal static async Task<int> Count(IFrame f, string label, string want) { try { return await Ask<int>(f, "const r = find(a.q, a.want); return r.loose ? 0 : r.length;", new { q = label, want }); } catch (PlaywrightException) { return 0; } }
     static async Task<IElementHandle?> Pick(IFrame f, string code, object? arg = null) => (await f.EvaluateHandleAsync(In(code), arg)).AsElement();
 
     /// <summary>Loaded, no busy sign and no open request for a short while.</summary>
@@ -189,13 +190,13 @@ static class SapWebActions
         if (el.Kind is "sap" or "desktop") Sel(c); // says which actions it belongs to
         await Idle(c, p);
         var sel = el.Kind == "web" || name.Length > 0 && (name[0] is '#' or '.' or '[' || name.StartsWith("//") || name.Contains(">>")) ? el.Selector : null;
-        IElementHandle? hit = null; var many = 0;
+        IElementHandle? hit = null; var many = 0; var loose = false;
         // Once nothing has been loading for a while, the field will not come.
         var net = Net.Of(p); var still = System.Diagnostics.Stopwatch.StartNew();
         var ok = await c.Until(async () =>
         {
             if (net.Busy) still.Restart();
-            many = 0; IElementHandle? shell = null;
+            many = 0; loose = false; IElementHandle? shell = null, longer = null; var longers = 0;
             foreach (var f in p.Frames)
                 try
                 {
@@ -206,18 +207,25 @@ static class SapWebActions
                         if (want == "field") hit = (await hit.EvaluateHandleAsync(At("return field(e);"))).AsElement();
                         many = 1; return hit is not null;
                     }
-                    var r = await f.EvaluateHandleAsync(In("const r = find(a.q, a.want); return { n: r.length, shell: !!r.shell, e: r[0] };"), new { q = name, want });
+                    var r = await f.EvaluateHandleAsync(In("const r = find(a.q, a.want); return { n: r.length, shell: !!r.shell, loose: !!r.loose, e: r[0] };"), new { q = name, want });
                     var n = await (await r.GetPropertyAsync("n")).JsonValueAsync<int>();
                     if (n == 0) continue;
                     var x = (await r.GetPropertyAsync("e")).AsElement();
+                    if (await (await r.GetPropertyAsync("loose")).JsonValueAsync<bool>()) { longer ??= x; longers += n; continue; }
                     if (await (await r.GetPropertyAsync("shell")).JsonValueAsync<bool>()) { shell ??= x; continue; }
                     many += n; hit = x;
                 }
                 catch (PlaywrightException) when (!p.IsClosed && sel is null) { /* the page just changed */ }
             if (many == 0 && shell is not null) { hit = shell; many = 1; }
-            return many == 1 && hit is not null || still.Elapsed.TotalSeconds > Patience;
+            // The exact one may still be coming.
+            if (many == 0 && longer is not null) { hit = longer; many = longers; loose = true; }
+            return many == 1 && hit is not null && !loose || still.Elapsed.TotalSeconds > Patience;
         }, Ms(c) / 1000, 150);
-        if (ok && many == 1 && hit is not null) return hit;
+        if ((ok || loose) && many == 1 && hit is not null)
+        {
+            if (loose && await hit.EvaluateAsync<string>(At("return flat(e.innerText || e.getAttribute('aria-label') || e.title);")) is var full) c.Log(L.T($"Genau „{name}“ gibt es nicht, genommen wurde „{full}“.", $"There is no exact \"{name}\", \"{full}\" was used."), "warn");
+            return hit;
+        }
         if (many > 1) throw new FlowException(L.T($"„{name}“ kommt auf der Seite {many}-mal vor. Bitte das richtige mit Strg+Klick als Web-Element auswählen.", $"\"{name}\" appears {many} times on the page. Please pick the right one as a web element with Ctrl+click."));
         var has = sel is not null ? "" : string.Join(", ", (await Task.WhenAll(p.Frames.Select(f => Ask<string[]>(f, "const all = [...document.querySelectorAll(a === 'press' ? PRESS : INPUT)].filter(vis); return [...new Set(a === 'press' ? all.map(e => flat(e.innerText || e.getAttribute('aria-label') || e.title)) : [...document.querySelectorAll('label, .sapMLabel')].filter(vis).map(e => flat(e.innerText).replace(/[:*\\s]+$/, '')))].filter(x => x && x.length < 40).slice(0, 15);", want)))).SelectMany(x => x ?? []).Take(15));
         throw new FlowException(L.T($"„{name}“ gibt es auf dieser Seite nicht.", $"This page has no \"{name}\".") + (has.Length > 0 ? L.T(" Vorhanden: ", " Available: ") + has : ""));

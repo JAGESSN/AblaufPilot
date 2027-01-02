@@ -131,6 +131,7 @@ Dann weiß AblaufPilot nicht, welches Feld gemeint ist, und sagt das. Klick am F
 - Probier Flows, die etwas buchen oder ändern, zuerst im Testsystem.
 - Gib dem Flow nur die Rechte, die er braucht, am besten über einen eigenen SAP-Benutzer, wenn dein Unternehmen das vorsieht.
 - Prüf nach dem Sichern die Meldung, bevor der Flow weitermacht.
+- Schreib die Namen von Knöpfen und Kacheln in Fiori vollständig. Ein gekürzter Name geht auch, kostet aber einige Sekunden, weil erst auf einen genau passenden gewartet wird.
 - Was der Flow liest, bleibt auf deinem PC. Ausnahmen entstehen nur durch deine eigenen Schritte, einen [Assistenten bei einem Anbieter](09-assistent.md) oder einen [Agenten](10-agenten.md).
 
 ## Was noch nicht geht
