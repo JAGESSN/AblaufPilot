@@ -149,6 +149,7 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
             {
                 0x80070020 or 0x80070021 => L.T("Von einem anderen Programm geöffnet", "Opened by another program") + p,
                 0x80070027 or 0x80070070 => L.T("Der Datenträger ist voll", "The disk is full") + p,
+                0x8007007B => L.T("Dieser Name ist in Windows nicht erlaubt", "Windows does not allow this name") + p,
                 0x80070050 or 0x800700B7 => L.T("Gibt es schon", "Already exists") + p,
                 _ => null,
             },

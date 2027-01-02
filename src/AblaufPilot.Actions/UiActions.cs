@@ -329,7 +329,7 @@ static class UiActions
         g.Add("screenshot", "Bildschirmfoto eines Elements", "Take screenshot of UI element").El().P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Do(async c =>
         {
             var e = await Need(c); Front(e); await Task.Delay(120, c.Ct);
-            using var b = Native.Capture(e.BoundingRectangle); Directory.CreateDirectory(Path.GetDirectoryName(c.Path("file"))!); b.Save(c.Path("file"));
+            using var b = Native.Capture(e.BoundingRectangle); SystemActions.SaveImage(b, c.Path("file"));
         });
         static bool Has(Ctx c)
         {

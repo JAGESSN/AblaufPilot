@@ -105,4 +105,30 @@ public sealed class SystemNachTests : IDisposable
         }
         finally { end.Set(); SystemActions.Launch = old; }
     }
+    [Fact] public async Task Messages_about_programs_and_variables_are_understandable()
+    {
+        async Task Says(string part, Step s) { var e = await _l.Fails(s); Assert.Contains(part, e); Assert.DoesNotMatch("(?i)an error|cannot|could not|parameter|illegal|specified", e); }
+        await Says("nicht starten", S("system.run", "app=.\\fehlt.exe")); await Says("Programm", S("system.run", "app= "));
+        await Says("Name", S("system.setEnv", "name=a=b", "value=x", "scope=process")); await Says("Name", S("system.deleteEnv", "name=a=b", "scope=process"));
+        await Says("0.0.0.0", S("system.ping", "host=0.0.0.0"));
+    }
+    [Fact] public async Task A_picture_that_cannot_be_saved_is_explained()
+    {
+        using var b = new System.Drawing.Bitmap(2, 2); string Says(string p) => Runner.Describe(Assert.ThrowsAny<Exception>(() => SystemActions.SaveImage(b, p)));
+        Assert.Contains("Ordner", Says(_l.Dir)); Assert.Contains("erlaubt", Says(_l.At("a?.png"))); File.WriteAllText(_l.At("zu.png"), "x"); File.SetAttributes(_l.At("zu.png"), FileAttributes.ReadOnly);
+        try { Assert.Contains("schreibgeschützt", Says(_l.At("zu.png"))); } finally { File.SetAttributes(_l.At("zu.png"), FileAttributes.Normal); }
+        SystemActions.SaveImage(b, _l.At("neu\\a.png")); Assert.True(File.Exists(_l.At("neu\\a.png"))); await Task.CompletedTask;
+    }
+    [Fact] public void Only_a_denied_access_to_a_service_speaks_of_administrators()
+    {
+        string Says(int code) => SystemActions.Refused("Druck", new InvalidOperationException("Cannot", new Win32Exception(code)));
+        Assert.Contains("Administrator", Says(5)); Assert.DoesNotContain("Administrator", Says(1058)); Assert.DoesNotContain("Cannot", Says(1058)); Assert.EndsWith(".", Says(1058)); Assert.DoesNotContain("..", Says(1058)); Assert.Matches(@"[^.]\. Dafür", Says(5));
+    }
+    [Fact] public async Task A_hidden_session_that_has_ended_says_so()
+    {
+        var open = S("cmd.open", "window=hidden"); Step Write(string t) => S("cmd.write", "session=%CmdSession%", "command=" + t); Step Wait(string t) => S("cmd.wait", "session=%CmdSession%", "text=" + t, "timeout=20"); var close = S("cmd.close", "session=%CmdSession%");
+        Assert.Contains("beendet", await _l.Fails(open, close, Write("echo a"))); Assert.Contains("beendet", await _l.Fails(open, close, Wait("a")));
+        var t = Stopwatch.StartNew(); Assert.Contains("beendet", await _l.Fails(open, Write("exit"), Wait("kommt nie"))); Assert.InRange(t.Elapsed.TotalSeconds, 0, 10);
+        await _l.Ok(open, Write("echo letztes& exit"), Wait("letztes")); await _l.Ok(open, close, S("flow.log", "text=%CmdSession.Running%"));
+    }
 }

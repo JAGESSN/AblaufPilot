@@ -73,7 +73,20 @@ static class SystemActions
             var n = c.Text("name"); Environment.SetEnvironmentVariable(n, v, Scope(c));
             if (Scope(c) != EnvironmentVariableTarget.Process) Environment.SetEnvironmentVariable(n, Seen(n, Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.User), Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.Machine)));
         }
+        catch (ArgumentException e) { throw new FlowException(L.T($"Die Variable „{Val.Short(c.Text("name"), 100)}“ lässt sich nicht ändern. Der Name darf kein „=“ enthalten, und Name oder Wert dürfen nicht zu lang sein.", $"The variable \"{Val.Short(c.Text("name"), 100)}\" cannot be changed. The name must not contain \"=\", and name or value must not be too long."), e); }
         catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
+    }
+
+    /// <summary>Why Windows did not change a service.</summary>
+    internal static string Refused(string name, InvalidOperationException e) => L.T($"Dienst „{name}“: ", $"Service \"{name}\": ") + (e.InnerException?.Message ?? e.Message).TrimEnd('.', ' ') + "."
+        + (e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 5 } ? L.T(" Dafür sind Administratorrechte nötig.", " This needs administrator rights.") : "");
+    /// <summary>Written by .NET itself, because GDI+ calls every problem a generic error.</summary>
+    internal static void SaveImage(System.Drawing.Image b, string path)
+    {
+        if (Directory.Exists(path)) throw new FlowException(L.T($"„{path}“ ist ein Ordner. Bitte auch einen Dateinamen angeben.", $"\"{path}\" is a folder. Please enter a file name, too."));
+        using var m = new MemoryStream(); b.Save(m, System.Drawing.Imaging.ImageFormat.Png);
+        if (Path.GetDirectoryName(path) is { Length: > 0 } d) Directory.CreateDirectory(d);
+        File.WriteAllBytes(path, m.ToArray());
     }
 
     internal static Func<ProcessStartInfo, Process?> Launch = Process.Start;
@@ -93,13 +106,14 @@ static class SystemActions
             var app = Environment.ExpandEnvironmentVariables(c.Text("app").Trim().Trim('"'));
             // Plain names such as "notepad" are looked up by Windows; relative paths and files that are there belong to the flow folder.
             if (!app.Contains(':') && (app.Contains('\\') || app.Contains('/') || Path.HasExtension(app) && File.Exists(c.Path("app")))) app = c.Path("app");
+            if (app.Length == 0) throw new FlowException(L.T("Welches Programm? Die Angabe ist leer.", "Which program? Nothing is given."));
             if (c.Text("folder").Length > 0 && !Directory.Exists(c.Path("folder"))) throw new FlowException(L.T($"Ordner nicht gefunden: {c.Path("folder")}", $"Folder not found: {c.Path("folder")}"));
             var psi = new ProcessStartInfo(app, c.Text("args")) { UseShellExecute = true, WorkingDirectory = c.Text("folder").Length > 0 ? c.Path("folder") : "", WindowStyle = c.Text("style") switch { "max" => ProcessWindowStyle.Maximized, "min" => ProcessWindowStyle.Minimized, "hidden" => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal } };
             if (c.Bool("admin")) psi.Verb = "runas";
             Process? p;
             try { p = await Start(c, psi); }
             catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { throw new FlowException(L.T($"Windows durfte „{app}“ nicht als Administrator starten, die Nachfrage wurde abgelehnt.", $"Windows was not allowed to start \"{app}\" as administrator, the prompt was declined."), e); }
-            catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + e.Message, e); }
+            catch (System.ComponentModel.Win32Exception e) { throw NoStart(app, e); }
             using (p)
             {
                 c.Out("AppProcessId", (double)(p?.Id ?? 0)); c.Out("Window", ""); c.Out("AppExitCode", "");
@@ -125,6 +139,7 @@ static class SystemActions
         {
             using var p = new Ping(); PingReply? a = null;
             try { a = await p.SendPingAsync(c.Text("host"), TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 600)), cancellationToken: c.Ct); } catch (PingException) { }
+            catch (ArgumentException e) { throw new FlowException(L.T($"„{c.Text("host")}“ lässt sich nicht anpingen. Bitte einen Rechnernamen oder eine andere Adresse angeben.", $"\"{c.Text("host")}\" cannot be pinged. Please enter a host name or another address."), e); }
             c.Out("PingResult", a?.Status.ToString() ?? "UnknownHost"); c.Out("RoundTripTime", (double)(a?.RoundtripTime ?? 0));
         });
         string[] scope = ["user|Benutzer|User", "machine|System|System", "process|Nur dieser Lauf|This process only"];
@@ -141,7 +156,7 @@ static class SystemActions
         {
             using var s = Service(c.Text("service"));
             if (s.Status == target) return;
-            try { act(s); } catch (InvalidOperationException e) { throw new FlowException(L.T($"Dienst „{s.DisplayName}“: ", $"Service \"{s.DisplayName}\": ") + (e.InnerException?.Message ?? e.Message) + L.T(" Meist sind Administratorrechte nötig.", " Administrator rights are usually required."), e); }
+            try { act(s); } catch (InvalidOperationException e) { throw new FlowException(Refused(s.DisplayName, e), e); }
             await c.WaitFor(() => { s.Refresh(); return Task.FromResult(s.Status == target); }, 30, 250);
         });
         Change("start", "Dienst starten", "Start service", s => s.Start(), ServiceControllerStatus.Running);
@@ -155,7 +170,7 @@ static class SystemActions
             var a = c.Text("what") switch { "primary" => System.Windows.Forms.Screen.PrimaryScreen!.Bounds, "window" => System.Drawing.Rectangle.Intersect(Native.Screen, WindowRef.From(Native.GetForegroundWindow()).Bounds), _ => Native.Screen };
             using var b = Native.Capture(a);
             if (c.Text("to") == "clipboard") { await Native.Sta(() => { System.Windows.Forms.Clipboard.SetImage(b); return 0; }); return; }
-            Directory.CreateDirectory(Path.GetDirectoryName(c.Path("file"))!); b.Save(c.Path("file"));
+            SaveImage(b, c.Path("file"));
         });
         g.Add("print", "Dokument drucken", "Print document").P("file", "file", "Dokument", "Document", true).Do(async c =>
         {

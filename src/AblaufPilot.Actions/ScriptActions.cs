@@ -43,11 +43,15 @@ sealed partial class HiddenCmd : CmdRef
     long _pumped; // bytes that have arrived in the buffers
     volatile bool _done;
     volatile string? _error; // for the next action, because sending happens later
-    public override IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_p.Id, ["Running"] = !_p.HasExited };
+    readonly int _id; // a closed session no longer tells
+    readonly Task _pump;
+    bool Ended { get { try { return _done || _p.HasExited; } catch (InvalidOperationException) { return true; } } }
+    static FlowException Over() => new(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
+    public override IReadOnlyDictionary<string, object?> Props => new Obj { ["ProcessId"] = (double)_id, ["Running"] = !Ended };
     public HiddenCmd(string dir)
     {
         _p = Native.StartPiped(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /q /k chcp 65001>nul&if not defined PYTHONIOENCODING set PYTHONIOENCODING=utf-8", dir, _in.ClientSafePipeHandle, _out.ClientSafePipeHandle);
-        _ = Pump();
+        _id = _p.Id; _pump = Pump();
         new Thread(SendAll) { IsBackground = true, Name = "CMD" }.Start();
     }
     async Task Pump()
@@ -70,7 +74,7 @@ sealed partial class HiddenCmd : CmdRef
     static void Cut(StringBuilder b, int max) { if (b.Length > max) b.Remove(0, b.Length - max / 2); }
     public override void Write(string s)
     {
-        if (_p.HasExited) throw new FlowException(L.T("Die CMD-Sitzung ist beendet.", "The CMD session has ended."));
+        if (Ended) throw Over();
         Check();
         lock (_buf) _new.Clear(); // before sending, so that a quick answer is not lost
         lock (_todo) { _todo.Append(s.Replace("\r\n", "\n").Replace('\r', '\n')); _wrote = Stopwatch.GetTimestamp(); Monitor.Pulse(_todo); }
@@ -80,7 +84,14 @@ sealed partial class HiddenCmd : CmdRef
     void Check() { if (_error is { } e) { _error = null; throw new FlowException(e); } }
     public override string Read() { Check(); lock (_buf) { var s = _buf.ToString(); _buf.Clear(); return s; } }
     /// <summary>Whether the text came since the last write. The command itself never appears, cmd does not echo it.</summary>
-    public override bool Seen(string t) { Check(); lock (_buf) return _new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase); }
+    public override bool Seen(string t)
+    {
+        Check();
+        // Without our copy of the handle the output ends with the last program that can still write.
+        var all = Ended; if (all) { _out.DisposeLocalCopyOfClientHandle(); all = _pump.IsCompleted; }
+        lock (_buf) if (_new.ToString().Contains(t, StringComparison.OrdinalIgnoreCase)) return true;
+        return all ? throw Over() : false;
+    }
     public override async ValueTask DisposeAsync()
     {
         if (_done) return;
