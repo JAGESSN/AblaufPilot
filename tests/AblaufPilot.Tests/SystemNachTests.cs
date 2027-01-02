@@ -49,4 +49,11 @@ public sealed class SystemNachTests : IDisposable
         using (var s = File.OpenWrite(f)) s.SetLength(8L << 40);
         Assert.Contains("größer", FileActions.NoBin(f)); Assert.Contains("größer", FileActions.NoBin(_l.Dir));
     }
+    Task<string> PowerShell(string code) => _l.Ok(S("script.powershell", "code=" + code)).ContinueWith(t => { t.GetAwaiter().GetResult(); return _l["ScriptOutput"]; });
+    [Fact] public async Task An_earlier_program_does_not_decide_about_a_PowerShell_script()
+    {
+        foreach (var first in new[] { "'abc' | findstr.exe zzz", "cmd /c exit 1", "$a = where.exe gibtsnicht 2>$null" }) { Assert.Equal("fertig", await PowerShell(first + "\n'fertig'")); Assert.Equal("0", _l["ExitCode"]); }
+        // What the script says itself, or its last program, still counts.
+        foreach (var (code, exit) in new[] { ("cmd /c exit 3", 3), ("'a'\nif ($true) { cmd /c exit 4 }", 4), ("cmd /c exit 3\n'a'\nexit 5", 5), ("function f { cmd /c exit 6 }\nf", 6), ("throw 'x'", 1) }) Assert.Contains("Code " + exit, await _l.Fails(S("script.powershell", "code=" + code)));
+    }
 }
