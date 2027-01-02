@@ -271,4 +271,11 @@ public sealed class BrowserFixTests : IDisposable
         foreach (var (by, x) in new[] { ("text", "Italien"), ("value", "7"), ("index", "5") }) { var e = await _l.Fails(Open(Page(html)), S("browser.select", "element=#s", "by=" + by, "option=" + x, "timeout=2")); Assert.Contains(x, e); Assert.Contains(by == "value" ? "1, 2" : "Deutschland, Österreich", e); }
         Assert.Contains("Deutschland", await _l.Fails(Open(Page("<div data-sap-ui=x>" + html + "</div>")), S("fiori.select", "element=Land", "option=Italien", "timeout=3")));
     }
+    [Fact] public async Task A_file_beside_the_flow_is_opened_as_a_page()
+    {
+        Page("<title>Da</title>", "1.html");
+        await _l.Ok(Open(" 1.html "), Js("document.title")); Assert.Equal("Da", _l["Result"]);
+        await _l.Ok(S("browser.launch", "headless=true"), S("browser.goto", "url=1.html"), Js("document.title")); Assert.Equal("Da", _l["Result"]);
+        await _l.Ok(S("browser.launch", "headless=true"), S("browser.newTab", "url=  " + _l.At("1.html")), S("browser.js", "browser=%NewTab%", "code=() => document.title")); Assert.Equal("Da", _l["Result"]);
+    }
 }

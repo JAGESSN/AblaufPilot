@@ -115,7 +115,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
 
     /// <summary>Another address may also follow later, as in "x.de/login?to=https://y.de".</summary>
     internal static bool HasScheme(string u) => System.Text.RegularExpressions.Regex.IsMatch(u, @"^[A-Za-z][A-Za-z0-9+.-]*://");
-    public static string Url(string u) => HasScheme(u) || u.StartsWith("about:") || u.StartsWith("data:") ? u : File.Exists(u) ? new Uri(Path.GetFullPath(u)).AbsoluteUri : (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
+    public static string Url(string u, string? dir = null) => (u = u.Trim()).Length > 0 && dir is not null && !HasScheme(u) && Path.GetFullPath(u, dir) is var near && File.Exists(near) ? new Uri(near).AbsoluteUri : HasScheme(u) || u.StartsWith("about:") || u.StartsWith("data:") ? u : File.Exists(u) ? new Uri(Path.GetFullPath(u)).AbsoluteUri : (u.StartsWith("localhost") || u.StartsWith("127.") ? "http://" : "https://") + u;
     public async Task Go(string url, double secs, CancellationToken ct) => await Page.GotoAsync(Url(url), new() { Timeout = (float)(secs * 1000), WaitUntil = WaitUntilState.Load }).WaitAsync(ct);
 
     public async Task Close()
@@ -182,6 +182,8 @@ static class BrowserActions
         return await c.Until(async () => (f = await Seek(c, sel)) is not null, Ms(c) / 1000, 100) ? f! : throw new TimeoutException();
     }
     static async Task<ILocator> Loc(Ctx c) { var s = Sel(c); return (await In(c, s)).Locator(s).First; }
+    /// <summary>A web address, or a file of this PC. A relative one lies in the folder of the flow.</summary>
+    static string Url(Ctx c) => c.Text("url").Trim() is { Length: > 0 } u ? BrowserRef.Url(u, c.Runner.Host.FlowDir(c.Runner.Flow.Name)) : "";
     internal static float Ms(Ctx c) => c.Template("timeout") is { Length: > 0 } ? (float)(Math.Max(0.1, c.Num("timeout")) * 1000) : 30000;
 
     /// <summary>Many pages hide the real box and draw their own next to its label. Then the label is clicked, as a person would.</summary>
@@ -265,7 +267,7 @@ static class BrowserActions
         var g = r.Group("browser", "Browser", "Browser automation", "globe");
         g.Add("launch", "Browser starten", "Launch browser").Enum("kind", "Browser", "Browser", Kinds).Text("url", "Adresse", "Initial URL").Bool("maximized", "Maximiert", "Maximized").Bool("headless", "Unsichtbar im Hintergrund", "Invisible (headless)").Questions().Out("Browser", "Browser", "Browser").Find("edge chrome internet web seite öffnen open").Web(async c =>
         {
-            var start = BrowserRef.Launch(c.Text("kind"), c.Text("url"), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions") == "accept");
+            var start = BrowserRef.Launch(c.Text("kind"), Url(c), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions") == "accept");
             c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
         g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions().Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions") == "accept"); c.Runner.Own(b); c.Out("Browser", b); });
@@ -277,14 +279,14 @@ static class BrowserActions
                 case "back": await p.GoBackAsync(new() { Timeout = Ms(c) }); break;
                 case "forward": await p.GoForwardAsync(new() { Timeout = Ms(c) }); break;
                 case "reload": await p.ReloadAsync(new() { Timeout = Ms(c) }); break;
-                default: await c.Handle<BrowserRef>("browser").Go(c.Text("url"), c.Num("timeout"), c.Ct); break;
+                default: await c.Handle<BrowserRef>("browser").Go(Url(c), c.Num("timeout"), c.Ct); break;
             }
         });
         g.Add("newTab", "Neuen Tab öffnen", "Create new tab").B().Text("url", "Adresse", "URL").Out("NewTab", "Tab", "Tab").Web(async c =>
         {
             var b = c.Handle<BrowserRef>("browser");
             var t = new BrowserRef { Browser = b.Browser, Page = await b.Page.Context.NewPageAsync() };
-            if (c.Text("url") is { Length: > 0 } u) try { await t.Go(u, 60, c.Ct); } catch { await t.Page.CloseAsync(); throw; }
+            if (Url(c) is { Length: > 0 } u) try { await t.Go(u, 60, c.Ct); } catch { await t.Page.CloseAsync(); throw; }
             c.Out("NewTab", t);
         });
         g.Add("closeTab", "Tab schließen", "Close tab").B().Web(c => Page(c).CloseAsync());
