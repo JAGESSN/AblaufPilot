@@ -243,8 +243,12 @@ static class UiActions
             try
             {
                 var items = Items(c, e).Select(x => (El: x, Name: Entry(x))).ToList();
-                it = c.Text("by") == "index" ? items.ElementAtOrDefault(c.Int("value")).El : items.FirstOrDefault(x => x.Name.Equals(v, StringComparison.OrdinalIgnoreCase)).El ?? items.FirstOrDefault(x => x.Name.Contains(v, StringComparison.OrdinalIgnoreCase)).El;
-                names = string.Join(", ", items.Take(20).Select(x => x.Name));
+                // Old programs do not tell their entries here, but Windows knows them.
+                var h = e.Properties.NativeWindowHandle.ValueOrDefault; var all = items.Count > 0 ? [.. items.Select(x => x.Name)] : Native.ComboEntries(h);
+                var at = c.Text("by") == "index" ? c.Int("value") : all.FindIndex(x => x.Equals(v, StringComparison.OrdinalIgnoreCase)) is >= 0 and var same ? same : all.FindIndex(x => x.Contains(v, StringComparison.OrdinalIgnoreCase));
+                if (items.Count == 0 && at >= 0 && at < all.Count) { Native.ComboChoose(h, at); return; }
+                it = items.ElementAtOrDefault(at).El;
+                names = string.Join(", ", all.Take(20));
                 if (it is not null && it.Patterns.VirtualizedItem.IsSupported) it.Patterns.VirtualizedItem.Pattern.Realize();
                 it?.Patterns.SelectionItem.Pattern.Select();
             }
@@ -334,8 +338,9 @@ static class UiActions
             if (items.Count == 0 && e.Properties.ControlType.ValueOrDefault == ControlType.ComboBox)
             {
                 // Its entries only exist while it is open.
-                if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); try { await Task.Delay(150, c.Ct); c.Out("DataFromWindow", Items(c, e).Select(Entry).ToList()); } finally { e.Patterns.ExpandCollapse.Pattern.Collapse(); } }
-                else c.Out("DataFromWindow", new List<string>());
+                List<string> all = [];
+                if (e.Patterns.ExpandCollapse.IsSupported) { e.Patterns.ExpandCollapse.Pattern.Expand(); try { await Task.Delay(150, c.Ct); all = [.. Items(c, e).Select(Entry)]; } finally { e.Patterns.ExpandCollapse.Pattern.Collapse(); } }
+                c.Out("DataFromWindow", all.Count > 0 ? all : Native.ComboEntries(e.Properties.NativeWindowHandle.ValueOrDefault));
                 return;
             }
             c.Out("DataFromWindow", items.Count > 0 ? items.Select(Entry).ToList() : e.FindAllDescendants().Where(x => !Secret(x)).Select(TextOf).Where(x => x.Length > 0).Distinct().ToList());

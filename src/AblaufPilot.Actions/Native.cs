@@ -87,6 +87,27 @@ public static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeoutW(nint h, uint msg, nint w, nint l, uint flags, uint ms, out nint res);
     /// <summary>Asks a window, 0 when it does not answer.</summary>
     static nint Ask(nint h, uint msg, nint w = 0, nint l = 0) => SendMessageTimeoutW(h, msg, w, l, 2, 5000, out var r) != 0 ? r : 0;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeoutW(nint h, uint msg, nint w, char[] l, uint flags, uint ms, out nint res);
+    [DllImport("user32.dll")] static extern nint GetParent(nint h);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(nint h);
+    /// <summary>The entries of a drop-down list of Windows, also while it is closed. Empty when it is none, or when it only draws its entries and keeps no text.</summary>
+    public static List<string> ComboEntries(nint h)
+    {
+        var res = new List<string>();
+        if (h == 0 || !Class(h).Contains("combobox", StringComparison.OrdinalIgnoreCase) || Class(h).StartsWith("ComboBoxEx", StringComparison.OrdinalIgnoreCase) || GetWindowLongW(h, -16) is var style && (style & 0x30) != 0 && (style & 0x200) == 0) return res;
+        for (int i = 0, n = (int)Ask(h, 0x146); i < n; i++)
+        {
+            var s = new char[Math.Max(0, (int)Ask(h, 0x149, i)) + 1];
+            res.Add(SendMessageTimeoutW(h, 0x148, i, s, 2, 5000, out var len) != 0 && len > 0 ? new(s, 0, Math.Min((int)len, s.Length - 1)) : "");
+        }
+        return res;
+    }
+    /// <summary>Chooses an entry and tells the program, as a click would.</summary>
+    public static void ComboChoose(nint h, int i)
+    {
+        Ask(h, 0x14E, i);
+        foreach (var what in new[] { 9, 1 }) Ask(GetParent(h), 0x111, what << 16 | GetDlgCtrlID(h) & 0xFFFF, h);
+    }
     /// <summary>Whether the scroll bar of this window lies there, with nothing above it.</summary>
     public static bool OnScrollBar(nint h, Point p) => h != 0 && WindowFromPoint(p) == h && Ask(h, 0x84, 0, (p.Y & 0xFFFF) << 16 | p.X & 0xFFFF) is 6 or 7;
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);

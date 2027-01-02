@@ -361,5 +361,28 @@ public sealed class FensterFixTests : IDisposable
             Assert.Equal((false, true), (Meets(win + " >> Button[name=\"Knopf\"]"), Meets(win + " >> Button[name=\"Frei\"]"))); return Task.CompletedTask;
         });
     }
+    const string OldForm = """
+        Add-Type -AssemblyName System.Windows.Forms
+        $f = New-Object Windows.Forms.Form -Property @{ Text = 'TITLE'; StartPosition = 'Manual'; Left = -5000; Top = -3000; ShowInTaskbar = $false; WindowState = 'Normal' }
+        $y = 0; foreach ($s in 'DropDown', 'DropDownList') { $c = New-Object Windows.Forms.ComboBox -Property @{ Name = $s; DropDownStyle = $s; Top = $y }; $c.Items.AddRange(@('Rot', 'Blau')); $c.Add_SelectedIndexChanged({ $f.Text = 'TITLE ' + $this.Name + ' ' + $this.SelectedItem }); $f.Controls.Add($c); $y += 40 }
+        Add-Type -Name W -Namespace N -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'
+        [void][N.W]::ShowWindow($f.Handle, 4); [Windows.Forms.Application]::Run((New-Object Windows.Forms.ApplicationContext))
+        """;
+    [Fact, Trait("Needs", "Desktop")] public async Task The_lists_of_an_old_program_are_read_and_set()
+    {
+        // Windows PowerShell brings the old .NET Framework along. The window stays beside the screen and never gets the focus.
+        var title = "ap-alt-" + Guid.NewGuid().ToString("N")[..8]; File.WriteAllText(_l.At("f.ps1"), OldForm.Replace("TITLE", title));
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", _l.At("f.ps1")]) { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            foreach (var id in new[] { "DropDown", "DropDownList" })
+            {
+                var el = $"element=Window[name^=\"{title}\"] >> ComboBox[id=\"{id}\"]"; await _l.Ok(S("ui.extract", el, "timeout=30")); Assert.Equal(["Rot", "Blau"], Val.ToList(_l.Vars["DataFromWindow"]).Select(Val.ToText));
+                foreach (var (by, v, want) in new[] { ("text", "blau", "Blau"), ("index", "0", "Rot"), ("text", "Bla", "Blau") }) { await _l.Ok(S("ui.select", el, "by=" + by, "value=" + v)); await _l.Ok(S("ui.get", el)); Assert.Equal(want, _l["AttributeValue"]); await _l.Ok(S("window.wait", $"window={title} {id} {want}", "timeout=5")); }
+                Assert.Contains("Vorhanden: Rot, Blau", await _l.Fails(S("ui.select", el, "value=Grün")));
+            }
+        }
+        finally { p.Kill(true); }
+    }
     // ----
 }
