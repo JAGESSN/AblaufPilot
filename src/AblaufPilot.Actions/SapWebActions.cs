@@ -380,8 +380,15 @@ static class SapWebActions
         // A combo box opens with its arrow, a selection list anywhere.
         var arrow = (await e.EvaluateHandleAsync("e => e.closest('.sapMSlt') ?? e.closest('.sapMInputBase')?.querySelector('.sapMInputBaseIconContainer [role=button], .sapMInputBaseIconContainer .sapUiIcon') ?? e")).AsElement()!;
         // Entries that stand on the page before the list opens belong to something else.
-        await e.EvaluateAsync(At("for (const x of document.querySelectorAll('[role=option], .sapMSelectListItem, .sapMComboBoxBaseItem')) x.__apOld = vis(x) && !e.contains(x);"));
+        const string entries = "const all = [...document.querySelectorAll('[role=option], .sapMSelectListItem, .sapMComboBoxBaseItem')]; ";
+        var shown = await e.EvaluateAsync<bool>(At(entries + "for (const x of all) x.__apOld = vis(x) && !e.contains(x); return all.some(x => x.__apOld);"));
         await arrow.ClickAsync(new() { Timeout = Ms(c) });
+        // Typing may have opened the list already. Then the arrow has closed it, and it has to be opened anew with all its entries.
+        if (shown && await c.Until(() => e.EvaluateAsync<bool>(At(entries + "return !all.some(x => vis(x) && !e.contains(x)) && e.getAttribute('aria-expanded') !== 'true';")), 0.6, 150))
+        {
+            await e.EvaluateAsync(At(entries + "for (const x of all) x.__apOld = false;"));
+            await arrow.ClickAsync(new() { Timeout = Ms(c) });
+        }
         foreach (var w in wanted)
         {
             IElementHandle? hit = null;

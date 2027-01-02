@@ -587,6 +587,15 @@ public sealed class BrowserFixTests : IDisposable
             Assert.Equal("#PurchaseOrder-manage?A=1", await App(u, "PurchaseOrder-manage?A=1")); Assert.Equal("#PurchaseOrder-manage", await App(u, "PurchaseOrder-manage")); Assert.Equal("S-Bahn Tickets", await App(u, "S-Bahn"));
         }
     }
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task A_list_that_is_already_open_is_opened_anew(bool tells)
+    {
+        var u = Page("<div data-sap-ui=x><label class=sapMLabel for=i>Ort</label><div class='sapMInputBase sapMComboBoxBase'><input id=i role=combobox><div class=sapMInputBaseIconContainer><span role=button id=a>v</span></div></div><div class=sapMPopover id=p style='display:none'><ul role=listbox></ul></div></div>"
+            + "<script>const show = (on, q) => { p.style.display = on ? '' : 'none'; " + (tells ? "i.setAttribute('aria-expanded', on); " : "") + "p.firstChild.innerHTML = ['Köln', 'Kiel', 'Bonn'].filter(x => x.startsWith(q)).map(x => '<li role=option>' + x + '</li>').join('') }; i.oninput = () => show(true, i.value); a.onclick = () => show(p.style.display === 'none', ''); p.onclick = e => { i.value = e.target.innerText; show(false, '') }</script>");
+        await _l.Ok(Open(u), S("fiori.fill", "element=Ort", "text=K"), S("fiori.select", "element=Ort", "option=Bonn", "timeout=5"), Js("i.value")); Assert.Equal("Bonn", _l["Result"]);
+        await _l.Ok(Open(u), S("fiori.fill", "element=Ort", "text=K"), S("fiori.select", "element=Ort", "option=Kiel", "timeout=5"), Js("i.value")); Assert.Equal("Kiel", _l["Result"]);
+        await _l.Ok(Open(u), S("fiori.select", "element=Ort", "option=Kiel"), S("fiori.select", "element=Ort", "option=Bonn"), Js("i.value")); Assert.Equal("Bonn", _l["Result"]);
+    }
     [Fact] public async Task Selecting_a_row_never_takes_the_mark_out()
     {
         const string box = "<td><input type=checkbox", aria = "<td><div role=checkbox style='width:9px;height:9px' onclick=\"this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')\"";
