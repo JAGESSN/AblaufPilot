@@ -342,5 +342,16 @@ public sealed class FensterFixTests : IDisposable
     {
         string At(int i) => Selector.Build(Selector.Parse(win + " >> ListItem").FindAll()[i]); Assert.EndsWith(">> ListItem[name=\"a.txt\"]", At(0)); Assert.EndsWith(">> ListItem[name=\"b.txt\"][index=1]", At(2)); return Task.CompletedTask;
     });
+    [Fact, Trait("Needs", "Desktop")] public Task A_scroll_bar_belongs_to_its_list() => Form(() =>
+    {
+        var l = new WF.ListView { Name = "liste", View = WF.View.Details, Size = new(300, 120) }; l.Columns.Add("Datei", 200); l.Columns.Add("Art", 300); for (var i = 1; i <= 40; i++) l.Items.Add(new WF.ListViewItem(["f" + i, "Text"])); return [l];
+    }, (win, f) =>
+    {
+        // Some lists name the entry that would lie there, had they no scroll bar.
+        var text = Selector.Parse(win + " >> Text[name=\"Text\"]").FindAll()[0]; var all = Selector.Parse(win + " >> ScrollBar").FindAll().SelectMany(b => b.FindAllChildren()).ToList(); Assert.Equal(8, all.Count);
+        bool Meets(FlaUI.Core.AutomationElements.AutomationElement e) { var r = e.BoundingRectangle; return UiActions.Meets(e, new(r.X + r.Width / 2, r.Y + r.Height / 2), text); }
+        Assert.All(all, e => Assert.True(Meets(e), e.Name)); Assert.False(Meets(Selector.Parse(win + " >> ListItem[name=\"f2\"]").FindAll().Single()));
+        f.Invoke(() => { var d = new WF.Panel { Size = new(400, 200) }; f.Controls.Add(d); d.BringToFront(); }); Assert.All(all, e => Assert.False(Meets(e), e.Name)); return Task.CompletedTask;
+    });
     // ----
 }

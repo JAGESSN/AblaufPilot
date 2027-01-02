@@ -82,6 +82,12 @@ public static class Native
         if (IsZoomed(h) && GetWindowRect(h, out var r)) { ShowWindow(h, 4); at ??= (r.Left, r.Top); size ??= (r.Right - r.Left, r.Bottom - r.Top); }
         SetWindowPos(h, 0, at?.X ?? 0, at?.Y ?? 0, size?.W ?? 0, size?.H ?? 0, 0x14u | (size is null ? 1u : 0) | (at is null ? 2u : 0));
     }
+    [DllImport("user32.dll")] static extern nint WindowFromPoint(Point p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint SendMessageTimeoutW(nint h, uint msg, nint w, nint l, uint flags, uint ms, out nint res);
+    /// <summary>Asks a window, 0 when it does not answer.</summary>
+    static nint Ask(nint h, uint msg, nint w = 0, nint l = 0) => SendMessageTimeoutW(h, msg, w, l, 2, 5000, out var r) != 0 ? r : 0;
+    /// <summary>Whether the scroll bar of this window lies there, with nothing above it.</summary>
+    public static bool OnScrollBar(nint h, Point p) => h != 0 && WindowFromPoint(p) == h && Ask(h, 0x84, 0, (p.Y & 0xFFFF) << 16 | p.X & 0xFFFF) is 6 or 7;
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint h, out uint pid);
     delegate bool Each(nint h, nint l);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each f, nint l);

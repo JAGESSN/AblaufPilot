@@ -76,12 +76,25 @@ static class UiActions
     {
         AutomationElement? hit;
         try { hit = Uia.At(p); } catch (Exception x) when (Uia.Gone(x)) { return true; } // the program does not say
-        if (hit is null) return true;
+        return hit is null || Meets(e, p, hit);
+    }
+    internal static bool Meets(AutomationElement e, Point p, AutomationElement hit)
+    {
         var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
         for (var x = hit; x is not null; x = walker.GetParent(x)) if (x.Equals(e)) return true;
         // Some programs only name the area around it. Then the point must lie inside all areas in between.
         for (var x = walker.GetParent(e); x is not null && x.BoundingRectangle.Contains(p); x = walker.GetParent(x)) if (x.Equals(hit)) return true;
+        // Other programs name what lies beside the scroll bar. Windows itself knows better.
+        for (var x = e; x is not null && x.Properties.NativeWindowHandle.ValueOrDefault == 0; x = walker.GetParent(x))
+            if (x.Properties.ControlType.ValueOrDefault == ControlType.ScrollBar) { if (Native.OnScrollBar(Window(x), p)) return true; break; }
         return hit.Properties.BoundingRectangle.ValueOrDefault == e.BoundingRectangle;
+    }
+    /// <summary>The window of Windows an element lies in.</summary>
+    static nint Window(AutomationElement e)
+    {
+        var walker = Uia.Automation.TreeWalkerFactory.GetControlViewWalker();
+        for (var x = e; x is not null; x = walker.GetParent(x)) if (x.Properties.NativeWindowHandle.ValueOrDefault is var h and not 0) return h;
+        return 0;
     }
     /// <summary>A point where the mouse meets the element, scrolled into view if needed.</summary>
     static async Task<Point> Center(Ctx c, AutomationElement e)
