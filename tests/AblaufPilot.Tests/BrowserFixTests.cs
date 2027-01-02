@@ -292,4 +292,10 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), Load(), Load()); Assert.Equal("v2", File.ReadAllText(_l.At("a.txt"))); Assert.False(File.Exists(_l.At("a (2).txt")));
         await _l.Ok(Open(u), Load("exists=rename"), Load("exists=rename")); Assert.Equal(["v2", "v3", "v4"], new[] { "a.txt", "a (2).txt", "a (3).txt" }.Select(x => File.ReadAllText(_l.At(x)))); Assert.EndsWith("a (3).txt", _l["DownloadedFile"]);
     }
+    [Fact] public async Task Text_is_found_wherever_it_can_be_seen()
+    {
+        var u = Site(("/", "<x-a></x-a><iframe src=/i></iframe><iframe src=/h hidden></iframe><script>customElements.define('x-a', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>.unsichtbar{}</style><p>Im Baustein</p>'; } })</script>"), ("/i", "Im Rahmen"), ("/h", "Versteckt"));
+        await _l.Ok(Open(u), S("browser.wait", "state=text", "text=im rahmen", "timeout=5"), S("browser.wait", "state=text", "text=im baustein", "timeout=2"), S("browser.wait", "state=noText", "text=versteckt", "timeout=2"), S("browser.wait", "state=noText", "text=unsichtbar", "timeout=2"));
+        await _l.Fails(Open(u), S("browser.wait", "state=noText", "text=im rahmen", "timeout=2"));
+    }
 }

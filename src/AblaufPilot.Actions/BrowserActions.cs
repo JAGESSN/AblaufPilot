@@ -358,10 +358,24 @@ static class BrowserActions
         g.Add("pdf", "Webseite als PDF speichern", "Save web page as PDF").B().P("file", "save", "PDF-Datei", "PDF file", true).Web(c => Page(c).PdfAsync(new() { Path = c.Path("file"), PrintBackground = true }));
 
         string[] st = ["visible|Sichtbar ist|Is visible", "hidden|Nicht sichtbar ist|Is not visible", "text|Seite Text enthält|Page contains text", "noText|Seite Text nicht enthält|Page does not contain text"];
+        // Embedded pages and components count as well, as far as a person can see them.
+        static async Task<bool> Shows(IPage p, string t)
+        {
+            bool In(string s) => s.Contains(t, StringComparison.OrdinalIgnoreCase);
+            if (In(await p.InnerTextAsync("body"))) return true;
+            foreach (var f in p.Frames)
+                try
+                {
+                    var seen = true; for (var x = f; seen && x.ParentFrame is not null; x = x.ParentFrame) seen = await (await x.FrameElementAsync()).IsVisibleAsync();
+                    if (seen && In(await f.EvaluateAsync<string>("top => { const deep = r => [...r.querySelectorAll('*')].flatMap(e => e.shadowRoot ? [e.shadowRoot, ...deep(e.shadowRoot)] : []); return [top ? '' : document.body?.innerText, ...deep(document).flatMap(s => [...s.children].filter(e => e.getClientRects().length).map(e => e.innerText))].join('\\n'); }", f == p.MainFrame))) return true;
+                }
+                catch (PlaywrightException) when (!p.IsClosed) { /* this page just changed */ }
+            return false;
+        }
         static async Task<bool> Has(Ctx c)
         {
             var p = Page(c); var s = c.Text("state");
-            if (s is "text" or "noText") return (await p.InnerTextAsync("body")).Contains(c.Text("text"), StringComparison.OrdinalIgnoreCase) == (s == "text");
+            if (s is "text" or "noText") return await Shows(p, c.Text("text")) == (s == "text");
             var sel = Sel(c); var f = await Seek(c, sel);
             return (f is not null && await f.Locator(sel).First.IsVisibleAsync()) == (s == "visible");
         }
