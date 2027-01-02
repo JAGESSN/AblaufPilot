@@ -144,4 +144,9 @@ public sealed class SystemNachTests : IDisposable
         await _l.Ok(S("system.ping", "host= 127.0.0.1 ")); Assert.Equal("Success", _l["PingResult"]);
         Assert.Equal("UnknownHost", SystemActions.PingProblem(new("x", new System.Net.Sockets.SocketException(11001)))); Assert.Equal("DestinationNetworkUnreachable", SystemActions.PingProblem(new("x", new Win32Exception(1231))));
     }
+    [Theory] [InlineData("a.jpg", 0xFF, 0xD8)] [InlineData("a.JPEG", 0xFF, 0xD8)] [InlineData("a.bmp", 0x42, 0x4D)] [InlineData("a.gif", 0x47, 0x49)] [InlineData("a.tif", 0x49, 0x49)] [InlineData("a.png", 0x89, 0x50)] [InlineData("a", 0x89, 0x50)]
+    public void A_picture_is_what_its_name_says(string name, int a, int b)
+    {
+        using var x = new System.Drawing.Bitmap(2, 2); SystemActions.SaveImage(x, _l.At(name)); Assert.Equal([(byte)a, (byte)b], File.ReadAllBytes(_l.At(name))[..2]);
+    }
 }

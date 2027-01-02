@@ -84,7 +84,7 @@ static class SystemActions
     internal static void SaveImage(System.Drawing.Image b, string path)
     {
         if (Directory.Exists(path)) throw new FlowException(L.T($"„{path}“ ist ein Ordner. Bitte auch einen Dateinamen angeben.", $"\"{path}\" is a folder. Please enter a file name, too."));
-        using var m = new MemoryStream(); b.Save(m, System.Drawing.Imaging.ImageFormat.Png);
+        using var m = new MemoryStream(); b.Save(m, Path.GetExtension(path).ToLowerInvariant() switch { ".jpg" or ".jpeg" => System.Drawing.Imaging.ImageFormat.Jpeg, ".bmp" => System.Drawing.Imaging.ImageFormat.Bmp, ".gif" => System.Drawing.Imaging.ImageFormat.Gif, ".tif" or ".tiff" => System.Drawing.Imaging.ImageFormat.Tiff, _ => System.Drawing.Imaging.ImageFormat.Png });
         if (Path.GetDirectoryName(path) is { Length: > 0 } d) Directory.CreateDirectory(d);
         File.WriteAllBytes(path, m.ToArray());
     }
