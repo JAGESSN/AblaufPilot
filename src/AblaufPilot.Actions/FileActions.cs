@@ -139,6 +139,18 @@ static class FileActions
         return !h.IsInvalid && GetFileInformationByHandle(h, out var i) ? (i.Volume, i.High, i.Low) : null;
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle h, [Out] char[] path, uint max, uint flags);
+    /// <summary>Where a path leads once all links in it are followed. What does not exist yet is added as it is.</summary>
+    static string Final(string path)
+    {
+        for (var (p, rest) = (path, ""); !string.IsNullOrEmpty(p); (p, rest) = (Path.GetDirectoryName(p), Path.Combine(Path.GetFileName(p), rest)))
+        {
+            using var h = CreateFileW(p, 0, 7, 0, 3, 0x02000000, 0); if (h.IsInvalid) continue;
+            var name = new char[32768]; var n = GetFinalPathNameByHandleW(h, name, (uint)name.Length, 0);
+            return n > 0 && n < name.Length ? Path.TrimEndingDirectorySeparator(Path.Combine(Plain(new(name, 0, (int)n)), rest)) : path;
+        }
+        return path;
+    }
     static void CopyDir(string from, string to, CancellationToken ct)
     {
         Directory.CreateDirectory(to);
@@ -179,7 +191,7 @@ static class FileActions
             {
                 c.Ct.ThrowIfCancellationRequested();
                 var t = Path.Combine(dir, Path.GetFileName(f));
-                if (t.Equals(f, StringComparison.OrdinalIgnoreCase) || !MayWrite(c, t)) continue;
+                if (t.Equals(f, StringComparison.OrdinalIgnoreCase) || !MayWrite(c, t) || Final(t).Equals(Final(f), StringComparison.OrdinalIgnoreCase)) continue;
                 act(f, t);
                 done.Add(new FileItem(t));
             }
@@ -320,9 +332,11 @@ static class FileActions
         {
             var s = Path.TrimEndingDirectorySeparator(c.Path("source")); NeedDir(s);
             var t = Path.Combine(c.Path("target"), Path.GetFileName(s));
-            if (Inside(t, s)) throw new FlowException(L.T("Ein Ordner kann nicht in sich selbst kopiert werden.", "A folder cannot be copied into itself."));
+            void Apart(string t, string s) { if (Inside(t, s)) throw new FlowException(move ? L.T("Ein Ordner kann nicht in sich selbst verschoben werden.", "A folder cannot be moved into itself.") : L.T("Ein Ordner kann nicht in sich selbst kopiert werden.", "A folder cannot be copied into itself.")); }
+            Apart(t, s);
             if (move) NotVital(s);
             if (!MayWrite(c, t)) { c.Out(o, new FileItem(t)); return; }
+            Apart(Final(t), Final(s)); // a link may lead back here
             CopyDir(s, t, c.Ct);
             if (move) Remove(Within(new(s)).Append(new DirectoryInfo(s)), true, default); // the copies keep the mark "write-protected"
             c.Out(o, new FileItem(t));

@@ -628,4 +628,21 @@ public sealed class DateiFixTests : IDisposable
         Assert.Contains("Punkt am Ende", await _l.Fails(S("folder.create", "folder=" + _l.Dir, "name=" + name))); Assert.Empty(Directory.GetDirectories(_l.Dir));
     }
     [Fact] public async Task A_folder_name_may_still_lead_over_dots() { await _l.Ok(S("folder.create", "folder=" + _l.Dir, "name=.\\a\\..\\b.c")); Assert.True(Directory.Exists(_l.At("b.c"))); }
+    [Theory] [InlineData("folder.move")] [InlineData("folder.copy")] public async Task A_folder_is_not_moved_or_copied_into_itself_over_a_link(string action)
+    {
+        Directory.CreateDirectory(_l.At("h\\nur\\x\\y")); void Link(string at, string to) { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{_l.At(at)}\" \"{_l.At(to)}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!; p.WaitForExit(); Assert.Equal(0, p.ExitCode); }
+        Link("oben", "h"); Link("innen", "h\\nur\\x");
+        try
+        {
+            foreach (var t in new[] { "oben", "innen", "innen\\neu", "oben\\nur\\x\\z" }) { Assert.Contains("in sich selbst", await _l.Fails(S(action, "source=h\\nur", "target=" + t, "exists=overwrite"))); Assert.Equal(2, Directory.GetDirectories(_l.At("h\\nur"), "*", SearchOption.AllDirectories).Length); }
+            await _l.Ok(S(action, "source=h\\nur", "target=oben", "exists=skip")); Assert.True(Directory.Exists(_l.At("h\\nur\\x\\y")));
+            Directory.CreateDirectory(_l.At("frei")); await _l.Ok(S(action, "source=h\\nur", "target=frei\\neu", "exists=overwrite")); Assert.True(Directory.Exists(_l.At("frei\\neu\\nur\\x\\y")));
+        }
+        finally { foreach (var l in new[] { "oben", "innen" }) if (Directory.Exists(_l.At(l))) Directory.Delete(_l.At(l)); }
+    }
+    [Theory] [InlineData("file.move")] [InlineData("file.copy")] public async Task A_file_stays_when_its_target_is_itself_over_a_link(string action)
+    {
+        Directory.CreateDirectory(_l.At("h")); File.WriteAllText(_l.At("h\\a.txt"), "x"); using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{_l.At("l")}\" \"{_l.At("h")}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!) p.WaitForExit();
+        try { await _l.Ok(S(action, "source=h\\a.txt", "target=l", "exists=overwrite")); Assert.Equal("x", File.ReadAllText(_l.At("h\\a.txt"))); } finally { Directory.Delete(_l.At("l")); }
+    }
 }
