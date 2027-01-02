@@ -9,7 +9,8 @@ export function readCron(c: string): { mode: 'time'; at: string; on: number[] } 
   // Cron starts anew every hour: */45 would run at 0 and 45, which is no interval of 45 minutes.
   if (every && EVERY.includes(+every[1])) return { mode: 'every', n: +every[1] };
   if (!m || +m[1] > 59 || +m[2] > 23) return { mode: 'cron' };
-  const on = m[3] === '*' ? WEEK : m[3].split(',').flatMap(x => { const [a, b = a] = x.split('-').map(Number); return Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i); });
+  // A range may go across the weekend, 5-1 is Friday to Monday. A day can be named twice.
+  const on = m[3] === '*' ? WEEK : [...new Set(m[3].split(',').flatMap(x => { const [a, b = a] = x.split('-').map(Number); return Array.from({ length: (b - a + 7) % 7 + 1 }, (_, i) => (a + i) % 7); }))];
   return { mode: 'time', at: m[2].padStart(2, '0') + ':' + m[1].padStart(2, '0'), on };
 }
 export const writeCron = (at: string, on: number[]) => { const [h, m] = at.split(':').map(Number); return m + ' ' + h + ' * * ' + (on.length === 7 || !on.length ? '*' : [...on].sort().join(',')); };
