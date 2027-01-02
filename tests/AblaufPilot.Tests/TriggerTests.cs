@@ -227,4 +227,14 @@ public sealed class TriggerTests : IDisposable
             now = now.AddHours(-1); Assert.True(await Until(() => t.List()[0].Next < now.AddMinutes(1.1))); now = now.AddMinutes(1); Assert.True(await Until(() => Ran("A") == 2));
         }, new Trigger { Id = "A", Flow = "A", Kind = "schedule", Cron = "* * * * *" });
     }
+    [Fact] public Task A_schedule_follows_a_new_time_zone()
+    {
+        Save("A", S("flow.log", "text=x")); var now = new DateTimeOffset(2030, 5, 6, 12, 0, 30, default); var zone = TimeZoneInfo.CreateCustomTimeZone("A", TimeSpan.FromHours(1), "A", "A");
+        return Desk(() => (now, zone), async (_, t) =>
+        {
+            Assert.Equal(new DateTime(2030, 5, 7, 11, 3, 0), t.List()[0].Next!.Value.UtcDateTime);
+            zone = TimeZoneInfo.Utc; Assert.True(await Until(() => t.List()[0].Next!.Value.UtcDateTime == new DateTime(2030, 5, 6, 12, 3, 0)));
+            now = now.AddMinutes(3); Assert.True(await Until(() => Ran("A") == 1));
+        }, new Trigger { Id = "A", Flow = "A", Kind = "schedule", Cron = "3 12 * * *" });
+    }
 }

@@ -293,13 +293,14 @@ public sealed class Triggers : IDisposable
 
     async Task Clock()
     {
-        var (last, _) = _clock();
+        var (last, home) = _clock(); var n = 0;
         while (!_end.IsCancellationRequested)
         {
             await Task.Delay(500);
+            if (++n % 20 == 0) TimeZoneInfo.ClearCachedData(); // otherwise .NET keeps the time zone of the start
             var (now, zone) = _clock();
             // Set back, the clock reaches the time that was planned much too late. The few seconds Windows corrects must not start a flow twice.
-            var moved = last - now >= TimeSpan.FromMinutes(1); last = now;
+            var moved = last - now >= TimeSpan.FromMinutes(1) || !zone.Equals(home); last = now; home = zone;
             lock (_l)
                 foreach (var t in _all.Where(t => t.Enabled && t.Kind == "schedule"))
                 {
