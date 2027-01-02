@@ -87,7 +87,7 @@ public sealed partial class AgentTools
         // A running flow could press the button in our window.
         if (desk.Runs.Busy) throw new FlowException("A flow is running, and questions to the user have to wait until it has finished. Try again then.");
         j.Asked = true;
-        if (await desk.Approvals.Ask(new(j.Id, kind, who, f.Name, f.Notes(), f.Rest(), f.Calls, f.Dynamic, shown, trigger, kind == "run" && !f.Dynamic), key, j.Stop.Token)) return true;
+        if (await desk.Approvals.Ask(new(j.Id, kind, who, f.Name, f.Notes(), f.Rest(), f.Calls, f.Dynamic, shown, trigger, kind == "run" && !f.Dynamic), key, j.Stop.Token)) { j.Asked = false; return true; }
         j.Text = "The user did not agree. Do not try again unless they ask for it."; j.State = "declined";
         return false;
     }

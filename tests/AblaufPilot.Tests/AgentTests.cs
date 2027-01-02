@@ -211,6 +211,20 @@ public sealed class AgentTests : IAsyncLifetime, IAgentDesk
     }
 
     [Fact]
+    public async Task AfterTheYesNobodyIsToldToWaitForTheUser()
+    {
+        await Make("Lang", new { action = "flow.wait", @params = new { seconds = "60" } }); await Make("Kurz", Log("da"));
+        var job = Regex.Match(await Ok("run_flow", new { name = "Kurz", wait = 0 }), @"job (\w+)").Groups[1].Value;
+        for (var i = 0; Approvals.Open.Count == 0 && i < 200; i++) await Task.Delay(25);
+        Assert.Contains("waiting for the user", await Ok("run_status", new { job }));
+        // A trigger starts another flow before the answer comes.
+        Runs.Start("Lang", new()); Approvals.Answer(Assert.Single(Approvals.Open).Id, "once"); await Task.Delay(500);
+        var then = await Ok("run_status", new { job }); Runs.Stop();
+        Assert.DoesNotContain("waiting for the user", then); Assert.Contains("starting", then);
+        Assert.Contains("info da", await Ok("run_status", new { job, wait = 20 }));
+    }
+
+    [Fact]
     public async Task ASwapDuringTheQuestionOrTheRunDoesNotWork()
     {
         var v = await Make("Flink", Log("harmlos"));
