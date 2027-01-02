@@ -380,7 +380,9 @@ static partial class ScriptActions
             psi.Environment["PYTHONUTF8"] = "1";
             // For cmd: only out of a variable, with its quotes, it takes a path with any characters, such as the & of a user name.
             foreach (var (k, v) in new[] { ("APFILE", f), ("APOUT", f + ".out"), ("APERR", f + ".err") }) psi.Environment[k] = $"\"{v}\"";
-            using var p = Process.Start(psi)!;
+            Process started;
+            try { started = Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception x) { throw SystemActions.NoStart(exe, x); }
+            using var p = started;
             p.StandardInput.Close();
             StringBuilder o = new(), e = new();
             var last = Stopwatch.GetTimestamp();

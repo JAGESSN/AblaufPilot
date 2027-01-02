@@ -76,6 +76,9 @@ static class SystemActions
         catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
     }
 
+    /// <summary>.NET wraps what Windows says in an English sentence.</summary>
+    internal static FlowException NoStart(string app, System.ComponentModel.Win32Exception e) => new(L.T($"„{app}“ lässt sich nicht starten: ", $"\"{app}\" cannot be started: ") + new System.ComponentModel.Win32Exception(e.NativeErrorCode).Message, e);
+
     public static void Register(Registry r)
     {
         var g = r.Group("system", "System", "System", "cpu");

@@ -87,4 +87,8 @@ public sealed class SystemNachTests : IDisposable
         await SystemActions.Tool(default, "cmd.exe", "/d", "/c", "echo warnung>&2");
     }
     [Fact] public async Task A_very_long_time_limit_is_fine() { await _l.Ok(S("script.cmd", "code=echo a", "timeout=1e12")); Assert.Equal("a", _l["ScriptOutput"]); }
+    [Fact] public async Task A_wrong_Python_program_is_explained()
+    {
+        foreach (var p in new[] { _l.At("fehlt.exe"), _l.Dir }) { var e = await _l.Fails(S("script.python", "code=1", "python=" + p)); Assert.Contains(p, e); Assert.Contains("lässt sich nicht starten", e); Assert.DoesNotContain("An error", e); }
+    }
 }
