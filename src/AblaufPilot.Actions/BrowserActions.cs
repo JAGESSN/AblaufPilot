@@ -111,7 +111,10 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
                 try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase))
                     {
                         // The address is there before the page is. A page that never gets ready is taken as it is.
-                        try { await p.WaitForLoadStateAsync(LoadState.DOMContentLoaded, new() { Timeout = 10000 }); } catch (System.TimeoutException) { }
+                        // Until then the tab still holds the empty page it began with, and that one is ready all along.
+                        for (var end = Environment.TickCount64 + 10000; end - Environment.TickCount64 is > 0 and var left; await Task.Delay(50))
+                            try { if (await p.EvaluateAsync<string>("() => document.readyState === 'loading' ? '' : location.href").WaitAsync(TimeSpan.FromMilliseconds(left)) == p.Url) break; }
+                            catch (PlaywrightException) when (!p.IsClosed) { } catch (System.TimeoutException) { }
                         return new() { Browser = b, Page = p };
                     }
                 }
