@@ -143,7 +143,7 @@ static class FileActions
     /// <summary>Where a path leads once all links in it are followed. What does not exist yet is added as it is.</summary>
     static string Final(string path)
     {
-        for (var (p, rest) = (path, ""); !string.IsNullOrEmpty(p); (p, rest) = (Path.GetDirectoryName(p), Path.Combine(Path.GetFileName(p), rest)))
+        for (var (p, rest) = (path, ""); !string.IsNullOrEmpty(p); (p, rest) = (Path.GetDirectoryName(p), Path.Combine(Path.GetFileName(p)!, rest)))
         {
             using var h = CreateFileW(p, 0, 7, 0, 3, 0x02000000, 0); if (h.IsInvalid) continue;
             var name = new char[32768]; var n = GetFinalPathNameByHandleW(h, name, (uint)name.Length, 0);
