@@ -1,5 +1,7 @@
 # Uebertraegt die fertigen Commits nach GitHub, ausschliesslich auf den Branch development.
 # Commits entstehen vorher mit tools/commit.ps1.
+[CmdletBinding()]
+param()
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 

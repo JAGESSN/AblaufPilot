@@ -7,6 +7,7 @@
 #   -Area "KernFixTests|CoreTests"  nur diese Testklassen, fuer viele kleine Commits hintereinander.
 #             Vor dem Uebertragen dann einmal alles: tools/commit.ps1 -DryRun
 # Sind nur Handbuch, README oder deren Skript geaendert, laufen nur die Tests des Handbuchs.
+[CmdletBinding()]
 param([string]$Message, [switch]$DryRun, [switch]$Desktop, [string]$Area)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."

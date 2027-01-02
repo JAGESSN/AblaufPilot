@@ -3,6 +3,7 @@
 # Laeuft mit Windows PowerShell 5.1 und PowerShell 7, ohne Administratorrechte.
 #   -SkipTests       nur bauen
 #   -NoDesktopTests  Tests auslassen, die eine echte Desktop-Sitzung brauchen (Buildserver)
+[CmdletBinding()]
 param([switch]$SkipTests, [switch]$NoDesktopTests)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
