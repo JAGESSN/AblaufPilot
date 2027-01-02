@@ -324,4 +324,10 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(S("http.request", "url=" + u + "/fremd", "redirect=false")); Assert.Equal("302", _l["StatusCode"]);
         await _l.Ok(S("http.request", "url=" + u + "/ring")); Assert.Equal("302", _l["StatusCode"]);
     }
+    [Fact] public async Task Calls_name_the_program_and_nothing_else()
+    {
+        var got = ""; var u = Serve((c, _) => { got = c.Request.UserAgent ?? ""; return Say(c, "ok", "text/plain"); });
+        await _l.Ok(S("http.request", "url=" + u)); Assert.Equal("AblaufPilot", got);
+        await _l.Ok(S("http.download", "url=" + u, "to=text", "headers=User-Agent: Eigener/1")); Assert.Equal("Eigener/1", got);
+    }
 }

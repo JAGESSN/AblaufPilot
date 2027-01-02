@@ -41,6 +41,7 @@ static class WebActions
             if (q.Content is null) continue;
             q.Content.Headers.Remove(n); q.Content.Headers.TryAddWithoutValidation(n, v);
         }
+        if (!q.Headers.Contains("User-Agent")) q.Headers.TryAddWithoutValidation("User-Agent", "AblaufPilot"); // some services refuse calls without one
         try { return await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, limit); }
         catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time."), e); }
         catch (HttpRequestException e) { throw new FlowException(L.T($"{uri.Host} ist nicht erreichbar: ", $"{uri.Host} cannot be reached: ") + (e.InnerException?.Message ?? e.Message), e); }
