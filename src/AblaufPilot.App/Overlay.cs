@@ -100,9 +100,11 @@ sealed class HintBar : Window
 /// <summary>Follows the pointer and prepares the selector while hovering, so a click never has to wait for it.</summary>
 sealed class Tracker : IDisposable
 {
-    public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret, string? Text = null);
+    public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret, string? Text = null, bool Cell = false);
+    /// <summary>What stands in a field now.</summary>
+    public static string Read(Hit h) => Value(h.Cell && h.El.FindFirstChild(f => f.ByControlType(FlaUI.Core.Definitions.ControlType.Edit)) is { } typed ? typed : h.El, h.Cell) ?? "";
     /// <summary>What lies at a point. Quick to get, unlike the selector.</summary>
-    public sealed record Spot(Selector.Facts Facts, Rect Box, string Name, bool Secret, string? Text);
+    public sealed record Spot(Selector.Facts Facts, Rect Box, string Name, bool Secret, string? Text, bool Cell);
     sealed record Seen(long At, Spot? Spot);
     readonly CancellationTokenSource _stop = new();
     readonly Frame? _frame;
@@ -145,8 +147,8 @@ sealed class Tracker : IDisposable
     {
         try
         {
-            return e is null || Selector.Pid(e) == Environment.ProcessId ? null
-                : new(e, e.BoundingRectangle, Selector.Build(e), Selector.Describe(e), e.Properties.ControlType.ValueOrDefault.ToString(), e.Properties.IsPassword.ValueOrDefault);
+            if (e is null || Selector.Pid(e) == Environment.ProcessId) return null;
+            var s = Of(e, true); return new(s.Facts.Element, s.Box, Selector.Build(s.Facts), s.Name, s.Cell ? "Edit" : s.Facts.Type, s.Secret, s.Cell ? s.Text : null, s.Cell);
         }
         catch (Exception) { return null; } // foreign programs answer with all sorts of errors
     }
@@ -156,19 +158,28 @@ sealed class Tracker : IDisposable
         {
             var e = Uia.At(new(x, y));
             if (e is null || Selector.Pid(e) == _own) return null;
-            e = AblaufPilot.Actions.Selector.Target(e);
-            return new Spot(Selector.Note(e), e.BoundingRectangle, Selector.Describe(e), e.Properties.IsPassword.ValueOrDefault, null) is var s && !s.Secret && s.Facts.Type is "Edit" or "Document" ? s with { Text = Text(e) } : s;
+            return Of(AblaufPilot.Actions.Selector.Target(e));
         }
         catch (Exception) { return null; } // foreign programs answer with all sorts of errors
     }
-    static string? Text(FlaUI.Core.AutomationElements.AutomationElement e) { try { return e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault : null; } catch (Exception) { return null; } }
+    internal static Spot Of(FlaUI.Core.AutomationElements.AutomationElement e, bool keys = false)
+    {
+        var secret = e.Properties.IsPassword.ValueOrDefault; var cell = secret ? null : Selector.Cell(e, keys); e = cell ?? e;
+        var f = Selector.Note(e); var name = Selector.Describe(e); var text = !secret && (cell is not null || f.Type is "Edit" or "Document") ? Text(e, cell is not null) : null;
+        // Some tables name a cell by what stands in it. That is about to change.
+        if (cell is not null && f.Name.Length > 0 && f.Name == text) { f = f with { Name = "" }; name = L.T("Zelle", "Cell"); }
+        return new(f, e.BoundingRectangle, name, secret, text, cell is not null);
+    }
+    /// <summary>WinForms says "(null)" for an empty cell.</summary>
+    static string? Value(FlaUI.Core.AutomationElements.AutomationElement e, bool cell) => !e.Patterns.Value.IsSupported ? null : e.Patterns.Value.Pattern.Value.ValueOrDefault is var t && cell && "(null)".Equals(t, StringComparison.OrdinalIgnoreCase) ? "" : t;
+    static string? Text(FlaUI.Core.AutomationElements.AutomationElement e, bool cell) { try { return Value(e, cell); } catch (Exception) { return null; } }
     public Hit? Build(Spot s)
     {
         try
         {
-            if (_last is { } l && l.El.Equals(s.Facts.Element) && l.Box == s.Box && l.Name == s.Name) return l with { Text = s.Text };
+            if (_last is { } l && l.El.Equals(s.Facts.Element) && l.Box == s.Box && l.Name == s.Name && l.Cell == s.Cell) return l with { Text = s.Text };
             var t = System.Diagnostics.Stopwatch.StartNew();
-            var hit = new Hit(s.Facts.Element, s.Box, _build(s.Facts), s.Name, s.Facts.Type, s.Secret, s.Text);
+            var hit = new Hit(s.Facts.Element, s.Box, _build(s.Facts), s.Name, s.Cell ? "Edit" : s.Facts.Type, s.Secret, s.Text, s.Cell);
             if (t.ElapsedMilliseconds > 200) _slow[s.Facts.Process] = true; else _slow.TryRemove(s.Facts.Process, out _);
             return hit;
         }

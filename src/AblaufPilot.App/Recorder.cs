@@ -111,7 +111,7 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         _unsure = false;
         if (focused() is not { } now || now.Selector == _field?.Hit.Selector) return;
         Leave(); _unsure = false;
-        if (now.Type is "Edit" or "Document") Set(now, null);
+        if (now.Type is "Edit" or "Document") Set(now, now.Cell ? now.Text : null);
     }
     public void Click(Tracker.Hit h)
     {
@@ -150,6 +150,7 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
                 var now = was = Value(e.Hit);
                 for (var i = 0; i < 4 && now is not null && now == was; i++) { Thread.Sleep(50); now = Value(e.Hit); }
                 more = now?.Contains('\n') == true || now?.Contains('\r') == true;
+                if (e.Hit.Cell) (more, was) = (false, now ?? was); // a table takes the text over with Enter
             }
             if (more) { _typed = true; return; }
         }
@@ -224,7 +225,7 @@ static class Recorder
         var work = System.Threading.Channels.Channel.CreateUnbounded<Action>();
         var worker = Task.Run(async () => { await foreach (var a in work.Reader.ReadAllAsync()) try { a(); } catch (Exception e) when (Uia.Gone(e)) { /* the element is gone, nothing to record */ } });
 
-        var typing = new Typing(take, h => h.El.Patterns.Value.IsSupported ? h.El.Patterns.Value.Pattern.Value.ValueOrDefault ?? "" : "", () => Tracker.About(Tracker.Focus()));
+        var typing = new Typing(take, Tracker.Read, () => Tracker.About(Tracker.Focus()));
 
         using var t = new Tracker(true);
         var clicks = new Clicks(take, typing, t);

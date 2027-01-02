@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using AblaufPilot.App;
+using AutomationElement = FlaUI.Core.AutomationElements.AutomationElement;
 using WF = System.Windows.Forms;
 using static AblaufPilot.Tests.Lab;
 
@@ -393,5 +394,34 @@ public sealed class FensterFixTests : IDisposable
         foreach (var x in p) { at = x; await Task.Delay(600); c.Down(x.X, x.Y, false)(); }
         Assert.Equal(["ui.click", "ui.click", "ui.click"], take.Done().Steps.Select(s => s.Action)); Assert.All(take.Done().Elements.Zip([1, 2, 3]), x => Assert.EndsWith($"[name=\"Posten {x.Second}\"]", x.First.Selector));
     });
+    [Fact, Trait("Needs", "Desktop")] public async Task What_is_typed_into_a_cell_belongs_to_the_cell()
+    {
+        // The field in the cell is only there while typing, and on replay nobody types yet.
+        async Task Check(string win, FrameworkInvoke ui, Func<AutomationElement> edit, Action<string> type, Action end, Func<string> content)
+        {
+            var f = edit(); await Task.Delay(300); using var t = new Tracker(false, -1, () => new(-9000, -9000)); var take = new Take([]); var typing = new Typing(take, Tracker.Read, () => null);
+            typing.Click(t.Build(Tracker.Of(f))!); ui(() => type("neu")); ui(end); typing.Leave();
+            var s = Assert.Single(take.Done().Steps); Assert.Equal(("ui.setText", "neu"), (s.Action, s.Params["text"])); var el = "element=" + take.Done().Elements.Single().Selector; Assert.Empty(Selector.Parse(win + " >> Edit").FindAll());
+            await _l.Ok(S("ui.setText", el, "text=nochmal")); var now = ""; ui(() => now = content()); Assert.Equal("nochmal", now);
+        }
+        await Form(() => { var g = new WF.DataGridView { Name = "gitter", AllowUserToAddRows = false, Size = new(380, 200) }; g.Columns.Add("a", "Name"); g.Columns.Add("b", "Menge"); g.Rows.Add("Apfel", "3"); g.Rows.Add("Birne", null); return [g]; }, (win, f) =>
+        {
+            var g = (WF.DataGridView)f.Controls[0]; return Check(win, a => f.Invoke(a), () => Uia.From(f.Invoke(() => { g.CurrentCell = g[1, 1]; g.BeginEdit(true); return g.EditingControl!.Handle; }))!, x => g.EditingControl!.Text = x, () => { g.EndEdit(); g.CurrentCell = g[0, 0]; }, () => g[1, 1].Value + "");
+        });
+        await Wpf(() => { var g = new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false, ItemsSource = new List<Ware> { new() { Name = "Apfel", Menge = "3" }, new() { Name = "Birne", Menge = "3" } } }; foreach (var n in new[] { "Name", "Menge" }) g.Columns.Add(new DataGridTextColumn { Header = n, Binding = new System.Windows.Data.Binding(n), Width = 100 }); return g; }, (win, w) =>
+        {
+            var (g, items) = w.Dispatcher.Invoke(() => ((DataGrid)w.Content, (List<Ware>)((DataGrid)w.Content).ItemsSource)); TextBox? b = null;
+            return Check(win, a => w.Dispatcher.Invoke(a), () => { w.Dispatcher.Invoke(() => { g.CurrentCell = new(items[1], g.Columns[1]); g.PreparingCellForEdit += (_, e) => b = e.EditingElement as TextBox; g.BeginEdit(); }); return Selector.Parse(win + " >> Edit").FindAll().Single(); }, x => b!.Text = x, () => g.CommitEdit(DataGridEditingUnit.Row, true), () => { g.CommitEdit(DataGridEditingUnit.Row, true); return items[1].Menge; }); // as when the row is left
+        });
+    }
+    delegate void FrameworkInvoke(Action a);
+    sealed class Ware { public string Name { get; set; } = ""; public string Menge { get; set; } = ""; }
+    [Fact] public void A_cell_is_filled_before_Enter_goes_on()
+    {
+        // What was typed stands in the cell only once Enter has confirmed it.
+        var text = "alt"; var take = new Take([]); var reads = 0; var t = new Typing(take, _ => ++reads > 1 ? "neu" : text, () => new(null!, default, "Z", "Z", "Edit", false, "alt", true)); t.Typed(5); t.Key("Enter", "{Enter}");
+        Assert.Equal(["ui.setText neu", "ui.focus ", "keys.send "], take.Done().Steps.Select(s => s.Action + " " + s.Params.GetValueOrDefault("text")));
+        take = new([]); t = new(take, _ => "alt", () => new(null!, default, "Z", "Z", "Edit", false, "alt", true)); t.Typed(5); t.Leave(); Assert.Empty(take.Done().Steps);
+    }
     // ----
 }

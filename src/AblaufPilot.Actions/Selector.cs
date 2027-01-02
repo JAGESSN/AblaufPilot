@@ -192,6 +192,16 @@ public sealed class Selector
         return e;
     }
 
+    /// <summary>The cell a text field belongs to that a table only shows while somebody types. Null for every other field.</summary>
+    /// <param name="self">also take the cell itself, it gets the keys before the field appears</param>
+    internal static AutomationElement? Cell(AutomationElement e, bool self = false)
+    {
+        var x = e.Properties.ControlType.ValueOrDefault == ControlType.Edit ? Uia.Automation.TreeWalkerFactory.GetControlViewWalker().GetParent(e) : self ? e : null;
+        if (x is null || !x.Patterns.Value.IsSupported || x.Patterns.Value.Pattern.IsReadOnly.ValueOrDefault) return null;
+        // In WPF a field may also stand in the cell all the time. Then the cell has no text of its own.
+        return x.Properties.ControlType.ValueOrDefault == ControlType.DataItem || Get(x, "class") == "DataGridCell" && x.Patterns.Value.Pattern.Value.ValueOrDefault is { Length: > 0 } ? x : null;
+    }
+
     /// <summary>A number that only says at which place an entry stands. Another file in the folder, and it means the neighbour.</summary>
     static int Place(string id) => Regex.Match(id, @"^(?:ListViewItem-)?(\d{1,4})$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : -1;
     static bool IsPlace(AutomationElement e, string id)
