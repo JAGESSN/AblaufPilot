@@ -1,0 +1,41 @@
+using System.Windows;
+using System.Windows.Interop;
+using AblaufPilot.App;
+
+namespace AblaufPilot.Tests;
+
+/// <summary>How the program starts. No window is ever shown here.</summary>
+public sealed class StartTests
+{
+    [Theory]
+    [InlineData(0, 0, 965, 583, -237, -158, 1440, 900, 0, 0, 965, 583)] // 1206x779 at 125 %
+    [InlineData(0, 0, 1536, 824, 48, -38, 1440, 900, 48, 0, 1440, 824)] // 1920x1080 at 125 %
+    [InlineData(-1280, 40, 1280, 680, -900, 300, 1440, 900, -1280, 40, 1280, 680)] // a second screen on the left
+    [InlineData(0, 0, 1920, 1040, 240, 70, 1440, 900, 240, 70, 1440, 900)]
+    [InlineData(0, 0, 1920, 1040, 1500, 900, 1000, 700, 1500, 900, 1000, 700)] // moved half out on purpose
+    [InlineData(0.1, 0.2, 964.7, 583.3, 5, 5, 1440, 900, 0.1, 0.2, 964.7, 583.3)]
+    public void A_window_never_gets_larger_than_the_screen(double ax, double ay, double aw, double ah, double x, double y, double w, double h, double tx, double ty, double tw, double th)
+    {
+        var (min, at) = MainWindow.Fit(new Rect(ax, ay, aw, ah), new Rect(x, y, w, h));
+        Assert.Equal((tx, ty, tw, th), (Math.Round(at.X, 6), Math.Round(at.Y, 6), at.Width, at.Height));
+        // Windows cuts off a maximised window that may not be as small as the screen.
+        Assert.Equal(new Size(Math.Min(960, aw), Math.Min(600, ah)), min);
+    }
+
+    [Fact]
+    public Task The_window_fits_before_it_is_shown() => AblaufPilot.Actions.Native.Sta(() =>
+    {
+        var w = new Window { Width = 20000, Height = 20000, MinWidth = 15000, MinHeight = 15000, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        w.SourceInitialized += (_, _) => MainWindow.Fit(w);
+        var h = new WindowInteropHelper(w).EnsureHandle();
+        try
+        {
+            Assert.False(w.IsVisible);
+            var area = System.Windows.Forms.Screen.FromHandle(h).WorkingArea; var d = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+            Assert.Equal((area.X / d.DpiScaleX, area.Y / d.DpiScaleY, area.Width / d.DpiScaleX, area.Height / d.DpiScaleY), (w.Left, w.Top, w.Width, w.Height));
+            Assert.InRange(w.MinWidth, 1, 960); Assert.InRange(w.MinHeight, 1, 600);
+        }
+        finally { w.Close(); }
+        return 0;
+    });
+}

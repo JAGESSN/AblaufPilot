@@ -52,8 +52,12 @@ public sealed class MainWindow : Window
             _tray.ShowBalloonTip(6000, "AblaufPilot", L.T("Läuft im Infobereich weiter, für deine Auslöser und verbundene Agenten.", "Keeps running in the tray, for your triggers and connected agents."), System.Windows.Forms.ToolTipIcon.Info);
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += Changed;
-        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; _gone = true; _api.Runs.Finish(TimeSpan.FromSeconds(8)); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
-        SourceInitialized += (_, _) => Paint();
+        Closed += (_, _) => { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Changed; Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= Resized; _gone = true; _api.Runs.Finish(TimeSpan.FromSeconds(8)); _api.Dispose(); _tray.Dispose(); Application.Current.Shutdown(); };
+        SourceInitialized += (_, _) => { Paint(); Fit(this); };
+        // Another screen or another resolution: what fitted before may not fit any more.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += Resized;
+        StateChanged += (_, _) => Dispatcher.BeginInvoke(Refit);
+        LocationChanged += (_, _) => Fit(this, false);
         Loaded += async (_, _) => await Open();
     }
     bool _ready;
@@ -119,6 +123,30 @@ public sealed class MainWindow : Window
         finally { WindowState = was; Activate(); }
     }
     void Changed(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Dispatcher.BeginInvoke(Paint);
+
+    bool _refit;
+    void Resized(object? s, EventArgs e) => Dispatcher.BeginInvoke(() => { _refit = true; Refit(); });
+    /// <summary>A maximised or minimised window follows once it is back to normal. One that the user spread over two screens is left alone.</summary>
+    void Refit() { var now = _refit && WindowState == WindowState.Normal; if (now) _refit = false; Fit(this, now); }
+    /// <summary>At most as large as the work area. A window that is small enough stays where it is, also half outside.</summary>
+    internal static (Size Min, Rect At) Fit(Rect area, Rect now)
+    {
+        var min = new Size(Math.Min(960, area.Width), Math.Min(600, area.Height));
+        if (now.Width <= area.Width && now.Height <= area.Height) return (min, now);
+        double w = Math.Min(now.Width, area.Width), h = Math.Min(now.Height, area.Height);
+        return (min, new(Math.Max(area.X, Math.Min(now.X, area.Right - w)), Math.Max(area.Y, Math.Min(now.Y, area.Bottom - h)), w, h));
+    }
+    /// <param name="move">false while the user moves it: then only the smallest size follows the screen</param>
+    internal static void Fit(Window w, bool move = true)
+    {
+        var h = new WindowInteropHelper(w).Handle;
+        if (h == 0) return;
+        var a = System.Windows.Forms.Screen.FromHandle(h).WorkingArea; var d = VisualTreeHelper.GetDpi(w);
+        var now = new Rect(w.Left, w.Top, w.Width, w.Height);
+        var (min, at) = Fit(new(a.X / d.DpiScaleX, a.Y / d.DpiScaleY, a.Width / d.DpiScaleX, a.Height / d.DpiScaleY), now);
+        (w.MinWidth, w.MinHeight) = (min.Width, min.Height);
+        if (move && w.WindowState == WindowState.Normal && at != now) (w.Width, w.Height, w.Left, w.Top) = (at.Width, at.Height, at.X, at.Y);
+    }
 
     static bool SystemDark => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
     /// <summary>The title bar takes the page's colour, so window and content read as one surface.</summary>
