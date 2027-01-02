@@ -366,4 +366,13 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), S("fiori.select", "element=Land", "option=Deutschland"), Js("document.title + '|' + c.value")); Assert.Equal("|Deutschland", _l["Result"]);
         Assert.Contains("gibt es nicht", await _l.Fails(Open(u), S("fiori.select", "element=Land", "option=Italien", "timeout=2")));
     }
+    [Fact] public async Task A_tile_with_a_hyphen_is_opened()
+    {
+        static string Tile(string t) => "<div class=sapMGT onclick='document.title += this.innerText'><span class=sapMGTHdrTxt>" + t + "</span></div>";
+        var u = Page("<div data-sap-ui=x id=d>" + Tile("E-Mail") + Tile("Bestellungen verwalten") + "</div><script>sap = { ushell: {} }; setTimeout(() => d.insertAdjacentHTML('beforeend', " + Val.ToJson(Tile("Bestellungen")) + "), 1500)</script>");
+        async Task<string> App(string a) { await _l.Ok(Open(u), S("fiori.app", "app=" + a), Js("document.title + location.hash")); return _l["Result"]; }
+        Assert.Equal("E-Mail", await App("E-Mail")); Assert.Equal("#PurchaseOrder-manage", await App("PurchaseOrder-manage")); Assert.Equal("#E-Mail", await App("#E-Mail"));
+        Assert.Equal("Bestellungen", await App("Bestellungen"));
+        u = Page("<div data-sap-ui=x>" + Tile("Bestellungen verwalten") + "</div>"); Assert.Equal("Bestellungen verwalten", await App("Bestellungen"));
+    }
 }

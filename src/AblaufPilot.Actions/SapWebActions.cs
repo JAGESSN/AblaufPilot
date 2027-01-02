@@ -390,15 +390,23 @@ static class SapWebActions
         {
             var p = Page(c); var app = c.Text("app").Trim();
             await Idle(c, p);
-            if (Regex.IsMatch(app, @"^#?\w+-\w+([?&~].*)?$"))
+            const string tiles = "const q = norm(a), all = [...document.querySelectorAll('.sapUshellTile, .sapMGT, .sapUshellLinkTile, .sapMLnk')].filter(vis); ", exact = tiles + "return all.find(e => names(e).includes(q)) ?? null;";
+            // "E-Mail" looks like a target, but may be the title of a tile.
+            if (Regex.IsMatch(app, @"^#?\w+-\w+([?&~].*)?$") && (app[0] == '#' || await Pick(p.MainFrame, exact, app) is null))
             {
                 if (!await p.EvaluateAsync<bool>("() => !!window.sap?.ushell")) throw new FlowException(L.T("Im Browser ist kein Fiori-Launchpad offen.", "No Fiori launchpad is open in the browser."));
                 await p.EvaluateAsync("h => { location.hash = h; }", "#" + app.TrimStart('#'));
             }
             else
             {
-                IElementHandle? tile = null;
-                if (!await c.Until(async () => (tile = await Pick(p.MainFrame, "const q = norm(a), all = [...document.querySelectorAll('.sapUshellTile, .sapMGT, .sapUshellLinkTile, .sapMLnk')].filter(vis); return all.find(e => names(e).includes(q)) ?? all.find(e => names(e).some(n => n.startsWith(q + ' '))) ?? null;", app)) is not null, Ms(c) / 1000, 200))
+                IElementHandle? tile = null; var net = Net.Of(p); var still = System.Diagnostics.Stopwatch.StartNew();
+                Task<IElementHandle?> Longer() => Pick(p.MainFrame, tiles + "return all.find(e => names(e).some(n => n.startsWith(q + ' '))) ?? null;", app);
+                await c.Until(async () =>
+                {
+                    if (net.Busy) still.Restart();
+                    return (tile = await Pick(p.MainFrame, exact, app)) is not null || still.Elapsed.TotalSeconds > Patience && (tile = await Longer()) is not null;
+                }, Ms(c) / 1000, 200);
+                if ((tile ??= await Longer()) is null)
                     throw new FlowException(L.T($"Die Kachel „{app}“ ist auf dieser Seite des Launchpads nicht zu sehen.", $"The tile \"{app}\" is not visible on this page of the launchpad."));
                 await tile!.ClickAsync(new() { Timeout = Ms(c) });
             }
