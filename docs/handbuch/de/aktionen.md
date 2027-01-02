@@ -790,7 +790,8 @@ Verbindet sich mit einem Browser, den AblaufPilot schon gestartet hat, und wähl
 **Einstellungen**
 
 - **Browser** (Auswahl): Microsoft Edge · Google Chrome; Standard Microsoft Edge
-- **Tab mit Titel oder Adresse (leer = erster)** (Text)
+- **Tab mit Titel oder Adresse (leer = beliebig)** (Text)
+- **Passen mehrere** (Auswahl): Den ersten nehmen · Nur einen neu geöffneten nehmen, den letzten; Standard Den ersten nehmen
 - **Rückfragen der Seite („Sicher?“)** (Auswahl): Wie bisher · Ablehnen · Bestätigen; Standard Wie bisher
 
 **Ergebnis**

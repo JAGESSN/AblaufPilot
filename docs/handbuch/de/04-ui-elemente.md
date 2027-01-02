@@ -14,7 +14,7 @@ Der schnellste Weg zu einem Flow, der ein Programm bedient:
 
 Aufgezeichnet werden Klicks, Kontrollkästchen, Auswahl, Eingaben in Textfelder, Eingabetaste, Esc, Pfeiltasten, `Entf`, `Pos1`, `Ende`, `Bild auf`, `Bild ab`, F-Tasten und Tastenkombinationen mit Strg. Ein Textfeld wird einmal gelesen, wenn du es verlässt, auch mit `Alt+Tab`.
 
-Im Browser kommen die Auswahl einer Datei und der Rechtsklick dazu, wenn die Seite dabei ein eigenes Menü zeigt. Öffnet sich ein neuer Tab und du arbeitest darin weiter, verbindet sich auch der Flow mit ihm. Der Browser verrät nur den Namen der Datei. Trag den ganzen Pfad danach im Schritt ein.
+Im Browser kommen die Auswahl einer Datei und der Rechtsklick dazu, wenn die Seite dabei ein eigenes Menü zeigt. Öffnet sich ein neuer Tab und du arbeitest darin weiter, verbindet sich auch der Flow mit ihm. Schließt du ihn wieder, schließt ihn auch der Flow. Der Browser verrät nur den Namen der Datei. Trag den ganzen Pfad danach im Schritt ein.
 
 - **Einfügen:** Fügst du mit `Strg+V` in ein leeres Feld ein, nimmt der Flow später, was dann in der Zwischenablage liegt. Hast du im Feld schon etwas getippt, wird der fertige Text aufgezeichnet.
 - **Pfeiltasten:** In Programmen wird jeder Tastendruck in einer Liste, einer Tabelle oder einem Menü aufgezeichnet, mehrere hintereinander stehen in einem Schritt. Der Flow zählt dann genauso weit. Ändert sich die Reihenfolge der Einträge, klick den Eintrag besser an. In einem Textfeld zählt nur der fertige Text.

@@ -16,6 +16,8 @@ The browser starts with a profile of its own, separate from your usual one. Book
 
 The browser stays open after the run. With [Attach to running browser](aktionen.md#attach-to-running-browser) the next run continues there. This only works with windows that AblaufPilot has started. If the flow already has a browser of its own, the action looks there first, also in an invisible one.
 
+When a click opens a new tab, the same action connects you to it. If several tabs match the title or URL, it takes the first. Set "If several match" to **Only take a newly opened one, the last** if tabs should not count that the flow has already used or that were open before.
+
 > [!NOTE]
 > "Invisible (headless)" uses an empty profile every time. Pages that need a sign-in then need it inside the flow.
 

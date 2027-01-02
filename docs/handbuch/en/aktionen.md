@@ -790,7 +790,8 @@ Connects to a browser that AblaufPilot has already started and picks a tab.
 **Settings**
 
 - **Browser** (choice): Microsoft Edge · Google Chrome; default Microsoft Edge
-- **Tab with title or URL (empty = first)** (text)
+- **Tab with title or URL (empty = any)** (text)
+- **If several match** (choice): Take the first · Only take a newly opened one, the last; default Take the first
 - **Questions of the page ("Sure?")** (choice): As before · Decline · Confirm; default As before
 
 **Result**

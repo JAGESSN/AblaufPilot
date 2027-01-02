@@ -68,6 +68,9 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
             catch (PlaywrightException) { /* another connection was faster */ }
         };
     }
+    // Tabs that were there when the connection was made or that a step has used. All others are new.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IPage, object> Used = [];
+    internal static void Use(params IEnumerable<IPage> pages) { foreach (var p in pages) Used.AddOrUpdate(p, p); }
     public static async Task<BrowserRef> Launch(string kind, string url, bool headless, bool maximized, CancellationToken ct, string? questions = null)
     {
         var exe = Exe(kind);
@@ -96,6 +99,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
             }
             var ctx = browser.Contexts[0]; Answer(browser, profile, questions);
             var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync().WaitAsync(ct);
+            Use(ctx.Pages);
             res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp, At = (kind, profile) };
             if (!headless) await page.BringToFrontAsync();
         }
@@ -105,30 +109,38 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
     }
 
     /// <param name="own">the browsers this flow already uses. Their tabs come first.</param>
-    public static async Task<BrowserRef> Attach(string kind, string match, string? questions = null, IEnumerable<BrowserRef>? own = null)
+    /// <param name="fresh">only a tab that no step has used yet, the last one opened first</param>
+    public static async Task<BrowserRef> Attach(string kind, string match, string? questions = null, IEnumerable<BrowserRef>? own = null, bool fresh = false)
     {
         var all = (own ?? []).Where(o => o.At.Kind == kind && o.Browser.IsConnected).DistinctBy(o => o.Browser).Select(o => (B: o.Browser, o.At)).ToList(); var mine = all.Count;
         var other = all.Any(x => x.At.Profile == Profile(kind)) ? null : await TryConnect(Profile(kind));
         if (other is not null) { Answer(other, Profile(kind), questions is null ? null : "keep"); all.Insert(match.Length == 0 ? 0 : mine, (other, (kind, Profile(kind)))); }
         if (all.Count == 0) throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
         // A tab that was just opened needs a moment, and one of this flow is worth a wait before the same one elsewhere counts.
-        for (var i = 0; i < (match.Length == 0 ? 1 : 50); i++, await Task.Delay(200))
-            foreach (var (b, at, p) in all.Take(match.Length > 0 && mine > 0 && i < 5 ? mine : all.Count).SelectMany(x => x.B.Contexts.SelectMany(c => c.Pages).Select(p => (x.B, x.At, p))))
+        IPage? last = null;
+        for (var i = 0; i < (match.Length == 0 && !fresh ? 1 : 50); i++, await Task.Delay(200))
+        {
+            var tabs = all.Take((match.Length > 0 || fresh) && mine > 0 && i < 5 ? mine : all.Count).SelectMany(x => (fresh ? x.B.Contexts.SelectMany(c => c.Pages).Where(p => !Used.TryGetValue(p, out _)).Reverse() : x.B.Contexts.SelectMany(c => c.Pages)).Select(p => (x.B, x.At, p))).ToList();
+            if (fresh && i < 25 && tabs.Count > 0 && tabs[0].p.Url is "" or "about:blank") continue; // it only just opens
+            foreach (var (b, at, p) in tabs)
                 try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase))
                     {
+                        if (fresh && p != last) { last = p; break; } // the next one may be about to open
                         // The address is there before the page is. A page that never gets ready is taken as it is.
                         // Until then the tab still holds the empty page it began with, and that one is ready all along.
                         for (var end = Environment.TickCount64 + 10000; end - Environment.TickCount64 is > 0 and var left; await Task.Delay(50))
                             try { if (await p.EvaluateAsync<string>("() => document.readyState === 'loading' ? '' : location.href").WaitAsync(TimeSpan.FromMilliseconds(left)) == p.Url) break; }
                             catch (PlaywrightException) when (!p.IsClosed) { } catch (System.TimeoutException) { }
                         if (other is not null && b != other) await other.CloseAsync();
+                        if (b == other) Use(b.Contexts.SelectMany(c => c.Pages)); else Use(p);
                         if (questions is "accept" or "dismiss") Accepts[at.Profile] = questions == "accept";
                         return new() { Browser = b, Page = p, At = at };
                     }
                 }
                 catch (PlaywrightException) { /* the tab is just loading or closing */ }
+        }
         if (other is not null) await other.CloseAsync();
-        throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
+        throw new FlowException(!fresh ? L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\".") : match.Length == 0 ? L.T("Es hat sich kein neuer Tab geöffnet.", "No new tab has opened.") : L.T($"Kein neuer Tab passt auf „{match}“.", $"No new tab matches \"{match}\"."));
     }
 
     /// <summary>Another address may also follow later, as in "x.de/login?to=https://y.de".</summary>
@@ -288,10 +300,10 @@ static class BrowserActions
             var start = BrowserRef.Launch(c.Text("kind"), Url(c), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions"));
             c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
-        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions("keep|Wie bisher|As before").Out("Browser", "Browser", "Browser").Web(async c =>
+        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = beliebig)", "Tab with title or URL (empty = any)").Enum("which", "Passen mehrere", "If several match", "first|Den ersten nehmen|Take the first", "new|Nur einen neu geöffneten nehmen, den letzten|Only take a newly opened one, the last").Questions("keep|Wie bisher|As before").Out("Browser", "Browser", "Browser").Web(async c =>
         {
             var own = c.Runner.Snapshot().Values.OfType<BrowserRef>().ToList();
-            var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions"), own);
+            var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions"), own, c.Text("which") == "new");
             if (!own.Any(o => o.Browser == b.Browser)) c.Runner.Own(b); // else the run that started it ends it
             c.Out("Browser", b);
         });
@@ -310,10 +322,11 @@ static class BrowserActions
         {
             var b = c.Handle<BrowserRef>("browser");
             var t = new BrowserRef { Browser = b.Browser, At = b.At, Page = await b.Page.Context.NewPageAsync() };
+            BrowserRef.Use(t.Page);
             if (Url(c) is { Length: > 0 } u) try { await t.Go(u, 60, c.Ct); } catch { await t.Page.CloseAsync(); throw; }
             c.Out("NewTab", t);
         });
-        g.Add("closeTab", "Tab schließen", "Close tab").B().Web(c => Page(c).CloseAsync());
+        g.Add("closeTab", "Tab schließen", "Close tab").B().Web(async c => { var p = c.Handle<BrowserRef>("browser").Page; if (!p.IsClosed) await p.CloseAsync(); });
         g.Add("close", "Browser schließen", "Close web browser").B().Web(c => c.Handle<BrowserRef>("browser").Close());
         g.Add("click", "Web-Element anklicken", "Click element on web page").B().El().Enum("kind", "Klickart", "Click type", "left|Linksklick|Left click", "double|Doppelklick|Double click", "right|Rechtsklick|Right click", "middle|Mittelklick|Middle click").Find("link button schaltfläche press").Web(async c =>
         {

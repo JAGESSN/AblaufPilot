@@ -42,12 +42,7 @@ sealed class Take
         }
         Changed?.Invoke(n);
     }
-    public void AddTab(string action, string key, string value, string output, string tab)
-    {
-        int n;
-        lock (_l) { _steps.Add(new() { Action = action, Params = { [key] = value }, Outputs = new() { [output] = tab } }); n = _steps.Count; }
-        Changed?.Invoke(n);
-    }
+    public void AddTab(string action, string output, string tab, params string[] kv) { lock (_l) { Add(action, kv); _steps[^1].Outputs = new() { [output] = tab }; } }
     /// <summary>The second click of a double click turns the step before into one.</summary>
     public bool Double(string element)
     {
@@ -352,6 +347,8 @@ static class Recorder
             for (const n of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) on(n, ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (n === 'click') send('pick', near(ev.composedPath()[0])); });
             return;
           }
+          // A tab that the page closes itself closes that way while the flow runs, too.
+          const shut = window.close; window.close = function () { if (window.__apRun === me) window.__ap('{"kind":"shut"}').catch(() => {}); return shut.call(window); };
           let opened = false; // a button of the page opened the choice of a file
           // "change" only comes when the field is left, never for editable text. So what was typed last is kept in mind.
           let typed; const flush = () => { const e = typed; typed = null; if (!e) return; if (!e.isContentEditable) put(e); else if (e.innerText.trim()) send('fill', e, { value: e.innerText }); };
@@ -501,17 +498,35 @@ static class Recorder
     {
         var gate = new SemaphoreSlim(1); // keeps the order
         var last = ""; var told = false; var tabs = new Dictionary<IPage, string>(); if (first is not null) tabs[first] = "Browser";
+        var there = new HashSet<IPage>(first?.Context.Pages ?? []); var left = new List<string>(); var shut = new HashSet<IPage>();
+        var from = new System.Collections.Concurrent.ConcurrentDictionary<IPage, Task<IPage?>>(); // asked at once, because the other tab may be closed later
+        void Watch(IPage p) => p.Close += async (_, _) =>
+        {
+            await gate.WaitAsync();
+            try
+            {
+                if (!tabs.TryGetValue(p, out var t)) { left.Add(p.Url); return; }
+                await Task.Delay(500); // with the last tab the browser ends, which is no step
+                if (!shut.Contains(p) && first!.Context.Pages.Count > 0 && first.Context.Browser?.IsConnected != false) take.Add("browser.closeTab", t == "Browser" ? [] : ["browser", $"%{t}%"]);
+            }
+            finally { gate.Release(); }
+        };
+        if (first is not null) { foreach (var p in there) Watch(p); first.Context.Page += (_, p) => { from[p] = p.OpenerAsync(); Watch(p); }; }
+        static async Task<string> Title(IPage p) { try { return await p.TitleAsync(); } catch (PlaywrightException) { return ""; } }
         // The first tab is the browser of the first step. Others get a variable of their own when something happens in them.
         async Task<string> Tab(IPage p)
         {
             if (tabs.TryGetValue(p, out var t)) return t;
             if (tabs.Count == 0) return tabs[p] = "Browser";
             tabs[p] = t = "Tab" + (tabs.Count + 1);
-            if (await p.OpenerAsync() is null) { take.AddTab("browser.newTab", "url", Take.Lit(p.Url), "NewTab", t); return t; }
-            var others = new List<string>(); foreach (var x in p.Context.Pages) if (x != p) { others.Add(x.Url); others.Add(await x.TitleAsync()); }
+            if (await (from.GetValueOrDefault(p) ?? p.OpenerAsync()) is null) { take.AddTab("browser.newTab", "NewTab", t, "url", Take.Lit(p.Url)); return t; }
+            var others = new List<string>(left); foreach (var x in p.Context.Pages) if (x != p) { others.Add(x.Url); others.Add(await Title(x)); }
             var url = System.Text.RegularExpressions.Regex.Replace(p.Url, "^https?://", "");
-            var match = new[] { url.Split('?', '#')[0], url, await p.TitleAsync() }.FirstOrDefault(s => s.Trim().Length > 0 && s != "about:blank" && !others.Any(o => o.Contains(s, StringComparison.OrdinalIgnoreCase)));
-            if (match is not null) take.AddTab("browser.attach", "match", Take.Lit(match), "Browser", t);
+            var names = new[] { url.Split('?', '#')[0], url, await Title(p) }.Where(s => s.Trim().Length > 0 && s != "about:blank").ToList();
+            var match = names.FirstOrDefault(s => !others.Any(o => o.Contains(s, StringComparison.OrdinalIgnoreCase)));
+            // The step prefers the tab opened last among those not used yet. If that is this one, others may have the same address.
+            var fresh = !there.Contains(p); if (fresh && !p.Context.Pages.SkipWhile(x => x != p).Skip(1).Any(x => !tabs.ContainsKey(x))) match ??= names.ElementAtOrDefault(1) ?? names.FirstOrDefault() ?? "";
+            if (match is not null) take.AddTab("browser.attach", "Browser", t, ["match", Take.Lit(match), .. fresh ? ["which", "new"] : Array.Empty<string>()]);
             else take.Add("flow.comment", "text", L.T($"Hier ging es in einem neuen Tab weiter, der sich von den anderen nicht unterscheiden lässt. Die Schritte darin brauchen davor „Mit laufendem Browser verbinden“ mit der Ausgabe {t}.", $"The recording went on in a new tab here that cannot be told from the others. Its steps need \"Attach to running browser\" with the output {t} before them."));
             return t;
         }
@@ -520,6 +535,7 @@ static class Recorder
                 await gate.WaitAsync();
                 try
                 {
+                    if (m.GetProperty("kind").GetString() == "shut") { shut.Add(p.Page); return; }
                     var tab = await Tab(p.Page);
                     void Add(string action, params string[] kv) => take.Add(action, tab == "Browser" || !action.StartsWith("browser.") && !action.StartsWith("fiori.") ? kv : [.. kv, "browser", $"%{tab}%"]);
                     var ui5 = m.TryGetProperty("ui5", out var u) && u.GetBoolean();

@@ -203,8 +203,46 @@ public sealed class BrowserFixTests : IDisposable
             var own = await p.Context.NewPageAsync(); await own.GotoAsync(u + "/eigen"); await Task.Delay(1000); await own.ClickAsync("#y");
         });
         var h = u["http://".Length..];
-        Assert.Equal($"browser.click #n / browser.attach  match={h}/neu / browser.click #x browser=%Tab2% / browser.click #b / browser.click #x browser=%Tab2% / browser.newTab  url={u}/eigen / browser.click #y browser=%Tab3%", Steps(r));
+        Assert.Equal($"browser.click #n / browser.attach  match={h}/neu which=new / browser.click #x browser=%Tab2% / browser.click #b / browser.click #x browser=%Tab2% / browser.newTab  url={u}/eigen / browser.click #y browser=%Tab3%", Steps(r));
         Assert.Equal("Tab2", r.Steps[1].Outputs!["Browser"]); Assert.Equal("Tab3", r.Steps[5].Outputs!["NewTab"]);
+    }
+    const string Orders = "<title>Liste</title><a id=a href=/d?kunde=anna target=_blank rel=opener>Anna</a><a id=b href=/d?kunde=bert target=_blank rel=opener>Bert</a><a id=c href=/d target=_blank rel=opener>C</a>", Order = "<title>Auftrag</title><button id=ok onclick=\"opener.document.title += location.search + '!'\">Freigeben</button><button id=zu onclick=\"opener.document.title += 'zu'; setTimeout(() => close(), 300)\">Zu</button>";
+    static async Task<IPage> Opens(IPage p, string link) { var q = await p.Context.RunAndWaitForPageAsync(() => p.ClickAsync(link)); await q.WaitForLoadStateAsync(); await Task.Delay(300); return q; }
+    static async Task Closes(IPage p, string button) { try { await p.ClickAsync(button); } catch (PlaywrightException) { /* gone with the click */ } for (var i = 0; i < 50 && !p.IsClosed; i++) await Task.Delay(100); await Task.Delay(300); }
+    [Fact] public async Task A_closed_tab_is_closed_when_played_and_the_next_one_is_a_new_one()
+    {
+        var u = Site(("/", Orders), ("/d", Order));
+        var r = await Record(u, async p => { foreach (var x in new[] { "#a", "#b" }) { var q = await Opens(p, x); await q.ClickAsync("#ok"); await Task.Delay(300); await q.CloseAsync(); await Task.Delay(300); } });
+        Assert.Equal("click,attach,click,closeTab,click,attach,click,closeTab", string.Join(",", r.Steps.Select(s => s.Action.Split('.')[1]))); Assert.Equal("%Tab2%", r.Steps[3].Params["browser"]);
+        Assert.Equal("Liste?kunde=anna!?kunde=bert!", await Play(u, r, "document.title"));
+        // Left open, both tabs fit. Even two with the same address are told apart, because the second one is new.
+        r = await Record(u, async p => { foreach (var x in new[] { "#a", "#b" }) await (await Opens(p, x)).ClickAsync("#ok"); }); Assert.Equal("Liste?kunde=anna!?kunde=bert!", await Play(u, r, "document.title"));
+        r = await Record(u, async p => { foreach (var x in new[] { "#c", "#c" }) await (await Opens(p, x)).ClickAsync("#ok"); }); Assert.DoesNotContain("flow.comment", Steps(r));
+        r.Steps.Add(S("browser.closeTab", "browser=%Tab2%")); r.Steps.Add(S("browser.click", "element=#ok", "browser=%Tab3%")); Assert.Equal("Liste!!!", await Play(u, r, "document.title"));
+        // One that was only looked at.
+        r = await Record(u, async p => { await (await Opens(p, "#a")).CloseAsync(); await (await Opens(p, "#b")).ClickAsync("#ok"); }); Assert.Equal("Liste?kunde=bert!", await Play(u, r, "document.title"));
+    }
+    [Fact] public async Task A_tab_that_closes_itself_is_not_closed_by_a_step()
+    {
+        var u = Site(("/", Orders), ("/d", Order));
+        var r = await Record(u, async p => { await Closes(await Opens(p, "#a"), "#zu"); await (await Opens(p, "#b")).ClickAsync("#ok"); });
+        Assert.DoesNotContain("closeTab", Steps(r)); Assert.Equal("Listezu?kunde=bert!", await Play(u, r, "document.title"));
+        // A tab that closes at once with the first click in it.
+        u = Site(("/", Orders), ("/d", "<button id=x onclick=\"opener.document.title += 'x'; close()\">X</button>"));
+        r = await Record(u, async p => { await Closes(await Opens(p, "#a"), "#x"); }); Assert.Equal("Listex", await Play(u, r, "document.title"));
+        // Closing the whole browser at the end is no step.
+        r = await Record(u, async p => { await (await Opens(p, "#a")).CloseAsync(); await p.ClickAsync("#b"); await Task.Delay(500); foreach (var x in p.Context.Pages.Reverse().ToList()) await x.CloseAsync(); }); Assert.DoesNotContain("closeTab", Steps(r));
+    }
+    [Fact] public async Task A_tab_is_the_first_that_fits_or_a_new_one()
+    {
+        var u = Site(("/", Orders), ("/d", "<title>A</title>"), ("/e", "<title>B</title>")); Step New(string url, string to) => S("browser.newTab", "url=" + u + url).To("NewTab", to);
+        await _l.Ok(Open(u), New("/d", "A"), New("/d?2", "B"), S("browser.attach", "match=/d"), Js("location.search")); Assert.Equal("", _l["Result"]);
+        await _l.Ok(Open(u), New("/d", "X"), S("browser.closeTab", "browser=%X%"), S("browser.closeTab", "browser=%X%")); // closed already, which is what was wanted
+        Assert.Contains("neuer Tab", await _l.Fails(Open(u), New("/d", "A"), S("browser.attach", "match=/d", "which=new")));
+        await Running(u + "/d?alt", async b =>
+        {
+            await _l.Ok(S("browser.attach", "match=/d", "which=new"), Js("window.open('/d?neu') && 1"), S("browser.attach", "match=/d", "which=new"), Js("location.search")); Assert.Equal("?neu", _l["Result"]);
+        });
     }
     [Fact] public async Task A_tab_that_opens_late_is_found()
     {

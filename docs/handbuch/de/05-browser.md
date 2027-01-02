@@ -16,6 +16,8 @@ Der Browser startet mit einem eigenen Profil, getrennt von deinem normalen. Lese
 
 Der Browser bleibt nach dem Lauf offen. Mit [Mit laufendem Browser verbinden](aktionen.md#mit-laufendem-browser-verbinden) macht der nächste Lauf dort weiter. Das geht nur mit Fenstern, die AblaufPilot gestartet hat. Hat der Flow selbst schon einen Browser, sucht die Aktion zuerst dort, auch in einem unsichtbaren.
 
+Öffnet ein Klick einen neuen Tab, verbindet dich dieselbe Aktion mit ihm. Passen mehrere Tabs auf Titel oder Adresse, nimmt sie den ersten. Stell „Passen mehrere“ auf **Nur einen neu geöffneten nehmen, den letzten**, wenn Tabs nicht zählen sollen, die der Flow schon benutzt hat oder die schon vorher offen waren.
+
 > [!NOTE]
 > „Unsichtbar im Hintergrund“ benutzt jedes Mal ein leeres Profil. Seiten mit Anmeldung brauchen dort also die Anmeldung im Flow.
 

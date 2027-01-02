@@ -14,7 +14,7 @@ The fastest way to a flow that operates a program:
 
 AblaufPilot records clicks, check boxes, choices, input in text fields, Enter, Esc, the arrow keys, `Del`, `Home`, `End`, `Page Up`, `Page Down`, the F keys and key combinations with Ctrl. A text field is read once, when you leave it, also with `Alt+Tab`.
 
-In the browser, choosing a file is recorded too, and a right click when the page shows a menu of its own. When a new tab opens and you go on in it, the flow connects to it as well. The browser only tells the name of the file. Enter the full path in the step afterwards.
+In the browser, choosing a file is recorded too, and a right click when the page shows a menu of its own. When a new tab opens and you go on in it, the flow connects to it as well. When you close it again, so does the flow. The browser only tells the name of the file. Enter the full path in the step afterwards.
 
 - **Pasting:** When you paste into an empty field with `Ctrl+V`, the flow later uses whatever is in the clipboard then. If you had already typed something in the field, the finished text is recorded.
 - **Arrow keys:** In programs, every key press in a list, a table or a menu is recorded, several in a row become one step. The flow then counts just as far. If the order of the entries changes, it is better to click the entry. In a text field only the finished text counts.
