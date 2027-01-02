@@ -49,6 +49,16 @@ public class SapTests
     }
 
     [Fact]
+    public async Task Commands_of_the_command_field_are_no_transactions()
+    {
+        using var sap = new FakeSapRun(); using var lab = new Lab();
+        await lab.Ok(Login(), Start("ZFORM"), Start("/n"), S("var.set", "name=T", "value=%SAP.Transaction%")); Assert.Equal("SESSION_MANAGER", lab["T"]);
+        await lab.Ok(S("sap.attach"), S("sap.newSession"), S("sap.start", "sap=%NewSAP%", "transaction=/i"), S("var.set", "name=T", "value=%SAP.Exists% %NewSAP.Exists%")); Assert.Equal("True False", lab["T"]);
+        foreach (var end in new[] { "/NEX", "/nend" }) { await lab.Ok(Login(), Start(end), S("var.set", "name=T", "value=%SAP.Exists%")); Assert.Equal("False", lab["T"]); }
+        Assert.Contains("existiert nicht", await lab.Fails(Login(), Start("/nexx")));
+    }
+
+    [Fact]
     public async Task The_session_shows_where_it_is_and_stays_open()
     {
         using var sap = new FakeSapRun(); using var lab = new Lab();

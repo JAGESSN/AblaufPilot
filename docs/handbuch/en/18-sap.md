@@ -53,6 +53,8 @@ As in SAP itself, [Start SAP transaction](aktionen.md#start-sap-transaction) end
 
 With `/oVA03`, SAP opens the transaction in a new session and leaves the previous one as it is. The next steps go on in the previous session. For the new one, use [Connect to running SAP](aktionen.md#connect-to-running-sap) afterwards and enter the transaction.
 
+The other commands of the command field work here too: `/n` ends the transaction, `/i` closes the session, `/nex` and `/nend` sign out. `/nex` does not ask, and unsaved work is lost.
+
 ### Recording in SAP GUI
 
 1. Open SAP and sign in.

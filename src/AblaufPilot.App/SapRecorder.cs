@@ -144,7 +144,7 @@ static class SapScript
             }
             focus = null;
             // The command field with Enter is how most people start a transaction.
-            if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/[no])?(/\w+/)?\w[\w/]*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; Start(A(0)); continue; }
+            if (last == "okcd" && key == "text" && Regex.IsMatch(A(0).Trim(), @"^(/[no])?(/\w+/)?\w[\w/]*$|^/i\d*$", RegexOptions.IgnoreCase) && Next(i, out var enter)) { i = enter; Start(A(0)); continue; }
 
             if (key == "verticalscrollbar.position" && last.StartsWith("tbl")) { if (int.TryParse(A(0), out var p)) top[id] = p; else Lost(line); continue; }
             if (Regex.Match(key, @"^getabsoluterow\((\d+)\)\.selected$") is { Success: true } r && Yes(0)) { Add("sap.cell", "element", El(id), "action", "row", "row", r.Groups[1].Value); continue; }
@@ -216,6 +216,7 @@ static class SapScript
         void Start(string typed)
         {
             var (own, code) = SapActions.Code(typed);
+            if (code.Length > 0 && SapActions.IsCommand(typed)) { top.Clear(); focus = null; Add("sap.start", "transaction", typed.Trim()); return; }
             if (!own) { top.Clear(); focus = null; } // otherwise this session stays as it is
             Add("sap.start", "transaction", own ? "/o" + Take.Lit(code.ToUpperInvariant()) : code.Length > 0 ? Take.Lit(code.ToUpperInvariant()) : "SESSION_MANAGER");
         }

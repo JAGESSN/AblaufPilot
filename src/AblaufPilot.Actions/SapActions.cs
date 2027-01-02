@@ -22,7 +22,7 @@ static class SapActions
     static ActionDef Act(this ActionDef a, Action<Ctx, SapRef> run) => a.Check().Sap((c, s) =>
     {
         Need(c, s); s.Ready();
-        if (c.Template("action") == "get") run(c, s); else s.Act(c.Bool("check"), () => run(c, s));
+        if (c.Template("action") == "get") run(c, s); else s.Act(c.Bool("check"), () => run(c, s), c.Template("transaction").Length > 0 && IsCommand(c.Text("transaction")));
     });
 
     static string Id(Ctx c)
@@ -84,6 +84,7 @@ static class SapActions
         });
         g.Add("start", "SAP-Transaktion starten", "Start SAP transaction").S().Text("transaction", "Transaktionscode, z. B. VA03", "Transaction code, e.g. VA03", true).Find("tcode okcode").Act((c, s) =>
         {
+            if (IsCommand(c.Text("transaction"))) { Ole.Call(s.Session, "SendCommand", c.Text("transaction").Trim()); return; }
             var (own, code) = Code(c.Text("transaction"));
             if (!own) { Ole.Call(s.Session, "StartTransaction", code); return; }
             if (code.Length == 0) { Ole.Call(s.Session, "SendCommand", "/o"); return; } // the list of open sessions
@@ -157,6 +158,9 @@ static class SapActions
             await c.WaitFor(() => Actions.Sap.Run(() => !Ole.Flag(s.Session, "Busy") && Is(c, s), 60, c.Ct), c.Num("timeout"), 300);
         });
     }
+
+    /// <summary>"/n" ends the transaction, "/nex" and "/nend" sign out, "/i" closes the session. None of them names a transaction.</summary>
+    internal static bool IsCommand(string t) => System.Text.RegularExpressions.Regex.IsMatch(t.Trim(), @"^/(n(ex|end)?|i\d*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>"/nVA03" is what one types into the command field; the call wants the bare code. "/NFM/MONITOR" is a code itself: its namespace stands between two slashes.</summary>
     /// <returns>Own: "/oVA03" opens a session of its own, so the current one keeps what was typed into it</returns>

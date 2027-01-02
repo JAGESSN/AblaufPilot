@@ -247,6 +247,13 @@ public class SapRecordTests
     public void The_command_field_keeps_the_name_of_a_transaction(string typed, string code) =>
         Becomes($"session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"{typed}\"\nsession.findById(\"wnd[0]\").sendVKey 0", 0, [$"sap.start(transaction={code})"]);
 
+    [Theory, InlineData("/nex"), InlineData("/NEND"), InlineData("/i")]
+    public void A_script_that_signs_out_still_does(string typed)
+    {
+        Becomes($"session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"{typed}\"\nsession.findById(\"wnd[0]\").sendVKey 0", 0, [$"sap.start(transaction={typed})"]);
+        Becomes($"session.sendCommand \"{typed}\"", 0, [$"sap.start(transaction={typed})"]);
+    }
+
     [Theory, InlineData("session.startTransaction \"/ova03\""), InlineData("session.sendCommand \"/oVA03\""), InlineData("session.findById(\"wnd[0]/tbar[0]/okcd\").text = \"/ova03\"\nsession.findById(\"wnd[0]\").sendVKey 0")]
     public void A_script_that_opens_another_session_still_does(string vbs) => Becomes(vbs, 0, ["sap.start(transaction=/oVA03)"]);
 

@@ -56,6 +56,8 @@ sealed class Screen(Session s)
 
     public void Command(string cmd)
     {
+        if (cmd.ToLowerInvariant() is "/nex" or "/nend") { s.Con.CloseConnection(); return; }
+        if (cmd.ToLowerInvariant() is "/i") { s.Con.End(s); return; }
         // "/o" leaves this session as it is and opens another one.
         if (cmd.StartsWith("/o", StringComparison.OrdinalIgnoreCase)) { if (cmd.Length > 2) { if (!Known(cmd[2..].ToUpperInvariant())) Show(cmd[2..].ToUpperInvariant()); else s.Con.Later(n => n.Screen!.Show(cmd[2..].ToUpperInvariant())); } return; }
         Show(cmd.Replace("/n", "").Replace("/N", "") is { Length: > 0 } t ? t.ToUpperInvariant() : "SESSION_MANAGER");

@@ -249,12 +249,14 @@ public sealed class SapRef(object session, object connection) : IProps
     }
 
     /// <summary>Does something that may reach the server, waits for the answer and turns an error message of SAP into one of the step.</summary>
-    internal void Act(bool check, Action run)
+    /// <param name="ends">the session may be closed by it, which is no mistake</param>
+    internal void Act(bool check, Action run, bool ends = false)
     {
         Ready();
         if (Ole.Try(() => Ole.Flag(Ole.Get(session, "Info")!, "ScriptingModeReadOnly"))) throw new FlowException(Sap.ReadOnly);
         var (trips, before) = (Info("RoundTrips"), Message());
         run();
+        while (ends) { if (!Ole.Try(() => Open)) return; if (!Ole.Try(() => Ole.Flag(session, "Busy"))) break; Thread.Sleep(100); }
         Ready();
         if (!check) return;
         // A message that stood there before and was not renewed belongs to an earlier step.
