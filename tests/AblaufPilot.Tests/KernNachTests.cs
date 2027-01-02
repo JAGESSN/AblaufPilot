@@ -225,4 +225,12 @@ public sealed class KernNachTests : IDisposable
         await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=%{^['P','V'],[9.5,'a'],[19.5,'b'],['9,50','c']}%"), S("excel.lookup", "value=9,50"), S("excel.find", "find=9,50"), S("excel.find", "find=9,50", "whole=true", "replace=true", "with=8,25").To("Cells", "W"), S("excel.read", "range=A1:A3"));
         Assert.Equal(("True", "a", "[\"A1\",\"A3\"]", "[\"A1\",\"A3\"]"), (_l["Found"], _l["LookupResult"], J("Cells"), J("W"))); Assert.Equal([8.25, 19.5, "8,25"], ((Table)_l.Vars["ExcelData"]!).Rows.Select(r => r[0]));
     }
+    // ---- rows collected in a list
+    [Fact] public async Task Collected_rows_can_be_filtered_sorted_and_searched()
+    {
+        await _l.Ok(S("var.set", "name=T", "value=%{^['P','N'],[3,'c'],[1,'a'],[2,'b']}%"), S("list.create").To("List", "L"), S("list.create").To("List", "Leer"), S("loop.foreach", "list=%T%").With(S("list.add", "list=L", "item=%CurrentItem%")),
+            S("table.filter", "table=%L%", "column=P", "op=ge", "value=2"), S("table.sort", "table=L", "column=P", "desc=true"), S("table.getColumn", "table=L", "column=N"), S("table.find", "table=L", "find=b"), S("table.filter", "table=Leer", "column=P", "op=eq", "value=1").To("FilteredTable", "Nichts"), S("table.sort", "table=Leer", "column=P"), S("list.add", "list=L", "item=%T[1]%"));
+        Assert.Equal(("[{\"P\":3,\"N\":\"c\"},{\"P\":2,\"N\":\"b\"}]", "[\"c\",\"b\",\"a\"]", "[{\"Row\":1,\"Column\":\"N\"}]", "[]", "[]"), (J("FilteredTable"), J("ColumnAsList"), J("Matches"), J("Nichts"), J("Leer"))); Assert.Equal(4, ((List<object?>)_l.Vars["L"]!).Count); Assert.Equal("[{\"P\":3,\"N\":\"c\"},{\"P\":1,\"N\":\"a\"},{\"P\":2,\"N\":\"b\"}]", J("T"));
+        foreach (var s in new[] { S("table.filter", "table=L", "column=P", "op=eq", "value=1"), S("table.sort", "table=L", "column=P") }) Assert.Equal("„L“ ist keine Tabelle.", await _l.Fails(S("var.set", "name=L", "value=%[1,2]%"), s));
+    }
 }

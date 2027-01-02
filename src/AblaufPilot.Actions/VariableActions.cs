@@ -9,6 +9,8 @@ static class VariableActions
         : throw new FlowException(L.T($"„{Name(c, p)}“ ist {de}.", $"\"{Name(c, p)}\" is not {en}."));
     static List<object?> ListVar(Ctx c) => Var<List<object?>>(c, "list", "keine Liste", "a list");
     static Table TableVar(Ctx c) => Var<Table>(c, "table", "keine Tabelle", "a table");
+    /// <summary>For actions that only read: rows collected in a list are a table too. Without rows the columns are unknown.</summary>
+    static Table RowsVar(Ctx c) => c.Runner.TryGet(Name(c, "table"), out var v) && v is List<object?> l && l.All(x => x is TableRow) ? Val.RowsOrTable(l) : TableVar(c);
     /// <summary>Re-publishes a value that was changed in place, so the variables pane updates.</summary>
     static void Touch(Ctx c, string p, object v) => c.Runner.Set(Name(c, p), v);
     static readonly IEqualityComparer<object?> Same = EqualityComparer<object?>.Create((a, b) => Val.AreEqual(a, b), Val.Hash);
@@ -143,11 +145,11 @@ static class VariableActions
         T1("deleteColumn", "Spalte löschen", "Delete column").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true)
             .Do(c => { var t = TableVar(c); var i = t.ColumnIndex(c.Value("column")); t.Columns.RemoveAt(i); t.Rows.ForEach(x => x.RemoveAt(i)); Touch(c, "table", t); });
         T1("getColumn", "Spalte als Liste lesen", "Retrieve column into list").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true).Out("ColumnAsList", "Liste", "List")
-            .Do(c => { var t = TableVar(c); var i = t.ColumnIndex(c.Value("column")); c.Out("ColumnAsList", t.Rows.Select(x => x[i]).ToList()); });
+            .Do(c => { var t = RowsVar(c); if (t.Columns.Count == 0) { c.Out("ColumnAsList", new List<object?>()); return; } var i = t.ColumnIndex(c.Value("column")); c.Out("ColumnAsList", t.Rows.Select(x => x[i]).ToList()); });
         T1("find", "In Tabelle suchen oder ersetzen", "Find or replace in table").Text("find", "Suchen nach", "Find", true).Bool("whole", "Ganze Zelle", "Whole cell").Bool("ignoreCase", "Groß-/Kleinschreibung ignorieren", "Ignore case", true)
             .Bool("replace", "Ersetzen", "Replace").Text("with", "Ersetzen durch", "Replace with", when: "replace=true").Out("Matches", "Treffer (Zeile, Spalte)", "Matches (row, column)").Do(c =>
             {
-                var t = TableVar(c);
+                var t = c.Bool("replace") ? TableVar(c) : RowsVar(c);
                 var find = c.Text("find");
                 bool whole = c.Bool("whole"), rep = c.Bool("replace");
                 var cmp = c.Bool("ignoreCase") ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -170,7 +172,7 @@ static class VariableActions
         T1("filter", "Tabelle filtern", "Filter table").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true).Enum("op", "Vergleich", "Operator", Conditions.Ops).Text("value", "Wert", "Value", when: "op=eq|ne|gt|ge|lt|le|contains|notContains|starts|ends|matches")
             .Bool("ignoreCase", "Groß-/Kleinschreibung ignorieren", "Ignore case", true).Out("FilteredTable", "Tabelle", "Table").Do(c =>
             {
-                var t = TableVar(c);
+                var t = RowsVar(c); if (t.Columns.Count == 0 && t.Rows.Count == 0) { c.Out("FilteredTable", new Table()); return; }
                 var i = t.ColumnIndex(c.Value("column"));
                 var res = new Table(t.Columns);
                 var (op, v, ic) = (c.Text("op"), c.Value("value"), c.Bool("ignoreCase"));
@@ -179,6 +181,12 @@ static class VariableActions
             });
         T1("sort", "Tabelle sortieren", "Sort table").Text("column", "Spalte (Name oder Nummer)", "Column (name or index)", true).Bool("desc", "Absteigend", "Descending").Do(c =>
         {
+            if (c.Runner.TryGet(Name(c, "table"), out var v) && v is List<object?> l && l.All(x => x is TableRow))
+            {
+                if (l.Count == 0) return;
+                var at = Val.RowsOrTable(l).ColumnIndex(c.Value("column")); Val.SortKey Key(object? x) => Val.Order(((TableRow)x!).Cells[at]);
+                Touch(c, "table", (c.Bool("desc") ? l.OrderByDescending(Key) : l.OrderBy(Key)).ToList()); return;
+            }
             var t = TableVar(c);
             var i = t.ColumnIndex(c.Value("column"));
             var s = (c.Bool("desc") ? t.Rows.OrderByDescending(x => Val.Order(x[i])) : t.Rows.OrderBy(x => Val.Order(x[i]))).ToList();
