@@ -300,6 +300,8 @@ static class FileActions
             var d = c.Path("folder"); var t = Path.GetFullPath(Path.Combine(d, c.Text("name"))); var rel = Path.GetRelativePath(d, t);
             if (!Inside(t, d) || rel == ".") throw new FlowException(L.T($"Der Name „{c.Text("name")}“ führt nicht zu einem neuen Ordner in {d}.", $"The name \"{c.Text("name")}\" does not lead to a new folder in {d}."));
             foreach (var p in rel.Split('\\', StringSplitOptions.RemoveEmptyEntries)) FlowStore.CheckName(p.TrimStart(), 255);
+            // Windows drops a dot at the end, and with it the folder would get another name.
+            foreach (var p in c.Text("name").Split('\\', '/').Select(p => p.Trim())) if (p.EndsWith('.') && p is not ("." or "..")) FlowStore.CheckName(p, 255);
             c.Out("NewFolder", new FileItem(Directory.CreateDirectory(t).FullName));
         });
         g.Add("delete", "Ordner löschen", "Delete folder").P("folder", "folder", "Ordner", "Folder", true).Enum("mode", "Löschen", "Delete", "recycle|In den Papierkorb|To recycle bin", "permanent|Endgültig|Permanently").AlsoProtected("mode=permanent").Danger().Do(c =>

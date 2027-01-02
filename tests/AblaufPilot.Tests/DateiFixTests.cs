@@ -623,4 +623,9 @@ public sealed class DateiFixTests : IDisposable
         foreach (var n in new[] { "f.xlsx", "g.xlsx" }) Assert.InRange(new FileInfo(_l.At(n)).Length, 1, 20_000);
         using var f = new XLWorkbook(_l.At("f.xlsx")); Assert.Equal([33d, 33, 33], new[] { 1, 2, 5000 }.Select(y => f.Worksheet(1).Row(y).Height)); using var g = new XLWorkbook(_l.At("g.xlsx")); Assert.InRange(g.Worksheet(1).Row(1).Height, 10, 25);
     }
+    [Theory] [InlineData("abc.")] [InlineData("abc. ")] [InlineData("a.\\b")] [InlineData("a/b..")] public async Task A_folder_name_with_a_dot_at_the_end_is_refused(string name)
+    {
+        Assert.Contains("Punkt am Ende", await _l.Fails(S("folder.create", "folder=" + _l.Dir, "name=" + name))); Assert.Empty(Directory.GetDirectories(_l.Dir));
+    }
+    [Fact] public async Task A_folder_name_may_still_lead_over_dots() { await _l.Ok(S("folder.create", "folder=" + _l.Dir, "name=.\\a\\..\\b.c")); Assert.True(Directory.Exists(_l.At("b.c"))); }
 }
