@@ -262,6 +262,8 @@ static class BrowserActions
             "number" or "range" => System.Text.RegularExpressions.Regex.IsMatch(s, @"^-?(\d+|\d{1,3}(\.\d{3})+),\d+$") ? s.Replace(".", "").Replace(',', '.') : c.Num("text").ToString("R", inv), "month" => c.Date("text").ToString("yyyy-MM", inv), "time" => c.Date("text").ToString("HH:mm", inv), "date" => c.Date("text").ToString("yyyy-MM-dd", inv),
             "week" => c.Date("text") is var d ? $"{System.Globalization.ISOWeek.GetYear(d):0000}-W{System.Globalization.ISOWeek.GetWeekOfYear(d):00}" : "", _ => c.Date("text").ToString("yyyy-MM-ddTHH:mm", inv),
         };
+        // A slider gives back the number in its shortest spelling.
+        if (type == "range" && decimal.TryParse(s, System.Globalization.NumberStyles.Float, inv, out var at)) s = at.ToString("0.############################", inv);
         if (type == "color") s = s.ToLowerInvariant();
         try { await fill(s); } catch (PlaywrightException e) when (e.Message.Contains("Malformed value")) { s = ""; }
         if (s.Length == 0 || await read() is var now && (now.Length == 0 || type is "color" or "range" && now != s))

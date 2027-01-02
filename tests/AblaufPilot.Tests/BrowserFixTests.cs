@@ -394,6 +394,15 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), step, Js("i.value")); Assert.Equal(want, _l["Result"]);
         if (type == "date" && text.Length > 0) { await _l.Ok(Open(Page("<div data-sap-ui=x><label for=i>Feld</label><input id=i type=date></div>")), S("fiori.fill", "element=Feld", "text=" + text), Js("i.value")); Assert.Equal(want, _l["Result"]); }
     }
+    [Theory]
+    [InlineData("50.0", "50", "0 100 1")] [InlineData("50,0", "50", "0 100 1")] [InlineData("007", "7", "0 100 1")] [InlineData("0.50", "0.5", "0 1 0.1")] [InlineData("1.0", "1", "0 1 0.1")] [InlineData("-5,0", "-5", "-10 10 1")]
+    [InlineData("50.5", null, "0 100 1")] [InlineData("101,0", null, "0 100 1")]
+    public async Task A_slider_takes_every_spelling_of_a_number(string text, string? want, string range)
+    {
+        var r = range.Split(' '); var u = Page($"<input id=i type=range min={r[0]} max={r[1]} step={r[2]}>"); var step = S("browser.fill", "element=#i", "text=" + text);
+        if (want is null) { Assert.Contains($"nimmt „{text}“ nicht an", await _l.Fails(Open(u), step)); return; }
+        await _l.Ok(Open(u), step, Js("i.value")); Assert.Equal(want, _l["Result"]);
+    }
     [Fact] public async Task An_empty_list_has_no_entries()
     {
         foreach (var (html, want) in new[] { ("<ul></ul>", "[]"), ("<ul><li>a</li></ul>", "[\"a\"]"), ("<ul><li>a</li><li>b</li></ul>", "[\"a\",\"b\"]") })
