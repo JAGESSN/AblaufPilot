@@ -26,9 +26,14 @@ if ($missing) { throw "Zum Bauen fehlt noch: $($missing -join ', '). Zum Ausfueh
 
 $out = "$PWD/artifacts/portable"
 $exe = "$out/AblaufPilot.exe"
+# Ein Schreibschutz der letzten EXE steht dem Ersetzen nicht im Weg und heisst nicht, dass sie laeuft.
+foreach ($f in $exe, "$exe.sha256") { if (Test-Path $f) { (Get-Item $f).IsReadOnly = $false } }
 if (Test-Path $exe) {
     try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Dispose() }
-    catch { throw 'artifacts/portable/AblaufPilot.exe laeuft gerade. Bitte erst beenden, auch im Infobereich.' }
+    catch {
+        if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { throw 'artifacts/portable/AblaufPilot.exe laesst sich nicht ersetzen: Dir fehlt das Recht dazu.' }
+        throw 'artifacts/portable/AblaufPilot.exe laeuft gerade. Bitte erst beenden, auch im Infobereich.'
+    }
 }
 
 Invoke-Step 'Oberflaeche: Pakete' { npm --prefix ui ci --no-audit --no-fund }

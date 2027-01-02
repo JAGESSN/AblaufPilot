@@ -39,4 +39,16 @@ public sealed class BuildScriptTests : IDisposable
         var (code, text) = await Run(script, "-SkipTets");
         Assert.NotEqual(0, code); Assert.Contains("SkipTets", text); Assert.DoesNotContain("development", text); Assert.False(File.Exists(Calls));
     }
+
+    [Fact]
+    public async Task A_write_protected_exe_is_replaced_and_one_in_use_is_named()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Exe)!);
+        foreach (var f in new[] { Exe, Exe + ".sha256" }) { File.WriteAllText(f, "alt"); File.SetAttributes(f, FileAttributes.ReadOnly); }
+        var (code, text) = await Run("build-portable", "-SkipTests");
+        Assert.True(code == 0, text); Assert.Equal("neu", File.ReadAllText(Exe).Trim()); Assert.Contains("AblaufPilot.exe", File.ReadAllText(Exe + ".sha256"));
+        File.Delete(Calls);
+        using (File.Open(Exe, FileMode.Open, FileAccess.Read, FileShare.Read)) (code, text) = await Run("build-portable", "-SkipTests");
+        Assert.NotEqual(0, code); Assert.Contains("laeuft gerade", text); Assert.DoesNotContain("npm", File.ReadAllText(Calls));
+    }
 }
