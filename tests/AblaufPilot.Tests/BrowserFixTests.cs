@@ -360,4 +360,10 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), S("fiori.press", "element=Buchen"), S("fiori.message")); Assert.Equal("Periode gesperrt|E", _l["MessageText"] + "|" + _l["MessageType"]);
         foreach (var t in new[] { "10", "1" }) { await _l.Ok(Open(u), S("fiori.message", "timeout=" + t)); Assert.Equal("Testsystem|I", _l["MessageText"] + "|" + _l["MessageType"]); }
     }
+    [Fact] public async Task A_choice_is_not_made_in_another_list_of_the_page()
+    {
+        var u = Page("<div data-sap-ui=x><ul role=listbox><li role=option onclick=\"document.title = 'falsch'\">Deutschland</ul><label for=c>Land</label><div class=sapMInputBase><input id=c role=combobox><div class=sapMInputBaseIconContainer><span role=button onclick='pop.hidden = false'>v</span></div></div><div id=pop class=sapMPopover hidden><ul role=listbox><li role=option onclick=\"c.value = 'Deutschland'; pop.hidden = true\">Deutschland</ul></div></div>");
+        await _l.Ok(Open(u), S("fiori.select", "element=Land", "option=Deutschland"), Js("document.title + '|' + c.value")); Assert.Equal("|Deutschland", _l["Result"]);
+        Assert.Contains("gibt es nicht", await _l.Fails(Open(u), S("fiori.select", "element=Land", "option=Italien", "timeout=2")));
+    }
 }

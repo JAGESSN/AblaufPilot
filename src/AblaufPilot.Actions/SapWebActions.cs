@@ -343,7 +343,7 @@ static class SapWebActions
         return null;
     }
 
-    const string Items = "const box = [...document.querySelectorAll('.sapMPopover, .sapMDialog, [role=listbox]')].filter(vis); const all = [...new Set(box.flatMap(b => [...b.querySelectorAll('[role=option], .sapMSelectListItem, .sapMComboBoxBaseItem')]))].filter(x => vis(x) && !x.closest('.sapMTokenizer')); const txt = x => [x.innerText, ...[...x.querySelectorAll('*')].filter(y => !y.children.length).map(y => y.textContent)].map(norm); ";
+    const string Items = "const box = [...document.querySelectorAll('.sapMPopover, .sapMDialog, [role=listbox]')].filter(vis); const all = [...new Set(box.flatMap(b => [...b.querySelectorAll('[role=option], .sapMSelectListItem, .sapMComboBoxBaseItem')]))].filter(x => vis(x) && !x.closest('.sapMTokenizer')).filter((x, _, l) => l.some(y => !y.__apOld) ? !x.__apOld : x.closest('.sapMPopover, .sapMDialog')); const txt = x => [x.innerText, ...[...x.querySelectorAll('*')].filter(y => !y.children.length).map(y => y.textContent)].map(norm); ";
     static async Task Choose(Ctx c, IElementHandle e)
     {
         var p = Page(c); var f = (await e.OwnerFrameAsync())!; var name = c.Text("element");
@@ -351,6 +351,8 @@ static class SapWebActions
         if (await e.EvaluateAsync<bool>("e => e.tagName === 'SELECT'")) { await Option("text", wanted, o => e.SelectOptionAsync(o, new() { Timeout = Ms(c) }), js => e.EvaluateAsync<string[]>(js)); return; }
         // A combo box opens with its arrow, a selection list anywhere.
         var arrow = (await e.EvaluateHandleAsync("e => e.closest('.sapMSlt') ?? e.closest('.sapMInputBase')?.querySelector('.sapMInputBaseIconContainer [role=button], .sapMInputBaseIconContainer .sapUiIcon') ?? e")).AsElement()!;
+        // Entries that stand on the page before the list opens belong to something else.
+        await e.EvaluateAsync(At("for (const x of document.querySelectorAll('[role=option], .sapMSelectListItem, .sapMComboBoxBaseItem')) x.__apOld = vis(x) && !e.contains(x);"));
         await arrow.ClickAsync(new() { Timeout = Ms(c) });
         foreach (var w in wanted)
         {
