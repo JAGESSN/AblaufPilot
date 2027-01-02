@@ -128,7 +128,7 @@ Dann weiß AblaufPilot nicht, welches Feld gemeint ist, und sagt das. Klick am F
 | SAP erlaubt nur Lesen | der Server lässt Ausfüllen und Drücken durch Skripte nicht zu; nur die SAP-Administration kann das ändern |
 | SAP antwortet nicht | in SAP ist vielleicht eine Rückfrage offen, oder die Auswertung dauert länger: **Höchstens warten** erhöhen |
 | ein SAP-Feld wird nicht gefunden | die Maske sieht anders aus als beim Aufzeichnen, etwa durch ein zusätzliches Dialogfenster: mit [Wenn SAP](aktionen.md#wenn-sap) abfangen oder das Feld neu auswählen |
-| die Kachel ist nicht zu sehen | sie liegt auf einer anderen Seite des Launchpads: dorthin klicken oder statt des Titels das Ziel angeben, etwa `PurchaseOrder-manage` |
+| die Kachel ist nicht zu sehen | sie liegt auf einer anderen Seite des Launchpads: dorthin klicken oder statt des Titels das Ziel angeben, etwa `PurchaseOrder-manage`. Mit `#` davor gilt der Name immer als Ziel, nie als Kachel |
 
 ## Sicher mit SAP arbeiten
 

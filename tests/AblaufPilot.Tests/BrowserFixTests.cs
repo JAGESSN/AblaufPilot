@@ -573,6 +573,20 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal("Bestellungen", await App("Bestellungen"));
         u = Page("<div data-sap-ui=x>" + Tile("Bestellungen verwalten") + "</div>"); Assert.Equal("Bestellungen verwalten", await App("Bestellungen"));
     }
+    [Fact] public async Task A_name_with_a_hyphen_is_looked_for_among_the_tiles_first()
+    {
+        static string Tile(string t) => "<div class=sapMGT onclick='document.title += this.innerText'><span class=sapMGTHdrTxt>" + t + "</span></div>";
+        async Task<string> App(string u, string a) { await _l.Ok(Open(u), S("fiori.app", "app=" + a), Js("document.title + location.hash")); return _l["Result"]; }
+        string Pad(string now, string ushell = "{}", string late = "") => Page("<div data-sap-ui=x id=d>" + now + "</div><script>sap = { ushell: " + ushell + " }; setTimeout(() => d.insertAdjacentHTML('beforeend', " + Val.ToJson(late) + "), 2000)</script>");
+        Assert.Equal("S-Bahn Tickets", await App(Pad(Tile("S-Bahn Tickets")), "S-Bahn"));
+        Assert.Equal("E-Mail", await App(Pad(Tile("E-Mail Archiv"), late: Tile("E-Mail")), "E-Mail"));
+        // The launchpad knows its targets: nothing to wait for.
+        foreach (var service in new[] { "isNavigationSupported: async t => t.map(x => ({ supported: x.target.semanticObject + x.target.action === 'PurchaseOrdermanage' }))", "isIntentSupported: async t => ({ [t[0]]: { supported: t[0] === '#PurchaseOrder-manage' } })" })
+        {
+            var u = Pad(Tile("PurchaseOrder-manage alt") + Tile("S-Bahn Tickets"), "{ Container: { getServiceAsync: async n => { if (n !== 'CrossApplicationNavigation') throw 1; return { " + service + " } } } }");
+            Assert.Equal("#PurchaseOrder-manage?A=1", await App(u, "PurchaseOrder-manage?A=1")); Assert.Equal("#PurchaseOrder-manage", await App(u, "PurchaseOrder-manage")); Assert.Equal("S-Bahn Tickets", await App(u, "S-Bahn"));
+        }
+    }
     [Fact] public async Task Selecting_a_row_never_takes_the_mark_out()
     {
         const string box = "<td><input type=checkbox", aria = "<td><div role=checkbox style='width:9px;height:9px' onclick=\"this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')\"";

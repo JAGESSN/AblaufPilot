@@ -419,12 +419,22 @@ static class SapWebActions
             var p = Page(c); var app = c.Text("app").Trim();
             await Idle(c, p);
             const string tiles = "const q = norm(a), all = [...document.querySelectorAll('.sapUshellTile, .sapMGT, .sapUshellLinkTile, .sapMLnk')].filter(vis); ", exact = tiles + "return all.find(e => names(e).includes(q)) ?? null;";
-            // "E-Mail" looks like a target, but may be the title of a tile.
-            if (Regex.IsMatch(app, @"^#?\w+-\w+([?&~].*)?$") && (app[0] == '#' || await Pick(p.MainFrame, exact, app) is null))
+            async Task Go()
             {
                 if (!await p.EvaluateAsync<bool>("() => !!window.sap?.ushell")) throw new FlowException(L.T("Im Browser ist kein Fiori-Launchpad offen.", "No Fiori launchpad is open in the browser."));
                 await p.EvaluateAsync("h => { location.hash = h; }", "#" + app.TrimStart('#'));
             }
+            // "E-Mail" looks like a target, but may be the title of a tile. The launchpad knows which targets there are.
+            var target = Regex.Match(app, @"^#?(\w+)-(\w+)([?&~].*)?$");
+            if (target.Success && (app[0] == '#' || await Pick(p.MainFrame, exact, app) is null && (target.Groups[3].Success || await p.EvaluateAsync<bool>("""
+                ([o, a]) => Promise.race([new Promise(r => setTimeout(r, 5000, false)), (async () => {
+                  for (const n of ['Navigation', 'CrossApplicationNavigation']) try {
+                    const s = await window.sap.ushell.Container.getServiceAsync(n), h = '#' + o + '-' + a;
+                    return !!(s.isNavigationSupported ? (await s.isNavigationSupported([{ target: { semanticObject: o, action: a } }]))[0] : (await s.isIntentSupported([h]))[h])?.supported;
+                  } catch { /* not this service */ }
+                  return false;
+                })()])
+                """, new[] { target.Groups[1].Value, target.Groups[2].Value })))) await Go();
             else
             {
                 IElementHandle? tile = null; var net = Net.Of(p); var still = System.Diagnostics.Stopwatch.StartNew();
@@ -432,11 +442,11 @@ static class SapWebActions
                 await c.Until(async () =>
                 {
                     if (net.Busy) still.Restart();
-                    return (tile = await Pick(p.MainFrame, exact, app)) is not null || still.Elapsed.TotalSeconds > Patience && (tile = await Longer()) is not null;
+                    return (tile = await Pick(p.MainFrame, exact, app)) is not null || still.Elapsed.TotalSeconds > Patience && ((tile = await Longer()) is not null || target.Success);
                 }, Ms(c) / 1000, 200);
-                if ((tile ??= await Longer()) is null)
-                    throw new FlowException(L.T($"Die Kachel „{app}“ ist auf dieser Seite des Launchpads nicht zu sehen.", $"The tile \"{app}\" is not visible on this page of the launchpad."));
-                await tile!.ClickAsync(new() { Timeout = Ms(c) });
+                if ((tile ??= await Longer()) is not null) await tile.ClickAsync(new() { Timeout = Ms(c) });
+                else if (target.Success) await Go();
+                else throw new FlowException(L.T($"Die Kachel „{app}“ ist auf dieser Seite des Launchpads nicht zu sehen.", $"The tile \"{app}\" is not visible on this page of the launchpad."));
             }
             await Task.Delay(300, c.Ct); await Idle(c, p);
         });

@@ -128,7 +128,7 @@ AblaufPilot then cannot tell which field is meant and says so. Click the crossha
 | SAP only allows reading | the server does not let scripts fill or press; only the SAP administrators can change that |
 | SAP does not answer | a question may be open in SAP, or the report takes longer: increase **Wait at most** |
 | an SAP field is not found | the screen differs from the recording, for example because of an extra dialog: handle it with [If SAP](aktionen.md#if-sap) or choose the field again |
-| the tile is not visible | it is on another page of the launchpad: click there, or give the target instead of the title, such as `PurchaseOrder-manage` |
+| the tile is not visible | it is on another page of the launchpad: click there, or give the target instead of the title, such as `PurchaseOrder-manage`. With `#` in front, the name is always a target, never a tile |
 
 ## Working safely with SAP
 
