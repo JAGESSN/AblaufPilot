@@ -30,12 +30,12 @@ export const ActionIcon = ({ def, small }: { def?: ActionDef; small?: boolean })
 export function IconButton({ icon: C, label, keys, onClick, active, disabled, tone, className = '', tour }: { icon: I.LucideIcon; tour?: string; label: string; keys?: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; active?: boolean; disabled?: boolean; tone?: string; className?: string }) {
   return <button type="button" className={'icon ' + className + (active ? ' active' : '') + (tone ? ' ' + tone : '')} title={keys ? `${label} (${keys})` : label} aria-label={label} aria-pressed={active} disabled={disabled} data-tour={tour} onClick={onClick}><C /></button>;
 }
-/** A number field that keeps what is being typed, also when it is empty or half written like "1." on the way to "1.5". */
+/** A number field that keeps what is being typed, also when it is empty or half written like "1." on the way to "1.5". Whole numbers only, unless the step has a fraction: the program cannot store 2.5 where it counts. */
 export function Num({ value, set, max = Infinity, ...rest }: { value: number; set: (v: number) => void; max?: number; id?: string; step?: number; disabled?: boolean; 'aria-label'?: string }) {
   // Only as long as the value is the one that was typed: undo or another change outside counts more.
   const [own, setOwn] = useState<{ text: string; is: number } | null>(null);
   return <input type="number" min={0} max={max < Infinity ? max : undefined} {...rest} value={own?.is === value ? own.text : value} onBlur={() => setOwn(null)} onChange={e => {
-    const half = e.target.validity.badInput, is = half ? value : Math.max(0, Math.min(max, +e.target.value || 0));
+    const half = e.target.validity.badInput, n = +e.target.value || 0, is = half ? value : Math.max(0, Math.min(max, Number.isInteger(rest.step ?? 1) ? Math.round(n) : n));
     setOwn({ text: e.target.value, is });
     if (!half) set(is);
   }} />;
