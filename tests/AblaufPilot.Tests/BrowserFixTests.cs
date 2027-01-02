@@ -375,4 +375,11 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal("Bestellungen", await App("Bestellungen"));
         u = Page("<div data-sap-ui=x>" + Tile("Bestellungen verwalten") + "</div>"); Assert.Equal("Bestellungen verwalten", await App("Bestellungen"));
     }
+    [Fact] public async Task Selecting_a_row_never_takes_the_mark_out()
+    {
+        const string box = "<td><input type=checkbox", aria = "<td><div role=checkbox style='width:9px;height:9px' onclick=\"this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')\"";
+        var u = Page($"<div data-sap-ui=x><table><tr><th>M<th>Name<tr>{box} checked><td>Anna<tr>{box}><td>Bert<tr>{aria} aria-checked=true></div><td>Cleo<tr>{aria} aria-checked=false></div><td>Dora</table></div>");
+        await _l.Ok([Open(u), .. new[] { "Anna", "Bert", "Cleo", "Dora" }.Select(n => S("fiori.row", "value=" + n, "action=mark")), Js("[...document.querySelectorAll('input, [role=checkbox]')].map(x => x.checked ?? x.getAttribute('aria-checked')).join()")]);
+        Assert.Equal("true,true,true,true", _l["Result"]);
+    }
 }

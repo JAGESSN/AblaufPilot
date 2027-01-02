@@ -141,6 +141,7 @@ static class SapWebActions
           return true;
         };
         const rowAt = (t, key) => { const g = grid(t); return g ? g.getRows().find(r => r.getIndex() === key)?.getDomRef() : lines(t)[key]; };
+        const marked = e => !!e.closest('[aria-selected=true]') || [e, ...e.querySelectorAll('[role=checkbox], [role=radio], input[type=checkbox], input[type=radio]')].some(x => x.checked === true || x.getAttribute('aria-checked') === 'true');
         const messages = strips => {
           const r = [], cls = e => e?.className?.baseVal ?? e?.className ?? '';
           const kind = e => { const c = cls(e) + ' ' + cls(e.querySelector('[class*=Error], [class*=Warning], [class*=Success], [class*=Information]')); return /Error|Negative/.test(c) ? 'E' : /Warning|Critical/.test(c) ? 'W' : /Success|Positive/.test(c) ? 'S' : 'I'; };
@@ -365,7 +366,7 @@ static class SapWebActions
             }
             // In a list for several entries the box keeps the list open, and another click would take the entry out again.
             var box = (await hit!.EvaluateHandleAsync("e => e.querySelector('.sapMLIBSelectM')")).AsElement();
-            if (box is null || !await hit.EvaluateAsync<bool>("e => e.getAttribute('aria-selected') === 'true'")) await (box ?? hit).ClickAsync(new() { Timeout = Ms(c) });
+            if (box is null || !await hit.EvaluateAsync<bool>(At("return marked(e);"))) await (box ?? hit).ClickAsync(new() { Timeout = Ms(c) });
         }
         if (await Ask<bool>(f, Items + "return all.some(x => x.querySelector('.sapMLIBSelectM'));")) await p.Keyboard.PressAsync("Escape");
     }
@@ -469,7 +470,7 @@ static class SapWebActions
                 return [...r.querySelectorAll('.sapMListTblNavCol, td')].find(x => vis(x) && (x.matches('.sapMListTblNavCol') || flat(x.innerText)) && !x.querySelector('a, button, input, [role=button]')) ?? r;
                 """), new { key = hit, act, button = c.Text("button") })).AsElement()
                 ?? throw new FlowException(act == "press" ? L.T($"Die Zeile hat keinen Knopf „{c.Text("button")}“.", $"The row has no button \"{c.Text("button")}\".") : L.T("Diese Zeile lässt sich nicht markieren.", "This row cannot be selected."));
-            if (act != "mark" || !await at.EvaluateAsync<bool>("e => !!e.closest('[aria-selected=true]')")) await at.ClickAsync(new() { Timeout = Ms(c) });
+            if (act != "mark" || !await at.EvaluateAsync<bool>(At("if (marked(e)) return true; const t = e.closest('.sapUiTable'); try { return !!(t && grid(t)?.isIndexSelected?.(a)); } catch { return false; }"), hit)) await at.ClickAsync(new() { Timeout = Ms(c) });
             await Idle(c, Page(c));
         });
         g.Add("message", "Fiori-Meldung lesen", "Read Fiori message").B().Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10").Out("MessageText", "Text der Meldung (leer = keine)", "Text of the message (empty = none)").Out("MessageType", "Art (S, W, E, I)", "Type (S, W, E, I)").Find("sap hinweis fehler toast erfolg belegnummer").Web(async c =>
