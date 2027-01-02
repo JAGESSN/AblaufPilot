@@ -76,4 +76,6 @@ public sealed class SystemNachTests : IDisposable
         const string P = @"%SystemRoot%\System32\ping.exe -n ";
         Assert.Equal(want ?? code, System.Text.RegularExpressions.Regex.Replace(ScriptActions.LetWait(code), @"\(" + System.Text.RegularExpressions.Regex.Escape(P) + @"2 127\.0\.0\.1&" + System.Text.RegularExpressions.Regex.Escape(P) + @"(\S+) 127\.0\.0\.1\)>nul", "W$1"));
     }
+    [Theory] [InlineData("PATH", "C:\\u", "C:\\w;C:\\w32;", "C:\\w;C:\\w32;C:\\u")] [InlineData("Path", null, "C:\\w", "C:\\w")] [InlineData("Path", "C:\\u", null, "C:\\u")] [InlineData("TEMP", "u", "m", "u")] [InlineData("TEMP", null, "m", "m")] [InlineData("X", null, null, null)]
+    public void A_running_program_sees_a_variable_as_a_new_one_would(string name, string? user, string? pc, string? want) => Assert.Equal(want, SystemActions.Seen(name, user, pc));
 }

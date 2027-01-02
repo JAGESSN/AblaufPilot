@@ -57,9 +57,15 @@ static class SystemActions
     }
 
     static EnvironmentVariableTarget Scope(Ctx c) => c.Text("scope") switch { "machine" => EnvironmentVariableTarget.Machine, "process" => EnvironmentVariableTarget.Process, _ => EnvironmentVariableTarget.User };
+    /// <summary>What a program started now gets to see. Windows joins both values of PATH, otherwise the one of the user wins.</summary>
+    internal static string? Seen(string name, string? user, string? pc) => name.Equals("PATH", StringComparison.OrdinalIgnoreCase) && user is not null && pc is not null ? pc.TrimEnd(';') + ";" + user : user ?? pc;
     static void SetEnv(Ctx c, string? v)
     {
-        try { Environment.SetEnvironmentVariable(c.Text("name"), v, Scope(c)); Environment.SetEnvironmentVariable(c.Text("name"), v); }
+        try
+        {
+            var n = c.Text("name"); Environment.SetEnvironmentVariable(n, v, Scope(c));
+            if (Scope(c) != EnvironmentVariableTarget.Process) Environment.SetEnvironmentVariable(n, Seen(n, Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.User), Environment.GetEnvironmentVariable(n, EnvironmentVariableTarget.Machine)));
+        }
         catch (System.Security.SecurityException e) { throw new FlowException(L.T("Systemweite Variablen brauchen Administratorrechte.", "System-wide variables need administrator rights."), e); }
     }
 
