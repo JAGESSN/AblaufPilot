@@ -35,11 +35,18 @@ static class SystemActions
         return state switch { "installed" => s is not null, "missing" => s is null, "running" => s?.Status == ServiceControllerStatus.Running, "paused" => s?.Status == ServiceControllerStatus.Paused, _ => s?.Status == ServiceControllerStatus.Stopped };
     }
 
-    static void Tool(string exe, params string[] args)
+    /// <summary>Runs a program of Windows and passes on why it refused.</summary>
+    internal static async Task Tool(CancellationToken ct, string exe, params string[] args)
     {
-        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { UseShellExecute = false, CreateNoWindow = true };
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, StandardErrorEncoding = ConsoleText.Utf8 };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi);
+        using var p = Process.Start(psi)!;
+        try
+        {
+            var text = await p.StandardError.ReadToEndAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct); await p.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+            if (p.ExitCode != 0) throw new FlowException(L.T("Windows hat das abgelehnt: ", "Windows refused this: ") + (text.Trim().Length > 0 ? string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : new System.ComponentModel.Win32Exception(p.ExitCode).Message));
+        }
+        catch (System.TimeoutException) { /* it has accepted and is at work */ }
     }
 
     /// <summary>How long a WAV file plays. Windows plays it in the background, because a waiting call could not be stopped.</summary>
@@ -189,13 +196,13 @@ static class SystemActions
         });
         g.Add("recycleBin", "Papierkorb leeren", "Empty recycle bin").Danger().Do(c => { Native.SHEmptyRecycleBin(0, null, 7); });
         g.Add("lock", "Arbeitsstation sperren", "Lock workstation").Danger().Do(c => { if (!Native.LockWorkStation()) throw new FlowException(L.T("Windows konnte nicht gesperrt werden.", "Windows could not be locked.")); });
-        g.Add("logoff", "Benutzer abmelden", "Log off user").Danger().Do(c => Tool("shutdown.exe", "/l"));
+        g.Add("logoff", "Benutzer abmelden", "Log off user").Danger().Do(c => Tool(c.Ct, "shutdown.exe", "/l"));
         g.Add("shutdown", "Computer herunterfahren", "Shutdown computer").Enum("mode", "Aktion", "Action", "shutdown|Herunterfahren|Shut down", "restart|Neu starten|Restart", "hibernate|Ruhezustand|Hibernate").Num("delay", "Vorlauf (s)", "Delay (s)", "30", when: "mode=shutdown|restart").Bool("force", "Programme zwangsweise schließen", "Force programs to close").Danger().Do(c =>
         {
-            if (c.Text("mode") == "hibernate") { Tool("shutdown.exe", "/h"); return; }
+            if (c.Text("mode") == "hibernate") return Tool(c.Ct, "shutdown.exe", "/h");
             List<string> a = [c.Text("mode") == "restart" ? "/r" : "/s", "/t", Math.Clamp(c.Int("delay"), 0, 315360000).ToString()];
             if (c.Bool("force")) a.Add("/f");
-            Tool("shutdown.exe", [.. a]);
+            return Tool(c.Ct, "shutdown.exe", [.. a]);
         });
 
         static Native.DEVMODE Mode()

@@ -78,4 +78,12 @@ public sealed class SystemNachTests : IDisposable
     }
     [Theory] [InlineData("PATH", "C:\\u", "C:\\w;C:\\w32;", "C:\\w;C:\\w32;C:\\u")] [InlineData("Path", null, "C:\\w", "C:\\w")] [InlineData("Path", "C:\\u", null, "C:\\u")] [InlineData("TEMP", "u", "m", "u")] [InlineData("TEMP", null, "m", "m")] [InlineData("X", null, null, null)]
     public void A_running_program_sees_a_variable_as_a_new_one_would(string name, string? user, string? pc, string? want) => Assert.Equal(want, SystemActions.Seen(name, user, pc));
+    [Fact] public async Task A_refusal_of_Windows_is_passed_on()
+    {
+        // Stands for shutdown.exe, which is never started here. Reg knows the old code pages.
+        _ = Lab.Reg;
+        var e = await Assert.ThrowsAsync<FlowException>(() => SystemActions.Tool(default, "cmd.exe", "/d", "/c", "echo nein>&2& exit 5")); Assert.Contains("nein", e.Message);
+        Assert.NotEmpty((await Assert.ThrowsAsync<FlowException>(() => SystemActions.Tool(default, "cmd.exe", "/d", "/c", "exit 5"))).Message);
+        await SystemActions.Tool(default, "cmd.exe", "/d", "/c", "echo warnung>&2");
+    }
 }
