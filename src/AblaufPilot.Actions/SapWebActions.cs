@@ -23,11 +23,15 @@ static class SapWebActions
             return n;
         });
         /// <summary>Requests that stay open for long wait for news from the server and do not count.</summary>
-        public bool Busy { get { lock (_open) return _open.Values.Any(t => Environment.TickCount64 - t < 20000); } }
+        public bool Busy { get { lock (_open) return _open.Values.Any(t => Environment.TickCount64 - t < Live); } }
+        /// <summary>True while a request is open that began after this moment, however long it takes.</summary>
+        public bool Since(long start) { lock (_open) return _open.Values.Any(t => t >= start); }
     }
 
     /// <summary>How long a quiet page may go without the wanted field, in seconds.</summary>
     internal static double Patience = 8;
+    /// <summary>After this time in ms an open request counts as waiting for news.</summary>
+    internal static int Live = 20000;
     static ActionDef El(this ActionDef a, string de = "Beschriftung oder Web-Element", string en = "Label or web element", bool req = true) => a.P("element", "element", de, en, req);
     static ActionDef Wait(this ActionDef a, int secs = 60) => a.Num("timeout", "Höchstens warten (s)", "Wait at most (s)", secs.ToString());
 
@@ -125,11 +129,14 @@ static class SapWebActions
           });
           return { rows, total: rows.length, columns: head };
         };
+        const rest = t => {
+          const c = ctl(t), l = lines(t);
+          return vis(t.querySelector('.sapMGrowingListTrigger')) || !!c?.getGrowing?.() && !!c.getGrowingScrollToLoad?.() && l.length > 0 && (c.getBinding('items')?.getLength?.() ?? 0) > l.length;
+        };
         // Loads more of a growing list. False when it shows everything.
         const more = t => {
+          if (!rest(t)) return false;
           const b = t.querySelector('.sapMGrowingListTrigger'); if (vis(b)) { (b.closest('.sapMLIB') ?? b).click(); return true; }
-          const c = ctl(t), l = lines(t);
-          if (!c?.getGrowing?.() || !c.getGrowingScrollToLoad?.() || !l.length || (c.getBinding('items')?.getLength?.() ?? 0) <= l.length) return false;
           for (let p = t.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight) p.scrollTop = p.scrollHeight;
           return true;
         };
@@ -319,8 +326,16 @@ static class SapWebActions
             }
             else
             {
-                var n = seen.Count;
-                if (!await t.EvaluateAsync<bool>(At("return more(e);")) || !await c.Until(async () => await t.EvaluateAsync<int>(At("return lines(e).length;")) > n, Math.Min(20, Ms(c) / 1000), 100)) break;
+                var n = seen.Count; var start2 = Environment.TickCount64; var net = Net.Of(p); var count = n;
+                if (!await t.EvaluateAsync<bool>(At("return more(e);"))) break;
+                // Nothing more comes once the page is quiet and offers no more either.
+                var calm = System.Diagnostics.Stopwatch.StartNew();
+                if (!await c.Until(async () =>
+                {
+                    if (net.Busy || net.Since(start2)) calm.Restart();
+                    return (count = await t.EvaluateAsync<int>(At("return lines(e).length;"))) > n || calm.Elapsed.TotalSeconds > Patience && !await t.EvaluateAsync<bool>(At("return rest(e);"));
+                }, Ms(c) / 1000, 100)) throw new FlowException(L.T($"SAP hat nur {n} Zeilen geladen, obwohl es noch mehr gibt.", $"SAP loaded only {n} rows although there are more."));
+                if (count <= n) break;
                 await Idle(c, p);
             }
         }

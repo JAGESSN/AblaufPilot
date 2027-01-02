@@ -340,4 +340,17 @@ public sealed class BrowserFixTests : IDisposable
         var t = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); t.Start(); _ = t.AcceptSocketAsync();
         try { Assert.Contains("http://", await _l.Fails(S("http.request", "url=https://127.0.0.1:" + ((IPEndPoint)t.LocalEndpoint).Port, "timeout=2"))); } finally { t.Stop(); }
     }
+    [Fact] public async Task A_Fiori_list_that_does_not_load_on_is_reported()
+    {
+        const string more = "<div data-sap-ui=x><div class=sapMList id=l><ul id=u><li class=sapMLIB>A</li></ul><div class=sapMGrowingList><div class=sapMGrowingListTrigger onclick=\"weiter(this)\">Weitere</div></div></div></div>";
+        Assert.Contains("nur 1", await _l.Fails(Open(Page(more + "<script>weiter = () => {}</script>")), S("fiori.table", "timeout=3")));
+        // While it loads, the list shows no button, and the answer takes longer than a request normally counts.
+        var was = SapWebActions.Live; SapWebActions.Live = 500;
+        try
+        {
+            var u = Serve(async (c, _) => { if (c.Request.Url!.AbsolutePath == "/mehr") { await Task.Delay(5000); await Say(c, "B", "text/plain"); } else await Say(c, more + "<script>weiter = async b => { b.hidden = true; const t = await (await fetch('/mehr')).text(); u.insertAdjacentHTML('beforeend', '<li class=sapMLIB>' + t + '</li>'); }</script>"); });
+            await _l.Ok(Open(u), S("fiori.table", "timeout=20")); Assert.Equal(2, ((Table)_l.Vars["FioriTable"]!).Rows.Count);
+        }
+        finally { SapWebActions.Live = was; }
+    }
 }
