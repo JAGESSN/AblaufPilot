@@ -149,7 +149,7 @@ static class TextActions
                 "iban" => "", _ => @"((?<!\d)-)?\d+([.,]\d+)*",
             };
             var t = c.Text("text");
-            if (c.Text("kind") == "phone") foreach (var x in Ibans(t).Where(x => IbanEnd(x, Iban.Match(x)) == x.Length)) t = t.Replace(x, "#");
+            if (c.Text("kind") == "phone") foreach (var x in Ibans(t).Concat(Ibans(t.ToUpperInvariant())).Where(x => IbanEnd(x, Iban.Match(x)) == x.Length)) t = t.Replace(x, "#", StringComparison.OrdinalIgnoreCase);
             c.Out("Entities", p.Length == 0 ? Ibans(t) : Regex.Matches(t, p, RegexOptions.None, RxTime).Select(x => x.Value).ToList());
         });
         T("html", "HTML oder URL kodieren/dekodieren", "Encode or decode HTML/URL").Enum("mode", "Umwandlung", "Conversion", "encode|HTML kodieren|Encode HTML", "decode|HTML dekodieren|Decode HTML", "urlEncode|URL kodieren|Encode URL", "urlDecode|URL dekodieren|Decode URL").Out("Result", "Text", "Text")

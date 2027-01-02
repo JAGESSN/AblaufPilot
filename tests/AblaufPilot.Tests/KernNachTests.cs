@@ -255,4 +255,7 @@ public sealed class KernNachTests : IDisposable
         foreach (var i in new[] { "x=5", "%%x%%=5", "%{'%%x%%': 5}%" }) { var r = await _l.Try(S("flow.runFlow", "flow=Kind", "inputs=" + i)); Assert.True(r.Ok, i + r.Error); Assert.Equal("{\"x\":6}", J("FlowOutputs")); }
         Assert.Empty(Logs("warn"));
     }
+    // ---- IBAN and phone
+    [Theory] [InlineData("Konto de89 3704 0044 0532 0130 00 Tel 030 123456", "030 123456")] [InlineData("De89 3704 0044 0532 0130 00", "")] [InlineData("tel de 0301 2345678", "0301 2345678")] [InlineData("gb29 nwbk 6016 1331 9268 19 und DE89370400440532013000 oder 0171 2345678", "0171 2345678")]
+    public async Task A_small_iban_is_no_phone_number(string text, string want) { await _l.Ok(S("text.entities", "kind=phone", "text=" + text)); Assert.Equal(want, string.Join("|", Val.ToList(_l.Vars["Entities"]).Select(Val.ToText))); }
 }
