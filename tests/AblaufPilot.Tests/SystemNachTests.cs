@@ -87,6 +87,13 @@ public sealed class SystemNachTests : IDisposable
         Assert.NotEmpty((await Assert.ThrowsAsync<FlowException>(() => SystemActions.Tool(default, "cmd.exe", "/d", "/c", "exit 5"))).Message);
         await SystemActions.Tool(default, "cmd.exe", "/d", "/c", "echo warnung>&2");
     }
+    [Fact] public async Task A_refusal_without_an_error_code_is_passed_on()
+    {
+        // "shutdown /h" writes that hibernation is off and still ends with 0. It is never started here.
+        _ = Lab.Reg; Assert.Contains("nicht aktiviert", await Text("echo Der Ruhezustand ist nicht aktiviert.(126)>&2")); Assert.Contains("nicht aktiviert", await Text("echo Der Ruhezustand ist nicht aktiviert.(126)"));
+        await SystemActions.Tool(default, true, "cmd.exe", "/d", "/c", "exit 0");
+        static async Task<string> Text(string cmd) => (await Assert.ThrowsAsync<FlowException>(() => SystemActions.Tool(default, true, "cmd.exe", "/d", "/c", cmd))).Message;
+    }
     [Fact] public async Task A_very_long_time_limit_is_fine() { await _l.Ok(S("script.cmd", "code=echo a", "timeout=1e12")); Assert.Equal("a", _l["ScriptOutput"]); }
     [Fact] public async Task A_wrong_Python_program_is_explained()
     {

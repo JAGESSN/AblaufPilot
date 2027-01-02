@@ -36,15 +36,18 @@ static class SystemActions
     }
 
     /// <summary>Runs a program of Windows and passes on why it refused.</summary>
-    internal static async Task Tool(CancellationToken ct, string exe, params string[] args)
+    internal static Task Tool(CancellationToken ct, string exe, params string[] args) => Tool(ct, false, exe, args);
+    /// <param name="silent">It only writes something when it refuses, and the exit code does not tell.</param>
+    internal static async Task Tool(CancellationToken ct, bool silent, string exe, params string[] args)
     {
-        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, StandardErrorEncoding = ConsoleText.Utf8 };
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, StandardErrorEncoding = ConsoleText.Utf8, RedirectStandardOutput = silent, StandardOutputEncoding = silent ? ConsoleText.Utf8 : null };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         try
         {
-            var text = await p.StandardError.ReadToEndAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct); await p.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
-            if (p.ExitCode != 0) throw new FlowException(L.T("Windows hat das abgelehnt: ", "Windows refused this: ") + (text.Trim().Length > 0 ? string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : new System.ComponentModel.Win32Exception(p.ExitCode).Message));
+            var said = silent ? p.StandardOutput.ReadToEndAsync(ct) : Task.FromResult("");
+            var text = await p.StandardError.ReadToEndAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct) + await said.WaitAsync(TimeSpan.FromSeconds(30), ct); await p.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+            if (p.ExitCode != 0 || silent && text.Trim().Length > 0) throw new FlowException(L.T("Windows hat das abgelehnt: ", "Windows refused this: ") + (text.Trim().Length > 0 ? string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : new System.ComponentModel.Win32Exception(p.ExitCode).Message));
         }
         catch (System.TimeoutException) { /* it has accepted and is at work */ }
     }
@@ -230,7 +233,7 @@ static class SystemActions
         g.Add("logoff", "Benutzer abmelden", "Log off user").Danger().Do(c => Tool(c.Ct, "shutdown.exe", "/l"));
         g.Add("shutdown", "Computer herunterfahren", "Shutdown computer").Enum("mode", "Aktion", "Action", "shutdown|Herunterfahren|Shut down", "restart|Neu starten|Restart", "hibernate|Ruhezustand|Hibernate").Num("delay", "Vorlauf (s)", "Delay (s)", "30", when: "mode=shutdown|restart").Bool("force", "Programme zwangsweise schließen", "Force programs to close").Danger().Do(c =>
         {
-            if (c.Text("mode") == "hibernate") return Tool(c.Ct, "shutdown.exe", "/h");
+            if (c.Text("mode") == "hibernate") return Tool(c.Ct, true, "shutdown.exe", "/h");
             List<string> a = [c.Text("mode") == "restart" ? "/r" : "/s", "/t", Math.Clamp(c.Int("delay"), 0, 315360000).ToString()];
             if (c.Bool("force")) a.Add("/f");
             return Tool(c.Ct, "shutdown.exe", [.. a]);
