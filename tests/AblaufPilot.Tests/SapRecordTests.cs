@@ -189,6 +189,18 @@ public class SapRecordTests
     static void Becomes(string vbs, int lost, List<string> steps) { var r = Seen(vbs); Assert.Equal(steps, r.Steps); Assert.Equal(lost, r.Lost); }
 
     [Fact]
+    public void Steps_that_may_fail_in_the_script_may_fail_in_the_flow()
+    {
+        string Key(int k) => $"session.findById(\"wnd[0]\").sendVKey {k}\n"; const string on = "On Error Resume Next\n", off = "On Error GoTo 0\n";
+        List<string> Modes(string vbs) => [.. Read(vbs).Steps.Select(s => s.Action == "flow.comment" ? "!" : s.Params["key"] + (s.OnError?.Mode == "continue" ? "+" : ""))];
+        Assert.Equal(["0", "!", "3+", "8+", "11"], Modes(Key(0) + on + Key(3) + Key(8) + off + Key(11)));
+        Assert.Equal(["0"], Modes(on + off + Key(0))); Assert.Equal(["0", "!", "3+", "!", "8+"], Modes(Key(0) + "on error resume next\n" + Key(3) + off + on + Key(8)));
+        // What is set in a part that does not run does not count after it.
+        Assert.Equal(["!", "!", "3+", "!", "8"], Modes("Sub A()\n" + on + Key(3) + "End Sub\n" + Key(8)));
+        Assert.Equal(0, Seen(on + Key(3)).Lost); Assert.Contains("On Error Resume Next", Seen(on + Key(3)).Steps[0]);
+    }
+
+    [Fact]
     public void Steps_under_a_condition_or_in_a_loop_are_switched_off()
     {
         const string press = "session.findById(\"wnd[0]/tbar[0]/btn[11]\").press", save = "sap.press(element=Knopf Strg+S)";

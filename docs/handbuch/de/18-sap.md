@@ -77,6 +77,8 @@ Hast du schon Skripte aus dem Rekorder von SAP, klick auf **Aufzeichnen > SAP-Sk
 
 Bedingungen, Schleifen und Prozeduren (`If`, `For`, `Do`, `Select Case`, `Sub`) übernimmt AblaufPilot nicht. Die Schritte darin sind im Flow deaktiviert, damit nichts ungewollt läuft. Bau die Bedingung mit [Wenn SAP](aktionen.md#wenn-sap) oder einer Schleife nach und aktivier die Schritte danach.
 
+Nach `On Error Resume Next` läuft ein Skript trotz Fehlern weiter, zum Beispiel wenn ein Fenster nur manchmal erscheint. Die Schritte danach stehen deshalb bei **Bei Fehler** auf **Mit nächster Aktion weitermachen**, bis im Skript `On Error GoTo 0` kommt. Ein Kommentar weist darauf hin.
+
 Das hilft auch, wenn das Aufzeichnen an deinem System nicht klappt: Nimm in SAP auf und füg die Datei ein.
 
 ### Tabellen aus SAP

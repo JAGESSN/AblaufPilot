@@ -77,6 +77,8 @@ If you already have scripts from SAP's recorder, click **Record > Insert SAP scr
 
 AblaufPilot does not take over conditions, loops and procedures (`If`, `For`, `Do`, `Select Case`, `Sub`). The steps in them are disabled in the flow so that nothing runs by accident. Rebuild the condition with [If SAP](aktionen.md#if-sap) or a loop, then enable the steps.
 
+After `On Error Resume Next`, a script goes on despite errors, for example when a window only appears sometimes. So the steps after it have **On error** set to **Continue with next action**, until the script says `On Error GoTo 0`. A comment points this out.
+
 This also helps when recording does not work on your system: record in SAP and insert the file.
 
 ### Tables from SAP

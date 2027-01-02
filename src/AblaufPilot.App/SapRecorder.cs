@@ -95,24 +95,26 @@ static class SapScript
         int n = take.Done().Steps.Count, now = 0;
         var off = new List<int>(); // steps that would only run under a condition, in a loop or when called
         var blocks = new Stack<string>();
-        var before = (At: at, Top: top, Focus: focus, Menu: menu);
+        bool soft = false, told = false; var careless = new List<int>(); // steps after "On Error Resume Next"
+        var before = (At: at, Top: top, Focus: focus, Menu: menu, Soft: soft);
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[now = i];
+            if (Regex.Match(line, @"^On\s+Error\s+(Resume\s+Next|GoTo\s+0)$", RegexOptions.IgnoreCase) is { Success: true } err) { soft = err.Groups[1].Value[0] is 'R' or 'r'; told &= soft; continue; }
             if (Head.IsMatch(line)) continue;
             if (HeadIf.IsMatch(line) && lines.FindIndex(i + 1, l => !Head.IsMatch(l)) is var end and > 0 && Ends.Match(lines[end]) is { Success: true } e0 && Kind(e0) == "if") { i = end; continue; }
             var bare = all[i].Bare;
             if (Once.IsMatch(bare)) { Lost(line); continue; }
             if (Opens.Match(bare) is { Success: true } o)
             {
-                if (blocks.Count == 0) before = (new(at), new(top), focus, menu);
+                if (blocks.Count == 0) before = (new(at), new(top), focus, menu, soft);
                 blocks.Push(Kind(o)); Lost(line, L.T("Von Hand nachtragen, die Schritte darin sind deaktiviert: ", "Add by hand, the steps in it are disabled: ")); continue;
             }
             if (Ends.Match(bare) is { Success: true } e && blocks.Contains(Kind(e)))
             {
                 while (blocks.Pop() != Kind(e)) { }
                 // What was pointed at in there does not count, because those steps do not run.
-                if (blocks.Count == 0) (at, top, focus, menu) = before;
+                if (blocks.Count == 0) { (at, top, focus, menu, soft) = before; told &= soft; }
                 Lost(line); continue;
             }
             if (Regex.Match(line, """^session\.(startTransaction|sendCommand)\s*\(?\s*"([^"]*)"\s*\)?$""", RegexOptions.IgnoreCase) is { Success: true } go) { Start(go.Groups[2].Value); continue; }
@@ -208,10 +210,18 @@ static class SapScript
                 Add("sap.tree", column.Length > 0 ? [.. kv, "column", column] : kv);
             }
         }
-        if (off.Count > 0) { var steps = take.Done().Steps; foreach (var i in off) steps[i].Disabled = true; }
+        if (off.Count + careless.Count > 0) { var steps = take.Done().Steps; foreach (var i in off) steps[i].Disabled = true; foreach (var i in careless) steps[i].OnError = new() { Mode = "continue" }; }
         return open;
 
-        void Add(string action, params string[] kv) { if (blocks.Count > 0 && action != "flow.comment") off.Add(n); n++; take.Add(action, kv); }
+        void Add(string action, params string[] kv)
+        {
+            if (soft && action != "flow.comment")
+            {
+                if (!told) { told = true; Add("flow.comment", "text", L.T("Im Skript steht hier „On Error Resume Next“. Die folgenden Schritte machen deshalb nach einem Fehler mit der nächsten Aktion weiter.", "The script says \"On Error Resume Next\" here. So the following steps continue with the next action after an error.")); }
+                careless.Add(n);
+            }
+            if (blocks.Count > 0 && action != "flow.comment") off.Add(n); n++; take.Add(action, kv);
+        }
         static string YesNo(bool on) => on ? L.T("ja", "yes") : L.T("nein", "no");
         void Start(string typed)
         {
