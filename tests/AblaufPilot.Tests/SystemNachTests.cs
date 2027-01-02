@@ -108,7 +108,9 @@ public sealed class SystemNachTests : IDisposable
     }
     [Fact] public async Task Messages_about_programs_and_variables_are_understandable()
     {
-        async Task Says(string part, Step s) { var e = await _l.Fails(s); Assert.Contains(part, e); Assert.DoesNotMatch("(?i)an error|cannot|could not|parameter|illegal|specified", e); }
+        async Task Says(string part, Step s) { var e = await _l.Fails(s); Assert.Contains(part, e);
+            // What Windows itself says comes in the language of Windows.
+            Assert.DoesNotMatch("(?i)an error|cannot|could not|parameter|illegal|specified", e.Replace(new Win32Exception(2).Message, "")); }
         await Says("nicht starten", S("system.run", "app=.\\fehlt.exe")); await Says("Programm", S("system.run", "app= "));
         await Says("Name", S("system.setEnv", "name=a=b", "value=x", "scope=process")); await Says("Name", S("system.deleteEnv", "name=a=b", "scope=process"));
         await Says("0.0.0.0", S("system.ping", "host=0.0.0.0"));
