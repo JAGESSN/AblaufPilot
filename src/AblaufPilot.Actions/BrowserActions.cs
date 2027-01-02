@@ -294,7 +294,7 @@ static class BrowserActions
                 "html" => await l.EvaluateAsync<string>("e => e.outerHTML", null, new() { Timeout = t }), "checked" => await l.IsCheckedAsync(new() { Timeout = t }), _ => (object)await l.InnerTextAsync(new() { Timeout = t }),
             });
         });
-        g.Add("extract", "Daten von Webseite auslesen", "Extract data from web page").B().El().Multi("fields", "Spalten: Name=Selektor[@Attribut] je Zeile (leer = automatisch)", "Columns: Name=selector[@attribute] per line (empty = automatic)").Text("next", "Selektor für „Nächste Seite“ (optional)", "Selector for \"next page\" (optional)").Num("pages", "Höchstens Seiten", "Maximum pages", "10").Out("DataFromWebPage", "Daten", "Data").Web(Extract);
+        g.Add("extract", "Daten von Webseite auslesen", "Extract data from web page").B().El().Multi("fields", "Spalten: Name=Selektor[@Attribut] je Zeile (leer = automatisch)", "Columns: Name=selector[@attribute] per line (empty = automatic)").Text("next", "Selektor für „Nächste Seite“ (optional)", "Selector for \"next page\" (optional)").Num("pages", "Höchstens Seiten", "Maximum pages", "10").Bool("shown", "Ausgeblendete Zeilen weglassen", "Leave out hidden rows").Out("DataFromWebPage", "Daten", "Data").Web(Extract);
         g.Add("details", "Webseite auslesen", "Get details of web page").B().Enum("what", "Merkmal", "Property", "title|Titel|Title", "url|Adresse|URL", "text|Seitentext|Page text", "html|Quelltext|Source").Out("WebPageProperty", "Wert", "Value").Web(async c => { var p = Page(c); c.Out("WebPageProperty", c.Text("what") switch { "url" => p.Url, "text" => await p.InnerTextAsync("body"), "html" => await p.ContentAsync(), _ => await p.TitleAsync() }); });
         g.Add("js", "JavaScript auf Webseite ausführen", "Run JavaScript function on web page").B().P("code", "code", "JavaScript, z. B. () => document.title", "JavaScript, e.g. () => document.title", true, "() => document.title").Out("Result", "Ergebnis", "Result").Web(async c =>
         {
@@ -323,7 +323,9 @@ static class BrowserActions
     }
 
     const string ExtractJs = """
-        (els, fields) => {
+        (els, { fields, shown }) => {
+          const vis = e => !shown || e.getClientRects().length > 0; els = els.filter(vis);
+          if (!els.length) return { rows: [] };
           const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
           if (fields.length) return { rows: els.map(e => fields.map(f => { const x = f.sel ? e.querySelector(f.sel) : e; return x ? (f.attr ? x.getAttribute(f.attr) ?? '' : text(x)) : ''; })) };
           const t = els[0].closest('table') ?? els[0].querySelector('table');
@@ -334,9 +336,9 @@ static class BrowserActions
             // A head of several rows gives names like "Sales 2025". A title over the whole table is no name.
             let k = 0; while (t.rows[k] && [...t.rows[k].cells].every(x => x.tagName === 'TH')) k++;
             const top = rows.splice(0, k).filter((_, y) => k === 1 || t.rows[y].cells.length > 1);
-            return { head: top.length ? top[0].map((_, j) => [...new Set(top.map(r => r[j] ?? ''))].filter(Boolean).join(' ')) : null, rows }; }
+            return { head: top.length ? top[0].map((_, j) => [...new Set(top.map(r => r[j] ?? ''))].filter(Boolean).join(' ')) : null, rows: rows.filter((_, y) => vis(t.rows[y + k])) }; }
           const items = els.length > 1 ? els : els[0].children.length > 1 || els[0].matches('ul, ol, [role=list]') ? [...els[0].children] : els;
-          return { list: items.map(text) };
+          return { list: items.filter(vis).map(text) };
         }
         """;
 
@@ -355,7 +357,7 @@ static class BrowserActions
         for (var n = 0; n < Math.Max(1, c.Int("pages")); n++)
         {
             var frame = await In(c, sel);
-            var j = await frame.Locator(sel).EvaluateAllAsync<JsonElement>(ExtractJs, fields);
+            var j = await frame.Locator(sel).EvaluateAllAsync<JsonElement>(ExtractJs, new { fields, shown = c.Bool("shown") });
             if (j.TryGetProperty("list", out var l)) { list = true; plain.AddRange((List<object?>)Val.FromJson(l)!); }
             else
             {

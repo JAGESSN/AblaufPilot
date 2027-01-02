@@ -1010,6 +1010,7 @@ Liest Tabellen und wiederkehrende Einträge einer Webseite in eine Datentabelle,
 - **Spalten: Name=Selektor[@Attribut] je Zeile (leer = automatisch)** (mehrzeiliger Text)
 - **Selektor für „Nächste Seite“ (optional)** (Text)
 - **Höchstens Seiten** (Zahl): Standard `10`
+- **Ausgeblendete Zeilen weglassen** (ein oder aus): Standard aus
 
 **Ergebnis**
 

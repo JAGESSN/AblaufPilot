@@ -38,6 +38,8 @@ Link=a@href
 
 Hinter dem `@` steht ein Attribut statt des sichtbaren Textes. Gibt es einen Knopf „Nächste Seite“, trag dessen Selektor ein, dann blättert AblaufPilot selbst weiter.
 
+Manche Seiten halten Zeilen bereit, die sie nicht zeigen, etwa nach einem Filter. Mit „Ausgeblendete Zeilen weglassen“ liest AblaufPilot nur, was zu sehen ist.
+
 ## Dateien
 
 [Download-Link anklicken](aktionen.md#download-link-anklicken) wartet, bis die Datei vollständig da ist, und legt sie in deinen Ordner. [Datei auf Webseite hochladen](aktionen.md#datei-auf-webseite-hochladen) übergibt eine Datei ohne Auswahlfenster. [Webseite als PDF speichern](aktionen.md#webseite-als-pdf-speichern) macht aus der Seite ein PDF.

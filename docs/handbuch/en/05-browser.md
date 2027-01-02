@@ -38,6 +38,8 @@ Link=a@href
 
 What follows the `@` is an attribute instead of the visible text. If there is a "Next page" button, enter its selector and AblaufPilot turns the pages by itself.
 
+Some pages keep rows that they do not show, for example after filtering. With "Leave out hidden rows" AblaufPilot only reads what can be seen.
+
 ## Files
 
 [Click download link on web page](aktionen.md#click-download-link-on-web-page) waits until the file is complete and puts it into your folder. [Upload file to web page](aktionen.md#upload-file-to-web-page) hands over a file without a file dialog. [Save web page as PDF](aktionen.md#save-web-page-as-pdf) turns the page into a PDF.

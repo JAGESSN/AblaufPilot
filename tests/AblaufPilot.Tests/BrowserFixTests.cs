@@ -237,4 +237,11 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal(["Ort", "Umsatz 2025", "Umsatz 2026"], t.Columns); Assert.Equal(2, t.Rows.Count); Assert.Equal("Köln", t.Rows[0][0]);
         await _l.Ok(Open(Page("<table><tr><th colspan=2>Bericht<tr><th>A<th>B<tr><td>1<td>2</table>")), S("browser.extract", "element=table")); Assert.Equal(["A", "B"], ((Table)_l.Vars["DataFromWebPage"]!).Columns);
     }
+    [Fact] public async Task Hidden_rows_can_be_left_out()
+    {
+        await _l.Ok(Open(Page(Heads)), S("browser.extract", "element=table", "shown=true")); var t = (Table)_l.Vars["DataFromWebPage"]!;
+        Assert.Equal(3, t.Columns.Count); Assert.Equal("Köln", Assert.Single(t.Rows)[0]);
+        await _l.Ok(Open(Page("<ul><li>a<li hidden>b<li>c</ul>")), S("browser.extract", "element=ul", "shown=true")); Assert.DoesNotContain("b", J("DataFromWebPage"));
+        await _l.Ok(S("browser.launch", "headless=true", "url=" + _l.At("s.html")), S("browser.extract", "element=li", "fields=T=", "shown=true")); Assert.Equal(2, ((Table)_l.Vars["DataFromWebPage"]!).Rows.Count);
+    }
 }

@@ -1010,6 +1010,7 @@ Reads tables and repeating entries of a web page into a data table, optionally a
 - **Columns: Name=selector[@attribute] per line (empty = automatic)** (multi-line text)
 - **Selector for "next page" (optional)** (text)
 - **Maximum pages** (number): default `10`
+- **Leave out hidden rows** (on or off): default off
 
 **Result**
 
