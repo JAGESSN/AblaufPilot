@@ -14,7 +14,7 @@ Or you [record the steps](04-ui-elements.md#recording).
 
 The browser starts with a profile of its own, separate from your usual one. Bookmarks and sign-ins from there are missing. Sign in once in the window that opens. The sign-in then stays for later runs until the website ends it.
 
-The browser stays open after the run. With [Attach to running browser](aktionen.md#attach-to-running-browser) the next run continues there. This only works with windows that AblaufPilot has started.
+The browser stays open after the run. With [Attach to running browser](aktionen.md#attach-to-running-browser) the next run continues there. This only works with windows that AblaufPilot has started. If the flow already has a browser of its own, the action looks there first, also in an invisible one.
 
 > [!NOTE]
 > "Invisible (headless)" uses an empty profile every time. Pages that need a sign-in then need it inside the flow.

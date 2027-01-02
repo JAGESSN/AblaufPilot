@@ -14,7 +14,7 @@ Oder du [zeichnest die Schritte auf](04-ui-elemente.md#aufzeichnen).
 
 Der Browser startet mit einem eigenen Profil, getrennt von deinem normalen. Lesezeichen und Anmeldungen von dort fehlen also. Melde dich einmal im geöffneten Fenster an, dann bleibt die Anmeldung für spätere Läufe erhalten, solange die Webseite sie nicht beendet.
 
-Der Browser bleibt nach dem Lauf offen. Mit [Mit laufendem Browser verbinden](aktionen.md#mit-laufendem-browser-verbinden) macht der nächste Lauf dort weiter. Das geht nur mit Fenstern, die AblaufPilot gestartet hat.
+Der Browser bleibt nach dem Lauf offen. Mit [Mit laufendem Browser verbinden](aktionen.md#mit-laufendem-browser-verbinden) macht der nächste Lauf dort weiter. Das geht nur mit Fenstern, die AblaufPilot gestartet hat. Hat der Flow selbst schon einen Browser, sucht die Aktion zuerst dort, auch in einem unsichtbaren.
 
 > [!NOTE]
 > „Unsichtbar im Hintergrund“ benutzt jedes Mal ein leeres Profil. Seiten mit Anmeldung brauchen dort also die Anmeldung im Flow.

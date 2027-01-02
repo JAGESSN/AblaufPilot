@@ -16,6 +16,8 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
     public required IPage Page { get; set; }
     Process? _owned;
     string? _tempProfile;
+    /// <summary>Edge or Chrome, and where its profile lies.</summary>
+    internal (string Kind, string Profile) At { get; init; }
     bool _done;
     /// <summary>How often a starting browser is asked, every 200 ms.</summary>
     internal static int Tries = 150;
@@ -94,7 +96,7 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
             }
             var ctx = browser.Contexts[0]; Answer(browser, profile, questions);
             var page = fresh && ctx.Pages.Count > 0 ? ctx.Pages[0] : await ctx.NewPageAsync().WaitAsync(ct);
-            res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp };
+            res = new() { Browser = browser, Page = page, _owned = headless ? proc : null, _tempProfile = temp, At = (kind, profile) };
             if (!headless) await page.BringToFrontAsync();
         }
         catch when (temp is not null) { await End(proc, temp); throw; }
@@ -102,13 +104,16 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         return res;
     }
 
-    public static async Task<BrowserRef> Attach(string kind, string match, string? questions = null)
+    /// <param name="own">the browsers this flow already uses. Their tabs come first.</param>
+    public static async Task<BrowserRef> Attach(string kind, string match, string? questions = null, IEnumerable<BrowserRef>? own = null)
     {
-        var b = await TryConnect(Profile(kind)) ?? throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
-        Answer(b, Profile(kind), questions);
-        // A tab that was just opened needs a moment.
+        var all = (own ?? []).Where(o => o.At.Kind == kind && o.Browser.IsConnected).DistinctBy(o => o.Browser).Select(o => (B: o.Browser, o.At)).ToList(); var mine = all.Count;
+        var other = all.Any(x => x.At.Profile == Profile(kind)) ? null : await TryConnect(Profile(kind));
+        if (other is not null) { Answer(other, Profile(kind), questions is null ? null : "keep"); all.Insert(match.Length == 0 ? 0 : mine, (other, (kind, Profile(kind)))); }
+        if (all.Count == 0) throw new FlowException(L.T("Es läuft kein von AblaufPilot gestarteter Browser.", "No browser started by AblaufPilot is running."));
+        // A tab that was just opened needs a moment, and one of this flow is worth a wait before the same one elsewhere counts.
         for (var i = 0; i < (match.Length == 0 ? 1 : 50); i++, await Task.Delay(200))
-            foreach (var p in b.Contexts.SelectMany(c => c.Pages))
+            foreach (var (b, at, p) in all.Take(match.Length > 0 && mine > 0 && i < 5 ? mine : all.Count).SelectMany(x => x.B.Contexts.SelectMany(c => c.Pages).Select(p => (x.B, x.At, p))))
                 try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase))
                     {
                         // The address is there before the page is. A page that never gets ready is taken as it is.
@@ -116,10 +121,13 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
                         for (var end = Environment.TickCount64 + 10000; end - Environment.TickCount64 is > 0 and var left; await Task.Delay(50))
                             try { if (await p.EvaluateAsync<string>("() => document.readyState === 'loading' ? '' : location.href").WaitAsync(TimeSpan.FromMilliseconds(left)) == p.Url) break; }
                             catch (PlaywrightException) when (!p.IsClosed) { } catch (System.TimeoutException) { }
-                        return new() { Browser = b, Page = p };
+                        if (other is not null && b != other) await other.CloseAsync();
+                        if (questions is "accept" or "dismiss") Accepts[at.Profile] = questions == "accept";
+                        return new() { Browser = b, Page = p, At = at };
                     }
                 }
                 catch (PlaywrightException) { /* the tab is just loading or closing */ }
+        if (other is not null) await other.CloseAsync();
         throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
     }
 
@@ -280,7 +288,13 @@ static class BrowserActions
             var start = BrowserRef.Launch(c.Text("kind"), Url(c), c.Bool("headless"), c.Bool("maximized"), c.Ct, c.Text("questions"));
             c.Runner.Own(new Starting(start)); c.Out("Browser", await start);
         });
-        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions("keep|Wie bisher|As before").Out("Browser", "Browser", "Browser").Web(async c => { var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions")); c.Runner.Own(b); c.Out("Browser", b); });
+        g.Add("attach", "Mit laufendem Browser verbinden", "Attach to running browser").Enum("kind", "Browser", "Browser", Kinds).Text("match", "Tab mit Titel oder Adresse (leer = erster)", "Tab with title or URL (empty = first)").Questions("keep|Wie bisher|As before").Out("Browser", "Browser", "Browser").Web(async c =>
+        {
+            var own = c.Runner.Snapshot().Values.OfType<BrowserRef>().ToList();
+            var b = await BrowserRef.Attach(c.Text("kind"), c.Text("match"), c.Text("questions"), own);
+            if (!own.Any(o => o.Browser == b.Browser)) c.Runner.Own(b); // else the run that started it ends it
+            c.Out("Browser", b);
+        });
         g.Add("goto", "Webseite öffnen", "Go to web page").B().Enum("action", "Navigation", "Navigate", "url|Zu Adresse|To URL", "back|Zurück|Back", "forward|Vorwärts|Forward", "reload|Neu laden|Reload").Text("url", "Adresse", "URL", true, when: "action=url").Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "60").Web(async c =>
         {
             var p = Page(c);
@@ -295,7 +309,7 @@ static class BrowserActions
         g.Add("newTab", "Neuen Tab öffnen", "Create new tab").B().Text("url", "Adresse", "URL").Out("NewTab", "Tab", "Tab").Web(async c =>
         {
             var b = c.Handle<BrowserRef>("browser");
-            var t = new BrowserRef { Browser = b.Browser, Page = await b.Page.Context.NewPageAsync() };
+            var t = new BrowserRef { Browser = b.Browser, At = b.At, Page = await b.Page.Context.NewPageAsync() };
             if (Url(c) is { Length: > 0 } u) try { await t.Go(u, 60, c.Ct); } catch { await t.Page.CloseAsync(); throw; }
             c.Out("NewTab", t);
         });

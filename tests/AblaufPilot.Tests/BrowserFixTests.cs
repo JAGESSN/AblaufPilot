@@ -215,6 +215,20 @@ public sealed class BrowserFixTests : IDisposable
             var late = Later(); await _l.Ok(S("browser.attach", "match=/neu"), Js("document.title")); Assert.Equal("Neu", _l["Result"]); await late;
         });
     }
+    [Fact] public async Task A_tab_of_the_browser_of_the_flow_comes_first()
+    {
+        var u = Site(("/", "<title>Start</title><a id=n href=/neu?ich target=_blank rel=noopener>Neu</a>"), ("/neu", "<title>Neu</title>"), ("/fremd", "<title>Fremd</title>"));
+        Step[] flow = [Open(u), S("browser.click", "element=#n"), S("browser.attach", "match=/neu"), Js("location.search")];
+        await _l.Ok(flow); Assert.Equal("?ich", _l["Result"]);
+        await _l.Ok(Open(u), S("browser.attach"), Js("document.title")); Assert.Equal("Start", _l["Result"]);
+        // The question is answered by the browser of the flow, and closing it closes that one.
+        await _l.Ok([.. flow, S("browser.attach", "match=/neu", "questions=accept"), Js("confirm('?')"), S("browser.close")]); Assert.Equal("True", _l["Result"]);
+        await Running(u + "/neu?fremd", async b =>
+        {
+            await _l.Ok(flow); Assert.Equal("?ich", _l["Result"]);
+            await b.Page.GotoAsync(u + "/fremd"); await _l.Ok(Open(u), S("browser.attach", "match=/fremd"), Js("document.title")); Assert.Equal("Fremd", _l["Result"]);
+        });
+    }
     [Fact] public async Task A_tab_still_loading_is_waited_for()
     {
         var u = Serve(async (c, _) =>
