@@ -69,7 +69,7 @@ With a provider or an address of your own:
 
 ## AblaufPilot does not start
 
-- **WebView2 is missing:** AblaufPilot says so at the start. You get the runtime from Microsoft for free.
+- **WebView2 is missing:** AblaufPilot says so instead of opening a window. You get the runtime from Microsoft for free, the message names the address. Active triggers keep working from the tray, otherwise AblaufPilot ends.
 - **SmartScreen holds the EXE back:** it is not signed. If you are sure where it came from, continue through "More info".
 - **Your company blocks it:** only your IT department can allow it.
 

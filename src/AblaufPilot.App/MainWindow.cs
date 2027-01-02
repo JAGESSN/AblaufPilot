@@ -12,7 +12,7 @@ public sealed class MainWindow : Window
 {
     const string Origin = "https://app.ablaufpilot.local";
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int attr, ref int v, int size);
-    readonly WebView2 _web = new();
+    WebView2 _web = new();
     readonly Api _api;
     readonly System.Windows.Forms.NotifyIcon _tray = new();
     bool _quit, _told, _gone, _asking, _saved;
@@ -39,7 +39,7 @@ public sealed class MainWindow : Window
         _api.Approvals.Changed += () => Dispatcher.BeginInvoke(Attention);
         Closing += (_, e) =>
         {
-            if (_quit || !_api.Settings.KeepInTray || !_api.Triggers.Any && !_api.AgentConnected)
+            if (_quit || !Stays)
             {
                 if (_saved || !_ready) return;
                 e.Cancel = true;
@@ -61,6 +61,7 @@ public sealed class MainWindow : Window
         Loaded += async (_, _) => await Open();
     }
     bool _ready;
+    bool Stays => _api.Settings.KeepInTray && (_api.Triggers.Any || _api.AgentConnected);
     async Task Leave()
     {
         _asking = true;
@@ -82,9 +83,41 @@ public sealed class MainWindow : Window
     public void Front()
     {
         ShowActivated = true;
-        Show();
+        if (!Up()) return;
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+    }
+    /// <summary>Shows the window, or says why it would stay empty. The next time it is tried again.</summary>
+    public bool Up(bool tell = true)
+    {
+        if (_web.CoreWebView2 is null && Blocked() is { } why) { if (tell) Refuse(why); return false; }
+        Show();
+        return true;
+    }
+    /// <summary>What the page needs and this PC lacks, null when everything is there.</summary>
+    /// <param name="browser">null: where Windows has it</param>
+    internal static string? Blocked(string? browser = null)
+    {
+        try { CoreWebView2Environment.GetAvailableBrowserVersionString(browser); return null; }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            return L.T("AblaufPilot braucht für sein Fenster die WebView2-Laufzeit von Microsoft. Sie fehlt auf diesem PC.\n\nDu bekommst sie kostenlos bei Microsoft:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nInstallier sie und öffne AblaufPilot dann noch einmal.",
+                "AblaufPilot needs the WebView2 runtime by Microsoft for its window. It is missing on this PC.\n\nYou get it from Microsoft for free:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nInstall it, then open AblaufPilot again.");
+        }
+    }
+    bool _refusing;
+    /// <summary>Says why there is no window. Without triggers or agents there is nothing left to do then.</summary>
+    void Refuse(string why)
+    {
+        if (_refusing) return;
+        _refusing = true;
+        if (IsVisible) Hide();
+        var stays = Stays;
+        MessageBox.Show(why + "\n\n" + (stays ? L.T("Im Infobereich läuft AblaufPilot weiter, für deine Auslöser und verbundene Agenten.", "AblaufPilot keeps running in the tray, for your triggers and connected agents.") : L.T("AblaufPilot wird jetzt beendet.", "AblaufPilot will now end.")), "AblaufPilot", MessageBoxButton.OK, MessageBoxImage.Warning);
+        _refusing = false;
+        if (stays || _gone) return;
+        _quit = _saved = true;
+        Close();
     }
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
@@ -100,11 +133,14 @@ public sealed class MainWindow : Window
         {
             var me = new WindowInteropHelper(this).Handle;
             if (IsActive) return;
-            _asked = (!IsVisible, WindowState == WindowState.Minimized, GetForegroundWindow() is var h && h != me ? h : 0);
+            var was = (!IsVisible, WindowState == WindowState.Minimized, GetForegroundWindow() is var h && h != me ? h : 0);
             ShowActivated = false;
-            Show();
-            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            Topmost = true; Topmost = false;
+            if (Up(false))
+            {
+                _asked = was;
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Topmost = true; Topmost = false;
+            }
             _tray.ShowBalloonTip(8000, "AblaufPilot", L.T($"{open[0].Agent} bittet um Freigabe.", $"{open[0].Agent} asks for approval."), System.Windows.Forms.ToolTipIcon.Info);
         }
         else if (open.Count == 0 && _asked is { } a)
@@ -171,7 +207,7 @@ public sealed class MainWindow : Window
             var o = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true, AdditionalBrowserArguments = Environment.GetEnvironmentVariable("ABLAUFPILOT_DEBUG_PORT") is { Length: > 0 } p && int.TryParse(p, out var n) ? "--remote-debugging-port=" + n : "" };
             await _web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Paths.In("webview"), o));
         }
-        catch (WebView2RuntimeNotFoundException) { MessageBox.Show(L.T("Die Microsoft Edge WebView2-Laufzeit fehlt. Bitte installieren.", "The Microsoft Edge WebView2 runtime is missing. Please install it."), "AblaufPilot"); Close(); return; }
+        catch (WebView2RuntimeNotFoundException e) { Refuse(Blocked() ?? e.Message); return; }
         var w = _web.CoreWebView2;
         w.Settings.AreDefaultContextMenusEnabled = false; w.Settings.IsStatusBarEnabled = false; w.Settings.IsZoomControlEnabled = true;
         w.Settings.AreBrowserAcceleratorKeysEnabled = false; w.Settings.IsPasswordAutosaveEnabled = false; w.Settings.IsGeneralAutofillEnabled = false;

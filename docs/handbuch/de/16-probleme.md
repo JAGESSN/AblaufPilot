@@ -69,7 +69,7 @@ Mit einem Anbieter oder einer eigenen Adresse:
 
 ## AblaufPilot startet nicht
 
-- **WebView2 fehlt:** AblaufPilot sagt das beim Start. Du bekommst die Laufzeit kostenlos bei Microsoft.
+- **WebView2 fehlt:** AblaufPilot sagt das statt ein Fenster zu öffnen. Du bekommst die Laufzeit kostenlos bei Microsoft, die Adresse steht in der Meldung. Aktive Auslöser arbeiten im Infobereich weiter, sonst beendet sich AblaufPilot.
 - **SmartScreen hält die EXE auf:** Sie ist nicht signiert. Bist du dir sicher, woher sie stammt, geht es über „Weitere Informationen“ weiter.
 - **Die Firma blockiert sie:** Das kann nur deine IT freigeben.
 

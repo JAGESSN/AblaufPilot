@@ -22,6 +22,14 @@ public sealed class StartTests
         Assert.Equal(new Size(Math.Min(960, aw), Math.Min(600, ah)), min);
     }
 
+    [Theory] [InlineData("de", "fehlt")] [InlineData("en", "missing")]
+    public void A_missing_WebView2_is_named_before_any_window_opens(string lang, string word)
+    {
+        var d = Directory.CreateTempSubdirectory("ablaufpilot-ohne-webview2-").FullName; L.Lang = lang;
+        try { var why = MainWindow.Blocked(d)!; Assert.Contains("WebView2", why); Assert.Contains(word, why); Assert.Contains("https://developer.microsoft.com/microsoft-edge/webview2/", why); }
+        finally { L.Lang = "de"; Directory.Delete(d, true); }
+    }
+
     [Fact]
     public Task The_window_fits_before_it_is_shown() => AblaufPilot.Actions.Native.Sta(() =>
     {

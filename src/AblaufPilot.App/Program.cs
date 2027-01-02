@@ -33,7 +33,8 @@ static class Program
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; System.Windows.MessageBox.Show(Runner.Describe(e.Exception), "AblaufPilot"); };
         var w = new MainWindow();
         ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => w.Dispatcher.BeginInvoke(w.Front), null, -1, false);
-        if (args.Length == 0) w.Show();
+        // Only once the program runs, because without a window it may end right away.
+        if (args.Length == 0) w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => w.Up());
         return app.Run();
     }
 
