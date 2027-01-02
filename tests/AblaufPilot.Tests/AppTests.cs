@@ -163,7 +163,7 @@ public class AppTests
         var next = Triggers.Upcoming("30 7 * * 1-5", 5).ToList();
         Assert.Equal(5, next.Count);
         Assert.All(next, d => { var l = d.LocalDateTime; Assert.Equal((7, 30), (l.Hour, l.Minute)); Assert.False(l.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday); });
-        Assert.Contains("ungültig", Assert.Throws<FlowException>(() => Triggers.Upcoming("99 8 * * *", 1).ToList()).Message);
+        Assert.Contains("passt ein Wert nicht", Assert.Throws<FlowException>(() => Triggers.Upcoming("99 8 * * *", 1).ToList()).Message);
     }
 
     [Fact]
