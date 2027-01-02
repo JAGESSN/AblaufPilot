@@ -353,4 +353,11 @@ public sealed class BrowserFixTests : IDisposable
         }
         finally { SapWebActions.Live = was; }
     }
+    [Fact] public async Task A_new_Fiori_message_goes_before_a_fixed_note()
+    {
+        var u = Page("<div data-sap-ui=x><div class=sapMMsgStrip><span class=sapMMsgStripMessage>Testsystem</span></div><button onclick=\"setTimeout(() => t.hidden = false, 900)\">Sichern</button><button onclick=\"m.push({ getType: () => 'Error', getMessage: () => 'Periode gesperrt' })\">Buchen</button><div id=t class=sapMMessageToast hidden>Beleg 4711 gesichert</div></div><script>m = []; sap = { ui: { require: n => n.endsWith('Messaging') ? { getMessageModel: () => ({ getData: () => m }) } : undefined } }</script>");
+        await _l.Ok(Open(u), S("fiori.press", "element=Sichern"), S("fiori.message")); Assert.Equal("Beleg 4711 gesichert|S", _l["MessageText"] + "|" + _l["MessageType"]);
+        await _l.Ok(Open(u), S("fiori.press", "element=Buchen"), S("fiori.message")); Assert.Equal("Periode gesperrt|E", _l["MessageText"] + "|" + _l["MessageType"]);
+        foreach (var t in new[] { "10", "1" }) { await _l.Ok(Open(u), S("fiori.message", "timeout=" + t)); Assert.Equal("Testsystem|I", _l["MessageText"] + "|" + _l["MessageType"]); }
+    }
 }

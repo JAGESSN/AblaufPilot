@@ -141,14 +141,14 @@ static class SapWebActions
           return true;
         };
         const rowAt = (t, key) => { const g = grid(t); return g ? g.getRows().find(r => r.getIndex() === key)?.getDomRef() : lines(t)[key]; };
-        const messages = () => {
+        const messages = strips => {
           const r = [], cls = e => e?.className?.baseVal ?? e?.className ?? '';
           const kind = e => { const c = cls(e) + ' ' + cls(e.querySelector('[class*=Error], [class*=Warning], [class*=Success], [class*=Information]')); return /Error|Negative/.test(c) ? 'E' : /Warning|Critical/.test(c) ? 'W' : /Success|Positive/.test(c) ? 'S' : 'I'; };
           const add = (sel, part, type) => { for (const d of document.querySelectorAll(sel)) if (vis(d)) r.push([type ?? kind(d), flat((part && d.querySelector(part) || d).innerText)]); };
           add('[role=alertdialog], .sapMMessageBox, .sapMMessageDialog', '.sapMMsgBoxText, .sapMDialogScrollCont, .sapMDialogSection');
           add('.sapMMessageToast', '', 'S');
-          add('.sapMMsgStrip', '.sapMMsgStripMessage');
           try { const m = window.sap?.ui?.require?.('sap/ui/core/Messaging') ?? window.sap?.ui?.getCore?.().getMessageManager?.(); for (const x of m?.getMessageModel().getData() ?? []) r.push([{ Error: 'E', Warning: 'W', Success: 'S' }[x.getType()] ?? 'I', flat(x.getMessage())]); } catch { }
+          if (strips) add('.sapMMsgStrip', '.sapMMsgStripMessage'); // these often stand there all the time
           return r.filter(x => x[1]);
         };
         """;
@@ -465,11 +465,9 @@ static class SapWebActions
         g.Add("message", "Fiori-Meldung lesen", "Read Fiori message").B().Num("timeout", "Höchstens warten (s)", "Wait at most (s)", "10").Out("MessageText", "Text der Meldung (leer = keine)", "Text of the message (empty = none)").Out("MessageType", "Art (S, W, E, I)", "Type (S, W, E, I)").Find("sap hinweis fehler toast erfolg belegnummer").Web(async c =>
         {
             var p = Page(c); string[] m = ["", ""];
-            await c.Until(async () =>
-            {
-                foreach (var f in p.Frames) if (await Ask<string[]>(f, "return messages()[0] ?? [];") is { Length: 2 } x) { m = x; return true; }
-                return false;
-            }, Math.Max(0.1, c.Num("timeout")), 100);
+            async Task<bool> Look(bool strips) { foreach (var f in p.Frames) if (await Ask<string[]>(f, "return messages(a)[0] ?? [];", strips) is { Length: 2 } x) { m = x; return true; } return false; }
+            var net = Net.Of(p); var calm = System.Diagnostics.Stopwatch.StartNew();
+            if (!await c.Until(async () => { if (net.Busy) calm.Restart(); return await Look(calm.Elapsed.TotalSeconds > 3); }, Math.Max(0.1, c.Num("timeout")), 100)) await Look(true);
             c.Out("MessageText", m[1]); c.Out("MessageType", m[0]);
         });
         g.Add("wait", "Warten, bis Fiori geladen hat", "Wait until Fiori has loaded").B().Text("text", "Und dieser Text zu sehen ist (optional)", "And this text is visible (optional)").Wait().Find("sap laden bereit").Web(async c =>
