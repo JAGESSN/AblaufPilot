@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param([switch]$SkipTests, [switch]$NoDesktopTests)
 $ErrorActionPreference = 'Stop'
-Set-Location "$PSScriptRoot/.."
+Set-Location -LiteralPath "$PSScriptRoot/.."
 $watch = [Diagnostics.Stopwatch]::StartNew()
 
 function Invoke-Step([string]$Name, [scriptblock]$Do) {
@@ -27,8 +27,8 @@ if ($missing) { throw "Zum Bauen fehlt noch: $($missing -join ', '). Zum Ausfueh
 $out = "$PWD/artifacts/portable"
 $exe = "$out/AblaufPilot.exe"
 # Ein Schreibschutz der letzten EXE steht dem Ersetzen nicht im Weg und heisst nicht, dass sie laeuft.
-foreach ($f in $exe, "$exe.sha256") { if (Test-Path $f) { (Get-Item $f).IsReadOnly = $false } }
-if (Test-Path $exe) {
+foreach ($f in $exe, "$exe.sha256") { if (Test-Path -LiteralPath $f) { (Get-Item -LiteralPath $f).IsReadOnly = $false } }
+if (Test-Path -LiteralPath $exe) {
     try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Dispose() }
     catch {
         if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { throw 'artifacts/portable/AblaufPilot.exe laesst sich nicht ersetzen: Dir fehlt das Recht dazu.' }
@@ -46,18 +46,18 @@ if (-not $SkipTests) {
 
 # Erst in einen Zwischenordner, damit ein Fehler die letzte gute EXE nicht mitnimmt.
 $work = "$PWD/artifacts/portable-build"
-if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 Invoke-Step 'EXE packen' { dotnet publish src/AblaufPilot.App -c Release -p:Portable=true -p:DebugType=none -o $work --nologo -v q }
-$made = @(Get-ChildItem $work -Recurse -File)
+$made = @(Get-ChildItem -LiteralPath $work -Recurse -File)
 if ($made.Count -ne 1 -or $made[0].Name -ne 'AblaufPilot.exe') { throw "Erwartet war genau eine Datei, entstanden sind: $($made.Name -join ', ')" }
 
 New-Item $out -ItemType Directory -Force | Out-Null
-Copy-Item $made[0].FullName $exe -Force
-Remove-Item $work -Recurse -Force
-$hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+Copy-Item -LiteralPath $made[0].FullName $exe -Force
+Remove-Item -LiteralPath $work -Recurse -Force
+$hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$exe.sha256", "$hash  AblaufPilot.exe`n")
 
 Write-Host ''
-Write-Host "AblaufPilot v$((Get-Content VERSION).Trim()) ist fertig ($([math]::Round((Get-Item $exe).Length / 1MB)) MB, $([math]::Round($watch.Elapsed.TotalSeconds)) s)"
-Write-Host "  $((Get-Item $exe).FullName)"
+Write-Host "AblaufPilot v$((Get-Content VERSION).Trim()) ist fertig ($([math]::Round((Get-Item -LiteralPath $exe).Length / 1MB)) MB, $([math]::Round($watch.Elapsed.TotalSeconds)) s)"
+Write-Host "  $((Get-Item -LiteralPath $exe).FullName)"
 Write-Host "  SHA-256 $hash"

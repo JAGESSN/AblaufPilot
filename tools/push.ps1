@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-Set-Location "$PSScriptRoot/.."
+Set-Location -LiteralPath "$PSScriptRoot/.."
 
 if ((git branch --show-current) -ne 'development') { throw 'Nur vom Branch development wird gepusht.' }
 if (git status --porcelain) { throw 'Es gibt offene Aenderungen. Erst tools/commit.ps1 "Beschreibung" ausfuehren.' }

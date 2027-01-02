@@ -51,4 +51,17 @@ public sealed class BuildScriptTests : IDisposable
         using (File.Open(Exe, FileMode.Open, FileAccess.Read, FileShare.Read)) (code, text) = await Run("build-portable", "-SkipTests");
         Assert.NotEqual(0, code); Assert.Contains("laeuft gerade", text); Assert.DoesNotContain("npm", File.ReadAllText(Calls));
     }
+
+    [Fact]
+    public async Task The_path_may_contain_brackets()
+    {
+        var to = Path.Combine(_dir, "bau [1]"); Directory.Move(_root, to); _root = to;
+        foreach (var round in new[] { 1, 2 }) // the second time an EXE is already there
+        {
+            var (code, text) = await Run("build-portable", "-SkipTests");
+            Assert.True(code == 0, text); Assert.Equal("neu", File.ReadAllText(Exe).Trim()); Assert.Contains("v1.2.3", text);
+        }
+        Assert.False(Directory.Exists(Path.Combine(_root, "artifacts", "portable-build")));
+        foreach (var s in new[] { "commit", "push" }) Assert.DoesNotContain("Set-Location", (await Run(s)).Text);
+    }
 }

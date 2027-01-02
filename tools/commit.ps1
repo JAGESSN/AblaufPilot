@@ -10,7 +10,7 @@
 [CmdletBinding()]
 param([string]$Message, [switch]$DryRun, [switch]$Desktop, [string]$Area)
 $ErrorActionPreference = 'Stop'
-Set-Location "$PSScriptRoot/.."
+Set-Location -LiteralPath "$PSScriptRoot/.."
 
 function Invoke-Step([string]$Name, [scriptblock]$Do) {
     Write-Host "-- $Name"
