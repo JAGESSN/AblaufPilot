@@ -249,4 +249,20 @@ public sealed class BrowserFixTests : IDisposable
         var u = Page("<div class=r><b>Preis</b><i>1</i><a href=x>Mehr</a><a href=y>Kaufen</a></div><div class=r><b>Preis</b><i>2</i><a href=z>Kaufen</a></div>");
         await _l.Ok(Open(u), S("browser.extract", "element=.r", "fields=P=i\nL=a:text-is(\"Kaufen\")@href\nM=a:text-is(\"Mehr\")")); var t = (Table)_l.Vars["DataFromWebPage"]!;
         Assert.Equal(["1|y|Mehr", "2|z|"], t.Rows.Select(r => string.Join("|", r)));    }
+    [Theory]
+    [InlineData("browser.fill", "#b", "text=x", "kein Textfeld")] [InlineData("browser.fill", "#p", "text=x", "kein Textfeld")] [InlineData("browser.check", "#r", "state=off", "Optionsfeld")]
+    [InlineData("browser.keys", "#b", "key=Quatsch", "Taste „Quatsch“")] [InlineData("browser.click", "#b[[", "timeout=2", "Selektor")] [InlineData("browser.select", "#b", "option=x", "keine Auswahlliste")]
+    [InlineData("browser.check", "#p", "state=on", "Kontrollkästchen")] [InlineData("browser.upload", "#b", "file=s.html", "Datei")] [InlineData("browser.get", "#p", "what=value", "kein Eingabefeld")] [InlineData("browser.extract", "#p", "fields=P=i[[", "Selektor")]
+    public async Task Mistakes_are_explained(string action, string element, string more, string want)
+    {
+        var e = await _l.Fails(Open(Page("<button id=b>B</button><p id=p>P</p><input type=radio id=r checked>")), S(action, "element=" + element, more));
+        Assert.Contains(want, e); Assert.DoesNotContain("Error", e); Assert.DoesNotContain("Async", e);
+    }
+    [Fact] public async Task Addresses_that_lead_nowhere_are_explained()
+    {
+        var u = Serve((c, _) => { if (c.Request.Url!.AbsolutePath == "/d") c.Response.AddHeader("Content-Disposition", "attachment; filename=a.txt"); return Say(c, "x", c.Request.Url.AbsolutePath == "/d" ? "application/octet-stream" : "text/html"); });
+        Assert.Contains("Aus dem Web herunterladen", await _l.Fails(Open(u), S("browser.goto", "url=" + u + "/d")));
+        Assert.Contains("nicht erreichbar", await _l.Fails(Open(u), S("browser.goto", "url=http://127.0.0.1:20001")));
+        await _l.Ok(Open(u), S("browser.screenshot", "file=bild")); Assert.Equal(0x89, File.ReadAllBytes(_l.At("bild"))[0]);
+    }
 }

@@ -214,8 +214,37 @@ static class BrowserActions
     {
         try { await run(c).WaitAsync(c.Ct); }
         catch (TimeoutException e) { var n = c.Template("element") is { Length: > 0 } x ? x : c.Template("url"); throw new FlowException(n.Length > 0 ? L.T($"„{n}“ war nicht rechtzeitig bereit.", $"\"{n}\" was not ready in time.") : L.T("Die Seite war nicht rechtzeitig bereit.", "The page was not ready in time."), e); }
-        catch (PlaywrightException e) { throw new FlowException(e.Message.Split('\n')[0], e); }
+        catch (PlaywrightException e) { throw new FlowException(Plain(c, e.Message), e); }
     });
+    static string Plain(Ctx c, string m)
+    {
+        bool Has(params string[] s) => s.Any(x => m.Contains(x, StringComparison.OrdinalIgnoreCase));
+        var n = c.Template("element"); var first = System.Text.RegularExpressions.Regex.Replace(m.Split('\n')[0], @"^(\w+\.\w+Async: )?(Error: )?", "");
+        if (Has("has been closed", "Target closed", "Browser closed")) return L.T("Der Tab oder der Browser wurde geschlossen.", "The tab or the browser was closed.");
+        if (Has("Download is starting")) return L.T("Diese Adresse zeigt keine Seite, sondern lädt eine Datei herunter. Dafür „Aus dem Web herunterladen“ verwenden.", "This address shows no page but downloads a file. Use \"Download from web\" for it.");
+        if (System.Text.RegularExpressions.Regex.Match(m, @"net::(ERR_\w+)") is { Success: true } e) return e.Groups[1].Value switch
+        {
+            "ERR_NAME_NOT_RESOLVED" => L.T("Die Adresse wurde nicht gefunden. Ist sie richtig geschrieben und besteht eine Verbindung?", "The address was not found. Is it spelled correctly and is there a connection?"),
+            "ERR_INTERNET_DISCONNECTED" => L.T("Es besteht keine Verbindung zum Internet.", "There is no internet connection."),
+            "ERR_FILE_NOT_FOUND" => L.T("Diese Datei gibt es nicht.", "This file does not exist."),
+            "ERR_TOO_MANY_REDIRECTS" => L.T("Die Seite leitet immer wieder weiter.", "The page keeps redirecting."),
+            var x when x.StartsWith("ERR_CERT") || x.StartsWith("ERR_SSL") => L.T($"Die sichere Verbindung (https) kam nicht zustande ({x}).", $"The secure connection (https) could not be made ({x})."),
+            var x => L.T($"Die Seite ist nicht erreichbar ({x}).", $"The page cannot be reached ({x})."),
+        };
+        if (Has("invalid URL")) return L.T("Das ist keine gültige Webadresse.", "This is not a valid web address.");
+        if (Has("Unknown key")) return L.T($"Die Taste „{c.Text("key")}“ gibt es nicht. Beispiele: Enter, Escape, F5, Control+A.", $"There is no key \"{c.Text("key")}\". Examples: Enter, Escape, F5, Control+A.");
+        if (n.Length == 0) return first;
+        if (Has("is not a valid selector", "Unexpected token", "Unsupported token", "Unexpected end", "while parsing", "Unknown engine")) return L.T($"Der Selektor von „{n}“ oder einer Spalte ist ungültig: ", $"The selector of \"{n}\" or of a column is not valid: ") + first;
+        if (Has("input[type=number]")) return L.T($"„{n}“ nimmt nur Zahlen an.", $"\"{n}\" only takes numbers.");
+        if (Has("is not a <select>")) return L.T($"„{n}“ ist keine Auswahlliste.", $"\"{n}\" is not a drop-down list.");
+        if (Has("Cannot uncheck radio")) return L.T($"Ein Optionsfeld wie „{n}“ lässt sich nicht abwählen. Stattdessen ein anderes auswählen.", $"A radio button such as \"{n}\" cannot be cleared. Select another one instead.");
+        if (Has("Not a checkbox")) return L.T($"„{n}“ ist kein Kontrollkästchen oder Optionsfeld.", $"\"{n}\" is not a check box or radio button.");
+        if (Has("not an HTMLInputElement", "input[type=file]")) return L.T($"„{n}“ ist kein Feld, das eine Datei annimmt.", $"\"{n}\" is not a field that takes a file.");
+        if (Has("Non-multiple file input")) return L.T($"„{n}“ nimmt nur eine einzelne Datei an.", $"\"{n}\" only takes a single file.");
+        if (Has("cannot be filled", "not an <input>, <textarea>, <select> or")) return L.T($"„{n}“ ist kein Textfeld.", $"\"{n}\" is not a text field.");
+        if (Has("not an <input>")) return L.T($"„{n}“ ist kein Eingabefeld.", $"\"{n}\" is not an input field.");
+        return first;
+    }
 
     public static void Register(Registry r)
     {
@@ -281,7 +310,8 @@ static class BrowserActions
         {
             var d = await Page(c).RunAndWaitForDownloadAsync(async () => await (await Loc(c)).ClickAsync(new() { Timeout = Ms(c) }), new() { Timeout = Ms(c) });
             var f = Path.Combine(c.Path("folder"), Path.GetFileName(d.SuggestedFilename));
-            await d.SaveAsAsync(f); c.Out("DownloadedFile", new FileItem(f));
+            try { await d.SaveAsAsync(f); } catch (PlaywrightException e) when (e.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase)) { throw new FlowException(L.T("Der Download wurde abgebrochen.", "The download was aborted."), e); }
+            c.Out("DownloadedFile", new FileItem(f));
         });
         g.Add("get", "Web-Element auslesen", "Get details of element on web page").B().El().Enum("what", "Merkmal", "Attribute", "text|Text|Text", "value|Feldwert|Field value", "attribute|HTML-Attribut|HTML attribute", "html|HTML|HTML", "checked|Angehakt|Checked", "exists|Vorhanden|Exists").Text("attribute", "Attributname", "Attribute name", true, "href", when: "what=attribute").Out("AttributeValue", "Wert", "Value").Web(async c =>
         {
@@ -304,9 +334,9 @@ static class BrowserActions
         });
         g.Add("screenshot", "Bildschirmfoto der Webseite", "Take screenshot of web page").B().P("element", "element", "Nur dieses Element (optional)", "Only this element (optional)").Bool("full", "Ganze Seite", "Full page").P("file", "save", "Bilddatei (.png)", "Image file (.png)", true).Web(async c =>
         {
-            var f = c.Path("file");
-            if (c.Text("element").Length > 0) await (await Loc(c)).ScreenshotAsync(new() { Path = f });
-            else await Page(c).ScreenshotAsync(new() { Path = f, FullPage = c.Bool("full") });
+            var f = c.Path("file"); var type = Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" ? ScreenshotType.Jpeg : ScreenshotType.Png;
+            if (c.Text("element").Length > 0) await (await Loc(c)).ScreenshotAsync(new() { Path = f, Type = type });
+            else await Page(c).ScreenshotAsync(new() { Path = f, FullPage = c.Bool("full"), Type = type });
         });
         g.Add("pdf", "Webseite als PDF speichern", "Save web page as PDF").B().P("file", "save", "PDF-Datei", "PDF file", true).Web(c => Page(c).PdfAsync(new() { Path = c.Path("file"), PrintBackground = true }));
 
