@@ -42,7 +42,7 @@ Some pages keep rows that they do not show, for example after filtering. With "L
 
 ## Files
 
-[Click download link on web page](aktionen.md#click-download-link-on-web-page) waits until the file is complete and puts it into your folder. [Upload file to web page](aktionen.md#upload-file-to-web-page) hands over a file without a file dialog. [Save web page as PDF](aktionen.md#save-web-page-as-pdf) turns the page into a PDF.
+[Click download link on web page](aktionen.md#click-download-link-on-web-page) waits until the file is complete and puts it into your folder. A file of the same name there is overwritten. With "Use a new name" it stays, and the download is called `Invoice (2).pdf`, for example. [Upload file to web page](aktionen.md#upload-file-to-web-page) hands over a file without a file dialog. [Save web page as PDF](aktionen.md#save-web-page-as-pdf) turns the page into a PDF.
 
 ## When something is not found
 

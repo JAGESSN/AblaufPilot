@@ -42,7 +42,7 @@ Manche Seiten halten Zeilen bereit, die sie nicht zeigen, etwa nach einem Filter
 
 ## Dateien
 
-[Download-Link anklicken](aktionen.md#download-link-anklicken) wartet, bis die Datei vollständig da ist, und legt sie in deinen Ordner. [Datei auf Webseite hochladen](aktionen.md#datei-auf-webseite-hochladen) übergibt eine Datei ohne Auswahlfenster. [Webseite als PDF speichern](aktionen.md#webseite-als-pdf-speichern) macht aus der Seite ein PDF.
+[Download-Link anklicken](aktionen.md#download-link-anklicken) wartet, bis die Datei vollständig da ist, und legt sie in deinen Ordner. Liegt dort schon eine gleichnamige, wird sie überschrieben. Mit „Neuen Namen vergeben“ bleibt sie, und der Download heißt zum Beispiel `Rechnung (2).pdf`. [Datei auf Webseite hochladen](aktionen.md#datei-auf-webseite-hochladen) übergibt eine Datei ohne Auswahlfenster. [Webseite als PDF speichern](aktionen.md#webseite-als-pdf-speichern) macht aus der Seite ein PDF.
 
 ## Wenn etwas nicht gefunden wird
 

@@ -322,10 +322,11 @@ static class BrowserActions
             string[] files = c.Value("file") is string && Directory.Exists(c.Path("file")) ? [c.Path("file")] : [.. FileActions.Files(c, "file")];
             await (await Loc(c)).SetInputFilesAsync(files, new() { Timeout = Ms(c) });
         });
-        g.Add("download", "Download-Link anklicken", "Click download link on web page").B().El().P("folder", "folder", "Zielordner", "Target folder", true).Out("DownloadedFile", "Datei", "File").Web(async c =>
+        g.Add("download", "Download-Link anklicken", "Click download link on web page").B().El().P("folder", "folder", "Zielordner", "Target folder", true).Enum("exists", "Wenn die Datei schon da ist", "If the file already exists", "overwrite|Überschreiben|Overwrite", "rename|Neuen Namen vergeben|Use a new name").Out("DownloadedFile", "Datei", "File").Web(async c =>
         {
             var d = await Page(c).RunAndWaitForDownloadAsync(async () => await (await Loc(c)).ClickAsync(new() { Timeout = Ms(c) }), new() { Timeout = Ms(c) });
             var f = Path.Combine(c.Path("folder"), WebActions.SafeName(d.SuggestedFilename));
+            if (c.Text("exists") == "rename") { var was = f; for (var i = 2; Path.Exists(f); i++) f = Path.Combine(Path.GetDirectoryName(was)!, $"{Path.GetFileNameWithoutExtension(was)} ({i}){Path.GetExtension(was)}"); }
             try { await d.SaveAsAsync(f); } catch (PlaywrightException e) when (e.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase)) { throw new FlowException(L.T("Der Download wurde abgebrochen.", "The download was aborted."), e); }
             c.Out("DownloadedFile", new FileItem(f));
         });

@@ -973,6 +973,7 @@ Klickt auf einen Download-Link, wartet auf die Datei und speichert sie im Zielor
 - **Web-Element** (UI-Element, Pflicht)
 - **Höchstens warten (s)** (Zahl): Standard `30`
 - **Zielordner** (Ordner, Pflicht)
+- **Wenn die Datei schon da ist** (Auswahl): Überschreiben · Neuen Namen vergeben; Standard Überschreiben
 
 **Ergebnis**
 

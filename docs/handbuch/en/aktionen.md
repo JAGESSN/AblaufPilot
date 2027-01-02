@@ -973,6 +973,7 @@ Clicks a download link, waits for the file and saves it in the target folder.
 - **Web element** (UI element, required)
 - **Wait at most (s)** (number): default `30`
 - **Target folder** (folder, required)
+- **If the file already exists** (choice): Overwrite · Use a new name; default Overwrite
 
 **Result**
 

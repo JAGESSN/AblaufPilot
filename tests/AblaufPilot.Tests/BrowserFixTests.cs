@@ -285,4 +285,11 @@ public sealed class BrowserFixTests : IDisposable
         var u = Serve((c, _) => { c.Response.AddHeader("Content-Disposition", $"attachment; filename=\"{name}\""); return Say(c, "abc", "application/octet-stream"); });
         await _l.Ok(S("http.download", "url=" + u, "file=" + _l.Dir)); Assert.Equal("abc", File.ReadAllText(Path.Combine(_l.Dir, want)));
     }
+    [Fact] public async Task A_download_can_get_a_new_name()
+    {
+        var n = 0; var u = Serve((c, _) => { if (c.Request.Url!.AbsolutePath == "/") return Say(c, "<a id=a href=/d>x</a>"); if (c.Request.Url.AbsolutePath != "/d") return Task.CompletedTask; c.Response.AddHeader("Content-Disposition", "attachment; filename=a.txt"); return Say(c, "v" + ++n, "application/octet-stream"); });
+        Step Load(params string[] p) => S("browser.download", ["element=#a", "folder=" + _l.Dir, .. p]);
+        await _l.Ok(Open(u), Load(), Load()); Assert.Equal("v2", File.ReadAllText(_l.At("a.txt"))); Assert.False(File.Exists(_l.At("a (2).txt")));
+        await _l.Ok(Open(u), Load("exists=rename"), Load("exists=rename")); Assert.Equal(["v2", "v3", "v4"], new[] { "a.txt", "a (2).txt", "a (3).txt" }.Select(x => File.ReadAllText(_l.At(x)))); Assert.EndsWith("a (3).txt", _l["DownloadedFile"]);
+    }
 }
