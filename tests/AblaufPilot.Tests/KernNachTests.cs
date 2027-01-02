@@ -248,4 +248,11 @@ public sealed class KernNachTests : IDisposable
         var r = new Runner(Reg, F(), _l, new()); var c = new Ctx(r, S("http.request", "url=%P%"), Reg.Find("http.request")!); r.Set("P", new SecretText(secret)); c.Value("url");
         string? text = null; r.Event += e => text = e.Text; c.Log($"Fehler bei http://h/{shown}?x=100% \\ 5/2 %"); Assert.Equal("Fehler bei http://h/••••••?x=100% \\ 5/2 %", text);
     }
+    // ---- names of inputs
+    [Fact] public async Task An_input_in_percent_signs_reaches_the_flow()
+    {
+        _l.Flows["Kind"] = With(F(S("var.increase", "name=x")), new FlowVar { Name = "x", Direction = "inout", Default = "1" });
+        foreach (var i in new[] { "x=5", "%%x%%=5", "%{'%%x%%': 5}%" }) { var r = await _l.Try(S("flow.runFlow", "flow=Kind", "inputs=" + i)); Assert.True(r.Ok, i + r.Error); Assert.Equal("{\"x\":6}", J("FlowOutputs")); }
+        Assert.Empty(Logs("warn"));
+    }
 }

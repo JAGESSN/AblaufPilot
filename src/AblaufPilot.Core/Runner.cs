@@ -113,7 +113,8 @@ public sealed class Runner(Registry registry, Flow flow, IRunHost host, RunOptio
         {
             foreach (var v in flow.Variables)
             {
-                var val = options.Inputs.TryGetValue(v.Name, out var given) || options.Inputs.TryGetValue(v.Name.Trim().Trim('%'), out given) ? Val.Copy(Val.Norm(given)) : v.Default;
+                var val = options.Inputs.TryGetValue(v.Name, out var given) || options.Inputs.TryGetValue(v.Name.Trim().Trim('%'), out given)
+                    || options.Inputs.Keys.FirstOrDefault(k => k.Trim('%').Equals(v.Name.Trim().Trim('%'), StringComparison.OrdinalIgnoreCase)) is { } like && options.Inputs.TryGetValue(like, out given) ? Val.Copy(Val.Norm(given)) : v.Default;
                 if (val is string t) val = Val.Literal(t);
                 Set(v.Name, v.Sensitive && val is not (List<object?> or Obj or Table or TableRow) && Val.Seal(val) is not SecretText ? new SecretText(Val.Raw(val)) : val);
             }
