@@ -201,6 +201,19 @@ public sealed class BrowserFixTests : IDisposable
             var late = Later(); await _l.Ok(S("browser.attach", "match=/neu"), Js("document.title")); Assert.Equal("Neu", _l["Result"]); await late;
         });
     }
+    [Fact] public async Task A_tab_still_loading_is_waited_for()
+    {
+        var u = Serve(async (c, _) =>
+        {
+            if (c.Request.Url!.AbsolutePath != "/neu") { await Say(c, "<title>Start</title>"); return; }
+            c.Response.ContentType = "text/html"; c.Response.SendChunked = true; var o = c.Response.OutputStream;
+            await o.WriteAsync(System.Text.Encoding.ASCII.GetBytes("<title>Neu</title>" + new string(' ', 4000))); await o.FlushAsync(); await Task.Delay(1500); await o.WriteAsync("<p id=x>da</p>"u8.ToArray()); c.Response.Close();
+        });
+        await Running(u + "/", async b =>
+        {
+            var tab = await b.Page.Context.NewPageAsync(); var load = tab.GotoAsync(u + "/neu"); await _l.Ok(S("browser.attach", "match=/neu"), Js("document.getElementById('x')?.innerText ?? ''")); Assert.Equal("da", _l["Result"]); await load;
+        });
+    }
     [Fact] public async Task Back_works_for_pages_kept_in_memory()
     {
         var u = Site(("/a", "<title>A</title>"), ("/b", "<title>B</title>"));

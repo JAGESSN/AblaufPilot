@@ -108,7 +108,13 @@ public sealed class BrowserRef : IProps, IAsyncDisposable
         // A tab that was just opened needs a moment.
         for (var i = 0; i < (match.Length == 0 ? 1 : 50); i++, await Task.Delay(200))
             foreach (var p in b.Contexts.SelectMany(c => c.Pages))
-                try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase)) return new() { Browser = b, Page = p }; }
+                try { if (match.Length == 0 || p.Url.Contains(match, StringComparison.OrdinalIgnoreCase) || (await p.TitleAsync()).Contains(match, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // The address is there before the page is. A page that never gets ready is taken as it is.
+                        try { await p.WaitForLoadStateAsync(LoadState.DOMContentLoaded, new() { Timeout = 10000 }); } catch (System.TimeoutException) { }
+                        return new() { Browser = b, Page = p };
+                    }
+                }
                 catch (PlaywrightException) { /* the tab is just loading or closing */ }
         throw new FlowException(L.T($"Kein Tab passt auf „{match}“.", $"No tab matches \"{match}\"."));
     }
