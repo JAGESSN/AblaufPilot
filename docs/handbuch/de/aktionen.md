@@ -2205,6 +2205,7 @@ Schreibt einen Wert, eine Liste, Tabelle oder Formel ab einer Zelle ins Blatt.
 - **Ab Zelle** (Text): Standard `A1`
 - **Spaltennamen mitschreiben (bei Tabellen)** (ein oder aus): Standard aus
 - **Zahlen als Zahlen schreiben** (ein oder aus): Standard aus
+- **Werte mit „=“ am Anfang als Text schreiben** (ein oder aus): Standard aus
 
 Kennung `excel.write`
 
@@ -2217,6 +2218,7 @@ Schreibt eine Zeile oder Tabelle unter die letzte benutzte Zeile.
 - **Excel-Mappe** (Text): Standard `%Excel%`
 - **Tabelle, Zeile oder Liste** (Text, Pflicht)
 - **Zahlen als Zahlen schreiben** (ein oder aus): Standard aus
+- **Werte mit „=“ am Anfang als Text schreiben** (ein oder aus): Standard aus
 
 **Ergebnis**
 
@@ -2520,6 +2522,7 @@ Sucht einen Text im Blatt und ersetzt ihn auf Wunsch.
 - **Groß-/Kleinschreibung beachten** (ein oder aus): Standard aus
 - **Ersetzen** (ein oder aus): Standard aus
 - **Ersetzen durch** (Text), nur bei Ersetzen = ein
+- **Werte mit „=“ am Anfang als Text schreiben** (ein oder aus): Standard aus; nur bei Ersetzen = ein
 - **Bereich, z. B. B2 oder A1:C10** (Text)
 
 **Ergebnis**

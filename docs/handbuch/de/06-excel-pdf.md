@@ -37,6 +37,9 @@ Zeile für Zeile geht es mit [Für jeden Eintrag](aktionen.md#für-jeden-eintrag
 > [!TIP]
 > Zahlen aus einer CSV-Datei sind Text, eine Summe darüber ergibt 0. Schalt **Zahlen als Zahlen schreiben** ein, dann werden eindeutige Zahlen wie `1,50`, `2.25` oder `1.234,56` umgewandelt. Text bleiben Nummern mit führenden Nullen wie `00123`, mehr als 15 Ziffern und alles, was zwei Bedeutungen hat, etwa `1.234`.
 
+> [!NOTE]
+> Was mit `=` beginnt, ist für Excel eine Formel. Steht so etwas in einer Tabelle oder Liste und ist keine gültige Formel, etwa `=== Summe ===`, schreibt AblaufPilot es als Text und nennt es im Protokoll. Ein einzelner Wert mit einer falschen Formel bleibt ein Fehler. Kommen die Daten aus dem Web oder aus fremden Dateien, schalt **Werte mit „=“ am Anfang als Text schreiben** ein. Dann wird auch aus `=1+1` keine 2. Die Einstellung gibt es beim Schreiben, beim Anhängen und beim Ersetzen.
+
 ## Formeln
 
 AblaufPilot berechnet Formeln selbst neu, sobald sich ihre Zellen ändern. Einige kann es nicht berechnen:

@@ -37,6 +37,9 @@ To go row by row, use [For each](aktionen.md#for-each). The value is then called
 > [!TIP]
 > Numbers from a CSV file are text, and a sum over them gives 0. Switch on **Write numbers as numbers** to convert clear numbers such as `1,50`, `2.25` or `1,234.56`. Numbers with leading zeros such as `00123`, more than 15 digits and anything with two meanings, such as `1,234`, stay text.
 
+> [!NOTE]
+> To Excel, anything that starts with `=` is a formula. If a table or list contains such a value and it is not a valid formula, for example `=== Total ===`, AblaufPilot writes it as text and names it in the log. A single value with a wrong formula is still an error. If the data comes from the web or from other people's files, switch on **Write values starting with = as text**. Then `=1+1` does not become 2 either. The setting is there for writing, appending and replacing.
+
 ## Formulas
 
 AblaufPilot recalculates formulas itself as soon as their cells change. There are some it cannot calculate:

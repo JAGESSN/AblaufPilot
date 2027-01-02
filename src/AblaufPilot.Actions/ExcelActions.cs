@@ -578,9 +578,25 @@ static class ExcelActions
             : Is(@"[1-9][0-9]{0,2}((,[0-9]{3})+\.[0-9]+|(,[0-9]{3}){2,})") ? s.Replace(",", "") : null;
         return t is null ? v : double.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
     }
-    static void Put(ExcelRef x, IXLCell c, object? v)
+    static ActionDef AsText(this ActionDef a, string? when = null) => a.Bool("asText", "Werte mit „=“ am Anfang als Text schreiben", "Write values starting with = as text", when: when);
+    /// <summary>For data: what starts with = but is no formula is written as text and counted, instead of losing all the rest.</summary>
+    sealed class Cells(Ctx c, ExcelRef x)
     {
-        var formula = v is string { Length: > 1 } f && f[0] == '=';
+        readonly bool _text = c.Bool("asText"); int _kept; string _first = "";
+        public void Put(IXLCell to, object? v)
+        {
+            try { ExcelActions.Put(x, to, v, _text); }
+            catch (FlowException) when (!_text && v is string { Length: > 1 } s && s[0] == '=') { ExcelActions.Put(x, to, v, true); if (_kept++ == 0) _first = L.T($"„{Val.Short(s)}“ in {to.Address}", $"\"{Val.Short(s)}\" in {to.Address}"); }
+        }
+        public void Report()
+        {
+            if (_kept > 0) c.Log(_kept == 1 ? L.T($"1 Wert beginnt mit „=“, ist aber keine gültige Formel und wurde als Text geschrieben: {_first}.", $"1 value starts with = but is not a valid formula and was written as text: {_first}.")
+                : L.T($"{_kept} Werte beginnen mit „=“, sind aber keine gültigen Formeln und wurden als Text geschrieben, zum Beispiel {_first}.", $"{_kept} values start with = but are not valid formulas and were written as text, for example {_first}."), "warn");
+        }
+    }
+    static void Put(ExcelRef x, IXLCell c, object? v, bool asText = false)
+    {
+        var formula = !asText && v is string { Length: > 1 } f && f[0] == '=';
         if (formula)
             try { ClosedXML.Parser.FormulaConverter.ToR1C1(((string)v!)[1..], 1, 1); } // the library itself would write the file with most of the broken ones
             catch (Exception e) when (e is not OutOfMemoryException) { throw NoFormula(e); }
@@ -690,7 +706,7 @@ static class ExcelActions
             for (var y = head ? 2 : 1; y <= rg.RowCount(); y++) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); var yy = y; t.Rows.Add(Enumerable.Range(1, t.Columns.Count).Select(i => Read(x, rg.Cell(yy, i), tx)).ToList()); }
             c.Out("ExcelData", t);
         });
-        g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Numbers().Do(c =>
+        g.Add("write", "In Excel schreiben", "Write to Excel worksheet").E().Multi("value", "Wert, Liste, Tabelle oder =Formel", "Value, list, table or =formula").Text("cell", "Ab Zelle", "Start at cell", true, "A1").Bool("header", "Spaltennamen mitschreiben (bei Tabellen)", "Include column names (tables)").Numbers().AsText().Do(c =>
         {
             object? N(object? a) => c.Bool("numbers") ? Number(a) : a;
             var o = Rng(c, "cell").FirstCell(); var x = X(c); var given = c.Value("value"); var v = Rows(given); var head = c.Bool("header") && !(given is List<object?> { Count: > 0 } l0 && l0[0] is not (TableRow or Obj));
@@ -706,27 +722,31 @@ static class ExcelActions
                 c.Log(L.T($"Der Wert in {at} ist nicht zu sehen, denn die Zellen {m} sind verbunden.", $"The value in {at} cannot be seen because the cells {m} are merged."), "warn");
             }
             x.Changed(s, o.Address.RowNumber, o.Address.ColumnNumber, h, w);
+            var cells = new Cells(c, x);
             switch (v)
             {
                 case Table t:
                     var y = 0;
-                    if (head) { for (var i = 0; i < t.Columns.Count; i++) Put(x, At(0, i), t.Columns[i]); y = 1; }
-                    foreach (var row in t.Rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, At(y, i), N(row[i])); y++; }
+                    if (head) { for (var i = 0; i < t.Columns.Count; i++) cells.Put(At(0, i), t.Columns[i]); y = 1; }
+                    foreach (var row in t.Rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) cells.Put(At(y, i), N(row[i])); y++; }
                     break;
-                case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) Put(x, At(0, i), N(tr.Cells[i])); break;
-                case List<object?> l: for (var i = 0; i < l.Count; i++) Put(x, At(i, 0), N(l[i])); break;
+                case TableRow tr: for (var i = 0; i < tr.Cells.Count; i++) cells.Put(At(0, i), N(tr.Cells[i])); break;
+                case List<object?> l: for (var i = 0; i < l.Count; i++) cells.Put(At(i, 0), N(l[i])); break;
                 case string q when Val.TryNum(q, out var n) && q == Val.NumText(n): Put(x, o, n); break;
-                default: Put(x, o, N(v)); break;
+                default: Put(x, o, N(v), c.Bool("asText")); break;
             }
+            cells.Report();
         });
-        g.Add("append", "Zeilen in Excel anhängen", "Append cells in Excel worksheet").E().Text("value", "Tabelle, Zeile oder Liste", "Table, row or list", true).Numbers().Out("FirstRow", "Erste neue Zeile", "First new row").Do(c =>
+        g.Add("append", "Zeilen in Excel anhängen", "Append cells in Excel worksheet").E().Text("value", "Tabelle, Zeile oder Liste", "Table, row or list", true).Numbers().AsText().Out("FirstRow", "Erste neue Zeile", "First new row").Do(c =>
         {
             var x = X(c); var s = x.Sheet; var y = (s.LastRowUsed()?.RowNumber() ?? 0) + 1;
             c.Out("FirstRow", y);
-            List<List<object?>> rows = Rows(c.Value("value")) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.Open(v) is string { Length: > 0 } ? [v] : Val.ToList(v)] };
+            var given = c.Value("value"); var cells = new Cells(c, x);
+            List<List<object?>> rows = Rows(given) switch { Table t => t.Rows, TableRow t => [t.Cells], var v => [Val.Open(v) is string { Length: > 0 } ? [v] : Val.ToList(v)] };
             var wide = rows.Select(r => r.Count).DefaultIfEmpty().Max(); if (rows.Count > 0 && y + rows.Count - 1 > XLHelper.MaxRowNumber || wide > XLHelper.MaxColumnNumber) throw new FlowException(L.T($"{rows.Count} Zeilen und {wide} Spalten passen nicht mehr aufs Blatt, sie ragen über den Rand.", $"{rows.Count} rows and {wide} columns do not fit on the sheet, they go beyond its edge."));
             x.Changed(s, y, 1, rows.Count, wide);
-            foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) Put(x, s.Cell(y, i + 1), c.Bool("numbers") ? Number(row[i]) : row[i]); y++; }
+            foreach (var row in rows) { if (y % 500 == 0) c.Ct.ThrowIfCancellationRequested(); for (var i = 0; i < row.Count; i++) { var v = c.Bool("numbers") ? Number(row[i]) : row[i]; if (given is string) Put(x, s.Cell(y, i + 1), v, c.Bool("asText")); else cells.Put(s.Cell(y, i + 1), v); } y++; }
+            cells.Report();
         });
         g.Add("formula", "Formel aus Excel lesen", "Read formula from Excel").E().RangeOption("A1").Out("CellFormula", "Formel", "Formula").Do(c => { var cell = Rng(c).FirstCell(); c.Out("CellFormula", cell.HasFormula ? "=" + cell.FormulaA1 : ""); });
         g.Add("free", "Erste freie Zeile und Spalte", "Get first free column/row").E().Out("FirstFreeColumn", "Spalte", "Column").Out("FirstFreeRow", "Zeile", "Row").Do(c => { var s = X(c).Sheet; c.Out("FirstFreeColumn", (s.LastColumnUsed()?.ColumnNumber() ?? 0) + 1); c.Out("FirstFreeRow", (s.LastRowUsed()?.RowNumber() ?? 0) + 1); });
@@ -790,10 +810,11 @@ static class ExcelActions
                 cell.Style = s.Style;
             }
         });
-        g.Add("find", "In Excel suchen oder ersetzen", "Find and replace cells").E().Text("find", "Suchen nach", "Text to find", true).Bool("whole", "Ganze Zelle", "Whole cell").Bool("matchCase", "Groß-/Kleinschreibung beachten", "Match case").Bool("replace", "Ersetzen", "Replace").Text("with", "Ersetzen durch", "Replace with", when: "replace=true").RangeOption(req: false).Out("Cells", "Gefundene Zellen", "Cells found").Do(c =>
+        g.Add("find", "In Excel suchen oder ersetzen", "Find and replace cells").E().Text("find", "Suchen nach", "Text to find", true).Bool("whole", "Ganze Zelle", "Whole cell").Bool("matchCase", "Groß-/Kleinschreibung beachten", "Match case").Bool("replace", "Ersetzen", "Replace").Text("with", "Ersetzen durch", "Replace with", when: "replace=true").AsText("replace=true").RangeOption(req: false).Out("Cells", "Gefundene Zellen", "Cells found").Do(c =>
         {
             var f = c.Text("find"); var cmp = c.Bool("matchCase") ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; var hits = new List<object?>(); var x = X(c); var cells = Rng(c).CellsUsed().ToList();
             if (c.Bool("replace") && cells.RemoveAll(cell => x.Get(cell) is null) is > 0 and var skipped) c.Log(L.T($"{skipped} Formeln lassen sich hier nicht berechnen und wurden nicht durchsucht.", $"{skipped} formulas cannot be calculated here and were not searched."), "warn");
+            var put = new Cells(c, x);
             // Everything is read before the first replacement, which can outdate formulas further down.
             foreach (var (cell, v) in cells.Select(cell => (cell, Read(x, cell, false))).ToList())
             {
@@ -801,8 +822,9 @@ static class ExcelActions
                 var hit = c.Bool("whole") ? t.Equals(f, cmp) : t.Contains(f, cmp); var num = !hit && Val.ByComma(v, f);
                 if (!hit && !num) continue;
                 hits.Add(cell.Address.ToString());
-                if (c.Bool("replace") && !cell.HasFormula) { x.Changed(cell.AsRange(), false); Put(x, cell, Val.Replaced(v, num ? Val.Meant(c.Value("with")) : c.Bool("whole") ? c.Value("with") : t.Replace(f, c.Text("with"), cmp))); }
+                if (c.Bool("replace") && !cell.HasFormula) { x.Changed(cell.AsRange(), false); if (num || c.Bool("whole")) Put(x, cell, Val.Replaced(v, num ? Val.Meant(c.Value("with")) : c.Value("with")), c.Bool("asText")); else put.Put(cell, Val.Replaced(v, t.Replace(f, c.Text("with"), cmp))); }
             }
+            put.Report();
             c.Out("Cells", hits);
         });
         g.Add("lookup", "Wert nachschlagen (SVERWEIS)", "Lookup range").E().Text("value", "Suchwert", "Lookup value", true).RangeOption(req: false).Num("column", "Rückgabe aus Spalte Nr. im Bereich", "Return from column no. in range", "2").Out("LookupResult", "Ergebnis", "Result").Out("Found", "Gefunden", "Found").Do(c =>

@@ -2205,6 +2205,7 @@ Writes a value, list, table or formula to the sheet, starting at a cell.
 - **Start at cell** (text): default `A1`
 - **Include column names (tables)** (on or off): default off
 - **Write numbers as numbers** (on or off): default off
+- **Write values starting with = as text** (on or off): default off
 
 Id `excel.write`
 
@@ -2217,6 +2218,7 @@ Writes a row or table below the last used row.
 - **Excel workbook** (text): default `%Excel%`
 - **Table, row or list** (text, required)
 - **Write numbers as numbers** (on or off): default off
+- **Write values starting with = as text** (on or off): default off
 
 **Result**
 
@@ -2520,6 +2522,7 @@ Looks for text in the sheet and optionally replaces it.
 - **Match case** (on or off): default off
 - **Replace** (on or off): default off
 - **Replace with** (text), only with Replace = on
+- **Write values starting with = as text** (on or off): default off; only with Replace = on
 - **Range, e.g. B2 or A1:C10** (text)
 
 **Result**

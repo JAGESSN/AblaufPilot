@@ -645,4 +645,17 @@ public sealed class DateiFixTests : IDisposable
         Directory.CreateDirectory(_l.At("h")); File.WriteAllText(_l.At("h\\a.txt"), "x"); using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{_l.At("l")}\" \"{_l.At("h")}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!) p.WaitForExit();
         try { await _l.Ok(S(action, "source=h\\a.txt", "target=l", "exists=overwrite")); Assert.Equal("x", File.ReadAllText(_l.At("h\\a.txt"))); } finally { Directory.Delete(_l.At("l")); }
     }
+    // ---- values that start with =
+    [Fact] public async Task Excel_writes_data_that_is_no_formula_as_text()
+    {
+        await _l.Ok(S("json.parse", "json=[{\"A\":\"=== Summe ===\",\"B\":\"=1+1\"},{\"A\":\"=(\",\"B\":\"=\"}]").To("JsonObject", "J"), S("excel.open", "mode=new"), S("excel.write", "value=%J%", "header=true"), S("excel.append", "value=%['=== x', 2]%"), S("excel.write", "value=%['=*a']%", "cell=D1"), S("excel.read", "range=A2:B4"), S("excel.read", "range=D1").To("ExcelData", "D"), S("excel.find", "find=Summe", "replace=true", "with=Ende"), S("excel.read", "range=A2").To("ExcelData", "E"));
+        Assert.Equal(("[[\"=== Summe ===\",2],[\"=(\",\"=\"],[\"=== x\",2]]", "=*a", "=== Ende ==="), (Cells(), _l["D"], _l["E"]));
+        var w = _l.Events.Where(e => e.Kind == RunEventKind.Log && e.Level == "warn").Select(e => e.Text!).ToList(); Assert.Equal(4, w.Count); Assert.Contains("2 Werte", w[0]); Assert.Contains("„=== Summe ===“ in A2", w[0]); Assert.Contains("1 Wert ", w[1]);
+        foreach (var s in new[] { S("excel.write", "value==== x"), S("excel.append", "value==== x"), S("excel.find", "find=a", "whole=true", "replace=true", "with==== x") }) Assert.Contains("keine gültige Formel", await _l.Fails(S("excel.open", "mode=new"), S("excel.write", "value=a", "cell=B5"), s));
+    }
+    [Fact] public async Task Excel_keeps_an_equals_sign_as_text_when_asked()
+    {
+        await _l.Ok(S("excel.open", "mode=new"), S("excel.write", "value=%{^['=K','B'],['=1+1','=x']}%", "header=true", "asText=true", "numbers=true"), S("excel.append", "value=%['=2+2', 3]%", "asText=true"), S("excel.write", "value==SUM(B3:B3)", "cell=C1", "asText=true"), S("excel.find", "find=x", "replace=true", "with=5", "asText=true"), S("excel.save", "file=a.xlsx"), S("excel.open", "file=a.xlsx"), S("excel.read", "range=A1:C3"));
+        Assert.Equal("[[\"=K\",\"B\",\"=SUM(B3:B3)\"],[\"=1+1\",\"=5\",\"\"],[\"=2+2\",3,\"\"]]", Cells()); Assert.DoesNotContain(_l.Events, e => e.Kind == RunEventKind.Log && e.Level == "warn");
+    }
 }
