@@ -368,7 +368,14 @@ static class Recorder
           // The same text is reported once, unless it was typed again.
           const told = new WeakMap(), now = e => e.isContentEditable ? e.innerText : e.value;
           const put = (e, v = now(e)) => { if (told.get(e) === v || e.isContentEditable && !v.trim()) return; told.set(e, v); if (secret(e)) send('secret', e); else send('fill', e, { value: v }); };
-          const flush = v => { const e = typed; typed = null; if (e) put(e, v); };
+          const flush = v => { answer(); const e = typed; typed = null; if (e) put(e, v); };
+          // In a text of several lines Enter is a new line or a command. What the page makes of it tells.
+          let asked; const answer = () => {
+            const a = asked; asked = null; if (!a) return; const { e, v, ev } = a, n = now(e), lines = s => s.split('\n').length;
+            if (!(v.trim() && !n.trim() || ev.defaultPrevented && lines(n) <= lines(v))) return;
+            if (typed === e) { typed = null; put(e, v); } send(ev.shiftKey ? 'key' : 'enter', near(e), ev.shiftKey ? { value: 'Shift+Enter' } : {});
+          };
+          on('keyup', ev => { if (ev.key === 'Enter') setTimeout(answer); }); on('pagehide', () => answer()); for (const n of ['keydown', 'pointerdown']) on(n, () => answer());
           // What was typed comes before the click that may use it, also when the focus stays in the field or the page has emptied it as the button went down.
           let held; const settle = e => { const h = held; held = null; if (typed && typed !== e) flush(h?.e === typed ? h.v : undefined); try { for (const w of pages(top)) if (w !== window) w.__apFlush?.(); } catch { /* a page of another site */ } };
           on('pointerdown', () => held = typed && { e: typed, v: now(typed) });
@@ -400,7 +407,9 @@ static class Recorder
             flush(); const at = e.isContentEditable ? near(e) : e, key = () => send('key', at, { value: (ctrl ? 'Control+' : '') + (ev.shiftKey ? 'Shift+' : '') + k });
             if (k === 'F5' || ctrl && k === 'r') setTimeout(() => ev.defaultPrevented ? key() : send('reload', at)); else key();
           };
-          on('keydown', ev => { const e = ev.composedPath()[0]; if (!ev.isTrusted || !e.matches) return; if (ev.ctrlKey || ev.key !== 'Enter') { command(ev, e); return; } if (e.matches('input')) { typed = null; if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) put(e); send('enter', e); enter = true; } });
+          on('keydown', ev => { const e = ev.composedPath()[0]; if (!ev.isTrusted || !e.matches) return; if (ev.ctrlKey || ev.key !== 'Enter') { command(ev, e); return; } if (e.matches('input')) { typed = null; if (!['checkbox', 'radio', 'button', 'submit'].includes(e.type)) put(e); send('enter', e); enter = true; } else if (writes(e) && !ev.isComposing) { asked = { e, v: now(e), ev }; setTimeout(made, 0, ev); } });
+          // At once if possible, because the page may be about to leave. Only editors may still be adding the line.
+          const made = ev => { if (window.__apRun === me && ev.defaultPrevented && ev === asked?.ev && !asked.e.isContentEditable) answer(); }; window.addEventListener('keydown', made);
         })();
         """.Replace("FITS", SapWebActions.Fits);
 
@@ -510,7 +519,7 @@ static class Recorder
     internal static Func<IFrame, JsonElement, Task> Writer(Take take, IPage? first = null)
     {
         var gate = new SemaphoreSlim(1); // keeps the order
-        var last = ""; var told = false; var tabs = new Dictionary<IPage, string>(); if (first is not null) tabs[first] = "Browser";
+        var told = false; var tabs = new Dictionary<IPage, string>(); if (first is not null) tabs[first] = "Browser";
         var there = new HashSet<IPage>(first?.Context.Pages ?? []); var left = new List<string>(); var shut = new HashSet<IPage>();
         var from = new System.Collections.Concurrent.ConcurrentDictionary<IPage, Task<IPage?>>(); // asked at once, because the other tab may be closed later
         void Watch(IPage p) => p.Close += async (_, _) =>
@@ -563,10 +572,6 @@ static class Recorder
                     // A label outlasts a position, which is all that is left without a fixed id.
                     var label = m.GetProperty("label").GetBoolean();
                     string kind = m.GetProperty("kind").GetString()!, el = label ? Take.Lit(name) : take.Element(name, "web", best), v = m.TryGetProperty("value", out var x) ? Take.Lit(x.GetString()!) : "";
-                    // Enter reports the text and leaving the field reports it again.
-                    var key = kind + el + v;
-                    if (kind is "fill" or "secret" && key == last) return;
-                    last = kind is "enter" or "key" ? last : key;
                     if (ui5)
                         switch (kind)
                         {

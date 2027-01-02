@@ -201,6 +201,28 @@ public sealed class BrowserFixTests : IDisposable
         await Same("<input id=m><input type=checkbox id=h onmousedown='event.preventDefault()' onchange='log(m.value)'>", async p => { await p.ClickAsync("#m"); await p.Keyboard.TypeAsync("a"); await p.ClickAsync("#h"); }, "a");
         await Same("<iframe srcdoc='<input id=m oninput=parent.v=this.value>'></iframe><button onmousedown='event.preventDefault()' onclick='log(v)'>OK</button>", async p => { await p.Frames[1].ClickAsync("#m"); await p.Keyboard.TypeAsync("innen"); await p.ClickAsync("button"); }, "innen");
     }
+    [Fact] public async Task Enter_in_a_text_of_several_lines_is_a_step_when_the_page_reacts_to_it()
+    {
+        static async Task Write(IPage p, params string[] texts) { await p.ClickAsync("#c"); foreach (var x in texts) { await p.Keyboard.TypeAsync(x); await p.Keyboard.PressAsync("Enter"); } await p.ClickAsync("#x"); }
+        const string get = "<script>const get = () => c.matches('div') ? c.innerText : c.value</script>", end = "<button id=x>X</button>" + get, sends = "if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); log('<' + get() + '>'); c.value = c.innerText = '' }";
+        foreach (var field in new[] { "<textarea id=c></textarea>", "<div contenteditable id=c style='min-height:20px'></div>" })
+        {
+            await Same(field + end + "<script>c.onkeydown = e => { " + sends + " }</script>", p => Write(p, "Hallo", "Hallo", "du"), "<Hallo> <Hallo> <du>");
+            // It stays in the field.
+            await Same(field + end + "<script>c.onkeydown = e => { " + sends.Replace("c.value = c.innerText = ''", "") + " }</script>", p => Write(p, "ab"), "<ab>");
+            // Emptied only when the key is let go.
+            await Same(field + end + "<script>c.onkeyup = e => { " + sends.Replace("get()", "get().trim()") + " }</script>", p => Write(p, "Hallo"), "<Hallo>");
+            // Lines, also those the page adds itself.
+            await Same(field + get + "<button id=x onclick=\"log(get().replace(/\\n+/g, '/'))\">X</button>", async p => { await p.ClickAsync("#c"); await p.Keyboard.TypeAsync("a"); await p.Keyboard.PressAsync("Enter"); await p.Keyboard.TypeAsync("b"); await p.ClickAsync("#x"); }, "a/b");
+        }
+        var r = await Record(Page("<textarea id=c></textarea>" + end + "<script>c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); c.value += '\\n' } }</script>"), p => Write(p, "a")); Assert.Equal("browser.fill #c text=a\n / browser.click #x", Steps(r).Replace("browser.click #c / ", ""));
+        await Same("<textarea id=c></textarea><script>c.onkeydown = e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); log('<' + c.value + '>') } }</script>", async p => { await p.ClickAsync("#c"); await p.Keyboard.TypeAsync("a"); await p.Keyboard.PressAsync("Shift+Enter"); }, "<a>");
+        // The same text twice in a field of one line.
+        await Same("<input id=c>" + end + "<script>c.onkeydown = e => { " + sends.Replace("c.innerText = ", "") + " }</script>", p => Write(p, "rot", "rot"), "<rot> <rot>");
+        // Enter leads to another page.
+        var u = Site(("/", "<textarea id=c></textarea><script>c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); location = '/2?' + c.value } }</script>"), ("/2", "<script>document.title = location.search</script>"));
+        r = await Record(u, async p => { await p.ClickAsync("#c"); await p.Keyboard.TypeAsync("ab"); await p.Keyboard.PressAsync("Enter"); await p.WaitForURLAsync("**/2?ab"); }); Assert.Equal("browser.fill #c text=ab / browser.keys #c key=Enter", Steps(r).Replace("browser.click #c / ", "")); r.Steps.Add(S("flow.wait", "seconds=1")); Assert.Equal("?ab", await Play(u, r, "document.title"));
+    }
     [Fact] public async Task A_suggestion_taken_when_the_button_goes_down_stays_the_text_of_the_field()
     {
         foreach (var keep in new[] { "e.preventDefault(); ", "" })
