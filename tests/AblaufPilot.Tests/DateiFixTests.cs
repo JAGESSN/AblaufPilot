@@ -586,4 +586,21 @@ public sealed class DateiFixTests : IDisposable
         Directory.CreateDirectory(_l.At("a")); Directory.CreateDirectory(_l.At("b")); Assert.Contains("Gibt es schon", await _l.Fails(S("folder.rename", "folder=a", "name=b"))); await _l.Ok(S("folder.rename", "folder=a", "name=A")); Assert.Contains("A", Directory.GetDirectories(_l.Dir).Select(Path.GetFileName));
         Book(("A1", 1, null)); File.SetAttributes(_l.At("a.xlsx"), FileAttributes.ReadOnly); try { Assert.Contains("schreibgeschützt", await _l.Fails(S("excel.open", "file=a.xlsx"), S("excel.save"))); } finally { File.SetAttributes(_l.At("a.xlsx"), FileAttributes.Normal); }
     }
+    [Fact] public async Task Excel_filters_numbers_and_dates_that_are_text()
+    {
+        using (var b = new XLWorkbook())
+        {
+            var s = b.AddWorksheet("S"); object[][] rows = [["P", "Tag"], [9.5, new DateTime(2027, 1, 1)], ["9,50", "01.01.2027"], ["12,00", "15.02.2027"], [20, new DateTime(2027, 3, 1)], ["abc", "x"], ["1.234,56", "31.12.2026"], ["00123", "2026-12-30"]];
+            for (var y = 0; y < rows.Length; y++) for (var x = 0; x < 2; x++) s.Cell(y + 1, x + 1).Value = XLCellValue.FromObject(rows[y][x]); b.SaveAs(_l.At("a.xlsx"));
+        }
+        string Shown() { using var b = new XLWorkbook(_l.At("f.xlsx")); return string.Join(",", b.Worksheet(1).Rows(2, 8).Where(r => !r.IsHidden).Select(r => r.RowNumber())); }
+        foreach (var table in new[] { false, true })
+        {
+            if (table) { using var b = new XLWorkbook(_l.At("a.xlsx")); b.Worksheet(1).Range("A1:B8").CreateTable("Lager"); b.Save(); }
+            foreach (var (column, op, value, want) in new[] { (1, "gt", "9,50", "4,5,7,8"), (1, "lt", "12", "2,3"), (1, "eq", "9,50", "2,3"), (1, "ne", "9,50", "4,5,6,7,8"), (1, "eq", "%9.5%", "2,3"), (1, "eq", "123", ""), (1, "gt", "9999,5", ""), (2, "eq", "01.01.2027", "2,3"), (2, "gt", "01.01.2027", "4,5"), (2, "lt", "2027-01-01", "7,8"), (2, "ne", "01.01.2027", "4,5,6,7,8") })
+            {
+                await _l.Ok(S("excel.open", "file=a.xlsx"), S("excel.filter", "column=" + column, "op=eq", "value=12,00"), S("excel.filter", "column=" + column, "op=" + op, "value=" + value), S("excel.save", "file=f.xlsx")); Assert.Equal((table, column, op, value, want), (table, column, op, value, Shown()));
+            }
+        }
+    }
 }

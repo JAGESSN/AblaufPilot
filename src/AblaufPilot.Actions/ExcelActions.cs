@@ -806,11 +806,29 @@ static class ExcelActions
             var rg = Rng(c); var at = rg.RangeAddress.FirstAddress.ColumnNumber + c.Int("column") - 1; int First(IXLTable x) => x.RangeAddress.FirstAddress.ColumnNumber;
             // A table has its own filter, the one of the sheet cannot lie on it.
             var own = rg.Worksheet.Tables.FirstOrDefault(x => x.ShowHeaderRow && x.Intersects(rg) && at >= First(x) && at <= x.RangeAddress.LastAddress.ColumnNumber); if (own is not null) { ExcelRef.Unfilter(own); own.ShowAutoFilter = true; }
-            var f = own is not null ? own.AutoFilter.Column(at - First(own) + 1) : rg.SetAutoFilter().Column(c.Int("column")); var t = c.Text("value"); var num = Val.TryNum(t, out var n);
-            var day = Val.Order(c.Value("value")); var date = day.Rank == 2; if (date) (num, n) = (true, new DateTime((long)day.Num).ToOADate()); // dates are numbers in the file
+            var f = own is not null ? own.AutoFilter.Column(at - First(own) + 1) : rg.SetAutoFilter().Column(c.Int("column")); var t = c.Text("value"); var given = c.Value("value"); var op = c.Text("op");
+            var key = Val.Order(given); var date = key.Rank == 2; var num = date || key.Rank == 1 && Val.Open(given) is not bool; var n = date ? new DateTime((long)key.Num).ToOADate() : key.Num; // dates are numbers in the file
+            // Excel compares sizes only between numbers. Numbers and dates that are text need a list of what stays visible.
+            if (num && op is "eq" or "ne" or "gt" or "lt")
+            {
+                var all = (own is not null ? own.DataRange.Column(at - First(own) + 1).Cells() : Data(c).Column(c.Int("column")).Cells().Skip(1)).ToList();
+                if (all.Any(x => x.CachedValue is { IsText: true } v && v.GetText() is var s && Val.Order(s).Rank == key.Rank && (op is "gt" or "lt" || !Val.TryNum(s, out _))))
+                {
+                    bool Equal(string s) => Val.TryNum(s, out _) ? s.Equals(t, StringComparison.OrdinalIgnoreCase) : Val.AreEqual(s, given, true);
+                    bool Fits(XLCellValue v) => op switch
+                    {
+                        "gt" or "lt" => (v.IsUnifiedNumber ? Val.Clean(v.GetUnifiedNumber()).CompareTo(n) : v.IsText && Val.Order(v.GetText()).Rank == key.Rank ? Val.Compare(v.GetText(), given) : 0) is { } o && (op == "gt" ? o > 0 : o < 0),
+                        _ => (v.IsUnifiedNumber ? Val.Clean(v.GetUnifiedNumber()) == n : v.IsText && Equal(v.GetText())) == (op == "eq"),
+                    };
+                    f.Clear(true); var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // the filter would compare each cell with the whole list, so the rows are hidden here
+                    foreach (var x in all) if (!Fits(x.CachedValue)) x.WorksheetRow().Hide(); else if (keep.Add(x.GetFormattedString())) f.AddFilter(x.GetFormattedString(), false);
+                    if (keep.Count == 0) f.GreaterThan(double.MaxValue);
+                    X(c).RowsChanged(); return;
+                }
+            }
             // Equal numbers are compared as they are shown, so 3 would not find 3.00.
             var shown = !date && !num || !date && !Data(c).Column(c.Int("column")).Cells().Any(x => x.CachedValue is { IsUnifiedNumber: true } v && v.GetUnifiedNumber() == n && x.GetFormattedString() != Val.NumText(n));
-            switch (c.Text("op"))
+            switch (op)
             {
                 case "ne": if (num) f.NotEqualTo(n); else f.NotEqualTo(t); break;
                 case "gt": f.GreaterThan(num ? n : c.Num("value")); break;
