@@ -178,18 +178,12 @@ sealed class Clicks(Take take, Typing typing, Tracker t, int wait = 200)
         _down = twice || right ? 0 : now; _at = new(x, y);
         // The element may vanish with the click (menus), so it is looked up before the program sees it. The selector may take longer.
         var look = Task.Run(() => t.Look(x, y));
-        var made = Task.Run(async () =>
-        {
-            if (await look is not { } s) return null;
-            var text = !s.Secret && s.Facts.Type is "Edit" or "Document" ? Text(s.Facts.Element) : null;
-            return t.Build(s) is { } h ? h with { Text = text } : null;
-        });
+        var made = Task.Run(async () => await look is { } s ? t.Build(s) : null);
         made.Wait(wait);
         // An answer that is still missing now would be about what the click has opened.
-        var hit = look.IsCompleted ? made : Task.FromResult(t.Known(x, y));
+        var hit = look.IsCompleted ? made : t.Known(x, y) is { } k ? Task.Run(() => t.Build(k)) : Task.FromResult<Tracker.Hit?>(null);
         return () => { if (hit.Result is { } h) Write(h, right, twice); else { typing.Leave(); take.Place(x, y, right, twice); } };
     }
-    static string? Text(FlaUI.Core.AutomationElements.AutomationElement e) { try { return e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault : null; } catch (Exception) { return null; } }
     void Write(Tracker.Hit hit, bool right, bool twice)
     {
         if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;

@@ -303,7 +303,7 @@ public sealed class FensterFixTests : IDisposable
     [Fact] public void A_program_that_does_not_answer_is_passed_over() => Assert.True(Uia.Gone(new System.ComponentModel.Win32Exception(unchecked((int)0x80004005))));
     [Fact, Trait("Needs", "Desktop")] public Task After_scrolling_the_element_now_under_the_pointer_counts() => Wpf(() =>
     {
-        var l = new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 300).Select(i => "Posten " + i).ToList() }; VirtualizingPanel.SetVirtualizationMode(l, VirtualizationMode.Recycling); return l;
+        var l = new ListBox { Height = 100, ItemsSource = Enumerable.Range(1, 800).Select(i => "Posten " + i).ToList() }; VirtualizingPanel.SetVirtualizationMode(l, VirtualizationMode.Recycling); return l;
     }, async (win, w) =>
     {
         // Lists may use the same entry at the same place again.
@@ -384,5 +384,14 @@ public sealed class FensterFixTests : IDisposable
         }
         finally { p.Kill(true); }
     }
+    [Fact, Trait("Needs", "Desktop")] public Task An_entry_of_a_program_that_answers_slowly_is_recorded() => Wpf(() => new ListBox { ItemsSource = new[] { "Posten 1", "Posten 2", "Posten 3" } }, async (win, w) =>
+    {
+        // While the selector is built, a program with many entries answers nothing else for seconds.
+        string Slow(Selector.Facts f) { w.Dispatcher.Invoke(() => Thread.Sleep(1500)); return Selector.Build(f); }
+        var p = w.Dispatcher.Invoke(() => { var l = (ListBox)w.Content; return Enumerable.Range(0, 3).Select(i => { var x = ((ListBoxItem)l.ItemContainerGenerator.ContainerFromIndex(i)).PointToScreen(new(20, 8)); return new System.Drawing.Point((int)x.X, (int)x.Y); }).ToArray(); });
+        var at = new System.Drawing.Point(-9000, -9000); using var t = new Tracker(false, -1, () => at, Slow); var take = new Take([]); var c = new Clicks(take, new(take, _ => "", () => null), t); t.Look(p[0].X, p[0].Y);
+        foreach (var x in p) { at = x; await Task.Delay(600); c.Down(x.X, x.Y, false)(); }
+        Assert.Equal(["ui.click", "ui.click", "ui.click"], take.Done().Steps.Select(s => s.Action)); Assert.All(take.Done().Elements.Zip([1, 2, 3]), x => Assert.EndsWith($"[name=\"Posten {x.Second}\"]", x.First.Selector));
+    });
     // ----
 }

@@ -102,17 +102,22 @@ sealed class Tracker : IDisposable
 {
     public sealed record Hit(FlaUI.Core.AutomationElements.AutomationElement El, Rect Box, string Selector, string Name, string Type, bool Secret, string? Text = null);
     /// <summary>What lies at a point. Quick to get, unlike the selector.</summary>
-    public sealed record Spot(Selector.Facts Facts, Rect Box, string Name, bool Secret);
+    public sealed record Spot(Selector.Facts Facts, Rect Box, string Name, bool Secret, string? Text);
+    sealed record Seen(long At, Spot? Spot);
     readonly CancellationTokenSource _stop = new();
     readonly Frame? _frame;
     readonly int _own;
+    readonly Func<Selector.Facts, string> _build;
     volatile Hit? _last;
-    long _seen = -1; // the point _last belongs to
+    volatile Seen? _seen; // what lies under the pointer
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _slow = new();
     static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 
     /// <param name="own">the process to leave out, AblaufPilot itself</param>
-    public Tracker(bool frame, int? own = null)
+    public Tracker(bool frame, int? own = null, Func<System.Drawing.Point>? pointer = null, Func<Selector.Facts, string>? build = null)
     {
+        _build = build ?? Selector.Build;
+        pointer ??= () => Native.Cursor;
         _own = own ?? Environment.ProcessId;
         if (frame) { _frame = new(); _frame.Show(); }
         _ = Task.Run(async () =>
@@ -120,9 +125,16 @@ sealed class Tracker : IDisposable
             var old = new System.Drawing.Point(-1, -1); var rest = 0;
             while (!_stop.IsCancellationRequested)
             {
-                var p = Native.Cursor;
+                var p = pointer();
                 // Also at rest, because the content may change under it.
-                if (p != old || _last is null || ++rest >= 4) { old = p; rest = 0; if (At(p.X, p.Y) is null) _last = null; }
+                if (p != old || _seen is null || ++rest >= 4)
+                {
+                    old = p; rest = 0;
+                    if (Look(p.X, p.Y) is not { } s) { _last = null; _seen = new(Key(p.X, p.Y), null); }
+                    else { if (_seen?.Spot is not { } was || was.Box != s.Box || was.Name != s.Name) _frame?.Dispatcher.BeginInvoke(() => { if (!_stop.IsCancellationRequested) _frame.Around(s.Box, s.Name); }); _seen = new(Key(p.X, p.Y), s); }
+                }
+                // While the selector is built, a program answers nothing else. So only at rest, and not where it takes long: there it is built after the click.
+                else if (rest == 1 && _seen?.Spot is { } s && !_slow.ContainsKey(s.Facts.Process)) _last = Build(s);
                 await Task.Delay(60);
             }
         });
@@ -145,32 +157,29 @@ sealed class Tracker : IDisposable
             var e = Uia.At(new(x, y));
             if (e is null || Selector.Pid(e) == _own) return null;
             e = AblaufPilot.Actions.Selector.Target(e);
-            return new(Selector.Note(e), e.BoundingRectangle, Selector.Describe(e), e.Properties.IsPassword.ValueOrDefault);
+            return new Spot(Selector.Note(e), e.BoundingRectangle, Selector.Describe(e), e.Properties.IsPassword.ValueOrDefault, null) is var s && !s.Secret && s.Facts.Type is "Edit" or "Document" ? s with { Text = Text(e) } : s;
         }
         catch (Exception) { return null; } // foreign programs answer with all sorts of errors
     }
+    static string? Text(FlaUI.Core.AutomationElements.AutomationElement e) { try { return e.Patterns.Value.IsSupported ? e.Patterns.Value.Pattern.Value.ValueOrDefault : null; } catch (Exception) { return null; } }
     public Hit? Build(Spot s)
-    {
-        try { return _last is { } l && l.El.Equals(s.Facts.Element) && l.Box == s.Box && l.Name == s.Name ? l : new(s.Facts.Element, s.Box, Selector.Build(s.Facts), s.Name, s.Facts.Type, s.Secret); }
-        catch (Exception) { return null; }
-    }
-    /// <summary>The element at a point, null over AblaufPilot itself.</summary>
-    public Hit? At(int x, int y)
     {
         try
         {
-            if (Look(x, y) is not { } s || Build(s) is not { } hit) return null;
-            if (ReferenceEquals(hit, _last)) { Interlocked.Exchange(ref _seen, Key(x, y)); return hit; }
-            _last = hit; Interlocked.Exchange(ref _seen, Key(x, y));
-            _frame?.Dispatcher.BeginInvoke(() => { if (!_stop.IsCancellationRequested) _frame.Around(hit.Box, hit.Name); });
+            if (_last is { } l && l.El.Equals(s.Facts.Element) && l.Box == s.Box && l.Name == s.Name) return l with { Text = s.Text };
+            var t = System.Diagnostics.Stopwatch.StartNew();
+            var hit = new Hit(s.Facts.Element, s.Box, _build(s.Facts), s.Name, s.Facts.Type, s.Secret, s.Text);
+            if (t.ElapsedMilliseconds > 200) _slow[s.Facts.Process] = true; else _slow.TryRemove(s.Facts.Process, out _);
             return hit;
         }
-        catch (Exception) { return null; } // foreign programs answer with all sorts of errors, and the loop has to go on
+        catch (Exception) { return null; }
     }
+    /// <summary>The element at a point, null over AblaufPilot itself.</summary>
+    public Hit? At(int x, int y) { if (Look(x, y) is not { } s) return null; _seen = new(Key(x, y), s); return Build(s); }
     /// <summary>What is already known about exactly this point. Anything older may be what lay there before.</summary>
-    public Hit? Known(int x, int y) => Interlocked.Read(ref _seen) == Key(x, y) && _last is { } l && l.Box.Contains(x, y) ? l : null;
+    public Spot? Known(int x, int y) => _seen is { Spot: { } s } l && l.At == Key(x, y) && s.Box.Contains(x, y) ? s : null;
     /// <summary>The content moves under the resting pointer, so what was known no longer counts.</summary>
-    public void Forget() { _last = null; Interlocked.Exchange(ref _seen, -1); }
+    public void Forget() { _last = null; _seen = null; }
     public void Dispose() { _stop.Cancel(); _frame?.Close(); }
 }
 
