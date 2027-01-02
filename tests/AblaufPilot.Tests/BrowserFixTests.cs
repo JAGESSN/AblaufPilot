@@ -388,4 +388,11 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), S("fiori.table"), S("fiori.row", "value=B", "column=Person Name")); var t = (Table)_l.Vars["FioriTable"]!;
         Assert.Equal(["Ort", "Person Name", "Person Betrag"], t.Columns); Assert.Equal(["Köln|A|1", "Köln|B|2"], t.Rows.Select(r => string.Join("|", r)));
     }
+    [Fact] public async Task An_empty_Fiori_list_has_no_rows()
+    {
+        foreach (var html in new[] { "<div class=sapMList><ul><li class='sapMLIB sapMListNoData' id=l-nodata>Keine Daten</ul></div>", "<div class=sapMList><table class=sapMListTbl><thead><tr><th class=sapMListTblCell>Material</thead><tr class=sapMLIB id=l-nodata><td class=sapMListTblCell>Keine Daten</table></div>" })
+        {
+            await _l.Ok(Open(Page("<div data-sap-ui=x>" + html + "</div>")), S("fiori.table")); Assert.Empty(((Table)_l.Vars["FioriTable"]!).Rows);
+        }
+    }
 }

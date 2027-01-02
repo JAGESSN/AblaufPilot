@@ -103,7 +103,7 @@ static class SapWebActions
         const tables = () => { const all = [...document.querySelectorAll(TABLE)].filter(vis); const own = all.filter(e => e.matches('.sapUiTable, .sapMList') && !e.matches('.sapMSelectList, .sapMComboBoxBaseList, .sapMITBSelectList')); return (own.length ? own : all).filter((e, _, l) => !l.some(x => x !== e && x.contains(e))); };
         const tableAt = e => e.closest('.sapUiTable, .sapMList') ?? e.querySelector('.sapUiTable, .sapMList') ?? e.closest('table') ?? e.querySelector('table');
         const grid = t => t.matches('.sapUiTable') ? ctl(t) : undefined;
-        const lines = t => t.matches('.sapMList') ? [...t.querySelectorAll('.sapMLIB')].filter(x => !x.matches('.sapMGHLI, .sapMListTblHeader, .sapMListTblFooter, .sapMListTblSubRow') && !x.closest('.sapMGrowingList') && x.closest('.sapMList') === t) : [...t.rows].filter(r => r.querySelector('td'));
+        const lines = t => t.matches('.sapMList') ? [...t.querySelectorAll('.sapMLIB')].filter(x => !x.matches('.sapMListNoData, [id$="-nodata"], .sapMGHLI, .sapMListTblHeader, .sapMListTblFooter, .sapMListTblSubRow') && !x.closest('.sapMGrowingList') && x.closest('.sapMList') === t) : [...t.rows].filter(r => r.querySelector('td'));
         // Rows as [key, [[column, text], ...]]
         const read = t => {
           if (t.matches('.sapUiTable')) {
