@@ -331,7 +331,7 @@ static class BrowserActions
             // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
             [...t.rows].forEach((r, y) => { let x = 0; for (const c of r.cells) { while (rows[y][x] !== undefined) x++; const s = text(c), w = r.cells.length > 1 ? c.colSpan : 1, h = c.rowSpan || rows.length; for (let i = y; i < Math.min(y + h, rows.length); i++) for (let j = x; j < x + w; j++) rows[i][j] ??= s; } });
             rows.forEach((r, y) => rows[y] = Array.from(r, s => s ?? '')); const head = t.rows[0] && [...t.rows[0].cells].every(x => x.tagName === 'TH'); return { head: head ? rows.shift() : null, rows }; }
-          const items = els.length > 1 ? els : [...els[0].children].length > 1 ? [...els[0].children] : els;
+          const items = els.length > 1 ? els : els[0].children.length > 1 || els[0].matches('ul, ol, [role=list]') ? [...els[0].children] : els;
           return { list: items.map(text) };
         }
         """;
@@ -347,12 +347,12 @@ static class BrowserActions
             .Select(x => (Name: x[0].Trim(), M: System.Text.RegularExpressions.Regex.Match(x[1], @"^(.*?)(?:@\s*([\w:.-]+)\s*)?$"))).Select(x => new Dictionary<string, object> { ["name"] = x.Name, ["sel"] = x.M.Groups[1].Value.Trim(), ["attr"] = x.M.Groups[2].Value }).ToArray();
         var next = c.Text("next");
         var res = new Table(fields.Select(f => (string)f["name"]));
-        var plain = new List<object?>();
+        var plain = new List<object?>(); var list = false;
         for (var n = 0; n < Math.Max(1, c.Int("pages")); n++)
         {
             var frame = await In(c, sel);
             var j = await frame.Locator(sel).EvaluateAllAsync<JsonElement>(ExtractJs, fields);
-            if (j.TryGetProperty("list", out var l)) plain.AddRange((List<object?>)Val.FromJson(l)!);
+            if (j.TryGetProperty("list", out var l)) { list = true; plain.AddRange((List<object?>)Val.FromJson(l)!); }
             else
             {
                 if (j.TryGetProperty("head", out var h) && h.ValueKind == JsonValueKind.Array && res.Columns.Count == 0)
@@ -372,6 +372,6 @@ static class BrowserActions
             if (!turned) { if (await Seek(c, sel) is null) throw new TimeoutException(); break; } // the button leads nowhere: that was the last page
             await page.WaitForLoadStateAsync(LoadState.Load); await Task.Delay(400, c.Ct);
         }
-        c.Out("DataFromWebPage", plain.Count > 0 ? plain : res);
+        c.Out("DataFromWebPage", list ? plain : res);
     }
 }

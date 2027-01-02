@@ -223,4 +223,11 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(Open(u), step, Js("i.value")); Assert.Equal(want, _l["Result"]);
         if (type == "date" && text.Length > 0) { await _l.Ok(Open(Page("<div data-sap-ui=x><label for=i>Feld</label><input id=i type=date></div>")), S("fiori.fill", "element=Feld", "text=" + text), Js("i.value")); Assert.Equal(want, _l["Result"]); }
     }
+    [Fact] public async Task An_empty_list_has_no_entries()
+    {
+        foreach (var (html, want) in new[] { ("<ul></ul>", "[]"), ("<ul><li>a</li></ul>", "[\"a\"]"), ("<ul><li>a</li><li>b</li></ul>", "[\"a\",\"b\"]") })
+        {
+            await _l.Ok(Open(Page(html)), S("browser.extract", "element=ul")); Assert.Equal(want, J("DataFromWebPage").Replace(" ", "").ReplaceLineEndings(""));
+        }
+    }
 }
