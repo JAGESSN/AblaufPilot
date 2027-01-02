@@ -77,12 +77,14 @@ public sealed class Triggers : IDisposable
     readonly Dictionary<int, Trigger> _hot = [];
     readonly Lock _l = new();
     readonly Dictionary<string, DateTimeOffset> _next = [];
+    readonly Func<(DateTimeOffset At, TimeZoneInfo Zone)> _clock;
     List<Trigger> _all = [.. Paths.Read<List<Trigger?>>(FileName).OfType<Trigger>()];
 
     /// <param name="tell">message for the user, true when it is a problem</param>
-    public Triggers(Runs runs, Action<string, bool> tell)
+    /// <param name="clock">another clock for the schedules</param>
+    public Triggers(Runs runs, Action<string, bool> tell, Func<(DateTimeOffset At, TimeZoneInfo Zone)>? clock = null)
     {
-        _runs = runs; _tell = tell;
+        _runs = runs; _tell = tell; _clock = clock ?? (() => (DateTimeOffset.Now, TimeZoneInfo.Local));
         _keys = new(new System.Windows.Interop.HwndSourceParameters("AblaufPilotKeys") { ParentWindow = -3, WindowStyle = 0 });
         _keys.AddHook((nint _, int msg, nint w, nint _, ref bool done) =>
         {
@@ -173,11 +175,11 @@ public sealed class Triggers : IDisposable
         lock (_l)
         {
             _hot.Clear(); _problems.Clear(); _next.Clear();
-            var n = 10;
+            var n = 10; var (now, zone) = _clock();
             foreach (var t in _all.Where(t => t.Enabled))
                 try
                 {
-                    if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(DateTimeOffset.Now, TimeZoneInfo.Local) is { } at) _next[t.Id] = at;
+                    if (t.Kind == "schedule" && Cron(t.Cron).GetNextOccurrence(now, zone) is { } at) _next[t.Id] = at;
                     else if (t.Kind == "hotkey")
                     {
                         var (mod, key) = Hotkey(t.Hotkey, true);
@@ -291,15 +293,18 @@ public sealed class Triggers : IDisposable
 
     async Task Clock()
     {
+        var (last, _) = _clock();
         while (!_end.IsCancellationRequested)
         {
             await Task.Delay(500);
-            var now = DateTimeOffset.Now;
+            var (now, zone) = _clock();
+            // Set back, the clock reaches the time that was planned much too late. The few seconds Windows corrects must not start a flow twice.
+            var moved = last - now >= TimeSpan.FromMinutes(1); last = now;
             lock (_l)
                 foreach (var t in _all.Where(t => t.Enabled && t.Kind == "schedule"))
                 {
-                    if (!_next.TryGetValue(t.Id, out var at) || at > now) continue;
-                    if (Cron(t.Cron).GetNextOccurrence(now, TimeZoneInfo.Local) is { } nx) _next[t.Id] = nx; else _next.Remove(t.Id);
+                    if (!_next.TryGetValue(t.Id, out var at) || at > now) { if (moved && Cron(t.Cron).GetNextOccurrence(now, zone) is { } sooner) _next[t.Id] = sooner; continue; }
+                    if (Cron(t.Cron).GetNextOccurrence(now, zone) is { } nx) _next[t.Id] = nx; else _next.Remove(t.Id);
                     // After standby a run from hours ago would come as a surprise.
                     if (now - at < TimeSpan.FromMinutes(5)) Queue(t, "@schedule");
                     else History.Add(new(t.Flow, at.LocalDateTime, 0, "missed", null, null, "@schedule"));

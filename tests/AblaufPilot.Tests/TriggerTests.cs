@@ -18,7 +18,8 @@ public sealed class TriggerTests : IDisposable
     static async Task<bool> Until(Func<bool> f, double secs = 8) { for (var i = 0; i < secs * 20; i++) { if (f()) return true; await Task.Delay(50); } return f(); }
 
     /// <summary>Does the work on a window thread that keeps handling messages.</summary>
-    Task Desk(Func<Runs, Triggers, Task> work, params Trigger[] at)
+    Task Desk(Func<Runs, Triggers, Task> work, params Trigger[] at) => Desk(null, work, at);
+    Task Desk(Func<(DateTimeOffset, TimeZoneInfo)>? clock, Func<Runs, Triggers, Task> work, params Trigger[] at)
     {
         Paths.Write("triggers.json", at.ToList());
         return AblaufPilot.Actions.Native.Sta(() =>
@@ -28,7 +29,7 @@ public sealed class TriggerTests : IDisposable
             d.BeginInvoke(async () =>
             {
                 var runs = new Runs((_, _) => { });
-                using var t = new Triggers(runs, (s, _) => { lock (_told) _told.Add(s); });
+                using var t = new Triggers(runs, (s, _) => { lock (_told) _told.Add(s); }, clock);
                 try { await work(runs, t); } catch (Exception e) { bad = e; }
                 frame.Continue = false;
             });
@@ -215,4 +216,15 @@ public sealed class TriggerTests : IDisposable
         return Desk((r, _) => { var seen = new List<bool>(); r.Changed += seen.Add; Assert.Throws<FlowException>(() => r.Start("A", new())); Assert.Equal([false], seen); Assert.False(r.Busy); return Task.CompletedTask; });
     }
     // ----
+    [Fact] public Task A_schedule_goes_on_when_the_clock_is_set_back()
+    {
+        Save("A", S("flow.log", "text=x")); var now = new DateTimeOffset(2030, 5, 6, 12, 0, 30, default);
+        return Desk(() => (now, TimeZoneInfo.Utc), async (_, t) =>
+        {
+            now = now.AddMinutes(1); Assert.True(await Until(() => Ran("A") == 1));
+            // Windows corrects the clock by a few seconds all the time. That must not start the flow twice.
+            now = now.AddSeconds(-40); await Task.Delay(1200); now = now.AddSeconds(20); await Task.Delay(1200); Assert.Equal(1, Ran("A"));
+            now = now.AddHours(-1); Assert.True(await Until(() => t.List()[0].Next < now.AddMinutes(1.1))); now = now.AddMinutes(1); Assert.True(await Until(() => Ran("A") == 2));
+        }, new Trigger { Id = "A", Flow = "A", Kind = "schedule", Cron = "* * * * *" });
+    }
 }
