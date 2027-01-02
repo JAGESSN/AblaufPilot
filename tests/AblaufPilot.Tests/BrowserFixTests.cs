@@ -230,4 +230,11 @@ public sealed class BrowserFixTests : IDisposable
             await _l.Ok(Open(Page(html)), S("browser.extract", "element=ul")); Assert.Equal(want, J("DataFromWebPage").Replace(" ", "").ReplaceLineEndings(""));
         }
     }
+    const string Heads = "<table><thead><tr><th rowspan=2>Ort<th colspan=2>Umsatz<tr><th>2025<th>2026</thead><tr><td>Köln<td>1<td>2<tr style='display:none'><td>Weg<td>3<td>4</table>";
+    [Fact] public async Task A_table_head_of_two_rows_names_the_columns()
+    {
+        await _l.Ok(Open(Page(Heads)), S("browser.extract", "element=table")); var t = (Table)_l.Vars["DataFromWebPage"]!;
+        Assert.Equal(["Ort", "Umsatz 2025", "Umsatz 2026"], t.Columns); Assert.Equal(2, t.Rows.Count); Assert.Equal("Köln", t.Rows[0][0]);
+        await _l.Ok(Open(Page("<table><tr><th colspan=2>Bericht<tr><th>A<th>B<tr><td>1<td>2</table>")), S("browser.extract", "element=table")); Assert.Equal(["A", "B"], ((Table)_l.Vars["DataFromWebPage"]!).Columns);
+    }
 }

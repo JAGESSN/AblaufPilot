@@ -330,7 +330,11 @@ static class BrowserActions
           if (t) { const rows = [...t.rows].map(() => []);
             // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
             [...t.rows].forEach((r, y) => { let x = 0; for (const c of r.cells) { while (rows[y][x] !== undefined) x++; const s = text(c), w = r.cells.length > 1 ? c.colSpan : 1, h = c.rowSpan || rows.length; for (let i = y; i < Math.min(y + h, rows.length); i++) for (let j = x; j < x + w; j++) rows[i][j] ??= s; } });
-            rows.forEach((r, y) => rows[y] = Array.from(r, s => s ?? '')); const head = t.rows[0] && [...t.rows[0].cells].every(x => x.tagName === 'TH'); return { head: head ? rows.shift() : null, rows }; }
+            rows.forEach((r, y) => rows[y] = Array.from(r, s => s ?? '')); 
+            // A head of several rows gives names like "Sales 2025". A title over the whole table is no name.
+            let k = 0; while (t.rows[k] && [...t.rows[k].cells].every(x => x.tagName === 'TH')) k++;
+            const top = rows.splice(0, k).filter((_, y) => k === 1 || t.rows[y].cells.length > 1);
+            return { head: top.length ? top[0].map((_, j) => [...new Set(top.map(r => r[j] ?? ''))].filter(Boolean).join(' ')) : null, rows }; }
           const items = els.length > 1 ? els : els[0].children.length > 1 || els[0].matches('ul, ol, [role=list]') ? [...els[0].children] : els;
           return { list: items.map(text) };
         }
