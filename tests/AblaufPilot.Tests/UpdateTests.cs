@@ -124,6 +124,24 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task A_write_protected_exe_can_be_updated_again_and_again()
+    {
+        File.SetAttributes(Exe, FileAttributes.ReadOnly);
+        for (var i = 0; i < 2; i++)
+        {
+            using var u = Make();
+            await u.Check(); await u.Load();
+            await u.Replace(_ => Task.FromResult(true));
+            File.SetAttributes(Exe, FileAttributes.ReadOnly);
+        }
+        Assert.Equal(_new, File.ReadAllBytes(Beside(".vorher.exe")));
+        File.SetAttributes(Beside(".vorher.exe"), FileAttributes.ReadOnly);
+        using (var next = Make(Version)) next.Clean(Path.GetTempPath());
+        Assert.Equal([Exe], Directory.GetFileSystemEntries(_dir));
+        File.SetAttributes(Exe, FileAttributes.Normal);
+    }
+
+    [Fact]
     public async Task A_version_that_does_not_start_is_taken_back()
     {
         using var u = Make();

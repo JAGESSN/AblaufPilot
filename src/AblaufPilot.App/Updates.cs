@@ -212,7 +212,7 @@ public sealed class Updates : IDisposable
         if (!Move("restarting", "ready")) throw new FlowException(L.T("Es ist kein Update bereit.", "No update is ready."));
         try
         {
-            await Patient(() => File.Delete(Old));
+            await Patient(() => Remove(Old));
             await Patient(() => File.Move(_exe, Old));
             var ok = false;
             try { await Patient(() => File.Move(New, _exe)); ok = await start(_exe); }
@@ -234,6 +234,8 @@ public sealed class Updates : IDisposable
             throw;
         }
     }
+    /// <summary>A write-protected EXE takes its protection along when it is renamed, and Windows does not delete such a file.</summary>
+    static void Remove(string f) { if (File.Exists(f)) File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); }
     /// <summary>Virus scanners hold a new file for a moment.</summary>
     static async Task Patient(Action a)
     {
@@ -272,7 +274,7 @@ public sealed class Updates : IDisposable
     internal void Clean(string temp)
     {
         lock (_l) if (!_can || _stage is not ("idle" or "found")) return; // later stages need these files
-        foreach (var f in new[] { Old, New }) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        foreach (var f in new[] { Old, New }) try { Remove(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (_m.Unpacked.Count == 0) return;
         var left = _m.Unpacked.Where(d => !Gone(d, temp)).ToList();
         lock (_l) _m.Unpacked = left;
