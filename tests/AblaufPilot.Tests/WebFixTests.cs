@@ -134,6 +134,14 @@ public sealed class WebFixTests : IDisposable
         await _l.Ok(Open(Page("<style>input{display:none}</style><input type=checkbox id=a><label for=a>A</label><input type=radio id=wahl><label for=wahl>R</label>")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "timeout=3"), S("browser.radio", "element=#wahl", "timeout=3"), S("browser.js", "code=() => a.checked + ' ' + wahl.checked")); Assert.Equal("true true", _l["Result"]);
         await _l.Ok(Open(_l.At("s.html")), S("browser.check", "element=#a", "timeout=3"), S("browser.check", "element=#a", "state=off", "timeout=3"), S("browser.js", "code=() => a.checked")); Assert.Equal("False", _l["Result"]);
     }
+    [Theory] [InlineData("browser.check", "checkbox")] [InlineData("browser.radio", "radio")]
+    public async Task A_box_that_vanishes_when_ticked_is_ticked_once(string action, string type)
+    {
+        foreach (var on in new[] { "onclick", "onchange" })
+        {
+            await _l.Ok(Open(Page(string.Concat("abc".Select(x => $"<p><input type={type} {on}=\"document.title += '{x}' + this.checked; this.parentNode.remove()\"></p>")))), S(action, "element=p:nth-of-type(2) > input", "timeout=5"), S("browser.js", "code=() => document.title")); Assert.Equal("btrue", _l["Result"]);
+        }
+    }
     [Fact] public async Task Waiting_survives_a_page_that_keeps_reloading()
     {
         var n = 0; var u = Serve((c, _) => Say(c, ++n < 60 ? "<body>warte<script>setTimeout(() => location.href = '/?' + Math.random(), 5)</script>" : "<b id=da>fertig</b>"));

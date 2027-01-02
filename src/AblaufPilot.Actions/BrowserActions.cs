@@ -221,7 +221,20 @@ static class BrowserActions
     {
         var l = await Loc(c);
         if (!await l.IsVisibleAsync() && await l.EvaluateAsync<bool>("(e, on) => { const l = [...e.labels ?? []].find(x => x.getClientRects().length); if (!l || e.disabled) return false; if (e.checked !== on) l.click(); return e.checked === on; }", on)) return;
-        await l.SetCheckedAsync(on, new() { Timeout = Ms(c) });
+        // A box may vanish when it is ticked, as in a list of tasks. Then it is done, and the next one that fits stays as it is.
+        for (var t0 = Stopwatch.StartNew(); ;)
+        {
+            float Left() => Math.Max(1, Ms(c) - t0.ElapsedMilliseconds);
+            var e = await l.ElementHandleAsync(new() { Timeout = Left() });
+            await e.EvaluateAsync("e => { e.__apHit = false; e.addEventListener('click', () => e.__apHit = true, { capture: true, once: true }); }");
+            try { await e.SetCheckedAsync(on, new() { Timeout = Left() }); return; }
+            catch (Exception x) when (x is PlaywrightException or TimeoutException)
+            {
+                var (gone, hit) = await e.EvaluateAsync<bool[]>("e => [!e.isConnected, e.__apHit]") is [var g, var h] ? (g, h) : default;
+                if (gone && hit) return;
+                if (!gone || Left() <= 1) throw;
+            }
+        }
     }
 
     /// <summary>Playwright waits for a missing entry until the time is up and then does not say what was missing.</summary>
