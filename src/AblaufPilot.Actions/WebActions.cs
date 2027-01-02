@@ -8,36 +8,44 @@ static class WebActions
 {
     static ActionDef Auth(this ActionDef a) => a.Multi("headers", "Kopfzeilen (Name: Wert je Zeile)", "Headers (Name: Value per line)").Text("user", "Benutzername (optional)", "User name (optional)").Text("password", "Kennwort (optional)", "Password (optional)").Num("timeout", "Höchstens warten (s)", "Timeout (s)", "30");
 
-    static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client, Uri? moved = null)
+    static async Task<HttpResponseMessage> Send(Ctx c, HttpMethod m, HttpContent? body, HttpClient client, bool follow = true)
     {
         var u = c.Text("url").Trim();
         if (!BrowserRef.HasScheme(u)) u = "https://" + u;
         if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new FlowException(L.T($"„{u}“ ist keine gültige Webadresse.", $"\"{u}\" is not a valid web address."));
-        var q = new HttpRequestMessage(m, moved ?? uri) { Content = body };
-        if (c.Text("user").Length > 0) q.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(c.Text("user") + ":" + c.Text("password"))));
+        // Redirects are followed here, because only this way what is secret stays with the server it is meant for.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct); limit.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400)));
+        client.Timeout = Timeout.InfiniteTimeSpan; var foreign = false;
+        for (var n = 0; ; n++)
+        {
+            var s = await Once(c, m, body, client, uri, foreign, limit.Token); var code = (int)s.StatusCode;
+            if (!follow || n == 50 || code is not (300 or 301 or 302 or 303 or 307 or 308) || s.Headers.Location is not { } at) return s;
+            var to = new Uri(uri, at);
+            if (to.Scheme is not ("http" or "https") || uri.Scheme == "https" && to.Scheme == "http") return s;
+            foreign |= to.Host != uri.Host || to.Authority != uri.Authority && !(to.IsDefaultPort && uri.IsDefaultPort);
+            if (code == 303 && m != HttpMethod.Head || code < 303 && m == HttpMethod.Post) { m = HttpMethod.Get; body = null; }
+            s.Dispose(); uri = to;
+        }
+    }
+    static async Task<HttpResponseMessage> Once(Ctx c, HttpMethod m, HttpContent? body, HttpClient client, Uri uri, bool foreign, CancellationToken limit)
+    {
+        var q = new HttpRequestMessage(m, uri) { Content = body };
+        if (!foreign && c.Text("user").Length > 0) q.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(c.Text("user") + ":" + c.Text("password"))));
         foreach (var line in c.Text("headers").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             var i = line.IndexOf(':');
             if (i < 1) throw new FlowException(L.T($"Kopfzeile „{line}“: Name: Wert erwartet.", $"Header \"{line}\": expected Name: Value."));
             string n = line[..i].Trim(), v = line[(i + 1)..].Trim();
+            if (foreign && System.Text.RegularExpressions.Regex.IsMatch(n, "auth|cookie|key|token|secret|pass|sess|credential|signature", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
             if (q.Headers.TryAddWithoutValidation(n, v)) continue;
             if (q.Content is null) continue;
             q.Content.Headers.Remove(n); q.Content.Headers.TryAddWithoutValidation(n, v);
         }
-        var signed = q.Headers.Contains("Authorization");
-        if (moved is null) client.Timeout = TimeSpan.FromSeconds(Math.Clamp(c.Num("timeout"), 0.1, 86400));
-        try
-        {
-            var s = await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, c.Ct);
-            // .NET drops the sign-in with every redirect. It may go to the same server again, but to no other.
-            if (moved is not null || !signed || s.StatusCode != HttpStatusCode.Unauthorized || q.RequestUri is not { } to || to == uri || to.Host != uri.Host || to.Authority != uri.Authority && !(to.IsDefaultPort && uri.IsDefaultPort)) return s;
-            s.Dispose();
-            return await Send(c, q.Method, q.Content, client, to);
-        }
-        catch (TaskCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time."), e); }
+        try { return await client.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, limit); }
+        catch (OperationCanceledException e) when (!c.Ct.IsCancellationRequested) { throw new FlowException(L.T($"{uri.Host} hat nicht rechtzeitig geantwortet.", $"{uri.Host} did not respond in time."), e); }
         catch (HttpRequestException e) { throw new FlowException(L.T($"{uri.Host} ist nicht erreichbar: ", $"{uri.Host} cannot be reached: ") + (e.InnerException?.Message ?? e.Message), e); }
     }
-    static HttpClient Client(bool redirect = true) => new(new SocketsHttpHandler { AllowAutoRedirect = redirect, AutomaticDecompression = DecompressionMethods.All });
+    static HttpClient Client() => new(new SocketsHttpHandler { AllowAutoRedirect = false /* see Send */, AutomaticDecompression = DecompressionMethods.All });
     static Obj Headers(HttpResponseMessage r) { var o = new Obj(); foreach (var h in r.Headers.Concat(r.Content.Headers)) o[h.Key] = string.Join(", ", h.Value); return o; }
     /// <summary>The content of an answer. The time limit applies to each pause, so large downloads may take longer.</summary>
     static async Task Read(Ctx c, HttpResponseMessage r, Stream to)
@@ -119,7 +127,7 @@ static class WebActions
                 try { if (MediaTypeHeaderValue.TryParse(ct, out var mt) && mt.CharSet?.Trim('"') is { Length: > 0 } n) e = Encoding.GetEncoding(n); } catch (ArgumentException) { }
                 body = new ByteArrayContent(e.GetBytes(b)); body.Headers.TryAddWithoutValidation("Content-Type", ct.Contains("charset", StringComparison.OrdinalIgnoreCase) ? ct : ct + "; charset=utf-8");
             }
-            using var client = Client(c.Bool("redirect")); using var s = await Send(c, m, body, client);
+            using var client = Client(); using var s = await Send(c, m, body, client, c.Bool("redirect"));
             c.Out("StatusCode", (double)(int)s.StatusCode); c.Out("WebServiceResponseHeaders", Headers(s));
             if (c.Bool("fail") && (int)s.StatusCode >= 400) throw new FlowException(L.T($"Der Dienst antwortet mit {(int)s.StatusCode} {s.ReasonPhrase}: ", $"The service responded with {(int)s.StatusCode} {s.ReasonPhrase}: ") + Val.Short(await Body(c, s), 300));
             c.Out("WebServiceResponse", c.Text("file").Length > 0 ? new FileItem(await SaveTo(c, s, c.Path("file"))) : await Body(c, s));

@@ -306,4 +306,22 @@ public sealed class BrowserFixTests : IDisposable
             await _l.Ok(S("http.request", "method=POST", "url=" + u, "body=" + body, "contentType=" + type)); Assert.Equal(want, got);
         }
     }
+    [Fact] public async Task Secret_headers_stay_with_their_server()
+    {
+        string Saw(HttpListenerContext c) => string.Join(",", new[] { "Cookie", "Authorization", "X-Api-Key", "X-Access-Token", "X-Ort" }.Where(n => c.Request.Headers[n] is not null)) + "|" + c.Request.HttpMethod;
+        var foreign = ""; var other = Serve((c, _) => { foreign = Saw(c); return Say(c, "fremd", "text/plain"); }); var own = "";
+        var u = Serve((c, _) =>
+        {
+            var p = c.Request.Url!.AbsolutePath; own = Saw(c);
+            if (p == "/") return Say(c, "da", "text/plain");
+            c.Response.StatusCode = p == "/fremd307" ? 307 : 302; c.Response.RedirectLocation = p switch { "/da" => "/?a=1", "/ring" => "/ring", _ => other + "/x" };
+            return Task.CompletedTask;
+        });
+        const string h = "headers=Cookie: a=b\nX-Api-Key: k\nX-Access-Token: t\nX-Ort: o";
+        await _l.Ok(S("http.request", "url=" + u + "/fremd", h, "user=u", "password=p")); Assert.Equal("fremd", _l["WebServiceResponse"]); Assert.Equal("X-Ort|GET", foreign);
+        await _l.Ok(S("http.request", "method=POST", "body=x", "url=" + u + "/fremd307", h)); Assert.Equal("X-Ort|POST", foreign);
+        await _l.Ok(S("http.request", "method=POST", "body=x", "url=" + u + "/da", h, "user=u", "password=p")); Assert.Equal("da", _l["WebServiceResponse"]); Assert.Equal("Cookie,Authorization,X-Api-Key,X-Access-Token,X-Ort|GET", own);
+        await _l.Ok(S("http.request", "url=" + u + "/fremd", "redirect=false")); Assert.Equal("302", _l["StatusCode"]);
+        await _l.Ok(S("http.request", "url=" + u + "/ring")); Assert.Equal("302", _l["StatusCode"]);
+    }
 }
