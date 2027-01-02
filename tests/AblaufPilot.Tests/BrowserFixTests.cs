@@ -278,4 +278,11 @@ public sealed class BrowserFixTests : IDisposable
         await _l.Ok(S("browser.launch", "headless=true"), S("browser.goto", "url=1.html"), Js("document.title")); Assert.Equal("Da", _l["Result"]);
         await _l.Ok(S("browser.launch", "headless=true"), S("browser.newTab", "url=  " + _l.At("1.html")), S("browser.js", "browser=%NewTab%", "code=() => document.title")); Assert.Equal("Da", _l["Result"]);
     }
+    [Theory] [InlineData("nul", "_nul")] [InlineData("..", "download")] [InlineData("  ", "download")] [InlineData("com1.txt", "_com1.txt")] [InlineData("a. ", "a")] [InlineData("LANG", "")]
+    public async Task Any_name_a_server_gives_ends_up_as_a_file(string name, string want)
+    {
+        if (name == "LANG") { name = new string('x', 300) + ".txt"; want = new string('x', 196) + ".txt"; }
+        var u = Serve((c, _) => { c.Response.AddHeader("Content-Disposition", $"attachment; filename=\"{name}\""); return Say(c, "abc", "application/octet-stream"); });
+        await _l.Ok(S("http.download", "url=" + u, "file=" + _l.Dir)); Assert.Equal("abc", File.ReadAllText(Path.Combine(_l.Dir, want)));
+    }
 }

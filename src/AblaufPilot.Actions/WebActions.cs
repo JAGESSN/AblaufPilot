@@ -69,6 +69,15 @@ static class WebActions
             return e.GetString(b);
         }
     }
+    /// <summary>A file name from a server in a form that Windows takes.</summary>
+    internal static string SafeName(string n)
+    {
+        n = Path.GetFileName(n); foreach (var x in Path.GetInvalidFileNameChars()) n = n.Replace(x, '_');
+        n = n.Trim().TrimEnd('.', ' ');
+        if (FlowStore.Reserved().IsMatch(n)) n = "_" + n;
+        if (n.Length > 200) { var ext = Path.GetExtension(n); if (ext.Length > 20) ext = ""; n = n[..(200 - ext.Length)].TrimEnd('.', ' ') + ext; }
+        return n.Length > 0 ? n : "download";
+    }
     static async Task<string> SaveTo(Ctx c, HttpResponseMessage r, string target)
     {
         if (Directory.Exists(target) || target.EndsWith('\\'))
@@ -78,9 +87,7 @@ static class WebActions
             if (n is null && r.Content.Headers.TryGetValues("Content-Disposition", out var raw) && System.Text.RegularExpressions.Regex.Match(string.Join(";", raw), @"filename\s*=\s*""?([^"";]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } q) n = q.Groups[1].Value.Trim();
             // Headers arrive as Latin-1, but the name in them is mostly UTF-8.
             if (n is not null && n.All(x => x < 256)) try { n = new UTF8Encoding(false, true).GetString(Encoding.Latin1.GetBytes(n)); } catch (DecoderFallbackException) { }
-            n = Path.GetFileName(n ?? Uri.UnescapeDataString(r.RequestMessage!.RequestUri!.AbsolutePath));
-            foreach (var x in Path.GetInvalidFileNameChars()) n = n.Replace(x, '_');
-            target = Path.Combine(target, n.Length > 0 ? n : "download");
+            target = Path.Combine(target, SafeName(n ?? Uri.UnescapeDataString(r.RequestMessage!.RequestUri!.AbsolutePath)));
         }
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         // An aborted download must not leave a file that looks complete.

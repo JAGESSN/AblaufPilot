@@ -72,7 +72,7 @@ public sealed partial class FlowStore(string root)
         if (Reserved().IsMatch(name)) throw new FlowException(L.T($"„{name}“ ist in Windows ein reservierter Name. Bitte einen anderen wählen.", $"\"{name}\" is a reserved name in Windows. Please choose another one."));
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])\s*(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)] private static partial System.Text.RegularExpressions.Regex Reserved();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])\s*(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)] public static partial System.Text.RegularExpressions.Regex Reserved();
 
     /// <summary>Copies the flows of another folder that are missing here. The originals stay.</summary>
     public int Adopt(string from)

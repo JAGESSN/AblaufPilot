@@ -325,7 +325,7 @@ static class BrowserActions
         g.Add("download", "Download-Link anklicken", "Click download link on web page").B().El().P("folder", "folder", "Zielordner", "Target folder", true).Out("DownloadedFile", "Datei", "File").Web(async c =>
         {
             var d = await Page(c).RunAndWaitForDownloadAsync(async () => await (await Loc(c)).ClickAsync(new() { Timeout = Ms(c) }), new() { Timeout = Ms(c) });
-            var f = Path.Combine(c.Path("folder"), Path.GetFileName(d.SuggestedFilename));
+            var f = Path.Combine(c.Path("folder"), WebActions.SafeName(d.SuggestedFilename));
             try { await d.SaveAsAsync(f); } catch (PlaywrightException e) when (e.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase)) { throw new FlowException(L.T("Der Download wurde abgebrochen.", "The download was aborted."), e); }
             c.Out("DownloadedFile", new FileItem(f));
         });
