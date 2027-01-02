@@ -89,6 +89,8 @@ static class SystemActions
         File.WriteAllBytes(path, m.ToArray());
     }
 
+    internal static string NoPrinter(string name, string[] all) => all.Length == 0 ? L.T("Es ist kein Drucker installiert.", "No printer is installed.") : L.T($"Drucker „{name}“ gibt es nicht. Vorhanden: ", $"Printer \"{name}\" does not exist. Available: ") + string.Join(", ", all);
+
     internal static Func<ProcessStartInfo, Process?> Launch = Process.Start;
     /// <summary>While Windows asks which app to use, a further start only returns after the answer. Stopping the flow must work all the same.</summary>
     static Task<Process?> Start(Ctx c, ProcessStartInfo psi) => Task.Factory.StartNew(() => Launch(psi), default, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(c.Ct);
@@ -179,10 +181,14 @@ static class SystemActions
             try { using var p = await Start(c, new ProcessStartInfo(f) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized }); }
             catch (System.ComponentModel.Win32Exception e) { throw new FlowException(L.T("Für diesen Dateityp kennt Windows kein Druckprogramm.", "Windows knows no program to print this file type."), e); }
         });
-        g.Add("getPrinter", "Standarddrucker lesen", "Get default printer").Out("PrinterName", "Drucker", "Printer").Do(c => c.Out("PrinterName", new System.Drawing.Printing.PrinterSettings().PrinterName));
+        g.Add("getPrinter", "Standarddrucker lesen", "Get default printer").Out("PrinterName", "Drucker", "Printer").Do(c =>
+        {
+            var n = Native.DefaultPrinter(); c.Out("PrinterName", n);
+            if (n.Length == 0) c.Log(L.T("Es ist kein Standarddrucker festgelegt.", "No default printer is set."), "warn");
+        });
         g.Add("setPrinter", "Standarddrucker festlegen", "Set default printer").Text("name", "Drucker", "Printer", true).Do(c =>
         {
-            if (!Native.SetDefaultPrinter(c.Text("name"))) throw new FlowException(L.T($"Drucker „{c.Text("name")}“ gibt es nicht. Vorhanden: ", $"Printer \"{c.Text("name")}\" does not exist. Available: ") + string.Join(", ", System.Drawing.Printing.PrinterSettings.InstalledPrinters.Cast<string>()));
+            if (!Native.SetDefaultPrinter(c.Text("name"))) throw new FlowException(NoPrinter(c.Text("name"), [.. System.Drawing.Printing.PrinterSettings.InstalledPrinters.Cast<string>()]));
         });
         g.Add("desktop", "Desktop anzeigen", "Show desktop").Enum("mode", "Aktion", "Action", "show|Alle Fenster minimieren|Minimize all windows", "restore|Fenster wiederherstellen|Restore windows").Do(async c =>
         {

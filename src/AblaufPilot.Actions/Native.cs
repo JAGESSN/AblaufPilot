@@ -193,6 +193,9 @@ public static class Native
     }
     [DllImport("kernel32.dll")] public static extern int GetOEMCP();
     [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetDefaultPrinter(string name);
+    [DllImport("winspool.drv", CharSet = CharSet.Unicode)] static extern bool GetDefaultPrinterW([Out] char[] name, ref int size);
+    /// <summary>Empty when there is none. .NET gives an English sentence then.</summary>
+    internal static Func<string> DefaultPrinter = () => { var b = new char[1024]; var n = b.Length; return GetDefaultPrinterW(b, ref n) ? new string(b, 0, n - 1) : ""; };
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string? device, int mode, ref DEVMODE dm);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, uint flags);
 

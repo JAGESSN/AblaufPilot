@@ -131,4 +131,12 @@ public sealed class SystemNachTests : IDisposable
         var t = Stopwatch.StartNew(); Assert.Contains("beendet", await _l.Fails(open, Write("exit"), Wait("kommt nie"))); Assert.InRange(t.Elapsed.TotalSeconds, 0, 10);
         await _l.Ok(open, Write("echo letztes& exit"), Wait("letztes")); await _l.Ok(open, close, S("flow.log", "text=%CmdSession.Running%"));
     }
+    [Fact] public async Task Without_a_printer_there_is_no_name()
+    {
+        var old = Native.DefaultPrinter;
+        try { Native.DefaultPrinter = () => ""; await _l.Ok(S("workstation.getPrinter")); Assert.Equal("", _l["PrinterName"]); Native.DefaultPrinter = () => "Mein Drucker"; await _l.Ok(S("workstation.getPrinter")); Assert.Equal("Mein Drucker", _l["PrinterName"]); }
+        finally { Native.DefaultPrinter = old; }
+        Assert.Contains("kein Drucker installiert", SystemActions.NoPrinter("x", [])); Assert.Contains("A, B", SystemActions.NoPrinter("x", ["A", "B"]));
+    }
+    [Fact] public void The_default_printer_is_the_one_of_Windows() { var p = new System.Drawing.Printing.PrinterSettings(); if (p.IsValid) Assert.Equal(p.PrinterName, Native.DefaultPrinter()); }
 }
