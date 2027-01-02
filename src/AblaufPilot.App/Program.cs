@@ -14,7 +14,8 @@ static class Program
         if (args is ["console", var pid]) return ConsoleHelper.Run(int.Parse(pid));
         // Started by the version before it, see Updates.
         if (args is ["--after", var old, .. var rest] && int.TryParse(old, out var before)) { Updates.TakeOver(before); args = rest; }
-        L.Lang = Paths.Read<Settings>("settings.json").Language;
+        string? held = null;
+        try { L.Lang = Paths.Read<Settings>("settings.json").Language; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { held = Runner.Describe(e); }
         if (args is ["mcp"]) return AgentRelay.Run().GetAwaiter().GetResult();
         if (args.Length > 0 && args is not ["--tray"])
         {
@@ -22,6 +23,8 @@ static class Program
             // Redirected output has no code page, so other programs get UTF-8.
             if (Console.IsOutputRedirected) Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
             if (Console.IsErrorRedirected) Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+            // Without the settings only the language is missing.
+            if (held is not null) Console.Error.WriteLine(held);
             foreach (var t in Paths.Damaged.Values) Console.Error.WriteLine(t);
             Paths.Tell = Console.Error.WriteLine;
             return Cli(args).GetAwaiter().GetResult();
@@ -31,7 +34,14 @@ static class Program
         if (!first) { AllowSetForegroundWindow(-1); if (args.Length == 0) wake.Set(); return 0; }
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; System.Windows.MessageBox.Show(Runner.Describe(e.Exception), "AblaufPilot"); };
-        var w = new MainWindow();
+        MainWindow w;
+        // Starting without settings or triggers would overwrite them with empty ones.
+        try { w = new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            System.Windows.MessageBox.Show(L.T("AblaufPilot kann nicht starten.\n\n", "AblaufPilot cannot start.\n\n") + Runner.Describe(e) + L.T("\n\nSchließ das andere Programm und starte AblaufPilot dann noch einmal.", "\n\nClose the other program, then start AblaufPilot again."), "AblaufPilot", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            return 1;
+        }
         ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => w.Dispatcher.BeginInvoke(w.Front), null, -1, false);
         // Only once the program runs, because without a window it may end right away.
         if (args.Length == 0) w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => w.Up());

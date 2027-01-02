@@ -114,6 +114,18 @@ public sealed class AppFixTests : IAsyncLifetime, IAgentDesk
         (code, text) = await Cli("run", "A", "--input", "grenze=200"); Assert.Equal(0, code); Assert.Contains("Grenze 200", text);
     }
 
+    [Fact] public async Task Settings_held_by_another_program_do_not_stop_the_command_line()
+    {
+        Save("A", S("flow.log", "text=läuft")); File.WriteAllText(Paths.In("settings.json"), "{}");
+        try
+        {
+            using var held = File.Open(Paths.In("settings.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+            var (code, text) = await Cli("run", "A"); Assert.Equal(0, code); Assert.Contains("läuft", text);
+            Assert.Contains("Von einem anderen Programm geöffnet", text); Assert.Contains("settings.json", text); Assert.DoesNotContain("Unhandled", text);
+        }
+        finally { File.Delete(Paths.In("settings.json")); }
+    }
+
     [Fact] public async Task Runs_from_several_programs_all_get_into_the_history()
     {
         Save("A", S("flow.log", "text=x"));

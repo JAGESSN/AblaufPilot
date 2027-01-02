@@ -63,8 +63,9 @@ public sealed class Api : IAgentDesk, IDisposable
         Paths.Tell = t => notify(t, true);
         foreach (var t in Paths.Damaged.Values) notify(t, true);
         Runs = new(send);
-        Triggers = new(Runs, notify);
         Updates = new(s => send("update", s));
+        // Last of those that read a file: no trigger may start anything when the program cannot.
+        Triggers = new(Runs, notify);
         Updates.Watch(() => Settings.Updates, text => notify(text, false));
         var plain = aside;
         aside = async work => { Interlocked.Increment(ref _aside); try { return await plain(work); } finally { Interlocked.Decrement(ref _aside); } };
