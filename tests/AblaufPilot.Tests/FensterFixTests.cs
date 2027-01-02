@@ -423,5 +423,22 @@ public sealed class FensterFixTests : IDisposable
         Assert.Equal(["ui.setText neu", "ui.focus ", "keys.send "], take.Done().Steps.Select(s => s.Action + " " + s.Params.GetValueOrDefault("text")));
         take = new([]); t = new(take, _ => "alt", () => new(null!, default, "Z", "Z", "Edit", false, "alt", true)); t.Typed(5); t.Leave(); Assert.Empty(take.Done().Steps);
     }
+    [Fact] public void Keys_that_move_in_a_list_are_recorded()
+    {
+        static string[] Steps(Take t) => [.. t.Done().Steps.Select(s => s.Action + " " + (s.Params.GetValueOrDefault("element") + " " + s.Params.GetValueOrDefault("keys") + s.Params.GetValueOrDefault("text")).Trim())];
+        var text = new Dictionary<string, string> { ["A"] = "", ["Zahl"] = "1" }; var take = new Take([]); Tracker.Hit? at = Field("Liste", "List"); var t = new Typing(take, h => text[h.Name], () => at);
+        t.Leave(); take.Add("ui.click", "element", "Zeile 1"); t.Move("Down", "{Down}", 7); t.Move("Down", "{Down}", 7); t.Move("Delete", "{Delete}", 7); t.Key("Enter", "{Enter}"); t.Move("End", "{Shift+End}", 7);
+        Assert.Equal(["ui.click Zeile 1", "keys.send {Down}{Down}{Delete}", "keys.send {Enter}", "keys.send {Shift+End}"], Steps(take));
+        // In a text field only the text counts in the end, also in one that counts up with the arrows.
+        take = new([]); t = new(take, h => text[h.Name], () => at); at = Field("A"); t.Typed(8); text["A"] = "ab"; t.Move("Left", "{Left}", 8); t.Move("Home", "{Home}", 8); t.Move("Delete", "{Delete}", 8); text["A"] = "b"; t.Leave();
+        t.Tab(at = Field("Zahl")); t.Move("Left", "{Left}", 9); t.Leave(); t.Tab(at); t.Move("Up", "{Up}", 9); text["Zahl"] = "2"; t.Leave(); Assert.Equal(["ui.setText A b", "ui.setText Zahl 2"], Steps(take));
+        // Tab itself is no step, so the list needs the focus. A menu takes the keys although the field keeps the focus.
+        take = new([]); t = new(take, h => text[h.Name], () => at); t.Tab(at = Field("Liste", "List")); t.Move("Down", "{Down}", 7); t.Move("Down", "{Down}", 7); at = Field("A"); t.Move("Down", "{Down}", 8); t.Leave(); t.Menu = true; t.Move("Down", "{Down}", 8); t.Key("Enter", "{Enter}"); t.Move("Down", "{Down}", 8); t.Move("Down", "{Down}", 8, true);
+        Assert.Equal(["ui.focus Liste", "keys.send {Down}{Down}{Down}", "keys.send {Enter}", "keys.send {Down}"], Steps(take));
+        // In a table the arrows go to the next cell, unless somebody is typing in this one.
+        static Tracker.Hit Cell(string n, string type) => new(null!, default, n, n, type, false, "alt", true);
+        take = new([]); t = new(take, h => h.Name == "Z2" ? "neu" : "alt", () => at); at = Cell("Z1", "DataItem"); t.Move("Down", "{Down}", 7); at = Cell("Z2", "DataItem"); t.Typed(7); at = Cell("Z2", "Edit"); t.Move("Left", "{Left}", 8); at = Cell("Z3", "DataItem"); t.Move("Down", "{Down}", 7); t.Leave();
+        Assert.Equal(["keys.send {Down}", "ui.setText Z2 neu", "ui.focus Z2", "keys.send {Down}"], Steps(take));
+    }
     // ----
 }

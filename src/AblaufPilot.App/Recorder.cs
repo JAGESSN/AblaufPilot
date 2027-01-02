@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace AblaufPilot.App;
@@ -66,6 +67,17 @@ sealed class Take
         Add("flow.comment", "text", L.T("Zu diesem Klick ließ sich kein Element finden, aufgezeichnet ist nur die Stelle auf dem Bildschirm. Wähle das Element am besten selbst aus.", "No element was found for this click, only the spot on the screen is recorded. It is best to pick the element yourself."));
         Add("mouse.click", ["x", x.ToString(), "y", y.ToString(), .. right ? ["button", "right"] : Array.Empty<string>()]);
     }
+    /// <summary>Keys that move within a list, one step for all in a row.</summary>
+    public void Move(string keys)
+    {
+        lock (_l)
+        {
+            if (_steps.LastOrDefault() is { Action: "keys.send" } s && Regex.IsMatch(s.Params["keys"], @"^(\{(\w+\+)*(Up|Down|Left|Right|Home|End|PageUp|PageDown|Delete)\})+$")) { s.Params["keys"] += keys; return; }
+            // These two are set without a click, so they do not get the focus on replay.
+            if (_steps.LastOrDefault() is { Action: "ui.radio" or "ui.check" } on) _steps.Add(new() { Action = "ui.focus", Params = { ["element"] = on.Params["element"] } });
+        }
+        Add("keys.send", "keys", keys);
+    }
     bool? _yes;
     /// <summary>The step that opens the browser says how questions are answered. False when this answer differs from an earlier one.</summary>
     public bool Answer(bool yes)
@@ -105,13 +117,15 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
         try { return read(h); } catch (Exception e) when (Uia.Gone(e)) { return null; }
     }
     nint _at; // the window that had the focus at the last key
-    void Set(Tracker.Hit h, string? before) { _field = (h, before); _typed = _unsure = _keyed = false; }
-    void Sync()
+    void Set(Tracker.Hit h, string? before) { _field = (h, before); _was = null; _typed = _unsure = _keyed = _list = false; }
+    void Sync() { _unsure = false; if (focused() is { } now) Follow(now); }
+    string Follow(Tracker.Hit now)
     {
         _unsure = false;
-        if (focused() is not { } now || now.Selector == _field?.Hit.Selector) return;
-        Leave(); _unsure = false;
-        if (now.Type is "Edit" or "Document") Set(now, now.Cell ? now.Text : null);
+        if (now.Selector == _field?.Hit.Selector) return now.Type;
+        Leave(null); _unsure = false;
+        if (now.Cell || now.Type is "Edit" or "Document") Set(now, now.Cell ? now.Text : null);
+        return now.Type;
     }
     public void Click(Tracker.Hit h)
     {
@@ -121,11 +135,38 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     /// <summary>A key that changes the text, whichever it was.</summary>
     /// <param name="at">the window that had the focus then</param>
     public void Typed(nint at = 0) { _unsure |= at != _at; _at = at; if (_unsure) Sync(); _typed = true; }
-    public void Leave() => Leave(null);
+    /// <summary>A menu is open and takes the keys, whatever has the focus.</summary>
+    public bool Menu;
+    Tracker.Hit? _to; // what Tab went to, which is no step of its own
+    string? _was; // what stood in the field when Tab went there
+    bool _list; // the last key moved in a list, the next one does too
+    /// <summary>An arrow key, Del and the like. In a text field the text counts in the end, everywhere else the key does.</summary>
+    /// <param name="menu">a menu of Windows was open then</param>
+    public void Move(string name, string keys, nint at = 0, bool menu = false)
+    {
+        Menu |= menu; var cell = _field?.Hit is { Cell: true } c ? c : null;
+        if (!Menu && !(_list && at == _at))
+        {
+            _unsure |= at != _at;
+            // A cell has the focus before somebody types in it, and again afterwards.
+            var type = _unsure || _field is null || cell is not null ? focused() is { } now ? Follow(now) : _field?.Hit.Type : _field.Value.Hit.Type;
+            if (type is "Edit" or "Document")
+            {
+                _at = at;
+                if (name == "Delete") _typed = true;
+                else if (type == "Edit" && name is "Up" or "Down" or "PageUp" or "PageDown" && _field is { Before: null, Hit: { Secret: false } h }) _field = (h, _was ?? Value(h));
+                return;
+            }
+        }
+        Leave(null); _at = at; _list = true;
+        if ((_to ?? cell) is { } el) take.Add("ui.focus", "element", take.Element(el.Name, "desktop", el.Selector));
+        _to = null; take.Move(keys);
+    }
+    public void Leave() { Menu = false; _to = null; Leave(null); }
     void Leave(string? text)
     {
         var (f, typed) = (_field, _typed);
-        _field = null; _typed = false; _unsure = true;
+        _field = null; _typed = _list = false; _unsure = true;
         if (f is not { } x || !typed && x.Before is null) return;
         if (x.Hit.Secret) { take.Add("flow.comment", "text", L.T("Kennwort nicht aufgezeichnet. Zugangsdaten anlegen und hier einsetzen.", "Password not recorded. Create a credential and use it here.")); take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", ""); return; }
         if ((text ?? Value(x.Hit)) is { } v && v != x.Before) take.Add("ui.setText", "element", take.Element(x.Hit.Name, "desktop", x.Hit.Selector), "text", Take.Lit(v));
@@ -134,10 +175,11 @@ sealed class Typing(Take take, Func<Tracker.Hit, string> read, Func<Tracker.Hit?
     {
         if (to is not null && to.Selector == _field?.Hit.Selector) return; // a tab character in a text
         Leave();
-        if (to is { Type: "Edit" or "Document" }) Set(to, null);
+        if (to is { Type: "Edit" or "Document" }) { Set(to, null); if (to.Type == "Edit") _was = Value(to); } else _to = to;
     }
     public void Key(string name, string keys)
     {
+        if (Menu) { take.Add("keys.send", "keys", keys); Menu = name is not ("Enter" or "Esc"); _list = false; return; }
         if (_unsure) Sync();
         var (f, keyed) = (_field, _keyed);
         string? was = null;
@@ -185,12 +227,13 @@ sealed class Clicks(Take take, Typing typing, Tracker t, int wait = 200)
         var hit = look.IsCompleted ? made : t.Known(x, y) is { } k ? Task.Run(() => t.Build(k)) : Task.FromResult<Tracker.Hit?>(null);
         return () => { if (hit.Result is { } h) Write(h, right, twice); else { typing.Leave(); take.Place(x, y, right, twice); } };
     }
+    static bool Opens(FlaUI.Core.AutomationElements.AutomationElement e) { try { return e.Patterns.ExpandCollapse.IsSupported; } catch (Exception x) when (Uia.Gone(x)) { return false; } }
     void Write(Tracker.Hit hit, bool right, bool twice)
     {
         if (twice && take.Double(take.Element(hit.Name, "desktop", hit.Selector))) return;
         // The second click of a double click only marks a word in the field.
         if (hit.Type is "Edit" or "Document" && !right) { typing.Click(hit); return; }
-        typing.Leave();
+        typing.Leave(); typing.Menu = right || hit.Type == "MenuItem" && Opens(hit.El);
         var el = take.Element(hit.Name, "desktop", hit.Selector);
         if (right) { take.Add("ui.click", "element", el, "kind", "right"); return; }
         if (hit.Type == "CheckBox")
@@ -240,6 +283,7 @@ static class Recorder
         {
             if (!down) return false;
             var ctrl = Hooks.Down(0x11); var alt = Hooks.Down(0x12);
+            string Keys(string name) => "{" + (ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (Hooks.Down(0x10) ? "Shift+" : "") + name + "}";
             if (vk == 0x09 && !ctrl && !alt)
             {
                 // Looked up right away, because the worker may be behind and the focus already further on.
@@ -247,11 +291,21 @@ static class Recorder
                 work.Writer.TryWrite(() => typing.Tab(Tracker.About(to.Result)));
                 return false;
             }
-            if (ctrl && !alt && vk is 0x08 or 0x2E || ctrl == alt && vk is 0x08 or 0x20 or 0x2E or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) { var at = Hooks.Focus(); work.Writer.TryWrite(() => typing.Typed(at)); }
+            if (vk is >= 0x21 and <= 0x28 or 0x2E)
+            {
+                // With the Windows key they move windows.
+                if (Hooks.Down(0x5B) || Hooks.Down(0x5C) || Hooks.Own(Native.GetForegroundWindow())) return false;
+                var move = vk switch { 0x21 => "PageUp", 0x22 => "PageDown", 0x23 => "End", 0x24 => "Home", 0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down", _ => "Delete" };
+                var (focus, menu, way) = (Hooks.Focus(), Hooks.Menu(), Keys(move));
+                // With Alt they never move in a text.
+                work.Writer.TryWrite(() => { if (alt && !ctrl) typing.Key(move, way); else typing.Move(move, way, focus, menu); });
+                return false;
+            }
+            if (ctrl && !alt && vk is 0x08 || ctrl == alt && vk is 0x08 or 0x20 or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE7) { var at = Hooks.Focus(); work.Writer.TryWrite(() => typing.Typed(at)); }
             // Letters without Ctrl are typing and belong to the field, not into the recording.
             var name = vk switch { 0x0D => "Enter", 0x1B => "Esc", >= 0x70 and <= 0x7B => "F" + (vk - 0x6F), >= 0x41 and <= 0x5A when ctrl && !alt => ((char)vk).ToString(), _ => null };
             if (name is null) return false;
-            var keys = "{" + (ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (Hooks.Down(0x10) ? "Shift+" : "") + name + "}";
+            var keys = Keys(name);
             work.Writer.TryWrite(() => typing.Key(name, keys));
             return false;
         });

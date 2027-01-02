@@ -43,6 +43,9 @@ sealed class Hooks : IDisposable
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO i);
     /// <summary>The window that gets the keys now, a field of its own in older programs.</summary>
     public static nint Focus() { var i = new GUITHREADINFO { Size = Marshal.SizeOf<GUITHREADINFO>() }; return GetGUIThreadInfo(0, ref i) ? i.Focus != 0 ? i.Focus : i.Active : 0; }
+    /// <summary>Whether a menu of Windows is open and takes the keys.</summary>
+    public static bool Menu() { var i = new GUITHREADINFO { Size = Marshal.SizeOf<GUITHREADINFO>() }; return GetGUIThreadInfo(0, ref i) && (i.Flags & 0x1C) != 0; }
+    public static bool Own(nint h) => Native.GetWindowThreadProcessId(h, out var pid) != 0 && pid == Environment.ProcessId;
 }
 
 /// <summary>Frame around an element. Clicks go straight through it.</summary>
