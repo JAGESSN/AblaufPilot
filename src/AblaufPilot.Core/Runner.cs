@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace AblaufPilot.Core;
@@ -465,12 +466,33 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     readonly Dictionary<string, List<(int At, int Length)>?> _secrets = []; // what was secret in the parameters; null: all of it, else only these places
 
     static string Json(string s) => Val.ToJson(s)[1..^1]; // JSON writes quotes differently
+    /// <summary>What Path makes of a text, e.g. without the dot at the end.</summary>
+    static string InPath(string s)
+    {
+        try { s = Environment.ExpandEnvironmentVariables(s.Trim().Trim('"')); return System.IO.Path.IsPathFullyQualified(s) ? System.IO.Path.GetFullPath(s) : System.IO.Path.GetFullPath(s.TrimStart('\\', '/'), @"C:\")[3..].Trim('\\'); }
+        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException) { return ""; }
+    }
+    /// <summary>The text with all kinds of slashes alike and the signs of an address decoded, and where each character came from.</summary>
+    static (string Text, int[] At) Flat(string t, bool decode)
+    {
+        var res = new StringBuilder(); var at = new List<int>();
+        void Add(char ch, int i) { if (ch == '\\') ch = '/'; if (ch == '/' && res.Length > 0 && res[^1] == '/') return; res.Append(ch); at.Add(i); }
+        for (var i = 0; i < t.Length; i++)
+        {
+            var bytes = new List<byte>(); var j = i;
+            for (; decode && j + 2 < t.Length && t[j] == '%' && char.IsAsciiHexDigit(t[j + 1]) && char.IsAsciiHexDigit(t[j + 2]); j += 3) bytes.Add(Convert.ToByte(t.Substring(j + 1, 2), 16));
+            if (bytes.Count == 0) { Add(t[i], i); continue; }
+            for (int k = 0, n; k < bytes.Count; k += n) { Rune.DecodeFromUtf8(CollectionsMarshal.AsSpan(bytes)[k..], out var r, out n); foreach (var ch in r.ToString()) Add(ch, i + 3 * k); }
+            i = j - 1;
+        }
+        at.Add(t.Length); return (res.ToString(), [.. at]);
+    }
     void Note(object? v, List<(int At, int Length)>? hidden = null)
     {
         foreach (var x in Val.Parts(v)) Note(x);
         if (v is not SecretText s) return;
         var own = s.Reveal();
-        foreach (var x in s.From.Concat(hidden is null ? [own] : [])) foreach (var (at, n) in Lines(x)) { var l = x.Substring(at, n); _secrets[l] = null; _secrets[Json(l)] = null; }
+        foreach (var x in s.From.Concat(hidden is null ? [own] : [])) foreach (var (at, n) in Lines(x)) { var l = x.Substring(at, n); _secrets[l] = null; _secrets[Json(l)] = null; if (InPath(l) is { Length: > 0 } p) _secrets[p] = null; }
         if (hidden is not null)
             foreach (var (at, n) in Lines(own))
             {
@@ -498,14 +520,18 @@ public sealed class Ctx(Runner runner, Step step, ActionDef def)
     {
         if (_secrets.Count == 0) return t;
         var hide = new bool[t.Length];
-        foreach (var (s, parts) in _secrets)
+        foreach (var (s, parts) in _secrets) Cover(t, s, parts, null);
+        // Windows writes a path its own way, and an address is encoded. A text this long is content, not a message.
+        if (t.Length < 1_000_000 && t.AsSpan().IndexOfAny('/', '\\', '%') >= 0 && Flat(t, true) is var (flat, from)) foreach (var (s, parts) in _secrets) if (parts is null) Cover(flat, Flat(s, false).Text, null, from);
+        void Cover(string t, string s, List<(int At, int Length)>? parts, int[]? from)
         {
-            if (string.IsNullOrWhiteSpace(s)) continue;
+            if (string.IsNullOrWhiteSpace(s) || s == "/") return;
             for (int i = t.IndexOf(s, StringComparison.Ordinal), done = 0; i >= 0; i = i + 1 < t.Length ? t.IndexOf(s, i + 1, StringComparison.Ordinal) : -1)
             {
                 var end = i + s.Length;
                 if (s.Length <= 3 && (i > 0 && char.IsLetterOrDigit(t[i - 1]) || end < t.Length && char.IsLetterOrDigit(t[end]))) continue;
-                if (parts is null) { done = Math.Max(done, i); Array.Fill(hide, true, done, end - done); done = end; }
+                if (from is not null) Array.Fill(hide, true, from[i], from[end] - from[i]);
+                else if (parts is null) { done = Math.Max(done, i); Array.Fill(hide, true, done, end - done); done = end; }
                 else foreach (var (at, n) in parts) Array.Fill(hide, true, i + at, n);
             }
         }

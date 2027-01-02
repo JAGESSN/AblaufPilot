@@ -233,4 +233,19 @@ public sealed class KernNachTests : IDisposable
         Assert.Equal(("[{\"P\":3,\"N\":\"c\"},{\"P\":2,\"N\":\"b\"}]", "[\"c\",\"b\",\"a\"]", "[{\"Row\":1,\"Column\":\"N\"}]", "[]", "[]"), (J("FilteredTable"), J("ColumnAsList"), J("Matches"), J("Nichts"), J("Leer"))); Assert.Equal(4, ((List<object?>)_l.Vars["L"]!).Count); Assert.Equal("[{\"P\":3,\"N\":\"c\"},{\"P\":1,\"N\":\"a\"},{\"P\":2,\"N\":\"b\"}]", J("T"));
         foreach (var s in new[] { S("table.filter", "table=L", "column=P", "op=eq", "value=1"), S("table.sort", "table=L", "column=P") }) Assert.Equal("„L“ ist keine Tabelle.", await _l.Fails(S("var.set", "name=L", "value=%[1,2]%"), s));
     }
+    // ---- secrets in paths
+    [Theory] [InlineData("Zebra/77x", "Zebra\\77x")] [InlineData("Zebra//77x", "77x")] [InlineData("Zebra\\77x", "77x")] [InlineData("Zebra77.", "Zebra77")] [InlineData("zz/../Zebra77", "Zebra77")]
+    public async Task A_secret_in_a_path_stays_covered(string secret, string leak)
+    {
+        foreach (var s in new[] { S("file.read", "file=C:\\nix\\%P%\\a.txt"), S("file.read", "file=C:/nix/%P%"), S("folder.files", "folder=C:\\nix\\%P%"), S("excel.open", "file=C:\\nix\\%P%.xlsx"), S("zip.create", "files=C:\\nix\\%P%", "archive=C:\\nix\\a.zip") })
+        {
+            var r = await _l.Try(With(F(s), Hidden("P", secret))); Assert.Contains("••••••", r.Error); Assert.Contains("nix", r.Error); Assert.DoesNotContain(_l.Events, e => e.Kind != RunEventKind.Variable && e.Text?.Contains(leak) == true);
+        }
+    }
+    [Theory] [InlineData("Zebra 77/x", "Zebra%2077%2Fx")] [InlineData("Zebra 77/x", "Zebra%2077/x")] [InlineData("Zebra/ü7", "Zebra%2f%c3%bc7")] [InlineData("Zebra 77", "Zebra%2077")] [InlineData("a%41b7", "a%41b7")]
+    public void A_secret_in_an_address_stays_covered(string secret, string shown)
+    {
+        var r = new Runner(Reg, F(), _l, new()); var c = new Ctx(r, S("http.request", "url=%P%"), Reg.Find("http.request")!); r.Set("P", new SecretText(secret)); c.Value("url");
+        string? text = null; r.Event += e => text = e.Text; c.Log($"Fehler bei http://h/{shown}?x=100% \\ 5/2 %"); Assert.Equal("Fehler bei http://h/••••••?x=100% \\ 5/2 %", text);
+    }
 }
