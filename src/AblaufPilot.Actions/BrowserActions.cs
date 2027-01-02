@@ -433,8 +433,7 @@ static class BrowserActions
         g.Add("wait", "Auf Webseiten-Inhalt warten", "Wait for web page content").B().Enum("state", "Bis", "Until", st).P("element", "element", "Web-Element", "Web element", true, when: "state=visible|hidden").Text("text", "Text", "Text", true, when: "state=text|noText").Num("timeout", "Höchstens (s, 0 = unbegrenzt)", "Timeout (s, 0 = none)", "30").Web(c => c.WaitFor(() => Has(c), c.Num("timeout"), 250));
     }
 
-    const string ExtractJs = """
-        (els, { fields, shown }) => {
+    const string ExtractJs = "(els, { fields, shown }) => { " + SapWebActions.Heads + """
           const vis = e => !shown || e.getClientRects().length > 0; els = els.filter(vis);
           if (!els.length) return { rows: [] };
           const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
@@ -445,7 +444,7 @@ static class BrowserActions
             [...t.rows].forEach((r, y) => { let x = 0; for (const c of r.cells) { while (rows[y][x] !== undefined) x++; const s = text(c), w = r.cells.length > 1 ? c.colSpan : 1, h = c.rowSpan || rows.length; for (let i = y; i < Math.min(y + h, rows.length); i++) for (let j = x; j < x + w; j++) rows[i][j] ??= s; } });
             rows.forEach((r, y) => rows[y] = Array.from(r, s => s ?? '')); 
             // A head of several rows gives names like "Sales 2025". A title over the whole table is no name.
-            let k = 0; while (t.rows[k] && [...t.rows[k].cells].every(x => x.tagName === 'TH')) k++;
+            const k = heads(t);
             const top = rows.splice(0, k).filter((_, y) => k === 1 || t.rows[y].cells.length > 1);
             return { head: top.length ? top[0].map((_, j) => [...new Set(top.map(r => r[j] ?? ''))].filter(Boolean).join(' ')) : null, rows: rows.filter((_, y) => vis(t.rows[y + k])) }; }
           const items = els.length > 1 ? els : els[0].children.length > 1 || els[0].matches('ul, ol, [role=list]') ? [...els[0].children] : els;

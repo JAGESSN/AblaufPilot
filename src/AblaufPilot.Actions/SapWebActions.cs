@@ -35,6 +35,21 @@ static class SapWebActions
     static ActionDef El(this ActionDef a, string de = "Beschriftung oder Web-Element", string en = "Label or web element", bool req = true) => a.P("element", "element", de, en, req);
     static ActionDef Wait(this ActionDef a, int secs = 60) => a.Num("timeout", "Höchstens warten (s)", "Wait at most (s)", secs.ToString());
 
+    /// <summary>Counts the rows that name the columns. A further row belongs to them when the one above leaves cells open or is a title. Other rows of th cells are data, like group rows.</summary>
+    internal const string Heads = """
+        const heads = t => {
+          const all = r => r?.cells.length > 0 && [...r.cells].every(x => x.tagName === 'TH'); let k = 0;
+          while (all(t.tHead?.rows[k])) k++;
+          const own = k > 0; if (!own && all(t.rows[0])) k = 1;
+          for (; k && all(t.rows[k]); k++) {
+            const last = t.rows[k - 1].cells, next = t.rows[k].cells.length, down = [...t.rows].slice(0, k).some((r, y) => [...r.cells].some(c => y + c.rowSpan > k));
+            if (!(down || next > 1 && (last.length === 1 || !own && [...last].some(c => c.colSpan > 1)))) break;
+          }
+          return k;
+        };
+
+        """;
+
     /// <summary>Everything the actions need to know inside a page.</summary>
     const string Js = """
         const SHY = String.fromCharCode(173);
@@ -104,7 +119,8 @@ static class SapWebActions
         const tables = () => { const all = [...document.querySelectorAll(TABLE)].filter(vis); const own = all.filter(e => e.matches('.sapUiTable, .sapMList') && !e.matches('.sapMSelectList, .sapMComboBoxBaseList, .sapMITBSelectList')); return (own.length ? own : all).filter((e, _, l) => !l.some(x => x !== e && x.contains(e))); };
         const tableAt = e => e.closest('.sapUiTable, .sapMList') ?? e.querySelector('.sapUiTable, .sapMList') ?? e.closest('table') ?? e.querySelector('table');
         const grid = t => t.matches('.sapUiTable') ? ctl(t) : undefined;
-        const lines = t => t.matches('.sapMList') ? [...t.querySelectorAll('.sapMLIB')].filter(x => !x.matches('.sapMListNoData, [id$="-nodata"], .sapMGHLI, .sapMListTblHeader, .sapMListTblFooter, .sapMListTblSubRow') && !x.closest('.sapMGrowingList') && x.closest('.sapMList') === t) : [...t.rows].filter(r => r.querySelector('td'));
+        const named = t => Math.max(t.tHead?.rows.length ?? 0, heads(t));
+        const lines = t => t.matches('.sapMList') ? [...t.querySelectorAll('.sapMLIB')].filter(x => !x.matches('.sapMListNoData, [id$="-nodata"], .sapMGHLI, .sapMListTblHeader, .sapMListTblFooter, .sapMListTblSubRow') && !x.closest('.sapMGrowingList') && x.closest('.sapMList') === t) : [...t.rows].slice(named(t)).filter(r => r.cells.length);
         // Rows as [key, [[column, text], ...]]
         const read = t => {
           if (t.matches('.sapUiTable')) {
@@ -118,7 +134,7 @@ static class SapWebActions
           }
           const all = lines(t), tab = t.matches('table') ? t : t.querySelector('table.sapMListTbl');
           if (!tab) return { rows: all.map((r, i) => [i, shown(r).split('\n').map(flat).filter(Boolean).map((s, j) => ['Text' + (j ? j + 1 : ''), s])]), total: all.length, columns: [] };
-          const first = [...tab.rows].findIndex(r => [...r.cells].some(c => c.tagName === 'TD')), top = tab.tHead?.rows.length ? [...tab.tHead.rows] : [...tab.rows].slice(0, first < 0 ? undefined : first);
+          const top = [...tab.rows].slice(0, named(tab));
           // Next to the columns there are narrow ones for selecting, colours and arrows.
           const cells = r => { const a = [...r.cells], own = a.filter(c => c.matches('.sapMListTblCell')); return own.length ? own : a; };
           // A merged cell counts for every row and column it covers; one that is alone in its row is just a line of text.
@@ -158,7 +174,7 @@ static class SapWebActions
         };
         """;
     static string In(string code) => "async a => { " + Js + code + " }";
-    static string At(string code) => "async (e, a) => { " + Js + code + " }";
+    static string At(string code) => "async (e, a) => { " + Heads + Js + code + " }";
 
     static async Task<T?> Ask<T>(IFrame f, string code, object? arg = null)
     {

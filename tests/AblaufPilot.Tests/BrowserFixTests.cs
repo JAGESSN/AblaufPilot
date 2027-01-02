@@ -408,6 +408,21 @@ public sealed class BrowserFixTests : IDisposable
         Assert.Equal(["Ort", "Umsatz 2025", "Umsatz 2026"], t.Columns); Assert.Equal(2, t.Rows.Count); Assert.Equal("Köln", t.Rows[0][0]);
         await _l.Ok(Open(Page("<table><tr><th colspan=2>Bericht<tr><th>A<th>B<tr><td>1<td>2</table>")), S("browser.extract", "element=table")); Assert.Equal(["A", "B"], ((Table)_l.Vars["DataFromWebPage"]!).Columns);
     }
+    [Theory]
+    [InlineData("<tr><th>Name<th>Preis<tr><th>Apfel<th>1<tr><th>Birne<th>2", "Name|Preis", "Apfel|1 Birne|2")]
+    [InlineData("<tr><th>Ort<th>Wert<tr><th colspan=2>Nord<tr><td>Kiel<td>1", "Ort|Wert", "Nord| Kiel|1")]
+    [InlineData("<thead><tr><th>Ort<th>Wert</thead><tbody><tr><th colspan=2>Nord<tr><td>Kiel<td>1", "Ort|Wert", "Nord| Kiel|1")]
+    [InlineData("<thead><tr><th>Ort<th>Wert</thead><tbody><tr><th>Kiel<th>1", "Ort|Wert", "Kiel|1")]
+    [InlineData("<tr><th rowspan=2>Ort<th colspan=2>Umsatz<tr><th>2025<th>2026<tr><th>Kiel<th>1<th>2", "Ort|Umsatz 2025|Umsatz 2026", "Kiel|1|2")]
+    [InlineData("<tr><th colspan=2>Bericht<tr><th>A<th>B<tr><th>1<th>2", "A|B", "1|2")]
+    public async Task Rows_of_head_cells_below_the_head_are_data(string rows, string head, string want)
+    {
+        foreach (var (html, step, name) in new[] { ("<table>", "browser.extract", "DataFromWebPage"), ("<div data-sap-ui=x></div><table>", "fiori.table", "FioriTable") })
+        {
+            await _l.Ok(Open(Page(html.Replace("<table", "<table id=t") + rows + "</table>")), S(step, "element=#t")); var t = (Table)_l.Vars[name]!;
+            Assert.Equal(head, string.Join("|", t.Columns)); Assert.Equal(want, string.Join(" ", t.Rows.Select(r => string.Join("|", r))));
+        }
+    }
     [Fact] public async Task Hidden_rows_can_be_left_out()
     {
         await _l.Ok(Open(Page(Heads)), S("browser.extract", "element=table", "shown=true")); var t = (Table)_l.Vars["DataFromWebPage"]!;
