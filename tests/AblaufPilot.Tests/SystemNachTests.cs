@@ -86,4 +86,5 @@ public sealed class SystemNachTests : IDisposable
         Assert.NotEmpty((await Assert.ThrowsAsync<FlowException>(() => SystemActions.Tool(default, "cmd.exe", "/d", "/c", "exit 5"))).Message);
         await SystemActions.Tool(default, "cmd.exe", "/d", "/c", "echo warnung>&2");
     }
+    [Fact] public async Task A_very_long_time_limit_is_fine() { await _l.Ok(S("script.cmd", "code=echo a", "timeout=1e12")); Assert.Equal("a", _l["ScriptOutput"]); }
 }

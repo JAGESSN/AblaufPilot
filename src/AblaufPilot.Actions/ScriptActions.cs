@@ -392,7 +392,7 @@ static partial class ScriptActions
             }
             var pumps = Task.WhenAll(Pump(p.StandardOutput, o), Pump(p.StandardError, e));
             using var t = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-            if (c.Num("timeout") is > 0 and var s) t.CancelAfter(TimeSpan.FromSeconds(s));
+            if (c.Num("timeout") is > 0 and var s) t.CancelAfter(TimeSpan.FromSeconds(Math.Min(s, 4_000_000)));
             try
             {
                 while (!p.HasExited) await Task.WhenAny(p.WaitForExitAsync(t.Token), Task.Delay(Timeout.Infinite, t.Token)).Unwrap();
