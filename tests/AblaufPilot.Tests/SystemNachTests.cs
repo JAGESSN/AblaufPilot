@@ -56,4 +56,10 @@ public sealed class SystemNachTests : IDisposable
         // What the script says itself, or its last program, still counts.
         foreach (var (code, exit) in new[] { ("cmd /c exit 3", 3), ("'a'\nif ($true) { cmd /c exit 4 }", 4), ("cmd /c exit 3\n'a'\nexit 5", 5), ("function f { cmd /c exit 6 }\nf", 6), ("throw 'x'", 1) }) Assert.Contains("Code " + exit, await _l.Fails(S("script.powershell", "code=" + code)));
     }
+    [Fact] public async Task Programs_in_scripts_keep_their_umlauts()
+    {
+        _ = Lab.Reg; byte[] raw = [(byte)'f', 0x81, (byte)'r', (byte)' ', .. "ü😀"u8]; File.WriteAllBytes(_l.At("alt.txt"), raw);
+        var want = $"f{System.Text.Encoding.GetEncoding(System.Globalization.CultureInfo.InstalledUICulture.TextInfo.OEMCodePage).GetString([0x81])}r ü😀";
+        Assert.Equal(want, await PowerShell("cmd /c type alt.txt")); Assert.Equal(want + "|ä", await PowerShell("$a = cmd /c type alt.txt; \"$a|ä\"")); Assert.Equal(want, await PowerShell("function Lies { cmd /c type alt.txt }\n$a = Lies; $a"));
+    }
 }
